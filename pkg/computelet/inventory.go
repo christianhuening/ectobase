@@ -134,8 +134,17 @@ func (h *heartbeat) report(ctx context.Context) error {
 		}
 	}
 	for _, e := range j.Unresolved() {
-		r.unresolved = append(r.unresolved, runtimev1alpha1.UnresolvedOperation{Entry: int64(e.ID), Op: string(e.Op), Target: e.Key.describe(),
-			Session: e.Session, Since: metav1.NewTime(e.BegunAt.Truncate(1e9))})
+		op := runtimev1alpha1.UnresolvedOperation{Entry: int64(e.ID), Op: string(e.Op), Target: e.Key.describe(),
+			Session: e.Session, Since: metav1.NewTime(e.BegunAt.Truncate(1e9))}
+		vm := copyKey{e.Key.MachineUID, e.Key.Epoch}
+		switch e.Key.Kind {
+		case AttachmentVolume:
+			vm, _ = h.volumeCopy(ctx)(e.Key.Attachment)
+		case AttachmentNetwork:
+			op.Attachment = h.networkCopy(ctx, e.Key.Attachment)
+		}
+		op.MachineUID, op.Epoch = types.UID(vm.machineUID), vm.epoch
+		r.unresolved = append(r.unresolved, op)
 	}
 	for _, a := range j.Resolutions() {
 		r.resolutions = append(r.resolutions, runtimev1alpha1.InventoryResolution{Entry: int64(a.Entry), Op: string(a.Op), Outcome: a.Outcome,
@@ -160,7 +169,14 @@ func (h *heartbeat) report(ctx context.Context) error {
 		inv.WithForeignAttachments(runtimeac.ForeignAttachment().WithKind(a.Kind).WithPlugin(a.Plugin).WithTarget(a.Target).WithSession(a.Session))
 	}
 	for _, u := range r.unresolved {
-		inv.WithUnresolvedOperations(runtimeac.UnresolvedOperation().WithEntry(u.Entry).WithOp(u.Op).WithTarget(u.Target).WithSession(u.Session).WithSince(u.Since))
+		op := runtimeac.UnresolvedOperation().WithEntry(u.Entry).WithOp(u.Op).WithTarget(u.Target).WithSession(u.Session).WithSince(u.Since)
+		if u.MachineUID != "" {
+			op.WithMachineUID(u.MachineUID).WithEpoch(u.Epoch)
+		}
+		if u.Attachment != "" {
+			op.WithAttachment(u.Attachment)
+		}
+		inv.WithUnresolvedOperations(op)
 	}
 	for _, a := range r.resolutions {
 		inv.WithResolutions(runtimeac.InventoryResolution().WithEntry(a.Entry).WithOp(a.Op).WithOutcome(a.Outcome).WithOperator(a.Operator).
@@ -280,6 +296,21 @@ func foreignAttachments(open []JournalEntry, explained map[copyKey]bool, volumeC
 		return cmp.Or(cmp.Compare(a.Kind, b.Kind), cmp.Compare(a.Plugin, b.Plugin), cmp.Compare(a.Target, b.Target))
 	})
 	return out
+}
+
+// networkCopy is the name of the host's cached grant copy with the ERI attachment id
+// attachment, "" if it has none.
+func (h *heartbeat) networkCopy(ctx context.Context, attachment string) string {
+	nas := &runtimev1alpha1.NetworkAttachmentList{}
+	if err := h.client.List(ctx, nas, client.MatchingLabels{runtimev1alpha1.LabelHost: h.opts.HostName}); err != nil {
+		return ""
+	}
+	for i := range nas.Items {
+		if id, err := attachmentID(&nas.Items[i]); err == nil && id == attachment {
+			return nas.Items[i].Name
+		}
+	}
+	return ""
 }
 
 // volumeCopy finds the copy a volume attachment belongs to, from the

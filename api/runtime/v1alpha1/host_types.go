@@ -241,6 +241,15 @@ type UnresolvedOperation struct {
 	Entry  int64  `json:"entry"`
 	Op     string `json:"op"`
 	Target string `json:"target"`
+	// MachineUID and Epoch name the VM that the operation is about, by its Machine and its
+	// instance copy's epoch, and Attachment the grant copy that an Attach is for. They are
+	// empty if the host has no such copy any more. See HostAllocationSpec.HoldsHost.
+	// +optional
+	MachineUID types.UID `json:"machineUID,omitempty"`
+	// +optional
+	Epoch int64 `json:"epoch,omitempty"`
+	// +optional
+	Attachment string `json:"attachment,omitempty"`
 	// +optional
 	Session string      `json:"session,omitempty"`
 	Since   metav1.Time `json:"since"`

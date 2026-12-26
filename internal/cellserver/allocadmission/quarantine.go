@@ -184,7 +184,7 @@ func (p *Plugin) inventoryClears(ctx context.Context, h *runtimeapi.Host, old, r
 	if err := noForeignMachines(h); err != nil {
 		return err
 	}
-	if err := noUnresolvedOperations(h); err != nil {
+	if err := noUnresolvedOperations(h, rec); err != nil {
 		return err
 	}
 	want, got := foreignOf(h), rec.Spec.ForeignUsage
@@ -313,15 +313,17 @@ func noForeignMachines(h *runtimeapi.Host) error {
 }
 
 // noUnresolvedOperations: h's inventory reports no operation of uncertain
-// outcome (UnresolvedOperations evidence).
-func noUnresolvedOperations(h *runtimeapi.Host) error {
-	inv := h.Status.Inventory
-	if n := len(inv.UnresolvedOperations); n > 0 {
-		var ops []string
-		for _, o := range inv.UnresolvedOperations {
+// outcome that holds the host, with the entries that rec has
+// (UnresolvedOperations evidence).
+func noUnresolvedOperations(h *runtimeapi.Host, rec *runtimeapi.HostAllocation) error {
+	var ops []string
+	for _, o := range h.Status.Inventory.UnresolvedOperations {
+		if rec.Spec.HoldsHost(o) {
 			ops = append(ops, fmt.Sprintf("%s %s", o.Op, o.Target))
 		}
-		return fmt.Errorf("the inventory reports %d unresolved operations (%s): an operator resolves them", n, strings.Join(ops, ", "))
+	}
+	if len(ops) > 0 {
+		return fmt.Errorf("the inventory reports %d unresolved operations (%s): an operator resolves them", len(ops), strings.Join(ops, ", "))
 	}
 	return nil
 }
@@ -332,7 +334,7 @@ func noUnresolvedOperations(h *runtimeapi.Host) error {
 // inventory taken after q, and InventoryPending nothing more, nor
 // JournalMissing (an inventory is complete only on a verified journal),
 // ForeignMachines every machine explained, UnresolvedOperations nothing
-// unresolved; an allocation reason needs allocation consistency.
+// unresolved that holds the host; an allocation reason needs allocation consistency.
 func (p *Plugin) reasonsRemoved(ctx context.Context, old, cur *runtimeapi.HostAllocation, q *runtimeapi.AllocationQuarantine, removed []runtimeapi.QuarantineReason) error {
 	h, err := p.host(ctx, cur.Name)
 	if err != nil {
@@ -351,7 +353,7 @@ func (p *Plugin) reasonsRemoved(ctx context.Context, old, cur *runtimeapi.HostAl
 			case r == runtimeapi.QuarantineForeignMachines:
 				err = noForeignMachines(h)
 			case r == runtimeapi.QuarantineUnresolvedOperations:
-				err = noUnresolvedOperations(h)
+				err = noUnresolvedOperations(h, cur)
 			}
 		default:
 			err = p.consistent(ctx, cur)

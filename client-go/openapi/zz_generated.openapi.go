@@ -7297,6 +7297,25 @@ func schema_ectobase_api_runtime_v1alpha1_UnresolvedOperation(ref common.Referen
 							Format:  "",
 						},
 					},
+					"machineUID": {
+						SchemaProps: spec.SchemaProps{
+							Description: "MachineUID and Epoch name the VM that the operation is about, by its Machine and its instance copy's epoch, and Attachment the grant copy that an Attach is for. They are empty if the host has no such copy any more. See HostAllocationSpec.HoldsHost.",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
+					"epoch": {
+						SchemaProps: spec.SchemaProps{
+							Type:   []string{"integer"},
+							Format: "int64",
+						},
+					},
+					"attachment": {
+						SchemaProps: spec.SchemaProps{
+							Type:   []string{"string"},
+							Format: "",
+						},
+					},
 					"session": {
 						SchemaProps: spec.SchemaProps{
 							Type:   []string{"string"},

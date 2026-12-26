@@ -7,6 +7,7 @@ package v1alpha1
 
 import (
 	v1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	types "k8s.io/apimachinery/pkg/types"
 )
 
 // UnresolvedOperationApplyConfiguration represents a declarative configuration of the UnresolvedOperation type for use
@@ -14,11 +15,17 @@ import (
 //
 // UnresolvedOperation is a journal entry of uncertain outcome.
 type UnresolvedOperationApplyConfiguration struct {
-	Entry   *int64   `json:"entry,omitempty"`
-	Op      *string  `json:"op,omitempty"`
-	Target  *string  `json:"target,omitempty"`
-	Session *string  `json:"session,omitempty"`
-	Since   *v1.Time `json:"since,omitempty"`
+	Entry  *int64  `json:"entry,omitempty"`
+	Op     *string `json:"op,omitempty"`
+	Target *string `json:"target,omitempty"`
+	// MachineUID and Epoch name the VM that the operation is about, by its Machine and its
+	// instance copy's epoch, and Attachment the grant copy that an Attach is for. They are
+	// empty if the host has no such copy any more. See HostAllocationSpec.HoldsHost.
+	MachineUID *types.UID `json:"machineUID,omitempty"`
+	Epoch      *int64     `json:"epoch,omitempty"`
+	Attachment *string    `json:"attachment,omitempty"`
+	Session    *string    `json:"session,omitempty"`
+	Since      *v1.Time   `json:"since,omitempty"`
 }
 
 // UnresolvedOperationApplyConfiguration constructs a declarative configuration of the UnresolvedOperation type for use with
@@ -48,6 +55,30 @@ func (b *UnresolvedOperationApplyConfiguration) WithOp(value string) *Unresolved
 // If called multiple times, the Target field is set to the value of the last call.
 func (b *UnresolvedOperationApplyConfiguration) WithTarget(value string) *UnresolvedOperationApplyConfiguration {
 	b.Target = &value
+	return b
+}
+
+// WithMachineUID sets the MachineUID field in the declarative configuration to the given value
+// and returns the receiver, so that objects can be built by chaining "With" function invocations.
+// If called multiple times, the MachineUID field is set to the value of the last call.
+func (b *UnresolvedOperationApplyConfiguration) WithMachineUID(value types.UID) *UnresolvedOperationApplyConfiguration {
+	b.MachineUID = &value
+	return b
+}
+
+// WithEpoch sets the Epoch field in the declarative configuration to the given value
+// and returns the receiver, so that objects can be built by chaining "With" function invocations.
+// If called multiple times, the Epoch field is set to the value of the last call.
+func (b *UnresolvedOperationApplyConfiguration) WithEpoch(value int64) *UnresolvedOperationApplyConfiguration {
+	b.Epoch = &value
+	return b
+}
+
+// WithAttachment sets the Attachment field in the declarative configuration to the given value
+// and returns the receiver, so that objects can be built by chaining "With" function invocations.
+// If called multiple times, the Attachment field is set to the value of the last call.
+func (b *UnresolvedOperationApplyConfiguration) WithAttachment(value string) *UnresolvedOperationApplyConfiguration {
+	b.Attachment = &value
 	return b
 }
 

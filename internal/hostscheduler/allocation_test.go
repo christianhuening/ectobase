@@ -309,6 +309,33 @@ var _ = Describe("allocation records", func() {
 			Eventually(reasons).WithArguments(h.Name).Should(BeEmpty())
 		})
 
+		It("keeps the host open for others while an operation of uncertain outcome holds only a VM that it counts", func() {
+			h := newHost("a", "4", "8Gi")
+			cleared(h)
+			inst := newInstance("web")
+			reserve(h.Name, inst)
+			op := func(name string) runtimev1alpha1.UnresolvedOperation {
+				return runtimev1alpha1.UnresolvedOperation{Entry: 7, Op: name, Target: "machine x", MachineUID: inst.Spec.MachineRef.UID, Epoch: inst.Spec.Epoch, Since: metav1.Now()}
+			}
+			with := func(ops ...runtimev1alpha1.UnresolvedOperation) func(*runtimev1alpha1.Host) {
+				return func(h *runtimev1alpha1.Host) { h.Status.Inventory.UnresolvedOperations = ops }
+			}
+			reportWith(h, 2, "", with(op("UpdatePower"), op("AttachVolume")))
+			Consistently(reasons).WithArguments(h.Name).WithTimeout(2 * time.Second).Should(BeEmpty())
+			reserve(h.Name, newInstance("db"))
+			By("a CreateMachine closes it")
+			reportWith(h, 3, "", with(op("UpdatePower"), op("CreateMachine")))
+			Eventually(reasons).WithArguments(h.Name).Should(Equal([]runtimev1alpha1.QuarantineReason{uo}))
+			By("it is open again once the CreateMachine is resolved, whatever still holds the VM")
+			reportWith(h, 4, stateOf(h.Name).Nonce, with(op("UpdatePower")))
+			Eventually(reasons).WithArguments(h.Name).Should(BeEmpty())
+			By("a power-on of a VM that has no entry closes it")
+			gone := op("UpdatePower")
+			gone.MachineUID = "gone"
+			reportWith(h, 5, "", with(gone))
+			Eventually(reasons).WithArguments(h.Name).Should(Equal([]runtimev1alpha1.QuarantineReason{uo}))
+		})
+
 		It("never clears a re-quarantine by an inventory taken before it", func() {
 			h := newHost("a", "4", "8Gi")
 			cleared(h)

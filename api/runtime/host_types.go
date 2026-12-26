@@ -184,11 +184,17 @@ type ForeignAttachment struct {
 
 // UnresolvedOperation is a journal entry of uncertain outcome.
 type UnresolvedOperation struct {
-	Entry   int64
-	Op      string
-	Target  string
-	Session string
-	Since   metav1.Time
+	Entry  int64
+	Op     string
+	Target string
+	// MachineUID and Epoch name the VM that the operation is about, by its Machine and its
+	// instance copy's epoch, and Attachment the grant copy that an Attach is for. They are
+	// empty if the host has no such copy any more. See HostAllocationSpec.HoldsHost.
+	MachineUID types.UID
+	Epoch      int64
+	Attachment string
+	Session    string
+	Since      metav1.Time
 }
 
 // InventoryResolution is an operator's audited resolution of an uncertain

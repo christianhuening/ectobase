@@ -174,21 +174,9 @@ func TestTheInventoryResolvesWhatTookEffect(t *testing.T) {
 // the journal and the report then have want unresolved, and the report names the
 // quarantine that it answers.
 func (h *harness) reporting(t *testing.T, inst *runtimev1alpha1.MachineInstance, conn *sessionConn) func(when string, want []JournalOp) {
-	var told *runtimeac.HostInventoryApplyConfiguration
-	beat := &heartbeat{journal: h.r.journal, hostUID: testHostUID, session: "s1", machines: machinev1alpha1.NewMachineRuntimeClient(conn), promises: conn.safeRetry,
-		opts: Options{HostName: testHost, CallTimeout: DefaultCallTimeout},
-		client: crfake.NewClientBuilder().WithScheme(h.r.Scheme()).WithObjects(inst.DeepCopy()).WithInterceptorFuncs(interceptor.Funcs{
-			Get: h.allocationView,
-			SubResourceApply: func(_ context.Context, _ client.Client, _ string, obj runtime.ApplyConfiguration, _ ...client.SubResourceApplyOption) error {
-				told = obj.(*runtimeac.HostApplyConfiguration).Status.Inventory
-				return nil
-			},
-		}).Build()}
 	return func(when string, want []JournalOp) {
 		t.Helper()
-		if err := beat.report(t.Context()); err != nil {
-			t.Fatal(err)
-		}
+		told := h.reported(t, conn, inst)
 		if told.AllocationNonce == nil {
 			t.Fatal("the report does not echo the quarantine")
 		}
@@ -196,6 +184,24 @@ func (h *harness) reporting(t *testing.T, inst *runtimev1alpha1.MachineInstance,
 			t.Fatalf("%s: unresolved %v, reported %+v; want %v", when, got, told.UnresolvedOperations, want)
 		}
 	}
+}
+
+// reported is the inventory that the host reports through conn, with objs in its cache.
+func (h *harness) reported(t *testing.T, conn *sessionConn, objs ...client.Object) (told *runtimeac.HostInventoryApplyConfiguration) {
+	t.Helper()
+	beat := &heartbeat{journal: h.r.journal, hostUID: testHostUID, session: "s1", machines: machinev1alpha1.NewMachineRuntimeClient(conn), promises: conn.safeRetry,
+		opts: Options{HostName: testHost, CallTimeout: DefaultCallTimeout},
+		client: crfake.NewClientBuilder().WithScheme(h.r.Scheme()).WithObjects(objs...).WithInterceptorFuncs(interceptor.Funcs{
+			Get: h.allocationView,
+			SubResourceApply: func(_ context.Context, _ client.Client, _ string, obj runtime.ApplyConfiguration, _ ...client.SubResourceApplyOption) error {
+				told = obj.(*runtimeac.HostApplyConfiguration).Status.Inventory
+				return nil
+			},
+		}).Build()}
+	if err := beat.report(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	return told
 }
 
 // whileListing runs then once the runtime made its list, before it is there.

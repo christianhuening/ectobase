@@ -307,6 +307,12 @@ func TestQuarantineReasons(t *testing.T) {
 		c.hosts["h1"].Status.Inventory.UnresolvedOperations = []runtimeapi.UnresolvedOperation{{Entry: 3, Op: "AttachInterface", Target: "machine i1, name eth1"}}
 	}
 	stored := both("n1")
+	ofVM := func(op string, epoch int64) func(*cell) {
+		return func(c *cell) {
+			e := stored.Spec.Entries[0]
+			c.hosts["h1"].Status.Inventory.UnresolvedOperations = []runtimeapi.UnresolvedOperation{{Entry: 3, Op: op, Target: "machine i1", MachineUID: e.MachineUID, Epoch: e.Epoch + epoch}}
+		}
+	}
 	for _, tc := range []struct {
 		name string
 		c    *cell
@@ -321,6 +327,12 @@ func TestQuarantineReasons(t *testing.T) {
 			only(stored, runtimeapi.QuarantineForeignMachines), ""},
 		{"UnresolvedOperations removed while one is", clearCell(foreign, unresolved),
 			only(stored, runtimeapi.QuarantineForeignMachines), "UnresolvedOperations is not removed"},
+		{"UnresolvedOperations removed while one holds a VM that the record counts", clearCell(foreign, ofVM("UpdatePower", 0)),
+			only(stored, runtimeapi.QuarantineForeignMachines), ""},
+		{"UnresolvedOperations removed while one holds another epoch", clearCell(foreign, ofVM("UpdatePower", 1)),
+			only(stored, runtimeapi.QuarantineForeignMachines), "UnresolvedOperations is not removed"},
+		{"the clear, while one holds a VM that the record counts", clearCell(ofVM("AttachVolume", 0)), cleared(stored), ""},
+		{"the clear, while a VM may still be made", clearCell(ofVM("CreateMachine", 0)), cleared(stored), "unresolved"},
 		// Resolving one never clears both.
 		{"the clear, with the operation resolved and the machine still foreign", clearCell(foreign), cleared(stored), "foreign machine"},
 		{"the clear, with the machine explained and the operation unresolved", clearCell(unresolved), cleared(stored), "unresolved"},

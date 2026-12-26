@@ -265,3 +265,22 @@ type AllocationResources struct {
 	// +optional
 	NICs map[string]int64 `json:"nics,omitempty"`
 }
+
+// vmOperations are the calls that change nothing but what their own VM has: its machine,
+// which exists, or a volume or an interface set up for it. The others make a machine
+// (CreateMachine, PrepareMigration), or let one go on (Promote).
+var vmOperations = []string{"AttachVolume", "UpdatePower", "Migrate", "CancelMigration", "Stage", "Attach"}
+
+// HoldsHost says whether op, of which nobody knows what it did, keeps new VMs off the
+// host: what it may still bring is not counted in s. An op that can change its own VM
+// only holds that VM alone, while s has the VM's entry, and in it the interface that an
+// Attach sets up.
+func (s *HostAllocationSpec) HoldsHost(op UnresolvedOperation) bool {
+	if !slices.Contains(vmOperations, op.Op) || op.MachineUID == "" {
+		return true
+	}
+	return !slices.ContainsFunc(s.Entries, func(e AllocationEntry) bool {
+		return e.MachineUID == op.MachineUID && e.Epoch == op.Epoch && (op.Op != "Attach" ||
+			slices.ContainsFunc(e.Interfaces, func(i AllocationInterface) bool { return i.Attachment == op.Attachment }))
+	})
+}

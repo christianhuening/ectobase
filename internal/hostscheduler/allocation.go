@@ -155,7 +155,7 @@ func (r *AllocationReconciler) keep(ctx context.Context, h *runtimev1alpha1.Host
 	// the scheduler never clears it, whatever its reasons. A reason still
 	// leaves on its own evidence, never the last.
 	if q := rec.Spec.Quarantine; q != nil && !rec.Spec.RestorePending {
-		ok, err := r.evidence(ctx, h, q)
+		ok, err := r.evidence(ctx, h, want.Spec, q)
 		if err != nil {
 			return ctrl.Result{}, err
 		}
@@ -171,7 +171,7 @@ func (r *AllocationReconciler) keep(ctx context.Context, h *runtimev1alpha1.Host
 	}
 	relaxing := clearing
 	if !clearing {
-		q, err := r.inventoryReasons(ctx, h, rec.Spec.Quarantine, true)
+		q, err := r.inventoryReasons(ctx, h, want.Spec, rec.Spec.Quarantine, true)
 		if err != nil {
 			return ctrl.Result{}, err
 		}
@@ -187,7 +187,7 @@ func (r *AllocationReconciler) keep(ctx context.Context, h *runtimev1alpha1.Host
 		// consistency, or evidence the cell judges otherwise): write the
 		// rest without it, reasons added included, and look again.
 		logf.FromContext(ctx).Info("the cell refused the clear of the record's quarantine", "host", h.Name, "err", err.Error())
-		want.Spec.Quarantine, err = r.inventoryReasons(ctx, h, rec.Spec.Quarantine, false)
+		want.Spec.Quarantine, err = r.inventoryReasons(ctx, h, want.Spec, rec.Spec.Quarantine, false)
 		if err != nil {
 			return ctrl.Result{}, err
 		}
@@ -246,15 +246,15 @@ func (r *AllocationReconciler) consistent(ctx context.Context, h *runtimev1alpha
 
 // evidence reports whether h's inventory would clear q (design §4.19):
 // of the current incarnation and of the session the host Lease names,
-// echoing q's nonce, complete, every machine explained, nothing foreign or
-// unresolved. Admission decides again, against quorum reads; this only
+// echoing q's nonce, complete, every machine explained, nothing foreign, and
+// nothing unresolved that holds the host whose record is spec. Admission decides again, against quorum reads; this only
 // keeps the scheduler from proposing a clear that cannot pass.
-func (r *AllocationReconciler) evidence(ctx context.Context, h *runtimev1alpha1.Host, q *runtimev1alpha1.AllocationQuarantine) (bool, error) {
+func (r *AllocationReconciler) evidence(ctx context.Context, h *runtimev1alpha1.Host, spec runtimev1alpha1.HostAllocationSpec, q *runtimev1alpha1.AllocationQuarantine) (bool, error) {
 	inv := h.Status.Inventory
 	if inv == nil || inv.HostUID != h.UID || inv.AllocationNonce != q.InventoryNonce ||
 		!meta.IsStatusConditionTrue(h.Status.Conditions, runtimev1alpha1.ConditionInventoryComplete) ||
 		meta.IsStatusConditionTrue(h.Status.Conditions, runtimev1alpha1.ConditionForeignMachines) ||
-		len(inv.ForeignMachines) > 0 || inv.Explained != inv.Machines || len(inv.UnresolvedOperations) > 0 {
+		len(inv.ForeignMachines) > 0 || inv.Explained != inv.Machines || slices.ContainsFunc(inv.UnresolvedOperations, spec.HoldsHost) {
 		return false, nil
 	}
 	return r.currentSession(ctx, h)
@@ -282,27 +282,34 @@ func (r *AllocationReconciler) currentSession(ctx context.Context, h *runtimev1a
 // decision of 2026-12-20): a record, cleared or quarantined, is
 // quarantined ForeignMachines while the inventory reports a machine
 // nothing explains, UnresolvedOperations while it reports an operation of
-// uncertain outcome, and JournalMissing while it reports its journal not
+// uncertain outcome that holds the host, with the entries of spec (one that can
+// only change a VM that they count holds that VM alone, see HoldsHost), and JournalMissing while it reports its journal not
 // verified (journalUntrusted: missing, mismatched, unreadable or
 // unwritable). A reason set anew carries a new nonce, so that only
 // an inventory taken after it clears it; while the same reasons hold, q is
 // returned as it is (no nonce churn, so the next inventory can echo it).
 // An inventory reason leaves a quarantine that stays on its own evidence:
 // the current session's complete inventory echoing q's nonce, which
-// explains every machine (ForeignMachines), resolves every operation
+// explains every machine (ForeignMachines), has no such operation
 // (UnresolvedOperations), or is all InventoryPending and JournalMissing
 // wait for (an inventory is complete only on a verified journal). The
 // whole quarantine clears only by the clear (keep); without remove, no
 // reason leaves (the cell refused a removal). Running guests are
 // never touched.
-func (r *AllocationReconciler) inventoryReasons(ctx context.Context, h *runtimev1alpha1.Host, q *runtimev1alpha1.AllocationQuarantine, remove bool) (*runtimev1alpha1.AllocationQuarantine, error) {
+func (r *AllocationReconciler) inventoryReasons(ctx context.Context, h *runtimev1alpha1.Host, spec runtimev1alpha1.HostAllocationSpec, q *runtimev1alpha1.AllocationQuarantine, remove bool) (*runtimev1alpha1.AllocationQuarantine, error) {
 	inv := h.Status.Inventory
 	if inv == nil || inv.HostUID != h.UID {
 		return q, nil
 	}
 	foreign := len(inv.ForeignMachines) > 0 || inv.Explained != inv.Machines ||
 		meta.IsStatusConditionTrue(h.Status.Conditions, runtimev1alpha1.ConditionForeignMachines)
-	unresolved := len(inv.UnresolvedOperations) > 0
+	holding := 0
+	for _, op := range inv.UnresolvedOperations {
+		if spec.HoldsHost(op) {
+			holding++
+		}
+	}
+	unresolved := holding > 0
 	untrusted := journalUntrusted(h)
 	reasons := slices.Clone(q.All())
 	if remove && q != nil && inv.AllocationNonce == q.InventoryNonce &&
@@ -347,7 +354,7 @@ func (r *AllocationReconciler) inventoryReasons(ctx context.Context, h *runtimev
 	})
 	out := &runtimev1alpha1.AllocationQuarantine{Reason: reasons[0], Since: metav1.NewTime(r.now()),
 		Message: fmt.Sprintf("the inventory of session %s (sequence %d) reports %d machines nothing explains and %d operations of uncertain outcome",
-			inv.SessionUID, inv.Sequence, len(inv.ForeignMachines), len(inv.UnresolvedOperations))}
+			inv.SessionUID, inv.Sequence, len(inv.ForeignMachines), holding)}
 	if untrusted {
 		out.Message += "; its operation journal is not verified"
 	}
