@@ -334,30 +334,20 @@ func (r *Record) Delegate(d *corev1alpha1.Delegation) error {
 			return eristatus.DelegationEnded("a delegation of subject %s up to epoch %d is on record; one from epoch %d is refused", r.name, d.UpToEpoch, next.BaseEpoch)
 		}
 	}
-	if from != "" {
-		if !last.active() {
-			return eristatus.DelegationEnded("the delegation of subject %s to take over from has ended", r.name)
-		}
-		s := r.t.state(r.name)
-		if err := s.admit(r.name, next.BaseEpoch); err != nil {
-			return err
-		}
-		s.prepared = &next
-		return nil
+	if from != "" && !last.active() {
+		return eristatus.DelegationEnded("the delegation of subject %s to take over from has ended", r.name)
 	}
 	s := r.t.state(r.name)
 	if err := s.admit(r.name, next.BaseEpoch); err != nil {
 		return err
 	}
-	if next.BaseEpoch == s.active {
-		return eristatus.StaleEpoch("subject %s was held at epoch %d; a delegation starts above it", r.name, s.active)
+	// Nobody holds the subject here: the end of a delegation ends its holders, and no call
+	// makes one without a delegation.
+	if from != "" {
+		s.prepared = &next
+	} else {
+		s.delegation = &next
 	}
-	for id, h := range s.holders {
-		if s.left(h) {
-			return eristatus.InUse("subject %s has holder %s at epoch %d, neither released nor fenced", r.name, id, h.epoch)
-		}
-	}
-	s.delegation = &next
 	return nil
 }
 

@@ -153,27 +153,6 @@ func TestRecordOfNobodysCall(t *testing.T) {
 	}
 }
 
-// TestRecordDelegateBesideAHolder: no call makes a holder without a delegation any
-// more. A record that has one takes no delegation before it is released or fenced.
-func TestRecordDelegateBesideAHolder(t *testing.T) {
-	held := func(epoch int64) *subject.SubjectState {
-		return &subject.SubjectState{Version: 1, Active: epoch, ActiveID: "a", Holders: map[string]subject.HolderState{"a": {Epoch: epoch, Mode: subject.Active}}}
-	}
-	for epoch, want := range map[int64]string{5: eristatus.ReasonInUse, 10: eristatus.ReasonStaleEpoch, 11: eristatus.ReasonStaleEpoch} {
-		checkExpect(t, load(t, held(epoch)).Delegate(delegated), reason(want), fmt.Sprintf("delegating beside a holder at %d", epoch))
-	}
-	doubted := held(5)
-	doubted.Version = 4
-	h := doubted.Holders["a"]
-	h.Doubt = "h1"
-	doubted.Holders["a"] = h
-	checkExpect(t, load(t, doubted).Delegate(delegated), reason(eristatus.ReasonInUse), "delegating beside a doubt")
-	rec := load(t, held(5))
-	_, err := rec.Fence(&volumeruntimev1alpha1.FenceRequest{UpToEpoch: 5})
-	must(t, err)
-	must(t, rec.Delegate(delegated))
-}
-
 // TestRecordReleased: Release names what the backend gives up.
 func TestRecordReleased(t *testing.T) {
 	unpublish := func(id string, epoch int64, ref *corev1alpha1.DelegationRef, ends *corev1alpha1.EndedDelegation) *volumeruntimev1alpha1.UnpublishRequest {

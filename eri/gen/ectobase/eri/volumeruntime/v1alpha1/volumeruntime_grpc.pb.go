@@ -111,9 +111,8 @@ type VolumeRuntimeClient interface {
 	//   - the active delegation, every field the same: OK, and nothing changes;
 	//   - any other while one is active: DELEGATED_TO_ANOTHER;
 	//   - one at or below an ended range (the ended one again, delayed):
-	//     DELEGATION_ENDED. At or below the fence watermark otherwise: FENCED;
-	//     at or below the active epoch: STALE_EPOCH;
-	//   - while a holder is neither released nor fenced: IN_USE.
+	//     DELEGATION_ENDED. At or below the fence watermark otherwise: FENCED.
+	// Without an active delegation nobody holds it, as the end of one ends its holders.
 	// A range that is empty, or above what the backend can order, is
 	// InvalidArgument. An unknown volume is NotFound, and one that is not
 	// VOLUME_STATE_READY FailedPrecondition. While a delegation is active,
@@ -542,9 +541,8 @@ type VolumeRuntimeServer interface {
 	//   - the active delegation, every field the same: OK, and nothing changes;
 	//   - any other while one is active: DELEGATED_TO_ANOTHER;
 	//   - one at or below an ended range (the ended one again, delayed):
-	//     DELEGATION_ENDED. At or below the fence watermark otherwise: FENCED;
-	//     at or below the active epoch: STALE_EPOCH;
-	//   - while a holder is neither released nor fenced: IN_USE.
+	//     DELEGATION_ENDED. At or below the fence watermark otherwise: FENCED.
+	// Without an active delegation nobody holds it, as the end of one ends its holders.
 	// A range that is empty, or above what the backend can order, is
 	// InvalidArgument. An unknown volume is NotFound, and one that is not
 	// VOLUME_STATE_READY FailedPrecondition. While a delegation is active,
