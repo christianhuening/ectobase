@@ -756,6 +756,9 @@ func validEnds(ref *corev1alpha1.DelegationRef, ends *corev1alpha1.EndedDelegati
 // late Fence up to an epoch at or below one that Unfence lifted.
 func (r *Record) Fence(req FenceRequest) (fenced bool, err error) {
 	ref, ends, upTo := req.GetDelegation(), req.GetEndsDelegation(), req.GetUpToEpoch()
+	if upTo < 1 {
+		return false, status.Error(codes.InvalidArgument, "Fence needs an up_to_epoch")
+	}
 	if err := validEnds(ref, ends); err != nil {
 		return false, err
 	}

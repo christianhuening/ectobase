@@ -272,6 +272,15 @@ func TestRecordUnfence(t *testing.T) {
 			t.Errorf("Unfence %s: %v, want InvalidArgument", what, err)
 		}
 	}
+
+	// A Fence without an epoch is wrong, and never a late one of one that was lifted.
+	for what, rec := range map[string]*subject.Record{"a new record": load(t, nil), "one with a holder": load(t, heldBy(11)), "one with a lifted Fence": rec} {
+		for _, req := range []*volumeruntimev1alpha1.FenceRequest{{}, {UpToEpoch: -1}, {Delegation: ownCell}} {
+			if fenced, err := rec.Fence(req); status.Code(err) != codes.InvalidArgument || fenced {
+				t.Errorf("Fence {%v} of %s: %v, %v; want InvalidArgument", req, what, fenced, err)
+			}
+		}
+	}
 }
 
 // TestRecordDelete: a subject goes only without a delegation and a holder.

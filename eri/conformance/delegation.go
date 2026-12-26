@@ -957,6 +957,17 @@ func centralRows(t *testing.T, s delegationSuite) {
 			codes.InvalidArgument, "Fence below its ends_delegation")
 		sub.serves(holder, "after the refused Fence")
 	})
+
+	t.Run("central's Fence without an epoch is InvalidArgument, also after an Unfence", func(t *testing.T) {
+		sub, _, d, holder := held(t)
+		expectCode(t, sub.fence(t.Context(), fenceCall{}), codes.InvalidArgument, "central's Fence without an epoch")
+		sub.serves(holder, "after the refused Fence")
+		if sub.unfence == nil {
+			return
+		}
+		sub.unfences(unfenceCall{upTo: 11, cell: ref(d), forced: true}, "that is forced")
+		expectCode(t, sub.fence(t.Context(), fenceCall{}), codes.InvalidArgument, "central's Fence without an epoch after an Unfence")
+	})
 }
 
 // endRows checks central's calls that end a delegation, or name one that is
