@@ -103,7 +103,7 @@ func resultOn(t *testing.T, server client.WithWatch, cached ...client.Object) (a
 			return c.SubResource(sub).Apply(ctx, obj, opts...)
 		},
 	})
-	r := &Reconciler{Client: c, APIReader: past, ineligible: func(context.Context, *computev1alpha1.Machine, int64) (*metav1.Condition, error) {
+	r := &Reconciler{Client: indexed(c), APIReader: past, ineligible: func(context.Context, *computev1alpha1.Machine, int64) (*metav1.Condition, error) {
 		asked++
 		return nil, nil
 	}}
@@ -139,7 +139,7 @@ func TestARehearsalRemembersWhatItRefused(t *testing.T) {
 	w := newAtRest()
 	server := theApiserver(w.objects(w.fence())...)
 	rest := func(do func(*Reconciler) error) bool {
-		return (&Reconciler{Client: server, APIReader: server}).rehearse(func(r *Reconciler) (ctrl.Result, error) {
+		return (&Reconciler{Client: indexed(server), APIReader: server}).rehearse(func(r *Reconciler) (ctrl.Result, error) {
 			_ = do(r)
 			return ctrl.Result{}, nil
 		})

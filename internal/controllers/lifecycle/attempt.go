@@ -22,6 +22,7 @@ import (
 	runtimeac "github.com/ectobase/ectobase/client-go/applyconfigurations/runtime/v1alpha1"
 	"github.com/ectobase/ectobase/internal/applyutil"
 	"github.com/ectobase/ectobase/internal/controllers/instance"
+	"github.com/ectobase/ectobase/internal/index"
 )
 
 const (
@@ -420,16 +421,14 @@ func (r *Reconciler) retryAt(st *computev1alpha1.MachineMigrationStatus, epoch i
 // liveRefusal lists the grants of m's epoch from the cache and returns
 // LiveRefusal's answer for m, inst and them.
 func (r *Reconciler) liveRefusal(ctx context.Context, m *computev1alpha1.Machine, inst *runtimev1alpha1.MachineInstance) (string, error) {
-	ofEpoch := client.MatchingLabels{
-		runtimev1alpha1.LabelMachineUID: string(m.UID),
-		runtimev1alpha1.LabelEpoch:      strconv.FormatInt(m.Status.Epoch, 10),
-	}
+	ofMachine := index.MachineUID.Is(string(m.UID))
+	ofEpoch := client.MatchingLabels{runtimev1alpha1.LabelEpoch: strconv.FormatInt(m.Status.Epoch, 10)}
 	nets := &runtimev1alpha1.NetworkAttachmentList{}
-	if err := r.List(ctx, nets, client.InNamespace(m.Namespace), ofEpoch); err != nil {
+	if err := r.List(ctx, nets, client.InNamespace(m.Namespace), ofMachine, ofEpoch); err != nil {
 		return "", fmt.Errorf("listing network attachments: %w", err)
 	}
 	vols := &runtimev1alpha1.VolumeAttachmentList{}
-	if err := r.List(ctx, vols, client.InNamespace(m.Namespace), ofEpoch); err != nil {
+	if err := r.List(ctx, vols, client.InNamespace(m.Namespace), ofMachine, ofEpoch); err != nil {
 		return "", fmt.Errorf("listing volume attachments: %w", err)
 	}
 	return LiveRefusal(inst, nets.Items, vols.Items), nil
@@ -545,7 +544,7 @@ func (r *Reconciler) epochLeft(ctx context.Context, m *computev1alpha1.Machine, 
 // decides (see lookedBefore).
 func (r *Reconciler) drainTurn(ctx context.Context, m *computev1alpha1.Machine, cell string) (*metav1.Condition, error) {
 	machines := &computev1alpha1.MachineList{}
-	if err := r.List(ctx, machines); err != nil {
+	if err := r.List(ctx, machines, client.UnsafeDisableDeepCopy); err != nil { // only counted and compared
 		return nil, fmt.Errorf("listing machines: %w", err)
 	}
 	busy, limit := DrainBusy(machines.Items, cell, m.UID), r.drainConcurrency()

@@ -26,6 +26,7 @@ import (
 	runtimev1alpha1 "github.com/ectobase/ectobase/api/runtime/v1alpha1"
 	"github.com/ectobase/ectobase/internal/applyutil"
 	"github.com/ectobase/ectobase/internal/controllers/instance"
+	"github.com/ectobase/ectobase/internal/index"
 )
 
 // A delegated Machine's epoch is an assignment, and its cell decides about
@@ -487,8 +488,12 @@ func (r *Reconciler) cellCut(ctx context.Context, ref *runtimev1alpha1.CellObjec
 	if err := r.APIReader.List(ctx, cells); err != nil {
 		return HostCut{}, fmt.Errorf("listing the cells: %w", err)
 	}
+	inCell, err := notElsewhere(ref, cells.Items)
+	if err != nil {
+		return HostCut{}, err
+	}
 	instances := &runtimev1alpha1.MachineInstanceList{}
-	if err := r.APIReader.List(ctx, instances); err != nil {
+	if err := r.APIReader.List(ctx, instances, inCell); err != nil {
 		return HostCut{}, fmt.Errorf("listing the instances: %w", err)
 	}
 	stated := sets.New[string]()
@@ -889,7 +894,7 @@ func (r *Reconciler) letAssignmentGo(ctx context.Context, a *runtimev1alpha1.Mac
 // an event as well: the Machine may run at its new epoch, and its Recovery is of that one.
 func (r *Reconciler) releaseEnded(ctx context.Context, m *computev1alpha1.Machine) (held endState, err error) {
 	insts := &runtimev1alpha1.MachineInstanceList{}
-	if err := r.List(ctx, insts, client.InNamespace(m.Namespace), client.MatchingLabels{runtimev1alpha1.LabelMachineUID: string(m.UID)}); err != nil {
+	if err := r.List(ctx, insts, client.InNamespace(m.Namespace), index.MachineUID.Is(string(m.UID))); err != nil {
 		return held, fmt.Errorf("listing the assignments of %s: %w", m.Name, err)
 	}
 	for i := range insts.Items {
@@ -923,7 +928,7 @@ func (r *Reconciler) releaseEnded(ctx context.Context, m *computev1alpha1.Machin
 // earlier incarnation, and base grants whose assignment is gone, created late
 // by a pass that had read it. It reports whether an assignment is left.
 func (r *Reconciler) releaseStrays(ctx context.Context, machine types.NamespacedName, uid types.UID) (bool, error) {
-	ofName := client.MatchingLabels{runtimev1alpha1.LabelMachine: machine.Name}
+	ofName := index.Machine.Is(machine.Name)
 	insts := &runtimev1alpha1.MachineInstanceList{}
 	if err := r.List(ctx, insts, client.InNamespace(machine.Namespace), ofName); err != nil {
 		return false, fmt.Errorf("listing assignments: %w", err)

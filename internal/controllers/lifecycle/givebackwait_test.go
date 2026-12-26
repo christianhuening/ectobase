@@ -26,7 +26,7 @@ func TestRoundsOfTheCellsGetRarer(t *testing.T) {
 	m := testMachine()
 	m.Status.Epoch, m.Status.DelegatedUpToEpoch = 1, 1+runtimev1alpha1.DelegatedEpochs
 	c := fake.NewClientBuilder().WithScheme(testScheme()).WithObjects(m).WithStatusSubresource(m).Build()
-	r := &Reconciler{Client: c, APIReader: c, Now: func() time.Time { return now },
+	r := &Reconciler{Client: indexed(c), APIReader: c, Now: func() time.Time { return now },
 		ineligible: func(context.Context, *computev1alpha1.Machine, int64) (*metav1.Condition, error) { return nil, nil }}
 
 	var avoid []string     // as the instance controller sets it (activeOptions)

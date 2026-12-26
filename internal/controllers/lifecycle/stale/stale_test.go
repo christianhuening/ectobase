@@ -106,8 +106,8 @@ var _ = Describe("lifecycle controller under a stale cache", func() {
 		}
 		Expect(phase()).To(Equal(runtimev1alpha1.DelegationPhaseActive))
 		w.report(ctx, first(), runtimev1alpha1.InstanceStateRunning)
-		reader = newStaleClient(indexed(unlimited))
-		r = &lifecycle.Reconciler{Client: reader, APIReader: unlimited}
+		reader = newStaleClient(unlimited)
+		r = &lifecycle.Reconciler{Client: indexed(reader), APIReader: unlimited}
 	})
 
 	// another puts an assignment under the first one's name that is another Machine's. One of

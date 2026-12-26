@@ -109,7 +109,7 @@ func TestWhenCentralsFenceEnds(t *testing.T) {
 				objs = append(objs, w.a)
 			}
 			server, said := theApiserver(objs...), events.NewFakeRecorder(10)
-			r := &Reconciler{Client: server, APIReader: server, Recorder: said}
+			r := &Reconciler{Client: indexed(server), APIReader: server, Recorder: said}
 			for range 3 {
 				m := &computev1alpha1.Machine{ObjectMeta: metav1.ObjectMeta{Namespace: "ns", Name: "web", UID: "m1"}}
 				if !tc.over {
@@ -218,7 +218,7 @@ func TestAFenceOfTwoCellsNamesTheHostOfEach(t *testing.T) {
 	cellB.Name, cellB.UID = "cell-b", "c2"
 	w.cell.Status.Hosts, cellB.Status.Hosts = []computev1alpha1.CellHost{{Name: "h1", UID: "h1"}}, []computev1alpha1.CellHost{{Name: "h1", UID: "other"}}
 	c := theApiserver(w.cell, cellB, grant)
-	r := &Reconciler{Client: c, APIReader: c}
+	r := &Reconciler{Client: indexed(c), APIReader: c}
 	decision, err := r.decisionFor(t.Context(), w.m, w.a, p, HostCut{}, runtimev1alpha1.FenceReasonCellLost)
 	if err != nil {
 		t.Fatal(err)

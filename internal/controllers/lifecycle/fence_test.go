@@ -361,7 +361,7 @@ func lostCell(n int) (*computev1alpha1.ComputeCell, *runtimev1alpha1.MachineInst
 // lostCellReconciler reads and writes objs.
 func lostCellReconciler(objs ...client.Object) *Reconciler {
 	c := fake.NewClientBuilder().WithScheme(testScheme()).WithObjects(objs...).WithStatusSubresource(&computev1alpha1.Machine{}).Build()
-	return &Reconciler{Client: c, APIReader: c}
+	return &Reconciler{Client: indexed(c), APIReader: c}
 }
 
 // TestCellFenceNamesEveryAddress: the Fence of a Lost cell names all the addresses that the

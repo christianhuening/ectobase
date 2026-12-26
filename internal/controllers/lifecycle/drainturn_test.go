@@ -46,7 +46,7 @@ func newDrained(t *testing.T, names ...string) *drained {
 		objs = append(objs, m, a)
 	}
 	c := fake.NewClientBuilder().WithScheme(testScheme()).WithObjects(objs...).WithStatusSubresource(&computev1alpha1.Machine{}, &runtimev1alpha1.MachineInstance{}).Build()
-	d.Reconciler = &Reconciler{Client: c, APIReader: c, Now: func() time.Time { return d.now }}
+	d.Reconciler = &Reconciler{Client: indexed(c), APIReader: c, Now: func() time.Time { return d.now }}
 	return d
 }
 

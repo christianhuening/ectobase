@@ -376,8 +376,12 @@ func (r *Reconciler) hostCut(ctx context.Context, a *runtimev1alpha1.MachineInst
 	if len(a.Status.HostAddresses) == 0 || a.Spec.CellRef == nil {
 		return cut, nil
 	}
+	inCell, err := notElsewhere(a.Spec.CellRef, cells.Items)
+	if err != nil {
+		return cut, err
+	}
 	instances := &runtimev1alpha1.MachineInstanceList{}
-	if err := r.APIReader.List(ctx, instances); err != nil {
+	if err := r.APIReader.List(ctx, instances, inCell); err != nil {
 		return cut, fmt.Errorf("listing the instances for the host of a Fence: %w", err)
 	}
 	own, foreign := OwnAddresses(a.Status.HostAddresses, on.UID, cells.Items)
@@ -528,7 +532,7 @@ func (r *Reconciler) setRecovery(ctx context.Context, m *computev1alpha1.Machine
 // pass (held). No Fence does.
 func (r *Reconciler) releaseFenced(ctx context.Context, m *computev1alpha1.Machine, deleting bool) (held bool, err error) {
 	fences := &runtimev1alpha1.FenceList{}
-	if err := r.List(ctx, fences, client.InNamespace(m.Namespace), client.MatchingLabels{runtimev1alpha1.LabelMachineUID: string(m.UID)}); err != nil {
+	if err := r.List(ctx, fences, client.InNamespace(m.Namespace), index.MachineUID.Is(string(m.UID))); err != nil {
 		return false, fmt.Errorf("listing fences: %w", err)
 	}
 	for i := range fences.Items {
@@ -551,7 +555,7 @@ func (r *Reconciler) releaseFenced(ctx context.Context, m *computev1alpha1.Machi
 // the Fences. What brings one of them further makes an event.
 func (r *Reconciler) releaseOrphans(ctx context.Context, machine types.NamespacedName, uid types.UID) error {
 	fences := &runtimev1alpha1.FenceList{}
-	if err := r.List(ctx, fences, client.InNamespace(machine.Namespace), client.MatchingLabels{runtimev1alpha1.LabelMachine: machine.Name}); err != nil {
+	if err := r.List(ctx, fences, client.InNamespace(machine.Namespace), index.Machine.Is(machine.Name)); err != nil {
 		return fmt.Errorf("listing fences: %w", err)
 	}
 	for i := range fences.Items {
@@ -609,7 +613,7 @@ func (r *Reconciler) releaseFence(ctx context.Context, m *computev1alpha1.Machin
 			return true, err
 		}
 	}
-	grants, err := r.coveredGrants(ctx, r.Client, m, f)
+	grants, err := coveredGrants(ctx, r.Client, m, f, index.MachineUID.Is(string(m.UID)))
 	if err != nil {
 		return true, err
 	}
@@ -684,7 +688,7 @@ func (r *Reconciler) stillNeeded(ctx context.Context, m *computev1alpha1.Machine
 	if foreign, err := r.endsNone(ctx, r.APIReader, f); err != nil || foreign {
 		return err != nil, err
 	}
-	grants, err := r.coveredGrants(ctx, r.APIReader, m, f)
+	grants, err := coveredGrants(ctx, r.APIReader, m, f, client.MatchingLabels{runtimev1alpha1.LabelMachineUID: string(m.UID)})
 	return len(grants) > 0, err
 }
 
@@ -759,15 +763,15 @@ func refusedFinalizer(err error) bool {
 }
 
 // coveredGrants returns m's grants that f covers (see Covers), as reader
-// lists them, of whichever epoch.
-func (r *Reconciler) coveredGrants(ctx context.Context, reader client.Reader, m *computev1alpha1.Machine, f *runtimev1alpha1.Fence) ([]client.Object, error) {
-	grants, err := listGrants(ctx, reader, m)
+// lists them, of whichever epoch. ofMachine selects those of m: in the cache by the index,
+// past it by the label.
+func coveredGrants(ctx context.Context, reader client.Reader, m *computev1alpha1.Machine, f *runtimev1alpha1.Fence, ofMachine client.ListOption) ([]client.Object, error) {
+	grants, err := listGrants(ctx, reader, m, ofMachine)
 	return slices.DeleteFunc(grants, func(g client.Object) bool { return !Covers(f, g) }), err
 }
 
 // listGrants lists the grants of m, of every epoch, as reader shows them.
-func listGrants(ctx context.Context, reader client.Reader, m *computev1alpha1.Machine) ([]client.Object, error) {
-	ofMachine := client.MatchingLabels{runtimev1alpha1.LabelMachineUID: string(m.UID)}
+func listGrants(ctx context.Context, reader client.Reader, m *computev1alpha1.Machine, ofMachine client.ListOption) ([]client.Object, error) {
 	var grants []client.Object
 	nets := &runtimev1alpha1.NetworkAttachmentList{}
 	if err := reader.List(ctx, nets, client.InNamespace(m.Namespace), ofMachine); err != nil {
@@ -850,8 +854,7 @@ func (r *Reconciler) SetupWithManager(mgr ctrl.Manager) error {
 	if r.Recorder == nil {
 		r.Recorder = mgr.GetEventRecorder(FieldManager)
 	}
-	// Ineligible is the instance controller's, and lists by it.
-	if err := index.Provider.Add(mgr.GetFieldIndexer(), &runtimev1alpha1.HostProviderStatus{}); err != nil {
+	if err := addIndexes(mgr.GetFieldIndexer()); err != nil {
 		return err
 	}
 	toMachine := handler.EnqueueRequestsFromMapFunc(func(_ context.Context, obj client.Object) []reconcile.Request {
@@ -864,20 +867,20 @@ func (r *Reconciler) SetupWithManager(mgr ctrl.Manager) error {
 	// A cell's Machines are those with an instance on it, or a Fence that waits for its word.
 	cellToMachines := handler.EnqueueRequestsFromMapFunc(func(ctx context.Context, obj client.Object) []reconcile.Request {
 		instances := &runtimev1alpha1.MachineInstanceList{}
-		if err := r.List(ctx, instances); err != nil {
+		if err := r.List(ctx, instances, byCell.Is(string(obj.GetUID()))); err != nil {
 			return nil
 		}
 		var reqs []reconcile.Request
 		for i := range instances.Items {
 			inst := &instances.Items[i]
 			name := inst.Labels[runtimev1alpha1.LabelMachine]
-			if inst.Spec.CellRef == nil || inst.Spec.CellRef.UID != obj.GetUID() || name == "" {
+			if name == "" {
 				continue
 			}
 			reqs = append(reqs, reconcile.Request{NamespacedName: types.NamespacedName{Namespace: inst.Namespace, Name: name}})
 		}
 		fences := &runtimev1alpha1.FenceList{}
-		if err := r.List(ctx, fences, client.MatchingLabels{runtimev1alpha1.FenceCellLabel(obj.GetName()): string(obj.GetUID())}); err != nil {
+		if err := r.List(ctx, fences, byCell.Is(string(obj.GetUID()))); err != nil {
 			return reqs
 		}
 		for i := range fences.Items {
