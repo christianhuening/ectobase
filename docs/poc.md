@@ -148,8 +148,9 @@ VMs; in two runs on 2026-12-26 the VM was down for 1.4 s within a cell, and for 
   declares `eri.ectobase.dev/safe-retry` for `Attach`, and the plugin of
   the local ephemeral disks for `Stage`: the computelet repeats such a call if its answer
   was lost, and the answer settles it. The Cloud Hypervisor runtime and the Ceph volume
-  plugin declare it for nothing: such a call to them (for example a
-  `CreateMachine`) keeps the host quarantined until it resolves on its own
+  plugin declare it for nothing: a `CreateMachine`
+  without an answer keeps the host quarantined, and a power-on or an
+  `AttachVolume` holds its VM, until it resolves on its own
   or an operator runs
   `ectobase-computelet journal resolve`
   ([Uncertain operations](operations.md#uncertain-operations-and-foreign-machines)).

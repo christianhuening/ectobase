@@ -1456,9 +1456,10 @@ The computelet's operation journal (`--journal-dir`, default
 `/var/lib/ectobase/computelet/journal`, persistent across reboots and
 initialised once by `ectobase-computelet journal init`) records each such
 call before it is made, and the host's runtime inventory on
-`Host.status.inventory` reports what the runtime holds. An unresolved
-call, or a machine nothing on the record explains, keeps the host
-quarantined until an operator resolves it: see
+`Host.status.inventory` reports what the runtime holds. A machine
+nothing on the record explains keeps the host quarantined until an operator
+removes it. So does an unresolved call that may have made one, until its outcome is
+known; other calls hold only their VM: see
 [Uncertain operations and foreign machines](operations.md#uncertain-operations-and-foreign-machines).
 
 ### Live migration and paused receive

@@ -273,14 +273,17 @@ A host's inventory (`kubectl get host H -o yaml`, `status.inventory`)
 lists what keeps its record's inventory quarantine on:
 
 - `unresolvedOperations`: calls the computelet journalled whose effect is
-  unknown, for example a `CreateMachine` whose answer was lost. Most
+  unknown, for example a `CreateMachine` whose answer was lost. Some of them
+  hold [only their VM](#a-call-that-holds-only-its-vm), and the record stays
+  open. Most
   resolve on their own: a create whose machine the runtime lists, a
   `Migrate` or `CancelMigration` whose attempt a machine of the call's id,
   Machine and epoch reports, in any phase, a `PrepareMigration` whose
   target reports a receive of its attempt, an `AttachVolume` whose volume
   the runtime lists on that machine and an `UpdatePower` that turned a
-  machine on which it lists as on (both only at a runtime that promises
-  safe retry of the call), an attachment released with the same key, and
+  machine on which it lists as on, if it is that machine's only open one (both only
+  at a runtime that promises safe retry of the call), such an `UpdatePower` once a later power-off was
+  answered (the same), an attachment released with the same key, and
   every migration call of a machine once its `DeleteMachine` succeeded. A
   `Promote` of a committed migration that is left open is never
   unresolved: it is repeated until it completes.
@@ -313,6 +316,45 @@ attachment that the host has since this boot, while a call for the same VM is
 uncertain: every pass begins with these, and comes to the uncertain call after
 them. Any other inventory reason, `JournalMissing` included, blocks these
 repeats too.
+
+#### A call that holds only its VM
+
+A call without an answer closes the host only if it may bring something that
+the host's record does not count. The entry names the VM (`machineUID`,
+`epoch`) and, for an `Attach`, the grant copy (`attachment`).
+
+| Call without an answer | Holds | Why |
+|---|---|---|
+| `AttachVolume`, `UpdatePower` (power-on), `Migrate`, `CancelMigration` | its VM, while the record has that VM's entry | It acts on a machine that exists and that the record counts |
+| `Stage` | its VM, the same | The volume belongs to a VM that the record counts |
+| `Attach` | its VM, while the entry also counts that interface | The slot of the interface is taken already |
+| `CreateMachine`, `PrepareMigration` | the host | Each makes a machine, which may be there or not |
+| `Promote`, and any call whose VM has no entry any more | the host | Nothing counts what it may still bring |
+
+Foreign machines and the journal reasons always close the host. So does a
+machine runtime that does not answer at all: the host is not Ready then.
+
+A call that holds only its VM ends without an operator. The computelet repeats
+it where that is safe, or finds its effect in the runtime's list. If the user
+changes the VM meanwhile:
+
+- **Power off:** the computelet sends the power-off even if the machine shows
+  as off, and the VM is reported `Stopped` only after the answer. At a runtime
+  that promises safe retry of `UpdatePower` this ends the open power-on: the
+  runtime ignores a call with a lower generation.
+- **A volume taken away:** the computelet sends `DetachVolume` even if the
+  runtime does not list the volume. At a runtime that does not promise safe retry
+  of `AttachVolume`, the volume stays with the VM until the VM's machine is
+  deleted, since the late call may still plug it in.
+- **Delete or move:** a `DeleteMachine` that was answered ends every open call
+  of that machine.
+
+At a runtime without the promise, an open power-on stays in the list until the
+machine is deleted. It holds nothing but that VM. If it takes effect after the
+power-off, the guest starts and the computelet powers it off again. Its volumes
+are still held by this host then: they are let go only after `DeleteMachine`.
+
+#### Resolve an entry by hand
 
 To resolve an entry the computelet cannot:
 
