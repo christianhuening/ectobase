@@ -18,7 +18,6 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
@@ -39,10 +38,8 @@ import (
 // computelet that runs the executions and lets go of them and of their volumes. The cell's
 // own controllers are not part of it (StartCellControllers). The providers say of
 // every host that has a report of theirs that they are ready for it. Central makes
-// the reports: where its controllers do not run there is none, and no scheduler
-// places an execution. So CellDelegates binds them too, and an instance that only
-// holds a place, unless SchedulerPlaces. No backend is behind it and no VM runs: a
-// state it reports is made up.
+// the reports, and the cell's scheduler places what the host is ready for (RuntimeReady). No
+// backend is behind it and no VM runs: a state it reports is made up.
 type CellDelegates struct {
 	c         client.Client
 	cell      *Cell
@@ -50,7 +47,6 @@ type CellDelegates struct {
 
 	mu     sync.Mutex
 	host   string
-	placed bool // see SchedulerPlaces
 	hold   func(client.Object) bool
 	away   map[string]bool // see Away
 	silent map[string]bool // see Silent
@@ -59,7 +55,7 @@ type CellDelegates struct {
 // StartCellDelegates runs a CellDelegates on cell until the suite, or the
 // spec that started it, ends. The providers that enforce as enforcers serve the
 // cell from now on: central places nothing there that needs another one. The
-// executions stay unbound until RunOn.
+// executions stay unbound until RunOn and RuntimeReady.
 func StartCellDelegates(ctx context.Context, cell *Cell, enforcers ...string) *CellDelegates {
 	c, err := client.New(cell.AdminConfig(), client.Options{Scheme: CellScheme()})
 	gomega.Expect(err).NotTo(gomega.HaveOccurred())
@@ -83,10 +79,8 @@ func StartCellDelegates(ctx context.Context, cell *Cell, enforcers ...string) *C
 }
 
 // RunOn registers Host name, with address, room for resources and the network
-// plugins plugins, keeps its Lease renewed, and binds every execution to it,
-// which then reports Running, or Stopped once it is powered off. Where the cell's
-// scheduler runs, call SchedulerPlaces too: otherwise the scheduler may say first that no
-// host is ready, and the cell gives the Machine back.
+// plugins plugins, and keeps its Lease renewed. An execution that the cell's scheduler binds
+// to it reports Running, or Stopped once it is powered off.
 func (d *CellDelegates) RunOn(ctx context.Context, name, address string, resources corev1.ResourceList, plugins ...string) {
 	host, err := client.New(d.cell.HostConfig(name, net.ParseIP(address)), client.Options{Scheme: CellScheme()})
 	gomega.Expect(err).NotTo(gomega.HaveOccurred())
@@ -108,13 +102,11 @@ func (d *CellDelegates) RunOn(ctx context.Context, name, address string, resourc
 	d.host = name
 }
 
-// SchedulerPlaces leaves the binding to the cell's scheduler, and says that the machine
-// runtime of the host is ready, as its computelet does. It is for a cell whose hosts
-// central makes the providers' reports of. Call it after RunOn, before there is an execution.
+// RuntimeReady says that the machine runtime of the host is ready, as its computelet does:
+// the scheduler places nothing there before. Call it after RunOn.
 // The report is named after the cell, so its broker must have identified it.
-func (d *CellDelegates) SchedulerPlaces(ctx context.Context) {
+func (d *CellDelegates) RuntimeReady(ctx context.Context) {
 	d.mu.Lock()
-	d.placed = true
 	host := d.host
 	d.mu.Unlock()
 	gomega.Expect(retry(ctx, func(ctx context.Context) error {
@@ -271,16 +263,10 @@ func (d *CellDelegates) pass(ctx context.Context) error {
 			did(x, applyutil.DropFinalizer(ctx, d.c, d.c, x, runtimev1alpha1.FinalizerComputelet))
 			continue
 		}
-		if !x.DeletionTimestamp.IsZero() || x.Spec.Role != runtimev1alpha1.RoleExecution && x.Spec.Reservation == nil {
+		if !x.DeletionTimestamp.IsZero() || x.Spec.Role != runtimev1alpha1.RoleExecution || x.Spec.Reservation != nil {
 			continue
 		}
-		held := types.UID("") // of the instance whose place x takes, as it is the first run of its delegation
-		for _, i := range instances.Items {
-			if i.Spec.Reservation != nil && x.Spec.Reservation == nil && i.Spec.HostRef != nil && i.Spec.MachineRef.UID == x.Spec.MachineRef.UID {
-				held = i.UID
-			}
-		}
-		did(x, d.place(ctx, x, held, ready))
+		did(x, d.run(ctx, x, ready))
 	}
 	return errors.Join(errs...)
 }
@@ -355,36 +341,15 @@ func (d *CellDelegates) provider(enforcer string) (client.Client, error) {
 	return client.New(d.cell.ProviderConfig(enforcer), client.Options{Scheme: CellScheme()})
 }
 
-// place binds x to the host, if there is one, once its grants are ready, unless the
-// scheduler does, and reports what it does there. x takes the place that the instance held has, if
-// any.
-func (d *CellDelegates) place(ctx context.Context, x *runtimev1alpha1.MachineInstance, held types.UID, ready map[string]bool) error {
+// run reports what x does on the host, once it is bound there and its grants are ready.
+func (d *CellDelegates) run(ctx context.Context, x *runtimev1alpha1.MachineInstance, ready map[string]bool) error {
 	d.mu.Lock()
-	host, scheduler := d.host, d.placed
+	host := d.host
 	d.mu.Unlock()
-	reserved := x.Spec.Reservation != nil
-	waits := func(grant string) bool { return !reserved && grant != "" && !ready[x.Namespace+"/"+grant] }
-	if host == "" || slices.ContainsFunc(x.Spec.Interfaces, func(i runtimev1alpha1.InstanceInterface) bool { return waits(i.AttachmentName) }) ||
+	waits := func(grant string) bool { return grant != "" && !ready[x.Namespace+"/"+grant] }
+	if x.Spec.HostRef == nil || slices.ContainsFunc(x.Spec.Interfaces, func(i runtimev1alpha1.InstanceInterface) bool { return waits(i.AttachmentName) }) ||
 		slices.ContainsFunc(x.Spec.Volumes, func(v runtimev1alpha1.InstanceVolume) bool { return waits(v.AttachmentName) }) {
 		return nil
-	}
-	if x.Spec.HostRef == nil && scheduler {
-		return nil
-	}
-	if x.Spec.HostRef == nil {
-		entry, _, err := entryOf(ctx, d.c, x)
-		if err != nil {
-			return err
-		}
-		if err := reserve(ctx, d.c, x, host, entry, held); err != nil {
-			return fmt.Errorf("reserving on host %s: %w", host, err)
-		}
-		if err := bindEntry(ctx, d.c, x, host); err != nil {
-			return err
-		}
-	}
-	if reserved {
-		return nil // nothing runs there
 	}
 	state := runtimev1alpha1.InstanceStateRunning
 	if x.Spec.Power == runtimev1alpha1.PowerOff {

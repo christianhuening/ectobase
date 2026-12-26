@@ -52,7 +52,7 @@ func delegatedCell(ctx context.Context, group, name, address string) (cc *comput
 	runs = testenv.StartCellDelegates(ctx, cell, delegatedPlugin, runtimev1alpha1.VolumePoolEnforcer(delegatedPool))
 	runs.RunOn(ctx, name+"-host", address,
 		corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("2"), corev1.ResourceMemory: resource.MustParse("2Gi")}, delegatedPlugin)
-	runs.SchedulerPlaces(ctx)
+	runs.RuntimeReady(ctx)
 	expectPlaceable(name)
 	return cc, runs, stop
 }

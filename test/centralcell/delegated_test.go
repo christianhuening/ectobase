@@ -97,7 +97,7 @@ var _ = Describe("a delegated Machine between central and its cell", Ordered, Co
 			Expect(central.Create(ctx, &r)).To(Succeed())
 			DeferCleanup(func(ctx SpecContext) { Expect(client.IgnoreNotFound(central.Delete(ctx, &r))).To(Succeed()) })
 		}
-		s.runs.SchedulerPlaces(ctx)
+		s.runs.RuntimeReady(ctx)
 		Eventually(func(g Gomega) {
 			l := &runtimev1alpha1.HostProviderStatusList{}
 			g.Expect(s.local.List(ctx, l)).To(Succeed())
