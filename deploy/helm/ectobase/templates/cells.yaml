@@ -44,6 +44,12 @@ rules:
   - apiGroups: ["runtime.ectobase.dev"]
     resources: ["hostproviderstatuses"]
     verbs: ["get", "list", "watch"]
+  - apiGroups: ["runtime.ectobase.dev"]
+    resources: ["fences"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["runtime.ectobase.dev"]
+    resources: ["fences/status"]
+    verbs: ["get", "update", "patch"]
 ---
 # One binding for every cell, to the cells' group. Nothing else may carry
 # that group: nobody approves a certificate with O=ectobase:cells but the

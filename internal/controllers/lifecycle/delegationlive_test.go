@@ -1055,10 +1055,13 @@ var _ = Describe("the live migration of a delegated Machine to another cell", fu
 		It("goes on in the other cell if that had taken over before", func() {
 			ordered()
 			theSource(handover(runtimev1alpha1.HandoverLost, "", "its host is lost"))
-			f := decision()
-			testenv.SetEnforcement(f, poolEnforcer, runtimev1alpha1.FenceEnforcerFailed, runtimev1alpha1.ReasonDelegatedRangeNotCovered+": the range from 1003 is the valid one")
-			Expect(delegates.Provider().Status().Update(ctx, f)).To(Succeed())
+			Eventually(func(g Gomega) {
+				f := fenceOf(g, fenceOfNext)
+				testenv.SetEnforcement(f, poolEnforcer, runtimev1alpha1.FenceEnforcerFailed, runtimev1alpha1.ReasonDelegatedRangeNotCovered+": the range from 1003 is the valid one")
+				g.Expect(delegates.Provider().Status().Update(ctx, f)).To(Succeed())
+			}).Should(Succeed())
 			runsInTheOtherCell()
+			fenceGone(fenceOfNext) // it cut nobody off
 		})
 
 		It("starts anew if the other cell says that it has no guest to go on with", func() {

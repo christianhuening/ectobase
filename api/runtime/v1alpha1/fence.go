@@ -4,11 +4,13 @@
 package v1alpha1
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/types"
 
 	runtimeapi "github.com/ectobase/ectobase/api/runtime"
 )
@@ -63,6 +65,17 @@ const (
 // FenceName is the name of the Fence of an epoch of m.
 func FenceName(m MachineReference, epoch int64) string {
 	return runtimeapi.FenceName(runtimeapi.MachineReference(m), epoch)
+}
+
+// DecisionFenceName is the name of the Fence by which central has a backend say who has m
+// after a live migration to epoch.
+func DecisionFenceName(m MachineReference, epoch int64) string {
+	return runtimeapi.DecisionFenceName(runtimeapi.MachineReference(m), epoch)
+}
+
+// FencedUpTo is the highest epoch of its Machine that f is about.
+func FencedUpTo(f *Fence) int64 {
+	return max(f.Spec.Epoch, f.Spec.BurnedUpToEpoch, f.Spec.DelegatedUpToEpoch)
 }
 
 // HostLetGo reports whether f says, as it is now, that its host is there and has nothing
@@ -132,10 +145,41 @@ func EnforcerStatus(f *Fence, name string) *FenceEnforcerStatus {
 }
 
 // FenceCellLabelPrefix starts the label a Fence carries for each
-// ComputeCell its grants were assigned to (by name): the cells whose instances the
-// Fence fenced find it by it, and its enforcers stay among their providers
+// ComputeCell its grants were assigned to, by name, with the cell's UID as the value: the
+// cells whose instances the Fence fenced find it by it and say on it when they have nothing
+// left (FenceStatus.Cells), and its enforcers stay among their providers
 // until the Fence is gone (design §4.26).
 const FenceCellLabelPrefix = "cell.runtime.ectobase.dev/"
 
 // FenceCellLabel is the label of a Fence of grants assigned to cell.
 func FenceCellLabel(cell string) string { return FenceCellLabelPrefix + cell }
+
+// FenceHostAnnotationPrefix starts the annotation of central's Fence that names, for a cell that
+// the Fence names, the host there that the cell reported last, as "<name>/<uid>". Only that cell
+// can say whether the host was deleted, which leaves nobody to say that it let go.
+const FenceHostAnnotationPrefix = "host.runtime.ectobase.dev/"
+
+// FenceHost is the host of cell that central's Fence f names (FenceHostAnnotationPrefix),
+// "" for none.
+func FenceHost(f *Fence, cell string) (name string, uid types.UID) {
+	name, id, _ := strings.Cut(f.Annotations[FenceHostAnnotationPrefix+cell], "/")
+	return name, types.UID(id)
+}
+
+// FenceCells are the cells that central's Fence f names (FenceCellLabelPrefix), by name.
+func FenceCells(f *Fence) []CellObjectReference {
+	var cells []CellObjectReference
+	for l, uid := range f.Labels {
+		if name, ok := strings.CutPrefix(l, FenceCellLabelPrefix); ok {
+			cells = append(cells, CellObjectReference{Name: name, UID: types.UID(uid)})
+		}
+	}
+	slices.SortFunc(cells, func(a, b CellObjectReference) int { return strings.Compare(a.Name, b.Name) })
+	return cells
+}
+
+// CellLetGo reports whether cell said, of f as it is now, that it has nothing left of what
+// f is about.
+func CellLetGo(f *Fence, cell CellObjectReference) bool {
+	return slices.Contains(f.Status.Cells, FenceCellStatus{Name: cell.Name, UID: cell.UID, ObservedGeneration: f.Generation})
+}

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	metav1ac "k8s.io/client-go/applyconfigurations/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -200,6 +201,25 @@ var _ = Describe("lifecycle controller", func() {
 		return m, grant
 	}
 
+	// lifts has the enforcer of the Fence of name say what stands of it.
+	lifts := func(name string, block runtimev1alpha1.FenceBlock) {
+		GinkgoHelper()
+		Eventually(func(g Gomega) {
+			f := fenceOf(g, name)
+			g.Expect(lifecycle.Complete(f)).To(BeTrue())
+			for i := range f.Status.Enforcers {
+				f.Status.Enforcers[i].Block = block
+			}
+			g.Expect(delegates.Provider().Status().Update(ctx, f)).To(Succeed())
+		}).Should(Succeed())
+	}
+	// liftedOf is the condition Lifted of web's first Fence.
+	liftedOf := func(g Gomega) *metav1.Condition {
+		c := meta.FindStatusCondition(fenceOf(g, "web.e1").Status.Conditions, runtimev1alpha1.ConditionLifted)
+		g.Expect(c).NotTo(BeNil())
+		return c
+	}
+
 	It("releases what a Complete Fence covers before a deleted Machine goes", func() {
 		m, _ := fencedAndWaiting(true)
 		Expect(k8sClient.Delete(ctx, m)).To(Succeed())
@@ -207,8 +227,8 @@ var _ = Describe("lifecycle controller", func() {
 		gone("web", &computev1alpha1.Machine{})
 	})
 
-	// The broker's hold goes with the Fence. The delegation's own goes with the assignment:
-	// once the Machine has another epoch, or is deleted.
+	// The delegation's own hold goes with the assignment: once the Machine has another epoch,
+	// or is deleted.
 	DescribeTable("releases a fenced grant whose Fence was deleted before it", func(then func(m *computev1alpha1.Machine)) {
 		m, grant := fencedAndWaiting(true)
 		Expect(fenceOf(Default, "web.e1").Finalizers).To(ConsistOf(lifecycle.FinalizerRelease), "a Complete Fence is held")
@@ -222,8 +242,8 @@ var _ = Describe("lifecycle controller", func() {
 		Eventually(func(g Gomega) { // the deleted Fence still stands in for the dead cell's release
 			g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(grant), grant)).To(Succeed())
 			g.Expect(grant.Finalizers).To(ConsistOf(runtimev1alpha1.FinalizerDelegation))
+			g.Expect(fenceOf(g, "web.e1").Finalizers).To(ContainElement(lifecycle.FinalizerRelease), "what it covers is there")
 		}).Should(Succeed())
-		fenceGone("web.e1")
 
 		then(m)
 		gone("web.e1.eth0", &runtimev1alpha1.NetworkAttachment{})
@@ -232,10 +252,13 @@ var _ = Describe("lifecycle controller", func() {
 		Entry("and its Machine then", func(m *computev1alpha1.Machine) {
 			Expect(k8sClient.Delete(ctx, m)).To(Succeed())
 			gone("web", &computev1alpha1.Machine{})
+			fenceGone("web.e1") // what stands ends by itself: that is enough once the Machine is gone
 		}),
 		Entry("and its Machine goes on", func(m *computev1alpha1.Machine) {
 			annotate(m, "1")
 			active(1 + w + 1)
+			lifts("web.e1", runtimev1alpha1.FenceBlockLifted)
+			fenceGone("web.e1")
 		}),
 	)
 
@@ -249,25 +272,83 @@ var _ = Describe("lifecycle controller", func() {
 		gone("web", &computev1alpha1.Machine{})
 	})
 
-	It("never holds a deleted Fence when the broker holds nothing it covers", func() {
-		fencedAndWaiting(false)
-		Expect(fenceOf(Default, "web.e1").Finalizers).To(ConsistOf(lifecycle.FinalizerRelease), "a Complete Fence is held")
-		Expect(k8sClient.Delete(ctx, fenceOf(Default, "web.e1"))).To(Succeed())
-		fenceGone("web.e1")
-	})
-
-	It("holds the Fence of a Machine that stays until what it covers is gone after the advance, then keeps it unheld", func() {
+	It("keeps the Fence of a Machine that goes on until nothing stands of it, and says what it waits for", func() {
 		m, _ := fencedAndWaiting(true)
-		Expect(fenceOf(Default, "web.e1").Finalizers).To(ConsistOf(lifecycle.FinalizerRelease), "a Complete Fence is held")
+		lifts("web.e1", runtimev1alpha1.FenceBlockStands)
 
 		annotate(m, "1")
 		active(1 + w + 1)
 		gone("web.e1.eth0", &runtimev1alpha1.NetworkAttachment{})
 		Eventually(func(g Gomega) {
 			f := fenceOf(g, "web.e1")
-			g.Expect(f.Finalizers).To(BeEmpty())
-			g.Expect(f.DeletionTimestamp).To(BeNil(), "the Fence stays for audit")
+			g.Expect(f.Finalizers).To(ConsistOf(lifecycle.FinalizerRelease))
+			g.Expect(liftedOf(g).Reason).To(Equal(runtimev1alpha1.ReasonStands))
+			g.Expect(liftedOf(g).Message).To(And(ContainSubstring("dnet"), ContainSubstring(runtimev1alpha1.AnnotationForceLift+"=1")))
+			g.Expect(meta.FindStatusCondition(f.Status.Conditions, runtimev1alpha1.ConditionHostHealthy)).To(HaveValue(And(
+				HaveField("Status", metav1.ConditionUnknown), HaveField("Reason", runtimev1alpha1.ReasonCellSilent))), "its cell is lost")
 		}).Should(Succeed())
+		Consistently(func(g Gomega) { g.Expect(fenceOf(g, "web.e1").DeletionTimestamp).To(BeNil()) }).WithTimeout(time.Second).Should(Succeed())
+
+		lifts("web.e1", runtimev1alpha1.FenceBlockLifted)
+		fenceGone("web.e1")
+		Eventually(func(g Gomega) {
+			g.Expect(notes(g, lifecycle.ReasonFenceEnded)).To(ConsistOf(ContainSubstring("has ended")))
+		}).Should(Succeed())
+	})
+
+	It("keeps a Fence of which nothing stands while a grant that it covers is there", func() {
+		m, _ := fencedAndWaiting(true)
+		lifts("web.e1", runtimev1alpha1.FenceBlockLifted)
+		Eventually(func(g Gomega) { g.Expect(liftedOf(g).Status).To(Equal(metav1.ConditionTrue)) }).Should(Succeed())
+		Consistently(func(g Gomega) { fenceOf(g, "web.e1") }).WithTimeout(time.Second).Should(Succeed())
+		annotate(m, "1")
+		active(1 + w + 1)
+		fenceGone("web.e1")
+	})
+
+	It("takes an operator's early order to end a Fence, and says who forced it", func() {
+		m, _ := fencedAndWaiting(false)
+		annotate(m, "1")
+		active(1 + w + 1)
+		lifts("web.e1", runtimev1alpha1.FenceBlockStands)
+		Eventually(func(g Gomega) {
+			f := fenceOf(g, "web.e1")
+			metav1.SetMetaDataAnnotation(&f.ObjectMeta, runtimev1alpha1.AnnotationForceLift, "1")
+			g.Expect(k8sClient.Update(ctx, f)).To(Succeed())
+		}).Should(Succeed())
+		Expect(k8sClient.Delete(ctx, fenceOf(Default, "web.e1"))).To(Succeed())
+		Eventually(func(g Gomega) {
+			g.Expect(liftedOf(g).Message).To(ContainSubstring("The end is forced"))
+		}).Should(Succeed())
+		lifts("web.e1", runtimev1alpha1.FenceBlockLifted)
+		fenceGone("web.e1")
+		Eventually(func(g Gomega) {
+			g.Expect(notes(g, lifecycle.ReasonFenceEnded)).To(ConsistOf(ContainSubstring("forced it")))
+		}).Should(Succeed())
+	})
+
+	It("tells the providers that the host let go once its cell says that nothing is left there", func() {
+		m, _ := fencedAndWaiting(false)
+		annotate(m, "1")
+		active(1 + w + 1)
+		Eventually(func(g Gomega) {
+			f := fenceOf(g, "web.e1")
+			cells := runtimev1alpha1.FenceCells(f)
+			g.Expect(cells).To(HaveLen(1))
+			f.Status.Cells = []runtimev1alpha1.FenceCellStatus{{Name: cells[0].Name, UID: cells[0].UID, ObservedGeneration: f.Generation}}
+			g.Expect(k8sClient.Status().Update(ctx, f)).To(Succeed())
+		}).Should(Succeed())
+		Eventually(func(g Gomega) { g.Expect(runtimev1alpha1.HostLetGo(fenceOf(g, "web.e1"))).To(BeTrue()) }).Should(Succeed())
+	})
+
+	It("lets go of a Machine at once, and of its Fence only once what stands of it is lifted", func() {
+		m, _ := fencedAndWaiting(true)
+		lifts("web.e1", runtimev1alpha1.FenceBlockStands)
+		Expect(k8sClient.Delete(ctx, m)).To(Succeed())
+		gone("web", &computev1alpha1.Machine{})
+		Consistently(func(g Gomega) { fenceOf(g, "web.e1") }).WithTimeout(time.Second).Should(Succeed())
+		lifts("web.e1", runtimev1alpha1.FenceBlockEndsByItself)
+		fenceGone("web.e1")
 	})
 
 	It("recovers on the operator's annotation, and only from the epoch it names", func() {

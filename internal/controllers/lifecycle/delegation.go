@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -182,7 +183,7 @@ func (r *Reconciler) endReason(ctx context.Context, m *computev1alpha1.Machine, 
 	if RecoveryAsked(m) && a.Spec.Epoch == m.Status.Epoch {
 		return EndingManual, "", nil
 	}
-	f, err := r.rangeFence(ctx, m, a, false)
+	f, err := r.fencePastCache(ctx, m, a.Spec.Epoch)
 	if err != nil && !errors.Is(err, errForeignFence) {
 		return "", "", err
 	}
@@ -344,7 +345,7 @@ func (r *Reconciler) writeRevoked(ctx context.Context, a, live *runtimev1alpha1.
 // goes by the record: only a Complete Fence of this assignment that names
 // every entry, up to its end or above, counts.
 func (r *Reconciler) endByFence(ctx context.Context, m *computev1alpha1.Machine, a *runtimev1alpha1.MachineInstance) (endState, error) {
-	f, err := r.rangeFence(ctx, m, a, true)
+	f, err := r.fencePastCache(ctx, m, a.Spec.Epoch)
 	if err == nil && f == nil {
 		f, err = r.createDelegationFence(ctx, m, a)
 	}
@@ -401,8 +402,17 @@ func awaitsEnd(err error) (endState, bool) {
 // is none, and errForeignFence if the name is taken by a Fence that is not of
 // this Machine (its machineRef UID) and this epoch.
 func (r *Reconciler) fencePastCache(ctx context.Context, m *computev1alpha1.Machine, epoch int64) (*runtimev1alpha1.Fence, error) {
+	return r.namedFence(ctx, m, epoch, FenceName(m, epoch))
+}
+
+// decisionPastCache is fencePastCache for the Fence of decide.
+func (r *Reconciler) decisionPastCache(ctx context.Context, m *computev1alpha1.Machine, epoch int64) (*runtimev1alpha1.Fence, error) {
+	return r.namedFence(ctx, m, epoch, runtimev1alpha1.DecisionFenceName(runtimev1alpha1.MachineReference{Name: m.Name, UID: m.UID}, epoch))
+}
+
+func (r *Reconciler) namedFence(ctx context.Context, m *computev1alpha1.Machine, epoch int64, name string) (*runtimev1alpha1.Fence, error) {
 	f := &runtimev1alpha1.Fence{}
-	if err := r.APIReader.Get(ctx, client.ObjectKey{Namespace: m.Namespace, Name: FenceName(m, epoch)}, f); err != nil {
+	if err := r.APIReader.Get(ctx, client.ObjectKey{Namespace: m.Namespace, Name: name}, f); err != nil {
 		if apierrors.IsNotFound(err) {
 			return nil, nil
 		}
@@ -576,7 +586,8 @@ func withPrepared(a *runtimev1alpha1.MachineInstance, prepared []*runtimev1alpha
 // assignment a: a copy of its frozen record, for its whole range, with the
 // reason of its Revoking. cut is what it says of the lost host or hosts. A record without
 // an entry makes a Fence without an enforcer. It ends the ranges of prepared as well
-// (preparedFor), each volume and interface up to the end of its own.
+// (preparedFor), each volume and interface up to the end of its own. It names each of their
+// cells, and the host that each reported last (nameCells).
 func DelegationFenceFor(m *computev1alpha1.Machine, a *runtimev1alpha1.MachineInstance, cut HostCut, prepared ...*runtimev1alpha1.MachineInstance) *runtimev1alpha1.Fence {
 	enforcers := sets.New[string]()
 	record, upTo := withPrepared(a, prepared)
@@ -603,9 +614,8 @@ func DelegationFenceFor(m *computev1alpha1.Machine, a *runtimev1alpha1.MachineIn
 		runtimev1alpha1.LabelMachine:    m.Name,
 		runtimev1alpha1.LabelEpoch:      strconv.FormatInt(a.Spec.Epoch, 10),
 	}
-	if a.Spec.CellRef != nil {
-		labels[runtimev1alpha1.FenceCellLabel(a.Spec.CellRef.Name)] = ""
-	}
+	cells, hosts := nameCells(append([]*runtimev1alpha1.MachineInstance{a}, prepared...)...)
+	maps.Copy(labels, cells)
 	owner := metav1.OwnerReference{APIVersion: computev1alpha1.SchemeGroupVersion.String(), Kind: "Machine", Name: m.Name, UID: m.UID}
 	if m.ResourceVersion == "" {
 		// The Machine is gone: owned by it, the Fence would be collected.
@@ -615,7 +625,7 @@ func DelegationFenceFor(m *computev1alpha1.Machine, a *runtimev1alpha1.MachineIn
 		ObjectMeta: metav1.ObjectMeta{Namespace: a.Namespace, Name: FenceName(m, a.Spec.Epoch), Labels: labels, OwnerReferences: []metav1.OwnerReference{owner},
 			// It must outlast its own deletion, a namespace's say: gone before
 			// it is Complete, its enforcers would take it back.
-			Finalizers: []string{FinalizerRelease}},
+			Finalizers: []string{FinalizerRelease}, Annotations: hosts},
 		Spec: runtimev1alpha1.FenceSpec{
 			MachineRef:         runtimev1alpha1.MachineReference{Name: m.Name, UID: m.UID},
 			Epoch:              a.Spec.Epoch,

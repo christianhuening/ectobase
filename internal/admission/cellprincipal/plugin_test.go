@@ -437,6 +437,66 @@ func TestGrants(t *testing.T) {
 	}
 }
 
+// TestFenceStatus: a cell says of a Complete Fence, as it is now, that nothing of it is left
+// there, and nothing else: the providers lift a block on that word.
+func TestFenceStatus(t *testing.T) {
+	p := plugin(valid)
+	said := func(name string, uid types.UID, generation int64) func(*runtimeapi.Fence) {
+		return func(f *runtimeapi.Fence) {
+			f.Status.Cells = append(f.Status.Cells, runtimeapi.FenceCellStatus{Name: name, UID: uid, ObservedGeneration: generation})
+		}
+	}
+	other := said("cell-b", "c2", 2)
+	for name, tc := range map[string]struct {
+		before, write func(*runtimeapi.Fence)
+		sub           string
+		ok            bool
+	}{
+		"its word":                          {write: said("cell-a", "c1", 2), ok: true},
+		"beside another cell's":             {before: other, write: said("cell-a", "c1", 2), ok: true},
+		"again, since the Fence is deleted": {before: said("cell-a", "c1", 1), write: func(f *runtimeapi.Fence) { f.Status.Cells[0].ObservedGeneration = 2 }, ok: true},
+		"of a Fence that is not Complete":   {before: func(f *runtimeapi.Fence) { f.Status.Conditions = nil }, write: said("cell-a", "c1", 2)},
+		"of the Fence as it was":            {write: said("cell-a", "c1", 1)},
+		"of the Fence as it will be":        {write: said("cell-a", "c1", 3)},
+		"as an earlier cell of the name":    {write: said("cell-a", "c0", 2)},
+		"for another cell":                  {write: other},
+		"for another cell, too":             {write: func(f *runtimeapi.Fence) { said("cell-a", "c1", 2)(f); other(f) }},
+		"it takes it back":                  {before: said("cell-a", "c1", 2), write: func(f *runtimeapi.Fence) { f.Status.Cells = nil }},
+		"it takes another cell's":           {before: other, write: func(f *runtimeapi.Fence) { f.Status.Cells = nil; said("cell-a", "c1", 2)(f) }},
+		"it says too that the host let go": {write: func(f *runtimeapi.Fence) {
+			said("cell-a", "c1", 2)(f)
+			f.Status.Conditions = append(f.Status.Conditions, metav1.Condition{Type: runtimev1alpha1.ConditionHostHealthy, Status: metav1.ConditionTrue})
+		}},
+		"it says too what an enforcer lifted": {write: func(f *runtimeapi.Fence) {
+			said("cell-a", "c1", 2)(f)
+			f.Status.Enforcers = append(f.Status.Enforcers, runtimeapi.FenceEnforcerStatus{Name: "evpn", Block: runtimeapi.FenceBlockLifted})
+		}},
+		"its annotations with it": {write: func(f *runtimeapi.Fence) {
+			said("cell-a", "c1", 2)(f)
+			f.Annotations = map[string]string{runtimev1alpha1.AnnotationForceLift: "1"}
+		}},
+		"its spec": {write: func(f *runtimeapi.Fence) { f.Spec.Epoch = 9 }, sub: "none"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			old := &runtimeapi.Fence{TypeMeta: metav1.TypeMeta{APIVersion: runtimeapi.SchemeGroupVersion.String(), Kind: "Fence"},
+				ObjectMeta: metav1.ObjectMeta{Namespace: "t", Name: "web.e1.m", UID: "f1", Generation: 2, ResourceVersion: "5"}}
+			old.Status.Conditions = []metav1.Condition{{Type: runtimev1alpha1.ConditionComplete, Status: metav1.ConditionTrue}}
+			if tc.before != nil {
+				tc.before(old)
+			}
+			cur := old.DeepCopy()
+			tc.write(cur)
+			sub := "status"
+			if tc.sub != "" {
+				sub = ""
+			}
+			if err := validate(p, attrs(cellA, sub, cur, old)); (err == nil) != tc.ok {
+				t.Fatalf("err %v, want admitted %v", err, tc.ok)
+			}
+		})
+	}
+}
+
 func TestManagedFields(t *testing.T) {
 	p := plugin(valid)
 	entry := func(manager, sub, fields string) metav1.ManagedFieldsEntry {

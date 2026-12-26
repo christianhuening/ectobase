@@ -11,6 +11,8 @@ import (
 	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apimachinery/pkg/selection"
+	utilruntime "k8s.io/apimachinery/pkg/util/runtime"
 	"k8s.io/client-go/discovery"
 	"k8s.io/client-go/rest"
 	"sigs.k8s.io/controller-runtime/pkg/cache"
@@ -25,16 +27,20 @@ import (
 // CentralCacheOptions scopes the central cache to cell, by
 // the selectors central's authorizer accepts from the cell's principal
 // (spec §3.4; plan A D-A10): its ComputeCell by metadata.name, the runtime
-// objects placed on it by the cell label (Equals, never "in"). MachineClasses, which every cell reads, are cached
+// objects placed on it by the cell label (Equals, never "in"), the Fences by the label
+// that names it (Exists). MachineClasses, which every cell reads, are cached
 // in full; the broker caches nothing else.
 func CentralCacheOptions(cell string) cache.Options {
 	onCell := labels.SelectorFromSet(labels.Set{runtimev1alpha1.LabelCell: cell})
+	names, err := labels.NewRequirement(runtimev1alpha1.FenceCellLabel(cell), selection.Exists, nil)
+	utilruntime.Must(err) // of a ComputeCell's name, which is a DNS label
 	return cache.Options{NewInformer: informer.Of("central"), ByObject: map[client.Object]cache.ByObject{
 		&computev1alpha1.ComputeCell{}:        {Field: fields.OneTermEqualSelector("metadata.name", cell)},
 		&runtimev1alpha1.MachineInstance{}:    {Label: onCell},
 		&runtimev1alpha1.NetworkAttachment{}:  {Label: onCell},
 		&runtimev1alpha1.VolumeAttachment{}:   {Label: onCell},
 		&runtimev1alpha1.HostProviderStatus{}: {Label: onCell},
+		&runtimev1alpha1.Fence{}:              {Label: labels.NewSelector().Add(*names)},
 	}}
 }
 

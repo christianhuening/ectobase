@@ -6,6 +6,7 @@ package runtime
 import (
 	"context"
 	"maps"
+	"slices"
 	"testing"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -500,6 +501,17 @@ func TestFenceName(t *testing.T) {
 	}
 	if got, want := FenceName(MachineReference{Name: "web", UID: "machine-1"}, 1), "web.e1.machine"; got != want {
 		t.Errorf("FenceName = %s, want %s", got, want)
+	}
+	// The one that decides who has the Machine stands beside the one that ends the range from
+	// that epoch, so only it, which is of no assignment, may have the other name.
+	decides := validFence()
+	decides.Name = DecisionFenceName(decides.Spec.MachineRef, decides.Spec.Epoch)
+	if errs := decides.Validate(t.Context()); len(errs) != 0 {
+		t.Errorf("the name of the Fence that decides: %v", errs)
+	}
+	decides.Spec.AssignmentRef = &AssignmentReference{Name: "web.e1", UID: "a-uid"}
+	if errs := decides.Validate(t.Context()); !slices.ContainsFunc(errs, func(e *field.Error) bool { return e.Field == "metadata.name" }) {
+		t.Errorf("the Fence of an assignment under the name of the one that decides: %v", errs)
 	}
 	other := validFence()
 	other.Spec.MachineRef.UID, other.Spec.Network.MachineUID = "n-uid", "n-uid"

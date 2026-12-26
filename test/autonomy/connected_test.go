@@ -41,7 +41,7 @@ const (
 )
 
 var _ = Describe("a delegated Machine while central is connected", func() {
-	// replaced checks that central ended the first assignment with one Fence and
+	// replaced checks that central ended the first assignment with one Fence (recover) and
 	// that the Machine runs under the next one, and returns where.
 	replaced := func(ctx context.Context, m *machine) *placement {
 		GinkgoHelper()
@@ -51,7 +51,7 @@ var _ = Describe("a delegated Machine while central is connected", func() {
 			g.Expect(central.Get(ctx, client.ObjectKeyFromObject(m.Machine), got)).To(Succeed())
 			g.Expect(got.Status.Epoch).To(Equal(nextAssigned))
 			g.Expect(got.Status.Host).To(Equal(p.name))
-			fences := central.fences(ctx, g, m)
+			fences := m.fencesMade()
 			g.Expect(fences).To(HaveLen(1))
 			g.Expect(fences[0].Spec.Epoch).To(Equal(assigned))
 			g.Expect(fences[0].Spec.DelegatedUpToEpoch).To(Equal(lastLocal))
@@ -246,10 +246,18 @@ var _ = Describe("a delegated Machine while central is connected", func() {
 			return r.GetSubject().GetMachineId() == string(m.UID)
 		})).NotTo(BeEmpty(), "and at the network")
 		old.refused(ctx, eristatus.ReasonDelegatedToAnother)
+		Expect(volumes.StandingHostAddresses(m.volume)).To(Equal(old.opts.StorageAddresses))
+		Consistently(func(g Gomega) { g.Expect(central.fences(ctx, g, m)).To(HaveLen(1)) }).WithTimeout(settle).Should(Succeed(), "nobody knows that the host let go")
 
+		By("the hosts coming back: the cell tells central once nothing is left there, and the block goes, and then the Fence")
 		for _, h := range append(away, old.host) {
 			h.back(ctx)
 		}
+		Eventually(func(g Gomega) {
+			g.Expect(central.fences(ctx, g, m)).To(BeEmpty())
+			g.Expect(volumes.StandingHostAddresses(m.volume)).To(BeEmpty())
+		}).WithTimeout(recoveryTimeout).Should(Succeed())
+		old.refused(ctx, eristatus.ReasonDelegatedToAnother)
 		m.remove(ctx)
 	})
 
@@ -277,7 +285,7 @@ var _ = Describe("a delegated Machine while central is connected", func() {
 		By("the operator having central recover the Machine")
 		m.recover(ctx, assigned)
 		Eventually(func(g Gomega) {
-			g.Expect(central.fences(ctx, g, m)).To(ConsistOf(Satisfy(func(f runtimev1alpha1.Fence) bool { return lifecycle.Complete(&f) })))
+			g.Expect(m.fencesMade()).To(ConsistOf(Satisfy(func(f runtimev1alpha1.Fence) bool { return lifecycle.Complete(&f) })))
 		}).WithTimeout(recoveryTimeout).Should(Succeed())
 
 		By("the call of the revoked epoch arriving late")
@@ -323,7 +331,7 @@ var _ = Describe("a delegated Machine while central is connected", func() {
 		By("the network backend coming back")
 		network.FailCall("Fence", m.nic(), nil)
 		replaced(ctx, m)
-		Expect(central.fences(ctx, Default, m)[0].UID).To(Equal(fence[0].UID))
+		Expect(m.fencesMade()[0].UID).To(Equal(fence[0].UID))
 		m.remove(ctx)
 	})
 
@@ -364,12 +372,12 @@ var _ = Describe("a delegated Machine while central is connected", func() {
 		Expect(eristatus.Reason(err)).To(Equal(eristatus.ReasonDelegatedRangeExceeded), "%v", err)
 
 		By("its host being lost")
-		fences := m.cellFences(ctx, Default)
+		Eventually(func(g Gomega) { g.Expect(m.cellFences(ctx, g)).To(BeEmpty()) }).Should(Succeed(), "the host of the epoch before let go")
 		last.lose()
 		Eventually(func(g Gomega) { g.Expect(last.lost(ctx, g)).To(BeTrue()) }).WithTimeout(recoveryTimeout).Should(Succeed())
 		Consistently(func(g Gomega) {
 			g.Expect(m.epoch(ctx, g)).To(Equal(lastLocal))
-			g.Expect(m.cellFences(ctx, g)).To(Equal(fences))
+			g.Expect(m.cellFences(ctx, g)).To(BeEmpty())
 			usedUp(g)
 		}).WithTimeout(settle).Should(Succeed())
 

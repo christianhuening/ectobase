@@ -26,6 +26,15 @@ func LabelSelects(a authorizer.Attributes, key, value string) bool {
 	})
 }
 
+// LabelExists reports whether the request's label selector requires that key exists.
+func LabelExists(a authorizer.Attributes, key string) bool {
+	reqs, err := a.GetLabelSelector()
+	if err != nil {
+		return false
+	}
+	return slices.ContainsFunc(reqs, func(r labels.Requirement) bool { return r.Key() == key && r.Operator() == selection.Exists })
+}
+
 // FieldSelects is LabelSelects for a field selector.
 func FieldSelects(a authorizer.Attributes, field, value string) bool {
 	reqs, err := a.GetFieldSelector()

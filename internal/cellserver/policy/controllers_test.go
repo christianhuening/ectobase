@@ -121,7 +121,8 @@ func TestControllersMatrix(t *testing.T) {
 		{r(b, "delete", rt, "cellidentities", "", "", "local"), deny},
 		// The broker: nothing else.
 		{r(b, "get", "", "secrets", "", "t", "s"), deny},
-		{r(b, "list", rt, "fences", "", "", ""), deny},
+		{r(b, "list", rt, "fences", "", "", ""), allow}, // a host that was deleted is on them alone
+		{r(b, "update", rt, "fences", "", "t", "f"), deny},
 		{r(b, "create", rt, "fences", "", "t", ""), deny},
 		{r(b, "delete", rt, "fences", "", "t", "f"), deny},
 		{r(b, "patch", rt, "fences", "status", "t", "f"), deny},

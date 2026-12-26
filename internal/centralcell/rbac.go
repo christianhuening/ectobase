@@ -28,5 +28,7 @@ func ClusterRoleRules() []rbacv1.PolicyRule {
 		{APIGroups: []string{rt}, Resources: []string{"networkattachments", "volumeattachments"}, Verbs: []string{"get", "list", "watch", "update", "patch"}},
 		{APIGroups: []string{rt}, Resources: []string{"machineinstances/status"}, Verbs: []string{"get", "update", "patch"}},
 		{APIGroups: []string{rt}, Resources: []string{"hostproviderstatuses"}, Verbs: read},
+		{APIGroups: []string{rt}, Resources: []string{"fences"}, Verbs: read},
+		{APIGroups: []string{rt}, Resources: []string{"fences/status"}, Verbs: []string{"get", "update", "patch"}},
 	}
 }

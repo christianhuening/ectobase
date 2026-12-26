@@ -106,6 +106,13 @@ func scopeRule(s Scope, a authorizer.Attributes) bool {
 			case sub == "" && collection:
 				return fieldallow.LabelSelects(a, runtimev1alpha1.LabelCell, s.Cell)
 			}
+		case "fences": // those that name the cell, read; that it has nothing left, written
+			switch {
+			case sub == "" && read, sub == "status" && (read || write):
+				return true
+			case sub == "" && collection:
+				return fieldallow.LabelExists(a, runtimev1alpha1.FenceCellLabel(s.Cell))
+			}
 		case "hostproviderstatuses": // central's reports of the cell's hosts, read only (design §4.26)
 			switch {
 			case sub == "" && read:

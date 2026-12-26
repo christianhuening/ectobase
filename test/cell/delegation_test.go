@@ -519,9 +519,10 @@ var _ = Describe("a delegated Machine in its cell (M5 contracts, sections 5 to 7
 		for who, c := range everyone {
 			notAllowed(c.Delete(ctx, f.DeepCopy()), who+" deletes the Fence")
 		}
-		for _, c := range []client.Client{d.broker, d.scheduler, computelet} {
+		for _, c := range []client.Client{d.scheduler, computelet} {
 			notAllowed(c.Get(ctx, client.ObjectKeyFromObject(f), &runtimev1alpha1.Fence{}), "reads the Fence")
 		}
+		Expect(d.broker.Get(ctx, client.ObjectKeyFromObject(f), &runtimev1alpha1.Fence{})).To(Succeed(), "it tells central whether the host let go")
 
 		By("an enforcer's entry: its own, and Enforced for good")
 		refused(d.report(ctx, d.manager, f, ssd, runtimev1alpha1.FenceEnforcerEnforced), "each enforcer reports its own entry")

@@ -49,6 +49,13 @@ func FenceName(m MachineReference, epoch int64) string {
 	return fmt.Sprintf("%s.e%d.%s", m.Name, epoch, strings.Trim(uid[:min(len(uid), 8)], "-."))
 }
 
+// DecisionFenceName is the name of the Fence by which central has a backend say who has m
+// after a live migration to epoch. It is of no assignment, and may still stand when that
+// epoch's range needs a Fence of its own.
+func DecisionFenceName(m MachineReference, epoch int64) string {
+	return FenceName(m, epoch) + "-decides"
+}
+
 // FenceSpec lists what to cut off at the shared backends for one epoch of
 // one Machine. It is immutable, but that HostExclusionRequired and CellLost may be
 // set later.

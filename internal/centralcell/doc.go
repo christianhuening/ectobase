@@ -4,8 +4,8 @@
 // Package centralcell is central's isolation of cell principals
 // (cell-controllers spec §3.4, §12): a cell's broker authenticates to
 // central with a certificate for the name computev1alpha1.CellUserName and may
-// read and write only its own ComputeCell and the instances and grants assigned
-// to it (by name and UID).
+// read and write only its own ComputeCell, the instances and grants assigned
+// to it, and the Fences that name it (by name and UID).
 //
 // Every decision is on fenced state: a fence.Follower follows every
 // ComputeCell from central's etcd (CellSource) and revokes a cell, at the

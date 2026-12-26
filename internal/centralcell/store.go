@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -15,8 +16,10 @@ import (
 	"k8s.io/apimachinery/pkg/api/meta"
 	metainternalversion "k8s.io/apimachinery/pkg/apis/meta/internalversion"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apimachinery/pkg/selection"
 	utilruntime "k8s.io/apimachinery/pkg/util/runtime"
 	"k8s.io/apimachinery/pkg/watch"
 	genericapirequest "k8s.io/apiserver/pkg/endpoints/request"
@@ -46,6 +49,9 @@ const (
 	// kindReport: a HostProviderStatus central made for the cell's hosts,
 	// labelled with its cell's name; read only (design §4.26).
 	kindReport
+	// kindFence: a Fence of an assignment that is or was the cell's, which names the cell
+	// by a label with its UID (FenceCellLabel). The cell says on it that it has nothing left.
+	kindFence
 )
 
 // kinds are the covered resources, by group. Any other resource of these
@@ -54,7 +60,7 @@ const (
 var kinds = map[string]map[string]kind{
 	computev1alpha1.SchemeGroupVersion.Group: {"computecells": kindCell, "machineclasses": kindClass},
 	runtimev1alpha1.SchemeGroupVersion.Group: {"machineinstances": kindInstance, "networkattachments": kindNetwork, "volumeattachments": kindVolume,
-		"hostproviderstatuses": kindReport},
+		"hostproviderstatuses": kindReport, "fences": kindFence},
 }
 
 // judged reports whether k's objects are judged by their assignment (Judge).
@@ -325,7 +331,7 @@ func (s *Store) ownName(scope Scope) string {
 
 // own reports whether obj, of kindCell, is the principal's own cell (by
 // name and by the UID the classification knows: a cell recreated since is
-// not), or, of kindReport, a report of its hosts.
+// not), or, of kindReport, a report of its hosts, or, of kindFence, one that names it.
 func (s *Store) own(scope Scope, obj runtime.Object) bool {
 	m, err := meta.Accessor(obj)
 	if err != nil {
@@ -338,6 +344,8 @@ func (s *Store) own(scope Scope, obj runtime.Object) bool {
 		// Central labels a report with the name of the cell whose host it
 		// is; the label is central's (no cell writes a report).
 		return m.GetLabels()[runtimev1alpha1.LabelCell] == scope.Cell
+	case kindFence:
+		return m.GetLabels()[runtimev1alpha1.FenceCellLabel(scope.Cell)] == string(scope.CellUID)
 	}
 	return true
 }
@@ -412,7 +420,7 @@ func (s *Store) Get(ctx context.Context, name string, opts *metav1.GetOptions) (
 
 // requireSelector: a principal's list or watch selects exactly its own
 // objects (refused, not filtered, otherwise): its cell by metadata.name,
-// the runtime objects by its cell label. Classes are
+// the runtime objects by its cell label, the Fences by the label that names it. Classes are
 // listed whole.
 func (s *Store) requireSelector(cell string, scope Scope, o *metainternalversion.ListOptions) error {
 	switch s.kind {
@@ -426,6 +434,16 @@ func (s *Store) requireSelector(cell string, scope Scope, o *metainternalversion
 			}
 		}
 		return apierrors.NewForbidden(s.DefaultQualifiedResource, "", fmt.Errorf("cell %s lists and watches only with fieldSelector metadata.name=%s", cell, own))
+	case kindFence:
+		label := runtimev1alpha1.FenceCellLabel(scope.Cell)
+		if o != nil && o.LabelSelector != nil {
+			if reqs, ok := o.LabelSelector.Requirements(); ok && slices.ContainsFunc(reqs, func(r labels.Requirement) bool {
+				return r.Key() == label && r.Operator() == selection.Exists
+			}) {
+				return nil
+			}
+		}
+		return apierrors.NewForbidden(s.DefaultQualifiedResource, "", fmt.Errorf("cell %s lists and watches only with labelSelector %s", cell, label))
 	}
 	if o != nil && o.LabelSelector != nil {
 		if v, ok := o.LabelSelector.RequiresExactMatch(runtimev1alpha1.LabelCell); ok && v == scope.Cell {
@@ -613,11 +631,11 @@ func (s *Store) judgeEventWith(ctx context.Context, scope Scope, t watch.EventTy
 }
 
 // writable reports whether a principal may write this path: its cell's
-// status, and the instances and grants (main: the broker's
+// status, that of a Fence that names it, and the instances and grants (main: the broker's
 // finalizer; status: what it reflects).
 func (s *Store) writable() bool {
 	switch s.kind {
-	case kindCell:
+	case kindCell, kindFence:
 		return s.sub == "status"
 	case kindInstance, kindNetwork, kindVolume:
 		return s.sub == "" || s.sub == "status"

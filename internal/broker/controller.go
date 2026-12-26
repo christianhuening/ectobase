@@ -78,16 +78,26 @@ type Reconciler struct {
 // restore barrier is being established.
 const restoreWait = 5 * time.Second
 
+// restoring is how long to wait while the barrier of the cell's configuration is being
+// established, 0 if it is not.
+func restoring(ctx context.Context, config func(context.Context) (runtimev1alpha1.CellConfigurationSpec, error)) (time.Duration, error) {
+	if config == nil {
+		return 0, nil
+	}
+	cfg, err := config(ctx)
+	switch {
+	case errors.Is(err, cellconfig.ErrMissing):
+	case err != nil:
+		return 0, err
+	case cfg.Restore != nil && cfg.Restore.Phase == runtimev1alpha1.CellRestoreEstablishing:
+		return restoreWait, nil
+	}
+	return 0, nil
+}
+
 func (r *Reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
-	if r.Config != nil {
-		cfg, err := r.Config(ctx)
-		switch {
-		case errors.Is(err, cellconfig.ErrMissing):
-		case err != nil:
-			return ctrl.Result{}, err
-		case cfg.Restore != nil && cfg.Restore.Phase == runtimev1alpha1.CellRestoreEstablishing:
-			return ctrl.Result{RequeueAfter: restoreWait}, nil
-		}
+	if wait, err := restoring(ctx, r.Config); err != nil || wait > 0 {
+		return ctrl.Result{RequeueAfter: wait}, err
 	}
 	wait, err := r.deliver(ctx, req)
 	if err != nil {

@@ -34,6 +34,10 @@ const MigrationFieldManager = "ectobase-lifecycle-migration"
 // RescheduleFieldManager owns Machine.status.reschedule.
 const RescheduleFieldManager = FieldManager + "-reschedule"
 
+// ReasonFenceEnded is the reason of the event of a Machine whose Fence went, as nothing
+// stands of it any more. It says who forced that, if somebody did.
+const ReasonFenceEnded = "FenceEnded"
+
 // ReasonSharedHostAddresses is the reason of the Warning event the lifecycle
 // controller records on a Machine when the HostLost or CellLost Fence it
 // creates leaves out addresses of the lost host that a host which is not lost

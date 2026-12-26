@@ -155,6 +155,12 @@ rules:
   - apiGroups: ["runtime.ectobase.dev"]
     resources: ["hostproviderstatuses"]
     verbs: ["get", "list", "watch"]
+  - apiGroups: ["runtime.ectobase.dev"]
+    resources: ["fences"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["runtime.ectobase.dev"]
+    resources: ["fences/status"]
+    verbs: ["get", "update", "patch"]
 
 ---
 # Source: ectobase/templates/cells.yaml

@@ -344,7 +344,7 @@ var _ = Describe("a live migration inside the cell", func() {
 
 		By("one Fence in central, up to the end of the range, that both are behind")
 		f, end := &runtimev1alpha1.Fence{}, recoveredEpoch-1
-		Expect(fenceAt(central, assignmentKey(m), f)).To(Succeed())
+		Eventually(func() error { return fenceOnce(central, assignmentKey(m), f) }).Should(Succeed())
 		Expect(f.Spec.Reason).To(Equal(runtimev1alpha1.FenceReasonManual))
 		Expect(lifecycle.Complete(f)).To(BeTrue())
 		Expect(f.Spec.Network).NotTo(BeNil())

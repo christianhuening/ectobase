@@ -191,6 +191,15 @@ func Assemble(mgr ctrl.Manager, c Config) (*RegistrationLoop, error) {
 			}).SetupWithManager(to, cc); err != nil {
 				return nil, fmt.Errorf("setting up the report reflector: %w", err)
 			}
+			if err := (&FenceReporter{
+				Central:    cc.GetClient(),
+				Pool:       mgr.GetClient(),
+				PoolReader: mgr.GetAPIReader(),
+				CellName:   c.Cell,
+				Config:     cellConfig.Get,
+			}).SetupWithManager(to, cc); err != nil {
+				return nil, fmt.Errorf("setting up the fence reporter: %w", err)
+			}
 			if err := (&CapacityReporter{
 				Central:        cc.GetClient(),
 				Pool:           mgr.GetClient(),

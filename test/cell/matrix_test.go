@@ -176,6 +176,10 @@ var _ = Describe("the cell's permission matrix (cell-controllers spec §5.3)", f
 				{verb: "patch", resource: "volumeattachments", sub: "status", ns: ns, name: "x"},
 				{verb: "list", resource: "hosts"},
 				{verb: "get", resource: "hosts", name: "x"},
+				// What they say of their hosts is what the broker tells central.
+				{verb: "get", resource: "fences", ns: ns, name: "x"},
+				{verb: "list", resource: "fences"},
+				{verb: "watch", resource: "fences"},
 				{verb: "list", resource: "leases", ns: hl},
 				{verb: "watch", resource: "leases", ns: el},
 				{verb: "get", resource: "leases", ns: el, name: policy.LeaseSchedulerProgress},
@@ -215,7 +219,6 @@ var _ = Describe("the cell's permission matrix (cell-controllers spec §5.3)", f
 				{verb: "delete", resource: "cellconfigurations", name: runtimev1alpha1.CellConfigurationName},
 				{verb: "patch", resource: "cellidentities", name: runtimev1alpha1.CellIdentityName},
 				{verb: "delete", resource: "cellidentities", name: runtimev1alpha1.CellIdentityName},
-				{verb: "get", resource: "fences", ns: ns, name: "x"},
 				{verb: "create", resource: "fences", ns: ns, body: fenceBody(ns, "web.e2.m1")},
 				{verb: "patch", resource: "fences", sub: "status", ns: ns, name: "x"},
 				{verb: "delete", resource: "fences", ns: ns, name: "x"},

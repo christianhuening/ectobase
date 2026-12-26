@@ -102,7 +102,7 @@ func validateFence(f *Fence) field.ErrorList {
 	errs = append(errs, validateFenceDelegation(f)...)
 	// One Fence per epoch of a Machine: its name says which, so a second
 	// Fence for the same epoch can never be created.
-	if want := FenceName(f.Spec.MachineRef, f.Spec.Epoch); f.Name != want {
+	if want := FenceName(f.Spec.MachineRef, f.Spec.Epoch); f.Name != want && (f.Spec.AssignmentRef != nil || f.Name != DecisionFenceName(f.Spec.MachineRef, f.Spec.Epoch)) {
 		errs = append(errs, field.Invalid(field.NewPath("metadata", "name"), f.Name, "must be <spec.machineRef.name>.e<spec.epoch>.<the first 8 characters of spec.machineRef.uid>, "+want))
 	}
 	if reasons := []FenceReason{FenceReasonHostLost, FenceReasonCellLost, FenceReasonManual, FenceReasonReleaseUnsure}; !slices.Contains(reasons, f.Spec.Reason) {

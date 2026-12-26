@@ -57,12 +57,31 @@ func fenceAt(c client.Client, at client.ObjectKey, f *runtimev1alpha1.Fence) err
 		return err
 	}
 	for _, x := range l.Items {
-		if fmt.Sprintf("%s.e%d", x.Spec.MachineRef.Name, x.Spec.Epoch) == at.Name {
+		if fencedRun(&x) == at {
 			x.DeepCopyInto(f)
 			return nil
 		}
 	}
 	return apierrors.NewNotFound(runtimev1alpha1.SchemeGroupVersion.WithResource("fences").GroupResource(), at.Name)
+}
+
+// fencedRun is the instance that f is of, a run or an assignment.
+func fencedRun(f *runtimev1alpha1.Fence) client.ObjectKey {
+	return client.ObjectKey{Namespace: f.Namespace, Name: fmt.Sprintf("%s.e%d", f.Spec.MachineRef.Name, f.Spec.Epoch)}
+}
+
+// fenceOnce is fenceAt, and finds a Fence of central's or of the golden cell also after it ended.
+func fenceOnce(c client.Client, at client.ObjectKey, f *runtimev1alpha1.Fence) error {
+	err := fenceAt(c, at, f)
+	of := map[client.Client]*history{central: past, golden: pastInCell}[c]
+	if !apierrors.IsNotFound(err) || of == nil {
+		return err
+	}
+	if was := of.endedFence(at); was != nil {
+		was.DeepCopyInto(f)
+		return nil
+	}
+	return err
 }
 
 // recoveredEpoch is the epoch of m's next assignment once its first was cut off: above the
@@ -501,7 +520,7 @@ func deleteVolume(vol *storagev1alpha1.Volume) {
 	Eventually(central.Get).WithArguments(ctx, client.ObjectKeyFromObject(vol), &storagev1alpha1.Volume{}).Should(Satisfy(apierrors.IsNotFound))
 }
 
-// expectFenced checks that the Fence of the instance at key, in c, is Complete, for reason, every
+// expectFenced checks that the Fence of the instance at key, in c, is or was Complete, for reason, every
 // enforcer it names having reported Enforced, and that it fences exactly
 // hostAddresses: a lost host's storage addresses, and none for a Fence of a
 // live host (Manual). A lost host's Fence is its cell's, of one run, and an operator's
@@ -509,7 +528,7 @@ func deleteVolume(vol *storagev1alpha1.Volume) {
 func expectFenced(c client.Client, key client.ObjectKey, reason runtimev1alpha1.FenceReason, hostAddresses []string, enforcers ...string) {
 	GinkgoHelper()
 	f := &runtimev1alpha1.Fence{}
-	Expect(fenceAt(c, key, f)).To(Succeed())
+	Eventually(func() error { return fenceOnce(c, key, f) }).Should(Succeed())
 	Expect(f.Spec.Reason).To(Equal(reason))
 	if len(hostAddresses) == 0 {
 		Expect(f.Spec.HostAddresses).To(BeEmpty(), "a Fence of a live host fences none of its addresses")

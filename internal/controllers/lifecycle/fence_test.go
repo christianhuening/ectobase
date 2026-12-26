@@ -6,6 +6,7 @@ package lifecycle
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"reflect"
 	"slices"
 	"strings"
@@ -60,7 +61,7 @@ func TestDelegationFenceFor(t *testing.T) {
 	a := &runtimev1alpha1.MachineInstance{ObjectMeta: metav1.ObjectMeta{Namespace: "tenant-a", Name: "web.e2", UID: "a-uid"},
 		Spec: runtimev1alpha1.MachineInstanceSpec{Epoch: 2, Role: runtimev1alpha1.RoleAssignment, Delegation: &runtimev1alpha1.EpochDelegation{UpToEpoch: 1002},
 			CellRef: &runtimev1alpha1.CellObjectReference{Name: "cell-a", UID: "c1"}},
-		Status: runtimev1alpha1.MachineInstanceStatus{Delegation: &runtimev1alpha1.InstanceDelegationStatus{
+		Status: runtimev1alpha1.MachineInstanceStatus{HostRef: &runtimev1alpha1.HostReference{Name: "host-1", UID: "h1"}, Delegation: &runtimev1alpha1.InstanceDelegationStatus{
 			Phase: runtimev1alpha1.DelegationPhaseRevoking, RevokeReason: runtimev1alpha1.FenceReasonManual,
 			Subjects: &runtimev1alpha1.DelegatedSubjects{
 				Plugins: []runtimev1alpha1.FenceNetworkPlugin{{Plugin: "evpn", Interfaces: []string{"eth0", "eth1"}}, {Plugin: "sriov", Interfaces: []string{"eth0", "eth2"}}},
@@ -74,10 +75,10 @@ func TestDelegationFenceFor(t *testing.T) {
 		runtimev1alpha1.LabelMachineUID:          "m-uid",
 		runtimev1alpha1.LabelMachine:             "web",
 		runtimev1alpha1.LabelEpoch:               "2",
-		runtimev1alpha1.FenceCellLabel("cell-a"): "",
+		runtimev1alpha1.FenceCellLabel("cell-a"): "c1",
 	}
-	if !reflect.DeepEqual(got.Labels, wantLabels) {
-		t.Errorf("labels = %v, want %v", got.Labels, wantLabels)
+	if !reflect.DeepEqual(got.Labels, wantLabels) || !maps.Equal(got.Annotations, map[string]string{"host.runtime.ectobase.dev/cell-a": "host-1/h1"}) {
+		t.Errorf("labels = %v, annotations = %v, want %v, and the host of its cell", got.Labels, got.Annotations, wantLabels)
 	}
 	if len(got.OwnerReferences) != 1 || got.OwnerReferences[0].UID != "m-uid" || got.OwnerReferences[0].Kind != "Machine" ||
 		got.OwnerReferences[0].Controller != nil {

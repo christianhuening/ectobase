@@ -95,6 +95,31 @@ var _ = Describe("retirement", func() {
 		Eventually(exists(ctx, cc)).Should(BeFalse())
 	})
 
+	// Nobody but the cell can say that its hosts let go, for the blocks to be lifted.
+	It("frees a Retired cell once nothing stands of a Fence that names it", func(ctx SpecContext) {
+		cc := newCell(ctx, "cell-r6")
+		const plugin = "retire.example.com" // only the identity that it registers writes its entry
+		provider := testenv.ProviderClient(testenv.RegisterNetworkPlugin(ctx, central, testenv.CentralConfig(), plugin, plugin), central.Scheme())
+		m := runtimev1alpha1.MachineReference{Name: "web", UID: "m-retired"}
+		f := &runtimev1alpha1.Fence{ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: runtimev1alpha1.FenceName(m, 1),
+			Labels: map[string]string{runtimev1alpha1.FenceCellLabel(cc.Name): string(cc.UID)}},
+			Spec: runtimev1alpha1.FenceSpec{MachineRef: m, Epoch: 1, Reason: runtimev1alpha1.FenceReasonManual, Enforcers: []string{plugin}}}
+		Expect(central.Create(ctx, f)).To(Succeed())
+		setLifecycle(ctx, cc, computev1alpha1.CellCordoned)
+		setLifecycle(ctx, cc, computev1alpha1.CellDraining)
+		setLifecycle(ctx, cc, computev1alpha1.CellRetired)
+		Eventually(reason(ctx, cc, computev1alpha1.ConditionRetired)).Should(Equal(computev1alpha1.ReasonNotEmpty))
+		reports := func(block runtimev1alpha1.FenceBlock) {
+			GinkgoHelper()
+			f.Status.Enforcers = []runtimev1alpha1.FenceEnforcerStatus{{Name: plugin, Phase: runtimev1alpha1.FenceEnforcerEnforced, Block: block, Message: "test", ObservedGeneration: f.Generation}}
+			Expect(provider.Status().Update(ctx, f)).To(Succeed())
+		}
+		reports(runtimev1alpha1.FenceBlockStands)
+		Consistently(reason(ctx, cc, computev1alpha1.ConditionRetired)).WithTimeout(time.Second).Should(Equal(computev1alpha1.ReasonNotEmpty))
+		reports(runtimev1alpha1.FenceBlockEndsByItself)
+		Eventually(reason(ctx, cc, computev1alpha1.ConditionRetired)).Should(Equal(computev1alpha1.ReasonEmpty), "the backend's clean-up keeps no cell")
+	})
+
 	// The cell label is an index only (validation keeps it equal to the
 	// cellRef's name, or absent): a workload that names its cell by its cellRef
 	// alone still keeps a Retired cell.

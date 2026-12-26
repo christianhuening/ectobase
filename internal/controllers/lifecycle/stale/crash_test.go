@@ -331,6 +331,16 @@ func (w *world) enforce(ctx context.Context, f *runtimev1alpha1.Fence) {
 	}
 }
 
+// lift has f's enforcers say that they have nothing left of it.
+func (w *world) lift(ctx context.Context, f *runtimev1alpha1.Fence) {
+	GinkgoHelper()
+	Expect(unlimited.Get(ctx, client.ObjectKeyFromObject(f), f)).To(Succeed())
+	for i := range f.Status.Enforcers {
+		f.Status.Enforcers[i].Block, f.Status.Enforcers[i].ObservedGeneration = runtimev1alpha1.FenceBlockLifted, f.Generation
+	}
+	Expect(provider.Status().Update(ctx, f)).To(Succeed())
+}
+
 func (w *world) deliver(ctx context.Context, g client.Object) {
 	GinkgoHelper()
 	var obj runtime.ApplyConfiguration

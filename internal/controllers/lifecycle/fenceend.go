@@ -5,13 +5,17 @@ package lifecycle
 
 import (
 	"cmp"
+	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	apiequality "k8s.io/apimachinery/pkg/api/equality"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 
+	computev1alpha1 "github.com/ectobase/ectobase/api/compute/v1alpha1"
 	runtimev1alpha1 "github.com/ectobase/ectobase/api/runtime/v1alpha1"
 )
 
@@ -76,6 +80,64 @@ func wayOut(f *runtimev1alpha1.Fence) string {
 func forceIt(f *runtimev1alpha1.Fence) string {
 	return fmt.Sprintf("To end it whatever the host does, an operator can annotate it with %s=%d, and delete it: a VM that still runs there can then write to volumes that another host uses, which destroys the data",
 		runtimev1alpha1.AnnotationForceLift, f.Spec.Epoch)
+}
+
+// nameCells has a Fence name the cells of the assignments as, by the labels that it returns, and
+// for each cell the host that it reported last, by the annotations.
+func nameCells(as ...*runtimev1alpha1.MachineInstance) (labels, annotations map[string]string) {
+	labels, annotations = map[string]string{}, map[string]string{}
+	for _, a := range as {
+		ref := a.Spec.CellRef
+		if ref == nil {
+			continue
+		}
+		labels[runtimev1alpha1.FenceCellLabel(ref.Name)] = string(ref.UID)
+		h := a.Status.HostRef
+		if e := a.Status.Execution; e != nil && e.HostRef != nil {
+			h = e.HostRef
+		}
+		if h != nil {
+			annotations[runtimev1alpha1.FenceHostAnnotationPrefix+ref.Name] = h.Name + "/" + string(h.UID)
+		}
+	}
+	return labels, annotations
+}
+
+// hostHealthy is the condition HostHealthy of central's Fence f. Central does not know what a
+// host has. So each cell that f names has to say that nothing is left there (FenceStatus.Cells).
+func (r *Reconciler) hostHealthy(ctx context.Context, f *runtimev1alpha1.Fence) (metav1.Condition, error) {
+	c := metav1.Condition{Type: runtimev1alpha1.ConditionHostHealthy, Status: metav1.ConditionTrue, ObservedGeneration: f.Generation,
+		Reason: runtimev1alpha1.ReasonHostLetGo, Message: "no cell ever had it"}
+	var said []string
+	for _, ref := range runtimev1alpha1.FenceCells(f) {
+		if runtimev1alpha1.CellLetGo(f, ref) {
+			said = append(said, ref.Name)
+			c.Message = fmt.Sprintf("nothing is left of epoch %d in cell %s", f.Spec.Epoch, strings.Join(said, " and "))
+			continue
+		}
+		cell := &computev1alpha1.ComputeCell{}
+		if err := r.Get(ctx, client.ObjectKey{Name: ref.Name}, cell); client.IgnoreNotFound(err) != nil {
+			return c, fmt.Errorf("reading the cell %s of the fence %s: %w", ref.Name, f.Name, err)
+		} else if err != nil || cell.UID != ref.UID {
+			c.Status, c.Reason, c.Message = metav1.ConditionUnknown, runtimev1alpha1.ReasonCellSilent, fmt.Sprintf("cell %s was deleted, and did not say that nothing is left there", ref.Name)
+			return c, nil
+		}
+		name, uid := runtimev1alpha1.FenceHost(f, ref.Name)
+		of := func(h computev1alpha1.CellHost) bool { return h.Name == name && h.UID == uid }
+		switch i := slices.IndexFunc(cell.Status.Hosts, of); {
+		case !connected(cell):
+			c.Status, c.Reason, c.Message = metav1.ConditionUnknown, runtimev1alpha1.ReasonCellSilent, fmt.Sprintf("cell %s is not connected, and did not say that nothing is left there", ref.Name)
+		case i >= 0 && cell.Status.Hosts[i].Lost:
+			c.Status, c.Reason, c.Message = metav1.ConditionFalse, runtimev1alpha1.ReasonHostStillLost, fmt.Sprintf("host %s of cell %s is lost", name, ref.Name)
+		case i < 0 && name != "":
+			c.Status, c.Reason, c.Message = metav1.ConditionFalse, runtimev1alpha1.ReasonHostDeleted, fmt.Sprintf("host %s of cell %s was deleted, and did not say that it let go", name, ref.Name)
+		default:
+			c.Status, c.Reason, c.Message = metav1.ConditionFalse, runtimev1alpha1.ReasonHostHolds,
+				fmt.Sprintf("cell %s has not said that nothing is left there. It says so once the Fence is Complete and each host let go", ref.Name)
+		}
+		return c, nil
+	}
+	return c, nil
 }
 
 // SetComplete completes f if every enforcer enforced it.

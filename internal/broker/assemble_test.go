@@ -33,7 +33,7 @@ import (
 // The central cache holds the cell's own objects only, by the selectors
 // central's authorizer accepts from the cell's principal (spec §3.4): its
 // ComputeCell by name, the runtime objects by its cell
-// label (Equals, never "in"); MachineClasses, which every cell reads, in
+// label (Equals, never "in"), the Fences by the label that names it; MachineClasses, which every cell reads, in
 // full; nothing else.
 func TestCentralCacheOptions(t *testing.T) {
 	o := broker.CentralCacheOptions("cell-a")
@@ -49,13 +49,17 @@ func TestCentralCacheOptions(t *testing.T) {
 			if by.Label == nil || by.Label.String() != labels.SelectorFromSet(labels.Set{runtimev1alpha1.LabelCell: "cell-a"}).String() || by.Field != nil {
 				t.Errorf("%s by %v / %v", typ.Name(), by.Field, by.Label)
 			}
+		case *runtimev1alpha1.Fence:
+			if by.Label == nil || by.Label.String() != runtimev1alpha1.FenceCellLabel("cell-a") || by.Field != nil {
+				t.Errorf("Fence by %v / %v", by.Field, by.Label)
+			}
 		default:
 			t.Errorf("%s is cached by %+v", typ.Name(), by)
 		}
 		byName[typ] = typ.Name()
 	}
-	if len(byName) != 5 {
-		t.Errorf("selected kinds %v, want ComputeCell, MachineInstance, NetworkAttachment, VolumeAttachment, HostProviderStatus", byName)
+	if len(byName) != 6 {
+		t.Errorf("selected kinds %v, want ComputeCell, MachineInstance, NetworkAttachment, VolumeAttachment, HostProviderStatus, Fence", byName)
 	}
 	if o.DefaultLabelSelector != nil || o.DefaultFieldSelector != nil || len(o.DefaultNamespaces) != 0 {
 		t.Errorf("defaults %+v: only MachineClasses are cached unscoped", o)

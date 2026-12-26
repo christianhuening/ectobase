@@ -352,8 +352,23 @@ var _ = Describe("a delegated Machine", func() {
 		}).Should(Succeed())
 		Consistently(func(g Gomega) { g.Expect(epochOf(g, m)).To(Equal(int64(1))) }).WithTimeout(time.Second).Should(Succeed())
 
-		// The controller makes its own once the name is free: either ends it.
+		// The controller makes its own once the name is free: either ends it. What the other cut
+		// off is lifted before.
 		Expect(k8sClient.Delete(ctx, other)).To(Succeed())
+		Eventually(func(g Gomega) {
+			now := &runtimev1alpha1.Fence{}
+			g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(other), now)).To(Succeed())
+			g.Expect(lifecycle.Complete(now)).To(BeTrue())
+			for i := range now.Status.Enforcers {
+				now.Status.Enforcers[i].Block = runtimev1alpha1.FenceBlockLifted
+			}
+			g.Expect(delegates.Provider().Status().Update(ctx, now)).To(Succeed())
+		}).Should(Succeed())
+		Eventually(func(g Gomega) {
+			for _, f := range fencesOf(g, "web.e1") {
+				g.Expect(f.UID).NotTo(Equal(other.UID))
+			}
+		}).Should(Succeed())
 		Expect(client.IgnoreAlreadyExists(k8sClient.Create(ctx, byHand(runtimev1alpha1.AssignmentReference{Name: "web.e1", UID: a.UID})))).To(Succeed())
 		movedOn(m, vol, 1)
 	})

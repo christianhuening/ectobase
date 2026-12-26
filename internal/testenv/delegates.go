@@ -332,6 +332,8 @@ func (d *Delegates) enforce(ctx context.Context, f *runtimev1alpha1.Fence, pools
 			continue
 		}
 		SetEnforcement(f, name, runtimev1alpha1.FenceEnforcerEnforced, "")
+		// As Ceph's: a Fence of a Machine that is there stays, and nothing waits for one.
+		runtimev1alpha1.EnforcerStatus(f, name).Block = runtimev1alpha1.FenceBlockEndsByItself
 		changed = true
 	}
 	if !changed {

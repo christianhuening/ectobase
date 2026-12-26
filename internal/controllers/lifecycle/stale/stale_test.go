@@ -182,9 +182,10 @@ var _ = Describe("lifecycle controller under a stale cache", func() {
 			ObjectMeta: metav1.ObjectMeta{Namespace: w.ns, Name: runtimev1alpha1.FenceName(runtimev1alpha1.MachineReference{Name: "web", UID: earlier}, 1), Labels: map[string]string{
 				runtimev1alpha1.LabelMachineUID: string(earlier), runtimev1alpha1.LabelMachine: "web", runtimev1alpha1.LabelEpoch: "1"}},
 			Spec: runtimev1alpha1.FenceSpec{MachineRef: runtimev1alpha1.MachineReference{Name: "web", UID: earlier},
-				Epoch: 1, Reason: runtimev1alpha1.FenceReasonHostLost},
+				Epoch: 1, Reason: runtimev1alpha1.FenceReasonHostLost, Enforcers: []string{"evpn"}},
 		}
 		Expect(unlimited.Create(ctx, f)).To(Succeed())
+		w.enforce(ctx, f) // it stands at its backend, so it keeps the name
 		complete(ctx, f)
 		recoverIt()
 		settle(2)
@@ -200,6 +201,7 @@ var _ = Describe("lifecycle controller under a stale cache", func() {
 		Expect(f).NotTo(BeNil())
 		By("a cache that shows it enforced and Complete")
 		done := f.DeepCopy()
+		done.ResourceVersion = "1"
 		for _, enforcer := range f.Spec.Enforcers {
 			testenv.SetEnforcement(done, enforcer, runtimev1alpha1.FenceEnforcerEnforced, "")
 		}
@@ -275,9 +277,10 @@ var _ = Describe("lifecycle controller under a stale cache", func() {
 		settle(3)
 		enforce()
 		was := w.fence(ctx)
-		By("replacing it on the server once the pass has read it")
+		By("replacing it on the server once the pass has read it, past a cache that has not seen it")
+		reader.HideFences()
 		r.APIReader = &fenceReplaced{Reader: unlimited, during: func() {
-			f := was.DeepCopy()
+			f := w.fence(ctx)
 			f.Finalizers = nil
 			Expect(unlimited.Update(ctx, f)).To(Succeed())
 			Expect(client.IgnoreNotFound(unlimited.Delete(ctx, f))).To(Succeed())
@@ -285,8 +288,7 @@ var _ = Describe("lifecycle controller under a stale cache", func() {
 			Expect(unlimited.Create(ctx, again)).To(Succeed())
 		}}
 		_, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: w.key("web")})
-		Expect(err).To(Satisfy(apierrors.IsInvalid), "the replacement refuses it")
-		Expect(err).To(MatchError(ContainSubstring("metadata.uid")))
+		Expect(err).NotTo(HaveOccurred(), "the replacement refuses it, and is looked at in a pass of its own")
 		stands := func() {
 			GinkgoHelper()
 			f := w.fence(ctx)
@@ -296,6 +298,7 @@ var _ = Describe("lifecycle controller under a stale cache", func() {
 		}
 		stands()
 		By("the next passes, which go by the replacement")
+		reader.Thaw()
 		settle(2)
 		stands()
 		enforce()
@@ -368,6 +371,7 @@ var _ = Describe("lifecycle controller under a stale cache", func() {
 		Expect(unlimited.Delete(ctx, first())).To(Succeed())
 
 		gone(na)
+		w.lift(ctx, f)
 		gone(f)
 		// No garbage collector runs here to remove foregroundDeletion: the
 		// Machine is let go, and its foreground deletion still waits for the
@@ -391,7 +395,7 @@ var _ = Describe("lifecycle controller under a stale cache", func() {
 		By("deleting the Machine")
 		Expect(unlimited.Delete(ctx, live())).To(Succeed())
 		for range 3 {
-			Expect(reconcile().RequeueAfter).To(BeNumerically(">", 0), "the Fence the cache showed is looked at again shortly")
+			reconcile() // the Fence's change, once the cache has it, brings the next one
 		}
 		Expect(w.fence(ctx).Finalizers).To(ContainElement(lifecycle.FinalizerRelease),
 			"a Complete Fence the cache showed incomplete was let go while a grant it covers is held")
@@ -401,9 +405,9 @@ var _ = Describe("lifecycle controller under a stale cache", func() {
 		reader.Thaw()
 		gone(na)
 		Expect(w.machine(ctx)).To(BeNil())
-		if f := w.fence(ctx); f != nil {
-			Expect(f.Finalizers).NotTo(ContainElement(lifecycle.FinalizerRelease))
-		}
+		w.lift(ctx, w.fence(ctx))
+		settle(2)
+		noFence()
 	})
 
 	It("lets a Fence go whose Machine is gone, once what it covers is released", func() {
@@ -418,6 +422,7 @@ var _ = Describe("lifecycle controller under a stale cache", func() {
 		Expect(unlimited.Delete(ctx, f)).To(Succeed())
 		Expect(unlimited.Delete(ctx, na)).To(Succeed())
 		gone(na)
+		w.lift(ctx, f)
 		gone(f)
 	})
 

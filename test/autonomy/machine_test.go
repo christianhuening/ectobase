@@ -7,12 +7,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"net"
 	"net/http"
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -168,6 +170,11 @@ func hostNamed(name string) *host {
 type machine struct {
 	*computev1alpha1.Machine
 	volume string // the UID of its boot Volume: its id at the storage backend
+
+	mu sync.Mutex
+	// made are its Fences in central since recover, by UID, as they were last: one goes
+	// as soon as nothing stands of it.
+	made map[types.UID]runtimev1alpha1.Fence
 }
 
 // newVolume creates a Volume in central.
@@ -400,9 +407,32 @@ func (old *placement) refused(ctx context.Context, reason string) {
 	Expect(volumes.Usable(old.disk)).To(BeFalse())
 }
 
-// recover has the operator ask central to recover the Machine at epoch.
+// recover has the operator ask central to recover the Machine at epoch. From then on it keeps
+// what fencesMade returns.
 func (m *machine) recover(ctx context.Context, epoch int64) {
 	GinkgoHelper()
+	c, err := client.NewWithWatch(central.cfg, client.Options{Scheme: central.Scheme()})
+	Expect(err).NotTo(HaveOccurred())
+	w, err := c.Watch(ctx, &runtimev1alpha1.FenceList{}, client.InNamespace(m.Namespace), client.MatchingLabels{runtimev1alpha1.LabelMachineUID: string(m.UID)})
+	Expect(err).NotTo(HaveOccurred())
+	DeferCleanup(w.Stop)
+	m.made = map[types.UID]runtimev1alpha1.Fence{}
+	go func() {
+		for e := range w.ResultChan() {
+			if f, ok := e.Object.(*runtimev1alpha1.Fence); ok {
+				m.mu.Lock()
+				m.made[f.UID] = *f
+				m.mu.Unlock()
+			}
+		}
+	}()
 	Expect(central.Patch(ctx, m.DeepCopy(), client.RawPatch(types.MergePatchType,
 		fmt.Appendf(nil, `{"metadata":{"annotations":{%q:"%d"}}}`, computev1alpha1.AnnotationRecover, epoch)))).To(Succeed())
+}
+
+// fencesMade are the Fences of m that central had since recover, those that ended too.
+func (m *machine) fencesMade() []runtimev1alpha1.Fence {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return slices.Collect(maps.Values(m.made))
 }

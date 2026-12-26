@@ -54,6 +54,8 @@ var matrix = func() map[string][]rule {
 			// writes is the cellcontrollers admission's.
 			rtRule("hostproviderstatuses", "", readVerbs, writeVerbs, []string{"create", "delete"}),
 			rtRule("hostproviderstatuses", "status", writeVerbs),
+			// They know of a host that was deleted before it let go (broker.FenceReporter).
+			rtRule("fences", "", readVerbs),
 			{group: coordinationv1.GroupName, resource: "leases", verbs: []string{"create", "update", "patch"}, leases: ControllerLeases(GroupCellBroker)},
 		},
 		GroupCellScheduler: {

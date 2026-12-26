@@ -24,6 +24,8 @@
 //   - Grants: the broker's finalizer, added or removed (it holds a grant
 //     while the cell has its copy), and nothing of their status. Which host has
 //     what stays in the cell.
+//   - Fence status: the cell's own entry of status.cells, once the Fence is Complete, of
+//     the Fence as it is now. It says that nothing is left there, and is not taken back.
 //   - Nothing else: no create, no delete, no spec, label or annotation but
 //     those.
 //
@@ -37,6 +39,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 
 	"k8s.io/apimachinery/pkg/api/equality"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -169,6 +172,14 @@ func (p *Plugin) update(scope centralcell.Scope, sub string, cur, old runtime.Ob
 		if sub == "" {
 			return brokerFinalizer(o, c)
 		}
+	case *runtimeapi.Fence:
+		o, ok := old.(*runtimeapi.Fence)
+		if !ok {
+			return errors.New("the stored object is no Fence")
+		}
+		if sub == "status" {
+			return fenceStatus(scope, o, c)
+		}
 	}
 	return fmt.Errorf("may not write this %T", cur)
 }
@@ -203,6 +214,9 @@ func storedBytes(obj runtime.Object) (int, error) {
 	case *runtimeapi.VolumeAttachment:
 		v := &runtimev1alpha1.VolumeAttachment{}
 		out, err = v, runtimev1alpha1.Convert_runtime_VolumeAttachment_To_v1alpha1_VolumeAttachment(o, v, nil)
+	case *runtimeapi.Fence:
+		v := &runtimev1alpha1.Fence{}
+		out, err = v, runtimev1alpha1.Convert_runtime_Fence_To_v1alpha1_Fence(o, v, nil)
 	default:
 		err = fmt.Errorf("the size of a %T is not known", obj)
 	}
@@ -241,6 +255,31 @@ func brokerFinalizer[T object](old, cur T) error {
 	want := old.DeepCopyObject().(T)
 	want.SetFinalizers(cur.GetFinalizers())
 	return same(want, cur, old, fieldallow.FinalizerPath(runtimev1alpha1.FinalizerBroker))
+}
+
+// fenceStatus admits the word of the scope's cell on a Fence: that nothing of what the
+// Fence is about is left there. Before the Fence is Complete that could change: a backend may
+// still serve what reaches the cell late.
+func fenceStatus(scope centralcell.Scope, old, cur *runtimeapi.Fence) error {
+	mine := func(c runtimeapi.FenceCellStatus) bool { return c.Name == scope.Cell }
+	i := slices.IndexFunc(cur.Status.Cells, mine)
+	if i < 0 {
+		return errors.New("writes only its own entry of status.cells, and does not take it back")
+	}
+	said := cur.Status.Cells[i]
+	if want := (runtimeapi.FenceCellStatus{Name: scope.Cell, UID: scope.CellUID, ObservedGeneration: old.Generation}); said != want {
+		return fmt.Errorf("its entry of status.cells must be %+v", want)
+	}
+	if !meta.IsStatusConditionTrue(old.Status.Conditions, runtimev1alpha1.ConditionComplete) {
+		return errors.New("the Fence is not Complete")
+	}
+	want := old.DeepCopy()
+	if i := slices.IndexFunc(want.Status.Cells, mine); i >= 0 {
+		want.Status.Cells[i] = said
+	} else {
+		want.Status.Cells = append(want.Status.Cells, said)
+	}
+	return same(want, cur, old, fieldallow.EntryPath("name", scope.Cell, "status", "cells"))
 }
 
 // instanceConditions are those a cell reflects of an instance that holds a place.

@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -339,7 +340,7 @@ func (r *Reconciler) decide(ctx context.Context, m *computev1alpha1.Machine, a, 
 	if p == nil {
 		return ctrl.Result{RequeueAfter: staleRetry}, fmt.Errorf("the prepared assignment of epoch %d is gone, and the guest may have left for it", instance.PreparedEpoch(m))
 	}
-	f, err := r.fencePastCache(ctx, m, p.Spec.Epoch)
+	f, err := r.decisionPastCache(ctx, m, p.Spec.Epoch)
 	if err == nil && f == nil {
 		f, err = r.createDecision(ctx, m, a, p, reason)
 	}
@@ -364,24 +365,6 @@ func (r *Reconciler) decide(ctx context.Context, m *computev1alpha1.Machine, a, 
 		return ctrl.Result{RequeueAfter: staleRetry}, r.complete(ctx, f)
 	}
 	return r.endMigration(ctx, m, MigrationRolledBack(why+"; the Machine starts anew"))
-}
-
-// rangeFence is the Fence that ends a's range, nil if there is none. The one of decide has
-// the same name, and says nothing of a's end: either it yielded, or a never had the
-// Machine. It stays as long as nothing else needs its name, for a stale pass would make it
-// again; one that yielded did nothing, and goes once a has the Machine.
-func (r *Reconciler) rangeFence(ctx context.Context, m *computev1alpha1.Machine, a *runtimev1alpha1.MachineInstance, ends bool) (*runtimev1alpha1.Fence, error) {
-	f, err := r.fencePastCache(ctx, m, a.Spec.Epoch)
-	if err != nil || f == nil || f.Spec.DelegatedUpToEpoch != 0 {
-		return f, err
-	}
-	if !ends && (!yielded(f) || a.Spec.Epoch != m.Status.Epoch) {
-		return nil, nil
-	}
-	if err := r.Delete(ctx, f, client.Preconditions{UID: &f.UID}); err != nil && !stale(err) {
-		return nil, fmt.Errorf("deleting the fence %s, which decided who has %s: %w", f.Name, m.Name, err)
-	}
-	return nil, nil
 }
 
 // preparedState is how the range that a live migration prepared may end.
@@ -578,21 +561,27 @@ func (r *Reconciler) createDecision(ctx context.Context, m *computev1alpha1.Mach
 	if err := nameable(a, cut); err != nil {
 		return nil, err
 	}
-	f, err := r.decisionFor(ctx, m, p, cut, reason)
+	f, err := r.decisionFor(ctx, m, a, p, cut, reason)
 	if err != nil {
+		return nil, err
+	}
+	// An earlier one that has ended is not made anew from an old cache.
+	if live, err := r.machinePastCache(ctx, m); err != nil || live == nil || live.Status.Epoch != m.Status.Epoch ||
+		!computev1alpha1.MigrationActive(live.Status.Migration) || live.Status.Migration.AttemptID != m.Status.Migration.AttemptID {
 		return nil, err
 	}
 	if err := r.Create(ctx, f, client.FieldOwner(FieldManager)); err != nil {
 		if apierrors.IsAlreadyExists(err) {
-			return r.fencePastCache(ctx, m, p.Spec.Epoch)
+			return r.decisionPastCache(ctx, m, p.Spec.Epoch)
 		}
 		return nil, fmt.Errorf("creating the fence that decides who has %s: %w", m.Name, err)
 	}
 	return f, nil
 }
 
-// decisionFor is the Fence of decide, of p's first disk, by which the Machine changes hands.
-func (r *Reconciler) decisionFor(ctx context.Context, m *computev1alpha1.Machine, p *runtimev1alpha1.MachineInstance, cut HostCut, reason runtimev1alpha1.FenceReason) (*runtimev1alpha1.Fence, error) {
+// decisionFor is the Fence of decide, of p's first disk, by which the Machine changes hands. It
+// names the cells of a and p, and the host of each (nameCells).
+func (r *Reconciler) decisionFor(ctx context.Context, m *computev1alpha1.Machine, a, p *runtimev1alpha1.MachineInstance, cut HostCut, reason runtimev1alpha1.FenceReason) (*runtimev1alpha1.Fence, error) {
 	grants, err := r.records().BaseGrants(ctx, p)
 	if err != nil {
 		return nil, err
@@ -607,13 +596,16 @@ func (r *Reconciler) decisionFor(ctx context.Context, m *computev1alpha1.Machine
 	if s < 0 {
 		return nil, fmt.Errorf("grant %s is not in the record of assignment %s", first, p.Name)
 	}
+	labels := map[string]string{
+		runtimev1alpha1.LabelMachineUID: string(m.UID),
+		runtimev1alpha1.LabelMachine:    m.Name,
+		runtimev1alpha1.LabelEpoch:      fmt.Sprint(p.Spec.Epoch),
+	}
+	cells, hosts := nameCells(a, p)
+	maps.Copy(labels, cells)
 	f := &runtimev1alpha1.Fence{
-		ObjectMeta: metav1.ObjectMeta{Namespace: m.Namespace, Name: FenceName(m, p.Spec.Epoch),
-			Labels: map[string]string{
-				runtimev1alpha1.LabelMachineUID: string(m.UID),
-				runtimev1alpha1.LabelMachine:    m.Name,
-				runtimev1alpha1.LabelEpoch:      fmt.Sprint(p.Spec.Epoch),
-			},
+		ObjectMeta: metav1.ObjectMeta{Namespace: m.Namespace, Labels: labels, Annotations: hosts, Finalizers: []string{FinalizerRelease},
+			Name:            runtimev1alpha1.DecisionFenceName(runtimev1alpha1.MachineReference{Name: m.Name, UID: m.UID}, p.Spec.Epoch),
 			OwnerReferences: []metav1.OwnerReference{{APIVersion: computev1alpha1.SchemeGroupVersion.String(), Kind: "Machine", Name: m.Name, UID: m.UID}}},
 		Spec: runtimev1alpha1.FenceSpec{
 			MachineRef: runtimev1alpha1.MachineReference{Name: m.Name, UID: m.UID}, Epoch: p.Spec.Epoch, Reason: reason,

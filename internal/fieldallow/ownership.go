@@ -109,9 +109,14 @@ func Path(fields ...string) fieldpath.Path {
 func ConditionPaths(types ...string) []fieldpath.Path {
 	out := make([]fieldpath.Path, 0, len(types))
 	for _, t := range types {
-		out = append(out, append(Path("status", "conditions"), fieldpath.KeyElementByFields("type", t)))
+		out = append(out, EntryPath("type", t, "status", "conditions"))
 	}
 	return out
+}
+
+// EntryPath is the path of the entry of a list, at fields, whose key has value.
+func EntryPath(key, value string, fields ...string) fieldpath.Path {
+	return append(Path(fields...), fieldpath.KeyElementByFields(key, value))
 }
 
 // FinalizerPath is the managed-fields path of the finalizer name, an entry

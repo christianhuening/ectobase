@@ -21,14 +21,16 @@ import (
 
 // workloadLister names the first instance or grant on the cell named
 // cell ("" if none), by its cell label or its spec.cellRef (which the label
-// may disagree with). It goes by name: an assignment of an earlier cell of
-// the name keeps a later one from Retired, which errs on the safe side.
+// may disagree with), or the first Fence that names it and of which something stands. It goes
+// by name: an assignment of an earlier cell of the name keeps a later one from Retired, which
+// errs on the safe side.
 type workloadLister func(ctx context.Context, cell string) (string, error)
 
 // retired is the cell's Retired condition (spec §3.6), only for a cell
 // whose lifecycle is Retired (nil otherwise: the condition is removed).
 // It is True (Empty) when no MachineInstance, NetworkAttachment or
-// VolumeAttachment is on the cell (by list).
+// VolumeAttachment is on the cell (by list), and nothing stands of a Fence that may need its
+// word (stands): after the cell only an operator could say that its hosts let go.
 func (r *Reconciler) retired(ctx context.Context, cc *computev1alpha1.ComputeCell, list workloadLister) (*metav1.Condition, error) {
 	if cc.Spec.Lifecycle != computev1alpha1.CellRetired {
 		return nil, nil
@@ -50,7 +52,8 @@ func (r *Reconciler) retired(ctx context.Context, cc *computev1alpha1.ComputeCel
 // names of the cells they are on: their cell label and their spec.cellRef.
 const cellIndex = "cell.name"
 
-// cellsOf is the cellIndex of obj.
+// cellsOf is the cellIndex of obj. A Fence is on the cells that it names while something of it
+// stands.
 func cellsOf(obj client.Object) []string {
 	var ref *runtimev1alpha1.CellObjectReference
 	switch o := obj.(type) {
@@ -68,7 +71,23 @@ func cellsOf(obj client.Object) []string {
 	if ref != nil && ref.Name != "" && (len(cells) == 0 || cells[0] != ref.Name) {
 		cells = append(cells, ref.Name)
 	}
+	if f, ok := obj.(*runtimev1alpha1.Fence); ok && stands(f) {
+		for _, c := range runtimev1alpha1.FenceCells(f) {
+			cells = append(cells, c.Name)
+		}
+	}
 	return cells
+}
+
+// stands reports whether something of f stands at a backend that does not end by itself, so that
+// the word of the cells that it names is needed. They said it already, maybe. But an operator who
+// deletes f before the backend lifts that needs their word anew, as f changes with that. A
+// backend's own clean-up, which takes hours, keeps no cell.
+func stands(f *runtimev1alpha1.Fence) bool {
+	return slices.ContainsFunc(f.Spec.Enforcers, func(name string) bool {
+		b := runtimev1alpha1.BlockOf(f, name)
+		return b != runtimev1alpha1.FenceBlockLifted && b != runtimev1alpha1.FenceBlockEndsByItself
+	})
 }
 
 // workloadKinds are the lists retirement looks through, with their names.
@@ -83,6 +102,7 @@ func workloadKinds() []struct {
 		{"MachineInstance", &runtimev1alpha1.MachineInstanceList{}},
 		{"NetworkAttachment", &runtimev1alpha1.NetworkAttachmentList{}},
 		{"VolumeAttachment", &runtimev1alpha1.VolumeAttachmentList{}},
+		{"Fence", &runtimev1alpha1.FenceList{}},
 	}
 }
 
@@ -159,7 +179,7 @@ func retiredUnlessSet(c *metav1.Condition) []string {
 }
 
 // cellsOfWorkload maps an instance or grant to the Retired cells its cell
-// label or spec.cellRef names.
+// label or spec.cellRef names, and a Fence to those it names.
 func (r *Reconciler) cellsOfWorkload(ctx context.Context, obj client.Object) []reconcile.Request {
 	names := cellsOf(obj)
 	if len(names) == 0 {

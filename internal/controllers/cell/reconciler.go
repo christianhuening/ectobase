@@ -278,12 +278,12 @@ func minPositive(ds ...time.Duration) time.Duration {
 }
 
 // SetupWithManager registers the CellReconciler. A heartbeat Lease (in
-// CellNamespace) leads to its cell; the deletion of an instance or grant to the
-// Retired cells of its cell. A leader-election runnable forgets every renewal and health
+// CellNamespace) leads to its cell; the deletion of an instance or grant to the Retired cells
+// of its cell, and that nothing stands of a Fence any more to those that it names. A leader-election runnable forgets every renewal and health
 // report seen before this leadership began (Frozen, see liveness.Observer
 // and SequenceObserver).
 func (r *Reconciler) SetupWithManager(mgr ctrl.Manager) error {
-	for _, obj := range []client.Object{&runtimev1alpha1.MachineInstance{}, &runtimev1alpha1.NetworkAttachment{}, &runtimev1alpha1.VolumeAttachment{}} {
+	for _, obj := range []client.Object{&runtimev1alpha1.MachineInstance{}, &runtimev1alpha1.NetworkAttachment{}, &runtimev1alpha1.VolumeAttachment{}, &runtimev1alpha1.Fence{}} {
 		if err := mgr.GetFieldIndexer().IndexField(context.Background(), obj, cellIndex, cellsOf); err != nil {
 			return err
 		}
@@ -323,5 +323,9 @@ func (r *Reconciler) SetupWithManager(mgr ctrl.Manager) error {
 		Watches(&runtimev1alpha1.MachineInstance{}, byWorkload, deletions).
 		Watches(&runtimev1alpha1.NetworkAttachment{}, byWorkload, deletions).
 		Watches(&runtimev1alpha1.VolumeAttachment{}, byWorkload, deletions).
+		Watches(&runtimev1alpha1.Fence{}, byWorkload, builder.WithPredicates(predicate.Funcs{
+			CreateFunc: func(event.CreateEvent) bool { return false },
+			UpdateFunc: func(e event.UpdateEvent) bool { return len(cellsOf(e.ObjectNew)) < len(cellsOf(e.ObjectOld)) },
+		})).
 		Complete(r)
 }

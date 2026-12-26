@@ -33,7 +33,10 @@ type history struct {
 	c    client.Client
 	mu   sync.Mutex
 	seen map[string]span
-	err  error
+	// ended are the Fences that went, as they were last, by the instance they are of. One goes
+	// as soon as nothing stands of it.
+	ended map[client.ObjectKey]*runtimev1alpha1.Fence
+	err   error
 }
 
 // span is the resourceVersion an object was first created at, the one from which its
@@ -42,7 +45,11 @@ type history struct {
 type span struct{ created, released, deleted int64 }
 
 // past is the history of central, and pastInCell that of the golden cell.
-var past, pastInCell = &history{seen: map[string]span{}}, &history{seen: map[string]span{}}
+var past, pastInCell = newHistory(), newHistory()
+
+func newHistory() *history {
+	return &history{seen: map[string]span{}, ended: map[client.ObjectKey]*runtimev1alpha1.Fence{}}
+}
 
 func entryOf(obj client.Object, key client.ObjectKey) string { return fmt.Sprintf("%T %s", obj, key) }
 
@@ -119,10 +126,20 @@ func (h *history) follow(ctx context.Context, c client.WithWatch, list client.Ob
 		}
 		if ev.Type != watch.Bookmark {
 			h.seen[entryOf(obj, client.ObjectKeyFromObject(obj))] = s
+			if f, ok := obj.(*runtimev1alpha1.Fence); ok && ev.Type == watch.Deleted {
+				h.ended[fencedRun(f)] = f
+			}
 		}
 		h.mu.Unlock()
 	}
 	return rv, nil
+}
+
+// endedFence returns the Fence of the instance at as it was last, nil if none went.
+func (h *history) endedFence(at client.ObjectKey) *runtimev1alpha1.Fence {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.ended[at]
 }
 
 // of returns the span of the object of obj's kind at key.
