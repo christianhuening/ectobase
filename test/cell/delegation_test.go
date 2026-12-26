@@ -420,9 +420,9 @@ var _ = Describe("a delegated Machine in its cell (M5 contracts, sections 5 to 7
 		f.Spec.HostExclusionRequired = false
 		refused(d.manager.Create(ctx, f), "spec.hostExclusionRequired")
 		f = d.fence(ctx, 1, "10.9.0.1")
-		f.Annotations = map[string]string{runtimev1alpha1.AnnotationHostExclusionConfirmed: "off"}
+		metav1.SetMetaDataAnnotation(&f.ObjectMeta, runtimev1alpha1.AnnotationHostExclusionConfirmed, "off")
 		refused(d.manager.Create(ctx, f), "an administrator of the cell sets it")
-		f.Annotations = nil
+		delete(f.Annotations, runtimev1alpha1.AnnotationHostExclusionConfirmed)
 		Expect(d.manager.Create(ctx, f)).To(Succeed())
 
 		By("the word that the host is off, which is an administrator's alone")
