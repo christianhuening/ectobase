@@ -25,6 +25,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 	"sigs.k8s.io/controller-runtime/pkg/source"
 
+	computev1alpha1 "github.com/ectobase/ectobase/api/compute/v1alpha1"
 	runtimev1alpha1 "github.com/ectobase/ectobase/api/runtime/v1alpha1"
 	"github.com/ectobase/ectobase/internal/liveness"
 )
@@ -218,7 +219,8 @@ func (r *ReportReflector) Start(ctx context.Context) error {
 		case <-t.C:
 		}
 		pctx, cancel := context.WithTimeout(ctx, every)
-		err := r.CentralReader.List(pctx, &runtimev1alpha1.HostProviderStatusList{}, client.MatchingLabels{runtimev1alpha1.LabelCell: r.CellName}, client.Limit(1))
+		// That central has no such cell is an answer too.
+		err := client.IgnoreNotFound(r.CentralReader.Get(pctx, client.ObjectKey{Name: r.CellName}, &computev1alpha1.ComputeCell{}))
 		cancel()
 		if err == nil {
 			if r.lost.Swap(false) || stale {
@@ -288,15 +290,13 @@ func (r *ReportReflector) leaseChanged(lease *coordinationv1.Lease, gone bool) b
 // of.
 func (r *ReportReflector) ofLease(ctx context.Context, lease *coordinationv1.Lease) []reconcile.Request {
 	copies := &runtimev1alpha1.HostProviderStatusList{}
-	if err := r.Pool.List(ctx, copies); err != nil {
+	if err := r.Pool.List(ctx, copies, byProviderLease.Is(lease.Name)); err != nil {
 		ctrl.LoggerFrom(ctx).Error(err, "listing the provider reports", "lease", lease.Name)
 		return nil
 	}
 	var reqs []reconcile.Request
 	for i := range copies.Items {
-		if providerLease(copies.Items[i].Spec.ProviderRef) == lease.Name {
-			reqs = append(reqs, reconcile.Request{NamespacedName: types.NamespacedName{Name: copies.Items[i].Name}})
-		}
+		reqs = append(reqs, reconcile.Request{NamespacedName: types.NamespacedName{Name: copies.Items[i].Name}})
 	}
 	return reqs
 }
@@ -327,6 +327,9 @@ func (r *ReportReflector) SetupWithManager(mgr ctrl.Manager, centralCluster clus
 		DeleteFunc: func(ctx context.Context, e event.TypedDeleteEvent[*coordinationv1.Lease], q workqueue.TypedRateLimitingInterface[reconcile.Request]) {
 			onLease(true)(ctx, e.Object, q)
 		},
+	}
+	if err := byProviderLease.Add(mgr.GetFieldIndexer(), &runtimev1alpha1.HostProviderStatus{}); err != nil {
+		return err
 	}
 	if err := mgr.Add(r); err != nil {
 		return err

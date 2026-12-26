@@ -33,6 +33,17 @@ var (
 	Machine    = label(runtimev1alpha1.LabelMachine)
 	// Host finds what is bound to a host by its label.
 	Host = label(runtimev1alpha1.LabelHost)
+	// InstanceName finds the attachments of an instance by the name that they have for it.
+	// They may be of an earlier instance of that name.
+	InstanceName = Index{Name: "instance-name", Of: func(obj client.Object) []string {
+		switch a := obj.(type) {
+		case *runtimev1alpha1.NetworkAttachment:
+			return []string{a.Spec.InstanceName}
+		case *runtimev1alpha1.VolumeAttachment:
+			return []string{a.Spec.InstanceName}
+		}
+		return nil
+	}}
 	// VolumeUID finds the attachments of a Volume by their label.
 	VolumeUID = label(storagev1alpha1.LabelVolumeUID)
 	// VolumeHolder finds the Volumes that a Machine has, by its name.
@@ -77,10 +88,10 @@ type addition struct {
 	name  string
 }
 
-// Add adds x for kinds to a cache (the GetFieldIndexer of a manager or cluster),
-// before that starts. Each controller adds what it uses, also if another one of
-// the same cache did so already. It keeps the cache for good, so it is for one that
-// lives as long as the process.
+// Add adds x for kinds to a cache (the GetFieldIndexer of a manager or cluster).
+// A cache that runs already indexes what it has before Add returns. Each controller adds
+// what it uses, also if another one of the same cache did so already. It keeps the cache
+// for good, so it is for one that lives as long as the process.
 func (x Index) Add(cache client.FieldIndexer, kinds ...client.Object) error {
 	added.Lock()
 	defer added.Unlock()

@@ -24,6 +24,7 @@ import (
 
 	runtimev1alpha1 "github.com/ectobase/ectobase/api/runtime/v1alpha1"
 	runtimeac "github.com/ectobase/ectobase/client-go/applyconfigurations/runtime/v1alpha1"
+	"github.com/ectobase/ectobase/internal/index"
 )
 
 // FenceReporter says on central's Fences that the cell has nothing left of what they are about
@@ -56,8 +57,12 @@ func (r *FenceReporter) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.R
 		return ctrl.Result{RequeueAfter: wait}, err
 	}
 	// The cache first: it mostly shows what is left, and the event of its end comes from there.
-	for _, reader := range []client.Reader{r.Pool, r.PoolReader} {
-		if left, err := leftOf(ctx, reader, f, r.CellName); err != nil || left != "" {
+	machine := string(f.Spec.MachineRef.UID)
+	for _, from := range []struct {
+		client.Reader
+		ofMachine client.ListOption
+	}{{r.Pool, index.MachineUID.Is(machine)}, {r.PoolReader, client.MatchingLabels{runtimev1alpha1.LabelMachineUID: machine}}} {
+		if left, err := leftOf(ctx, from.Reader, from.ofMachine, f, r.CellName); err != nil || left != "" {
 			log.FromContext(ctx).V(1).Info("the cell has something left of a fence", "left", left)
 			return ctrl.Result{}, err
 		}
@@ -78,10 +83,11 @@ func (r *FenceReporter) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.R
 // (FinalizerComputelet). It is taken off in the host's place only if its Host was deleted. Then
 // a Fence of the cell's own, which it made before, stays and says so. So those are read last, and
 // each has to say that its host let go. The host of cell that central's Fence names has to be there too.
-func leftOf(ctx context.Context, reader client.Reader, f *runtimev1alpha1.Fence, cell string) (string, error) {
+// ofMachine selects in reader what is of the Machine.
+func leftOf(ctx context.Context, reader client.Reader, ofMachine client.ListOption, f *runtimev1alpha1.Fence, cell string) (string, error) {
 	upTo, last := runtimev1alpha1.FencedUpTo(f), &runtimev1alpha1.FenceList{}
 	for _, l := range []client.ObjectList{&runtimev1alpha1.MachineInstanceList{}, &runtimev1alpha1.VolumeAttachmentList{}, &runtimev1alpha1.NetworkAttachmentList{}, last} {
-		if err := reader.List(ctx, l, client.InNamespace(f.Namespace), client.MatchingLabels{runtimev1alpha1.LabelMachineUID: string(f.Spec.MachineRef.UID)}); err != nil {
+		if err := reader.List(ctx, l, client.InNamespace(f.Namespace), ofMachine); err != nil {
 			return "", fmt.Errorf("listing what the cell has of %s: %w", f.Spec.MachineRef.Name, err)
 		}
 		left := ""
@@ -117,10 +123,15 @@ func leftOf(ctx context.Context, reader client.Reader, f *runtimev1alpha1.Fence,
 // SetupWithManager registers the reporter in the cell's manager. What the cell has less of, and
 // what its own Fences say, may be what central's Fences of that Machine wait for.
 func (r *FenceReporter) SetupWithManager(mgr ctrl.Manager, centralCluster cluster.Cluster) error {
+	if err := index.MachineUID.Add(centralCluster.GetFieldIndexer(), &runtimev1alpha1.Fence{}); err != nil {
+		return err
+	}
+	if err := index.MachineUID.Add(mgr.GetFieldIndexer(), &runtimev1alpha1.MachineInstance{}, &runtimev1alpha1.VolumeAttachment{}, &runtimev1alpha1.NetworkAttachment{}, &runtimev1alpha1.Fence{}); err != nil {
+		return err
+	}
 	ofMachine := func(ctx context.Context, obj client.Object) []reconcile.Request {
 		fences := &runtimev1alpha1.FenceList{}
-		if err := r.Central.List(ctx, fences, client.InNamespace(obj.GetNamespace()),
-			client.MatchingLabels{runtimev1alpha1.LabelMachineUID: obj.GetLabels()[runtimev1alpha1.LabelMachineUID]}); err != nil {
+		if err := r.Central.List(ctx, fences, client.InNamespace(obj.GetNamespace()), index.MachineUID.Is(obj.GetLabels()[runtimev1alpha1.LabelMachineUID])); err != nil {
 			log.FromContext(ctx).Error(err, "listing central's fences of a machine")
 			return nil
 		}

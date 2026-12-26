@@ -30,6 +30,7 @@ import (
 	runtimeac "github.com/ectobase/ectobase/client-go/applyconfigurations/runtime/v1alpha1"
 	"github.com/ectobase/ectobase/internal/applyutil"
 	"github.com/ectobase/ectobase/internal/cellconfig"
+	"github.com/ectobase/ectobase/internal/index"
 )
 
 // Reconciler delivers central's instances on CellName into this cell and keeps the
@@ -361,22 +362,22 @@ func (r *Reconciler) releaseCentralGrants(ctx context.Context, namespace, instan
 		return err
 	}
 	nets := &runtimev1alpha1.NetworkAttachmentList{}
-	if err := r.Central.List(ctx, nets, client.InNamespace(namespace)); err != nil {
+	if err := r.Central.List(ctx, nets, client.InNamespace(namespace), index.InstanceName.Is(instance)); err != nil {
 		return fmt.Errorf("listing central network attachments: %w", err)
 	}
 	for i := range nets.Items {
-		if na := &nets.Items[i]; na.Spec.InstanceName == instance && !na.DeletionTimestamp.IsZero() {
+		if na := &nets.Items[i]; !na.DeletionTimestamp.IsZero() {
 			if err := r.releaseCentralGrant(ctx, na, &runtimev1alpha1.NetworkAttachment{}, &runtimev1alpha1.NetworkAttachment{}); err != nil {
 				return err
 			}
 		}
 	}
 	vols := &runtimev1alpha1.VolumeAttachmentList{}
-	if err := r.Central.List(ctx, vols, client.InNamespace(namespace)); err != nil {
+	if err := r.Central.List(ctx, vols, client.InNamespace(namespace), index.InstanceName.Is(instance)); err != nil {
 		return fmt.Errorf("listing central volume attachments: %w", err)
 	}
 	for i := range vols.Items {
-		if va := &vols.Items[i]; va.Spec.InstanceName == instance && !va.DeletionTimestamp.IsZero() {
+		if va := &vols.Items[i]; !va.DeletionTimestamp.IsZero() {
 			if err := r.releaseCentralGrant(ctx, va, &runtimev1alpha1.VolumeAttachment{}, &runtimev1alpha1.VolumeAttachment{}); err != nil {
 				return err
 			}
@@ -437,12 +438,12 @@ func (r *Reconciler) releaseCentralGrant(ctx context.Context, original, copied, 
 // The cache suffices: a copy being deleted gains no finalizer.
 func (r *Reconciler) settleVolumeCopies(ctx context.Context, namespace, instance string) error {
 	copies := &runtimev1alpha1.VolumeAttachmentList{}
-	if err := r.Pool.List(ctx, copies, client.InNamespace(namespace)); err != nil {
+	if err := r.Pool.List(ctx, copies, client.InNamespace(namespace), index.InstanceName.Is(instance)); err != nil {
 		return fmt.Errorf("listing volume attachment copies: %w", err)
 	}
 	for i := range copies.Items {
 		va := &copies.Items[i]
-		if va.Spec.InstanceName != instance || va.DeletionTimestamp.IsZero() || assignmentOf(va) != nil ||
+		if va.DeletionTimestamp.IsZero() || assignmentOf(va) != nil ||
 			!controllerutil.ContainsFinalizer(va, runtimev1alpha1.FinalizerBroker) || heldBeyondBroker(va) {
 			continue
 		}
@@ -524,24 +525,24 @@ func (r *Reconciler) applyCopyStatus(ctx context.Context, status runtime.ApplyCo
 func (r *Reconciler) pruneGrants(ctx context.Context, namespace, instance string, keepNets, keepVols sets.Set[string],
 	prune func(ctx context.Context, copied, original client.Object) error) error {
 	nets := &runtimev1alpha1.NetworkAttachmentList{}
-	if err := r.Pool.List(ctx, nets, client.InNamespace(namespace)); err != nil {
+	if err := r.Pool.List(ctx, nets, client.InNamespace(namespace), index.InstanceName.Is(instance)); err != nil {
 		return fmt.Errorf("listing network attachment copies: %w", err)
 	}
 	for i := range nets.Items {
 		na := &nets.Items[i]
-		if na.Spec.InstanceName == instance && !keepNets.Has(na.Name) && assignmentOf(na) == nil {
+		if !keepNets.Has(na.Name) && assignmentOf(na) == nil {
 			if err := prune(ctx, na, &runtimev1alpha1.NetworkAttachment{}); err != nil {
 				return err
 			}
 		}
 	}
 	vols := &runtimev1alpha1.VolumeAttachmentList{}
-	if err := r.Pool.List(ctx, vols, client.InNamespace(namespace)); err != nil {
+	if err := r.Pool.List(ctx, vols, client.InNamespace(namespace), index.InstanceName.Is(instance)); err != nil {
 		return fmt.Errorf("listing volume attachment copies: %w", err)
 	}
 	for i := range vols.Items {
 		va := &vols.Items[i]
-		if va.Spec.InstanceName == instance && !keepVols.Has(va.Name) && assignmentOf(va) == nil {
+		if !keepVols.Has(va.Name) && assignmentOf(va) == nil {
 			if err := prune(ctx, va, &runtimev1alpha1.VolumeAttachment{}); err != nil {
 				return err
 			}
@@ -724,6 +725,12 @@ func (r *Reconciler) SetupWithManager(mgr ctrl.Manager, centralCluster cluster.C
 	if r.PoolReader == nil {
 		r.PoolReader = mgr.GetAPIReader()
 	}
+	if err := addInstanceNames(centralCluster.GetFieldIndexer(), mgr.GetFieldIndexer()); err != nil {
+		return err
+	}
+	if err := index.Host.Add(mgr.GetFieldIndexer(), &runtimev1alpha1.MachineInstance{}); err != nil {
+		return err
+	}
 	byName := handler.TypedEnqueueRequestsFromMapFunc(func(_ context.Context, inst *runtimev1alpha1.MachineInstance) []reconcile.Request {
 		return requests(inst, inst.Name)
 	})
@@ -746,7 +753,7 @@ func (r *Reconciler) SetupWithManager(mgr ctrl.Manager, centralCluster cluster.C
 	// to it.
 	byHost := handler.TypedEnqueueRequestsFromMapFunc(func(ctx context.Context, h *runtimev1alpha1.Host) []reconcile.Request {
 		copies := &runtimev1alpha1.MachineInstanceList{}
-		if err := r.Pool.List(ctx, copies, client.MatchingLabels{runtimev1alpha1.LabelHost: h.Name}); err != nil {
+		if err := r.Pool.List(ctx, copies, index.Host.Is(h.Name)); err != nil {
 			return nil
 		}
 		var reqs []reconcile.Request

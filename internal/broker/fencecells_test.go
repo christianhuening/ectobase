@@ -39,7 +39,7 @@ var _ = Describe("a Fence of two cells", func() {
 			asCell, err := client.New(registeredPrincipal(ctx, name), client.Options{Scheme: scheme})
 			Expect(err).NotTo(HaveOccurred())
 			empty := crfake.NewClientBuilder().WithScheme(scheme).Build()
-			r := &broker.FenceReporter{Central: asCell, Pool: empty, PoolReader: empty, CellName: name,
+			r := &broker.FenceReporter{Central: broker.Indexed(asCell), Pool: broker.Indexed(empty), PoolReader: empty, CellName: name,
 				Config: func(context.Context) (runtimev1alpha1.CellConfigurationSpec, error) {
 					return runtimev1alpha1.CellConfigurationSpec{}, nil
 				}}

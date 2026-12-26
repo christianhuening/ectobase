@@ -48,7 +48,7 @@ func TestHoldIsGuardedByTheResourceVersionRead(t *testing.T) {
 			return nil
 		},
 	}).Build()
-	r := &Reconciler{Central: centralClient}
+	r := &Reconciler{Central: Indexed(centralClient)}
 
 	held, err := r.holdCentralGrant(context.Background(), cached)
 	if err != nil {

@@ -20,13 +20,6 @@ var (
 		}
 		return nil
 	}}
-	// byInstanceName finds the volume grant copies that name an instance.
-	byInstanceName = index.Index{Name: "hostscheduler/instance-name", Of: func(obj client.Object) []string {
-		if va, ok := obj.(*runtimev1alpha1.VolumeAttachment); ok {
-			return []string{va.Spec.InstanceName}
-		}
-		return nil
-	}}
 	// noHost finds the instances that are placed on the cell, have no host
 	// and are not being deleted.
 	noHost = index.Index{Name: "hostscheduler/unbound", Of: func(obj client.Object) []string {
@@ -52,7 +45,7 @@ var (
 
 // Indexes are what this package's controllers list by in their cache. A test that
 // gives them a client without a cache needs them (indextest.Client).
-var Indexes = []index.Index{index.MachineUID, index.Host, byOwner, byInstanceName, noHost, byEntry}
+var Indexes = []index.Index{index.MachineUID, index.Host, index.InstanceName, byOwner, noHost, byEntry}
 
 // addIndexes adds Indexes to the controllers' cache.
 func addIndexes(cache client.FieldIndexer) error {
@@ -64,7 +57,7 @@ func addIndexes(cache client.FieldIndexer) error {
 	if err := byOwner.Add(cache, &runtimev1alpha1.NetworkAttachment{}, &runtimev1alpha1.VolumeAttachment{}); err != nil {
 		return err
 	}
-	if err := byInstanceName.Add(cache, &runtimev1alpha1.VolumeAttachment{}); err != nil {
+	if err := index.InstanceName.Add(cache, &runtimev1alpha1.VolumeAttachment{}); err != nil {
 		return err
 	}
 	return byEntry.Add(cache, &runtimev1alpha1.HostAllocation{})

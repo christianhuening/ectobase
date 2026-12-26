@@ -484,9 +484,9 @@ var _ = Describe("broker", func() {
 
 			By("a broker whose pool cache no longer shows the copy, while the pool cluster still has it")
 			blind := &broker.Reconciler{
-				Central:       central,
+				Central:       broker.Indexed(central),
 				CentralReader: central,
-				Pool:          poolAbsentClient{Client: pool},
+				Pool:          broker.Indexed(poolAbsentClient{Client: pool}),
 				PoolReader:    pool,
 				CellName:      servedCell,
 			}
@@ -591,9 +591,9 @@ var _ = Describe("broker", func() {
 		active("web.e1")
 
 		unreachable := &broker.Reconciler{
-			Central:       failingClient{Client: central},
+			Central:       broker.Indexed(failingClient{Client: central}),
 			CentralReader: failingClient{Client: central},
-			Pool:          pool,
+			Pool:          broker.Indexed(pool),
 			PoolReader:    pool,
 			CellName:      servedCell,
 		}
@@ -603,9 +603,9 @@ var _ = Describe("broker", func() {
 
 		By("a cache that shows nothing and a central that cannot be read live")
 		unconfirmed := &broker.Reconciler{
-			Central:       absentClient{Client: central},
+			Central:       broker.Indexed(absentClient{Client: central}),
 			CentralReader: failingClient{Client: central},
-			Pool:          pool,
+			Pool:          broker.Indexed(pool),
 			PoolReader:    pool,
 			CellName:      servedCell,
 		}
@@ -667,9 +667,9 @@ var _ = Describe("broker", func() {
 			Expect(wrong.GetCache().WaitForCacheSync(clusterCtx)).To(BeTrue())
 
 			misconfigured := &broker.Reconciler{
-				Central:       wrong.GetClient(),
+				Central:       broker.Indexed(wrong.GetClient()),
 				CentralReader: wrong.GetAPIReader(),
-				Pool:          pool,
+				Pool:          broker.Indexed(pool),
 				PoolReader:    pool,
 				CellName:      "cell-z",
 			}

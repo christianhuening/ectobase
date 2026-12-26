@@ -296,10 +296,15 @@ func (r *Reconciler) cellLetGo(ctx context.Context, copied client.Object) (bool,
 		}
 	}
 	grantUID := types.UID(copied.GetLabels()[runtimev1alpha1.LabelCentralUID])
+	// The cell's API creates no grant of an execution without its Machine's name on it.
+	of := []client.ListOption{client.InNamespace(copied.GetNamespace())}
+	if machine := copied.GetLabels()[runtimev1alpha1.LabelMachine]; machine != "" {
+		of = append(of, client.MatchingLabels{runtimev1alpha1.LabelMachine: machine})
+	}
 	switch copied.(type) {
 	case *runtimev1alpha1.NetworkAttachment:
 		list := &runtimev1alpha1.NetworkAttachmentList{}
-		if err := r.PoolReader.List(ctx, list, client.InNamespace(copied.GetNamespace())); err != nil {
+		if err := r.PoolReader.List(ctx, list, of...); err != nil {
 			return false, fmt.Errorf("listing the cell's network grants: %w", err)
 		}
 		return !slices.ContainsFunc(list.Items, func(g runtimev1alpha1.NetworkAttachment) bool {
@@ -307,7 +312,7 @@ func (r *Reconciler) cellLetGo(ctx context.Context, copied client.Object) (bool,
 		}), nil
 	default:
 		list := &runtimev1alpha1.VolumeAttachmentList{}
-		if err := r.PoolReader.List(ctx, list, client.InNamespace(copied.GetNamespace())); err != nil {
+		if err := r.PoolReader.List(ctx, list, of...); err != nil {
 			return false, fmt.Errorf("listing the cell's volume grants: %w", err)
 		}
 		return !slices.ContainsFunc(list.Items, func(g runtimev1alpha1.VolumeAttachment) bool {

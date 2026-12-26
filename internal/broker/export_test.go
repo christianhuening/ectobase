@@ -11,10 +11,14 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	runtimev1alpha1 "github.com/ectobase/ectobase/api/runtime/v1alpha1"
+	"github.com/ectobase/ectobase/internal/index/indextest"
 )
 
 // DeliveryRefusedCounter is ectobase_broker_delivery_refused_total.
 func DeliveryRefusedCounter() prometheus.Counter { return deliveryRefused }
+
+// Indexed is c, which has no cache, for a controller that lists by an index.
+func Indexed(c client.Client) client.Client { return indextest.Client(c, indexes...) }
 
 // CellLetGo reports whether the cell holds nothing any more of the base grant
 // whose copy is copied.

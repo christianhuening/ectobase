@@ -40,15 +40,15 @@ var _ = Describe("the report reflector", func() {
 		var down atomic.Bool
 		reader, err := client.New(centralCfg, client.Options{Scheme: scheme})
 		Expect(err).NotTo(HaveOccurred())
-		failing := interceptor.Funcs{List: func(ctx context.Context, c client.WithWatch, l client.ObjectList, opts ...client.ListOption) error {
+		failing := interceptor.Funcs{Get: func(ctx context.Context, c client.WithWatch, k client.ObjectKey, o client.Object, opts ...client.GetOption) error {
 			if down.Load() {
 				return errors.New("central is unreachable")
 			}
-			return c.List(ctx, l, opts...)
+			return c.Get(ctx, k, o, opts...)
 		}}
 		ww, err := client.NewWithWatch(centralCfg, client.Options{Scheme: scheme})
 		Expect(err).NotTo(HaveOccurred())
-		r := &broker.ReportReflector{Central: reader, CentralReader: interceptor.NewClient(ww, failing), Pool: pool, CellName: servedCell, Probe: 200 * time.Millisecond}
+		r := &broker.ReportReflector{Central: reader, CentralReader: interceptor.NewClient(ww, failing), Pool: broker.Indexed(pool), CellName: servedCell, Probe: 200 * time.Millisecond}
 		rctx, cancel := context.WithCancel(ctx)
 		DeferCleanup(cancel)
 		go func() {

@@ -58,7 +58,7 @@ func TestSetStatusKeepsAReflectionTheCacheDoesNotShowYet(t *testing.T) {
 				return nil
 			},
 		}).Build()
-	r := &Reconciler{Central: centralClient, CentralReader: centralClient}
+	r := &Reconciler{Central: Indexed(centralClient), CentralReader: centralClient}
 
 	if err := r.setStatus(context.Background(), cached, copied); err != nil {
 		t.Fatal(err)
@@ -105,7 +105,7 @@ func TestSetStatusOfACopyWhoseHostIsGone(t *testing.T) {
 			},
 		}).Build()
 	poolClient := crfake.NewClientBuilder().WithScheme(scheme).Build()
-	r := &Reconciler{Central: centralClient, CentralReader: centralClient, Pool: poolClient}
+	r := &Reconciler{Central: Indexed(centralClient), CentralReader: centralClient, Pool: Indexed(poolClient)}
 
 	if err := r.setStatus(context.Background(), central, copied); err != nil {
 		t.Fatal(err)

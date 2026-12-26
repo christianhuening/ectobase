@@ -40,6 +40,7 @@ import (
 	"github.com/ectobase/ectobase/internal/cellconfig"
 	"github.com/ectobase/ectobase/internal/hosteligibility"
 	"github.com/ectobase/ectobase/internal/hostlease"
+	"github.com/ectobase/ectobase/internal/index"
 	"github.com/ectobase/ectobase/internal/liveness"
 	"github.com/ectobase/ectobase/internal/progress"
 )
@@ -995,7 +996,7 @@ func (r *Reconciler) letGoPlace(ctx context.Context, inst *runtimev1alpha1.Machi
 // is bound (celllifecycle, bindable).
 func (r *Reconciler) letGoOrphans(ctx context.Context, name types.NamespacedName, current types.UID) error {
 	vols := &runtimev1alpha1.VolumeAttachmentList{}
-	if err := r.List(ctx, vols, client.InNamespace(name.Namespace), byInstanceName.Is(name.Name)); err != nil {
+	if err := r.List(ctx, vols, client.InNamespace(name.Namespace), index.InstanceName.Is(name.Name)); err != nil {
 		return fmt.Errorf("listing volume attachment copies: %w", err)
 	}
 	for i := range vols.Items {

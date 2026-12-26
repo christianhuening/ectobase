@@ -54,14 +54,14 @@ func assignmentCopy(change func(*runtimev1alpha1.MachineInstance)) *runtimev1alp
 func baseDisk() *runtimev1alpha1.VolumeAttachment {
 	return &runtimev1alpha1.VolumeAttachment{
 		ObjectMeta: metav1.ObjectMeta{Namespace: "ns", Name: "web.e5.disk", UID: "cell-disk",
-			Labels: map[string]string{runtimev1alpha1.LabelCentralUID: "c-disk", storagev1alpha1.LabelVolumeUID: "v1", storagev1alpha1.LabelVolumePool: "ssd"}},
+			Labels: map[string]string{runtimev1alpha1.LabelCentralUID: "c-disk", runtimev1alpha1.LabelMachine: "web", storagev1alpha1.LabelVolumeUID: "v1", storagev1alpha1.LabelVolumePool: "ssd"}},
 		Spec: runtimev1alpha1.VolumeAttachmentSpec{InstanceName: "web.e5", InstanceUID: "c-asg", Epoch: 7,
 			Delegation: &runtimev1alpha1.EpochDelegation{UpToEpoch: 7 + runtimev1alpha1.DelegatedEpochs}}}
 }
 
 func baseEth0() *runtimev1alpha1.NetworkAttachment {
 	return &runtimev1alpha1.NetworkAttachment{
-		ObjectMeta: metav1.ObjectMeta{Namespace: "ns", Name: "web.e5.eth0", UID: "cell-eth0", Labels: map[string]string{runtimev1alpha1.LabelCentralUID: "c-eth0"}},
+		ObjectMeta: metav1.ObjectMeta{Namespace: "ns", Name: "web.e5.eth0", UID: "cell-eth0", Labels: map[string]string{runtimev1alpha1.LabelCentralUID: "c-eth0", runtimev1alpha1.LabelMachine: "web"}},
 		Spec: runtimev1alpha1.NetworkAttachmentSpec{InstanceName: "web.e5", InstanceUID: "c-asg", Interface: "eth0", Epoch: 5,
 			PluginRef:  &runtimev1alpha1.NetworkPluginReference{Name: "evpn"},
 			Delegation: &runtimev1alpha1.EpochDelegation{UpToEpoch: 5 + runtimev1alpha1.DelegatedEpochs}}}
@@ -97,11 +97,11 @@ func TestCellLetGo(t *testing.T) {
 		}
 	}
 	diskOf := func(grantUID string) client.Object {
-		return &runtimev1alpha1.VolumeAttachment{ObjectMeta: metav1.ObjectMeta{Namespace: "ns", Name: "web.e8.disk"},
+		return &runtimev1alpha1.VolumeAttachment{ObjectMeta: metav1.ObjectMeta{Namespace: "ns", Name: "web.e8.disk", Labels: map[string]string{runtimev1alpha1.LabelMachine: "web"}},
 			Spec: runtimev1alpha1.VolumeAttachmentSpec{InstanceName: "web.e8", AssignmentRef: &runtimev1alpha1.GrantAssignmentReference{Name: "web.e5", UID: "c-asg", GrantUID: types.UID(grantUID)}}}
 	}
 	eth0Of := func(grantUID string) client.Object {
-		return &runtimev1alpha1.NetworkAttachment{ObjectMeta: metav1.ObjectMeta{Namespace: "ns", Name: "web.e8.eth0"},
+		return &runtimev1alpha1.NetworkAttachment{ObjectMeta: metav1.ObjectMeta{Namespace: "ns", Name: "web.e8.eth0", Labels: map[string]string{runtimev1alpha1.LabelMachine: "web"}},
 			Spec: runtimev1alpha1.NetworkAttachmentSpec{InstanceName: "web.e8", AssignmentRef: &runtimev1alpha1.GrantAssignmentReference{Name: "web.e5", UID: "c-asg", GrantUID: types.UID(grantUID)}}}
 	}
 	// ending is a grant of a lost host's that is being deleted, with what else holds it.
@@ -439,10 +439,10 @@ func TestReadyFollowsThePower(t *testing.T) {
 func TestExecutionsAreNoCopies(t *testing.T) {
 	ctx := context.Background()
 	x := execution("web.e8", "c-asg", 8)
-	disk := &runtimev1alpha1.VolumeAttachment{ObjectMeta: metav1.ObjectMeta{Namespace: "ns", Name: "web.e8.disk"},
+	disk := &runtimev1alpha1.VolumeAttachment{ObjectMeta: metav1.ObjectMeta{Namespace: "ns", Name: "web.e8.disk", Labels: map[string]string{runtimev1alpha1.LabelMachine: "web"}},
 		Spec: runtimev1alpha1.VolumeAttachmentSpec{InstanceName: "web.e8", InstanceUID: x.UID, Epoch: 10,
 			AssignmentRef: &runtimev1alpha1.GrantAssignmentReference{Name: "web.e5", UID: "c-asg", GrantUID: "c-disk"}}}
-	eth0 := &runtimev1alpha1.NetworkAttachment{ObjectMeta: metav1.ObjectMeta{Namespace: "ns", Name: "web.e8.eth0"},
+	eth0 := &runtimev1alpha1.NetworkAttachment{ObjectMeta: metav1.ObjectMeta{Namespace: "ns", Name: "web.e8.eth0", Labels: map[string]string{runtimev1alpha1.LabelMachine: "web"}},
 		Spec: runtimev1alpha1.NetworkAttachmentSpec{InstanceName: "web.e8", InstanceUID: x.UID, Interface: "eth0", Epoch: 8,
 			AssignmentRef: &runtimev1alpha1.GrantAssignmentReference{Name: "web.e5", UID: "c-asg", GrantUID: "c-eth0"}}}
 	ref := &runtimev1alpha1.CellObjectReference{Name: "cell-a", UID: "u-cell"}
@@ -473,7 +473,7 @@ func TestExecutionsAreNoCopies(t *testing.T) {
 				}
 				before[o.GetName()] = o.GetResourceVersion()
 			}
-			r := &broker.Reconciler{Central: central, CentralReader: central, Pool: cell, PoolReader: cell, CellName: "cell-a"}
+			r := &broker.Reconciler{Central: broker.Indexed(central), CentralReader: central, Pool: broker.Indexed(cell), PoolReader: cell, CellName: "cell-a"}
 			for _, n := range []string{"web.e8", "web.e5"} {
 				if _, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: types.NamespacedName{Namespace: "ns", Name: n}}); err != nil {
 					t.Fatal(err)
@@ -516,7 +516,7 @@ func TestPhaseFollowsTheGrants(t *testing.T) {
 	diskCopy, eth0Copy := baseDisk(), baseEth0()
 	diskCopy.OwnerReferences, eth0Copy.OwnerReferences = owned, owned
 	cell := fakeCell(copied, earlier, diskCopy)
-	r := &broker.Reconciler{Central: central, CentralReader: central, Pool: cell, PoolReader: cell, CellName: "cell-a"}
+	r := &broker.Reconciler{Central: broker.Indexed(central), CentralReader: central, Pool: broker.Indexed(cell), PoolReader: cell, CellName: "cell-a"}
 	phase := func() runtimev1alpha1.DelegationPhase {
 		t.Helper()
 		if _, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(original)}); err != nil {
@@ -571,14 +571,14 @@ func TestALostHostHoldsNoBaseGrant(t *testing.T) {
 			asg := assignmentCopy(func(a *runtimev1alpha1.MachineInstance) {
 				a.DeletionTimestamp, a.Finalizers, a.Status.Execution.Subjects = now, []string{runtimev1alpha1.FinalizerDelegation}, nil
 			})
-			held := &runtimev1alpha1.NetworkAttachment{ObjectMeta: metav1.ObjectMeta{Namespace: "ns", Name: "web.e8.eth0", Finalizers: tt.finalizers},
+			held := &runtimev1alpha1.NetworkAttachment{ObjectMeta: metav1.ObjectMeta{Namespace: "ns", Name: "web.e8.eth0", Labels: map[string]string{runtimev1alpha1.LabelMachine: "web"}, Finalizers: tt.finalizers},
 				Spec: runtimev1alpha1.NetworkAttachmentSpec{InstanceName: "web.e8", Interface: "eth0", Epoch: 8,
 					AssignmentRef: &runtimev1alpha1.GrantAssignmentReference{Name: "web.e5", UID: "c-asg", GrantUID: "c-eth0"}}}
 			if tt.deleting {
 				held.DeletionTimestamp = now
 			}
 			central, cell := fakeCell(original), fakeCell(copied, asg, held)
-			r := &broker.Reconciler{Central: central, CentralReader: central, Pool: cell, PoolReader: cell, CellName: "cell-a"}
+			r := &broker.Reconciler{Central: broker.Indexed(central), CentralReader: central, Pool: broker.Indexed(cell), PoolReader: cell, CellName: "cell-a"}
 			for range 3 { // the copy goes first, then central's hold on the original
 				if _, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKey{Namespace: "ns", Name: "web.e5"}}); err != nil {
 					t.Fatal(err)

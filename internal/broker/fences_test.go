@@ -91,8 +91,8 @@ func TestWhenACellHasNothingLeftOfAFence(t *testing.T) {
 				tc.has = append(tc.has, &runtimev1alpha1.Host{ObjectMeta: metav1.ObjectMeta{Name: "h", UID: "uid-h"}})
 			}
 			central := crfake.NewClientBuilder().WithScheme(scheme).WithObjects(f).WithStatusSubresource(f).Build()
-			r := &FenceReporter{Central: central, CellName: "cell-a",
-				Pool:       crfake.NewClientBuilder().WithScheme(scheme).WithObjects(tc.has...).Build(),
+			r := &FenceReporter{Central: Indexed(central), CellName: "cell-a",
+				Pool:       Indexed(crfake.NewClientBuilder().WithScheme(scheme).WithObjects(tc.has...).Build()),
 				PoolReader: crfake.NewClientBuilder().WithScheme(scheme).WithObjects(append(tc.has, tc.late...)...).Build(),
 				Config: func(context.Context) (runtimev1alpha1.CellConfigurationSpec, error) {
 					if tc.restore {
