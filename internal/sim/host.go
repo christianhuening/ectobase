@@ -9,6 +9,7 @@ import (
 	"maps"
 	"net"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -17,6 +18,8 @@ import (
 	"time"
 
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
 	"k8s.io/apimachinery/pkg/util/uuid"
@@ -50,6 +53,7 @@ type host struct {
 	// ephemeral makes the local ephemeral disks.
 	ephemeral *fake.VolumePlugin
 	runs      *runs
+	delayed   delayedCalls
 	// late is how long the volume plugin takes to begin to let go of a volume.
 	late atomic.Int64
 	// transfers is how the live migrations that begin here go (wire.TransfersGoOn), a
@@ -112,7 +116,7 @@ func (b *builder) startHost(c *simulatedCell, name, address string) *host {
 // boot starts the host's runtime, without a machine, and serves its plugins.
 func (h *host) boot() {
 	h.options.BootID = string(uuid.NewUUID())
-	h.machines, h.runs = fake.NewMachineRuntime(), &runs{}
+	h.machines, h.runs, h.delayed = fake.NewMachineRuntime(), &runs{}, delayedCalls{}
 	h.machines.Link(h.migrations)
 	h.machines.MigrationHook = func(*machinev1alpha1.MachineRef, string) fake.MigrationOutcome {
 		if h.transfers.Load() == wire.TransfersGoOn {
@@ -124,7 +128,7 @@ func (h *host) boot() {
 	h.ephemeral.SetBoot(h.options.BootID)
 	plugins := wire.PluginDir(h.socketDir, h.name)
 	h.stopServers = []func(){
-		serve(wire.RuntimeSocket(h.socketDir, h.name), h.machines.Register, grpc.ChainUnaryInterceptor(h.runs.see, h.trust.handshake, h.unanswered)),
+		serve(wire.RuntimeSocket(h.socketDir, h.name), h.machines.Register, grpc.ChainUnaryInterceptor(h.delayed.see, h.runs.see, h.trust.handshake, h.unanswered)),
 		serve(filepath.Join(plugins, wire.NetworkSocket), h.network.Register),
 		serve(filepath.Join(plugins, wire.VolumeSocket), h.volumes.Register, grpc.UnaryInterceptor(h.letsGoLate)),
 		serve(filepath.Join(plugins, wire.EphemeralSocket), h.ephemeral.Register),
@@ -143,6 +147,48 @@ func (h *host) unanswered(ctx context.Context, req any, _ *grpc.UnaryServerInfo,
 		h.migrations.HoldAck(m.GetAttemptId())
 	}
 	return next(ctx, req)
+}
+
+// delayedCalls keeps calls of the machine runtime that are on their way for long. Their
+// caller has given up when they arrive.
+type delayedCalls struct {
+	mu      sync.Mutex
+	methods map[string]bool
+	kept    map[string][]func()
+}
+
+func (d *delayedCalls) see(ctx context.Context, req any, info *grpc.UnaryServerInfo, next grpc.UnaryHandler) (any, error) {
+	method := path.Base(info.FullMethod)
+	p, power := req.(*machinev1alpha1.UpdatePowerRequest)
+	if power && p.GetPower() != machinev1alpha1.Power_POWER_ON || !d.keep(method, func() { _, _ = next(context.WithoutCancel(ctx), req) }) {
+		return next(ctx, req)
+	}
+	return nil, status.Errorf(codes.Unavailable, "the simulator delays %s", method)
+}
+
+// keep keeps a call of method for later, if those are delayed.
+func (d *delayedCalls) keep(method string, arrives func()) bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if !d.methods[method] {
+		return false
+	}
+	d.kept[method] = append(d.kept[method], arrives)
+	return true
+}
+
+// set begins to delay the calls of method, or has those arrive that were delayed.
+func (d *delayedCalls) set(method string, on bool) {
+	d.mu.Lock()
+	if d.methods == nil {
+		d.methods, d.kept = map[string]bool{}, map[string][]func(){}
+	}
+	kept := d.kept[method]
+	d.methods[method], d.kept[method] = on, nil
+	d.mu.Unlock()
+	for _, arrives := range kept {
+		arrives()
+	}
 }
 
 // end ends the machine id as the death of its VM's process does. A transfer of its guest
@@ -175,7 +221,7 @@ func (h *host) shutDown() {
 	h.stopServers = nil
 }
 
-// powerOff: no machine runs any more, and no disk or interface is there. The volume
+// powerOff: no machine runs any more, no disk or interface is there, and no call is on its way. The volume
 // plugin knows nothing of those there were. The network plugin may still
 // know, as real ones do from their files. It keeps its node: a host that answered
 // another binding after a reboot would make central recover its Machines.
@@ -329,7 +375,7 @@ func (h *host) kill() {
 
 func droppable(method string) error {
 	if !slices.Contains(fake.DroppableAnswers, method) {
-		return fmt.Errorf("the answers of %q cannot be lost, only those of %s", method, strings.Join(fake.DroppableAnswers, ", "))
+		return fmt.Errorf("the call %q cannot be lost or delayed, only those of %s", method, strings.Join(fake.DroppableAnswers, ", "))
 	}
 	return nil
 }

@@ -87,6 +87,14 @@ func (h *Host) LoseAnswers(ctx context.Context, method string, n int) error {
 	return h.env.ask(ctx, wire.Request{Do: wire.HostLoseAnswers, Name: h.name, Method: method, Count: n})
 }
 
+// DelaysCalls says whether the calls of method to the host's machine runtime are on their
+// way for long from now on: each gets the answer UNAVAILABLE at once, and does nothing yet.
+// Those that were delayed arrive, in order, once that ends. Of UpdatePower it is only those
+// that power a machine on. method is one of LoseAnswers.
+func (h *Host) DelaysCalls(ctx context.Context, method string, delays bool) error {
+	return h.env.ask(ctx, wire.Request{Do: wire.HostDelaysCalls, Name: h.name, Method: method, On: delays})
+}
+
 // IgnoreStops says whether the guests on the host ignore from now on that they are to shut
 // down, as a real one may for as long as it likes. Those that ignored it do it once that
 // ends.

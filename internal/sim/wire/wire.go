@@ -239,10 +239,10 @@ type Request struct {
 	// Name is the host, cell or provider.
 	Name string `json:",omitempty"`
 
-	Method string `json:",omitempty"` // HostLoseAnswers, HostFailsCheck
+	Method string `json:",omitempty"` // HostLoseAnswers, HostDelaysCalls, HostFailsCheck
 	Count  int    `json:",omitempty"` // HostLoseAnswers
 	Point  string `json:",omitempty"` // HostCrashAt, HostTransfers
-	On     bool   `json:",omitempty"` // HostIgnoreStops, HostLosesWrites, HostKeepsDisks, HostKeepsADisk, HostKeepsCAs, HostFailsCheck, HostLacksDriver, HostFullOfDisks, ProviderHalfPromotes, ProviderLosesBackend
+	On     bool   `json:",omitempty"` // HostDelaysCalls, HostIgnoreStops, HostLosesWrites, HostKeepsDisks, HostKeepsADisk, HostKeepsCAs, HostFailsCheck, HostLacksDriver, HostFullOfDisks, ProviderHalfPromotes, ProviderLosesBackend
 	// Delay is of HostLateStatements.
 	Delay time.Duration `json:",omitempty"`
 	// Machine is the UID of a Machine.
@@ -274,6 +274,7 @@ const (
 	HostReboot      = "host reboot"
 	HostPowerOff    = "host power-off"
 	HostLoseAnswers = "host lose-answers"
+	HostDelaysCalls = "host delays-calls"
 	HostCrashAt     = "host crash-at"
 	HostIgnoreStops = "host ignore-stops"
 	// HostLateStatements is Host.LateStatements of pkg/sim.

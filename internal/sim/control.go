@@ -352,6 +352,11 @@ func (e *environment) fault(ctx context.Context, r wire.Request) (func(), error)
 			return nil, fmt.Errorf("%d answers cannot be lost", r.Count)
 		}
 		return func() { h.machines.DropAnswers(r.Method, r.Count-h.machines.AnswersToDrop(r.Method)) }, nil
+	case wire.HostDelaysCalls:
+		if err := droppable(r.Method); err != nil {
+			return nil, err
+		}
+		return func() { h.delayed.set(r.Method, r.On) }, nil
 	case wire.HostIgnoreStops:
 		return func() { h.machines.IgnoreStops(r.On) }, nil
 	case wire.HostLateStatements:
