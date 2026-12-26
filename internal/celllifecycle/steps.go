@@ -628,6 +628,13 @@ func (r *Reconciler) end(ctx context.Context, s *state) (outcome, error) {
 	}
 	// Whatever else goes wrong, the VM ends.
 	if x != nil && x.DeletionTimestamp.IsZero() {
+		// Its VM may have started a moment ago, and once x is gone only the record
+		// still knows on which host.
+		if e := s.kept(); e != nil && !s.frozen() && e.HostRef == nil && x.Spec.HostRef != nil {
+			e.HostRef = x.Spec.HostRef.DeepCopy()
+			next, writeErr := r.writeWhy(ctx, s, e, s.said())
+			return next, errors.Join(err, writeErr)
+		}
 		next, deleteErr := done(r.delete(ctx, x), "deleting the execution "+x.Name)
 		return next, errors.Join(err, deleteErr)
 	}

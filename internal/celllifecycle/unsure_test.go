@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
@@ -141,6 +142,41 @@ func TestWhenAnUnsureEpochIsCutOff(t *testing.T) {
 				t.Errorf("fence %+v: want every volume of the epoch in it, and nothing of its host, which is alive", f.Spec)
 			}
 		})
+	}
+}
+
+// TestTheRecordNamesTheHostOfAnExecutionThatGoes: a Machine is deleted right after its VM
+// started, before the cell wrote down on which host. Once the execution is gone, nobody else
+// knows whose last writes may be missing.
+func TestTheRecordNamesTheHostOfAnExecutionThatGoes(t *testing.T) {
+	a, x, g, now := assignment(6), execution(6), executionGrant(6, "base"), metav1.Now()
+	a.DeletionTimestamp = &now
+	r := reconciler(a, base(), x, g, host(false))
+	for range 4 {
+		pass(t, r)
+	}
+	if err := r.Get(t.Context(), client.ObjectKeyFromObject(x), x); !apierrors.IsNotFound(err) {
+		t.Fatalf("the execution: %v, want it gone", err)
+	}
+	if err := r.Get(t.Context(), client.ObjectKeyFromObject(g), g); err != nil {
+		t.Fatal(err)
+	}
+	said := letGo("v1", "{}", runtimev1alpha1.ReasonReleaseUnsure)
+	g.Annotations = said.Annotations
+	if err := r.Update(t.Context(), g); err != nil {
+		t.Fatal(err)
+	}
+	g.Status = said.Status
+	if err := r.Status().Update(t.Context(), g); err != nil {
+		t.Fatal(err)
+	}
+	var got *runtimev1alpha1.MachineInstance
+	for range 4 {
+		got, _ = pass(t, r)
+	}
+	want := lifecycle.CutOffForGoodMessage("h")
+	if c := meta.FindStatusCondition(got.Status.Conditions, runtimev1alpha1.ConditionLocalRecovery); c == nil || c.Message != want {
+		t.Fatalf("LocalRecovery %+v, want %q", c, want)
 	}
 }
 
