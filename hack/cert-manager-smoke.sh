@@ -10,7 +10,8 @@
 # manager (no central, no plugins, so neither broker nor computelet), then:
 #
 # - every Certificate turns Ready, the cell admits each client certificate and
-#   refuses the volume plugin's, and the three processes reach the cell;
+#   refuses the volume plugin's and the migration's, and the three processes reach
+#   the cell;
 # - a renewal of every certificate gives a new key, the cell-apiserver serves
 #   its new one, and nothing restarts; a renewal of the CA keeps its key, and
 #   certificates from before and after it verify under both CA certificates;
@@ -93,11 +94,11 @@ until_ok 60 "cert-manager's webhook does not answer" issuer
 helm_cell install a '["a"]' >/dev/null
 say "chart installed"
 certificates() { k get certificate -o name; }
-leaves=(ectobase-cell-tls ectobase-cell-broker ectobase-cell-scheduler ectobase-cell-controller-manager ectobase-hypervisor-host-1 ectobase-volumeplugin-host-1)
+leaves=(ectobase-cell-tls ectobase-cell-broker ectobase-cell-scheduler ectobase-cell-controller-manager ectobase-hypervisor-host-1 ectobase-volumeplugin-host-1 ectobase-migration-host-1)
 processes=(apiserver cell-scheduler cell-controller-manager)
 ready() { k wait certificate --all --for=condition=Ready --timeout=120s >/dev/null || fail "not every Certificate is Ready"; }
 ready
-[ "$(certificates | wc -l)" = 7 ] || fail "want 7 Certificates, have $(certificates)"
+[ "$(certificates | wc -l)" = $((${#leaves[@]} + 1)) ] || fail "want ${#leaves[@]} Certificates and the CA's, have $(certificates)"
 say "every Certificate is Ready"
 
 # part SECRET FILE: a file of a Secret, on standard output.
@@ -122,14 +123,14 @@ done
 k rollout status deployment/ectobase-apiserver --timeout=180s
 say "the cell-apiserver is ready"
 
-# clients: the cell admits every client certificate, and not the plugin's.
+# clients: the cell admits every client certificate, and neither the plugin's nor the migration's.
 clients() {
   local s
   for s in "${leaves[@]}"; do
     [ "$s" != ectobase-cell-tls ] || continue
     fetch "$s" "$tmp/$s"
-    if [ "$s" = ectobase-volumeplugin-host-1 ]; then
-      if as "$tmp/$s" get --raw /apis >/dev/null 2>&1; then fail "the cell admits the volume plugin's certificate"; fi
+    if [ "$s" = ectobase-volumeplugin-host-1 ] || [ "$s" = ectobase-migration-host-1 ]; then
+      if as "$tmp/$s" get --raw /apis >/dev/null 2>&1; then fail "the cell admits the certificate $s"; fi
     else
       as "$tmp/$s" get --raw /apis >/dev/null || fail "the cell refuses $s"
     fi
