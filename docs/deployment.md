@@ -974,7 +974,8 @@ that cannot establish from the addresses that the host is cut off reports
 cell, the assignment's `LocalRecovery`) names the Fence, what is missing and
 the way out. Once the host is off, or was restarted since, an operator
 annotates that Fence with the evidence. That the host is only disconnected is
-not enough:
+not enough. If the operator deletes the Fence as well, what it blocks is taken back
+([Ending a Fence early](operations.md#ending-a-fence-early)):
 
 ```sh
 kubectl -n <namespace> annotate fence <fence> \
@@ -1059,7 +1060,10 @@ loss](#a-cells-loss)).
   full scope to reflect and clean up.
 - **Retired** is admitted from Draining. The CellReconciler then checks
   that no instance or grant names the cell and sets `Retired=True/Empty`
-  (`NotEmpty` while some remain). Until it is empty, the cell may go back
+  (`NotEmpty` while some remain). It waits as well until nothing stands at a provider of a
+  [Fence](operations.md#a-fence-that-stays) of central's that names the cell. Look for the cell's
+  [own Fences](operations.md#a-cell-that-is-gone-for-good) first: central does not know them.
+  Until it is empty, the cell may go back
   to Draining; once `Retired=True`, Retired is final and the cell is
   denied.
 - **Deletion.** `kubectl delete computecell <cell>` waits on the finalizer
