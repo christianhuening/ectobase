@@ -81,8 +81,10 @@ const (
 	defaultStartTimeout = 3 * time.Minute
 	maxHosts            = 1000
 
-	// stopTimeout is how long the simulator gets to stop in order.
-	stopTimeout = time.Minute
+	// stopTimeout and stopTimeoutPerCell are how long the simulator gets to stop in
+	// order: its cells stop one after the other, each once its open watches ended.
+	stopTimeout        = time.Minute
+	stopTimeoutPerCell = 20 * time.Second
 
 	// maxSocketPath is what fits into the kernel's sockaddr_un with its
 	// closing zero: 108 bytes on Linux, 104 on the BSDs and macOS.
@@ -356,7 +358,7 @@ func (e *Env) launch(o Options) error {
 	e.answer = json.NewDecoder(stdout)
 	e.end = func() {
 		_ = stdin.Close()
-		kill := time.AfterFunc(stopTimeout, func() { _ = e.cmd.Process.Kill() })
+		kill := time.AfterFunc(stopTimeout+time.Duration(o.Cells)*stopTimeoutPerCell, func() { _ = e.cmd.Process.Kill() })
 		<-e.done
 		kill.Stop()
 	}
