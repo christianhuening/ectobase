@@ -181,18 +181,14 @@ func retiredUnlessSet(c *metav1.Condition) []string {
 // cellsOfWorkload maps an instance or grant to the Retired cells its cell
 // label or spec.cellRef names, and a Fence to those it names.
 func (r *Reconciler) cellsOfWorkload(ctx context.Context, obj client.Object) []reconcile.Request {
-	names := cellsOf(obj)
-	if len(names) == 0 {
-		return nil
-	}
-	cells := &computev1alpha1.ComputeCellList{}
-	if err := r.List(ctx, cells); err != nil {
-		return nil
-	}
 	var reqs []reconcile.Request
-	for _, c := range cells.Items {
-		if c.Spec.Lifecycle == computev1alpha1.CellRetired && slices.Contains(names, c.Name) {
-			reqs = append(reqs, reconcile.Request{NamespacedName: types.NamespacedName{Name: c.Name}})
+	for _, name := range cellsOf(obj) {
+		c := &computev1alpha1.ComputeCell{}
+		if err := r.Get(ctx, client.ObjectKey{Name: name}, c); err != nil {
+			continue // gone: nothing waits for it
+		}
+		if c.Spec.Lifecycle == computev1alpha1.CellRetired {
+			reqs = append(reqs, reconcile.Request{NamespacedName: types.NamespacedName{Name: name}})
 		}
 	}
 	return reqs

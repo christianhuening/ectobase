@@ -237,10 +237,11 @@ func (r *Reconciler) readmit(ctx context.Context, lease *coordinationv1.Lease, i
 // by name and UID) has a Fence of that epoch, so its recovery is in
 // progress (fencing, or fenced and waiting to advance). The Fence was made
 // for a lost cell, and what is lost is not back before it is over. Read past
-// the cache.
+// the cache. The Fence names the cell of its epoch (FenceCellLabel) from the start: it is made
+// once the epoch's delegation is ending, and then the instance gets no other cell.
 func (r *Reconciler) readmissionBlocked(ctx context.Context, cc *computev1alpha1.ComputeCell) (string, error) {
 	fences := &runtimev1alpha1.FenceList{}
-	if err := r.APIReader.List(ctx, fences); err != nil {
+	if err := r.APIReader.List(ctx, fences, client.MatchingLabels{runtimev1alpha1.FenceCellLabel(cc.Name): string(cc.UID)}); err != nil {
 		return "", fmt.Errorf("listing fences: %w", err)
 	}
 	for i := range fences.Items {
