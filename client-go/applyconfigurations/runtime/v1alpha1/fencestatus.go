@@ -18,8 +18,8 @@ type FenceStatusApplyConfiguration struct {
 	// own, under its own field manager (FenceEnforcerFieldManager).
 	Enforcers []FenceEnforcerStatusApplyConfiguration `json:"enforcers,omitempty"`
 	// Conditions holds Complete, once every enforcer in spec.enforcers reported
-	// Enforced, and HostHealthy. Whoever made the Fence writes them: central's
-	// lifecycle controller, or the cell's.
+	// Enforced, HostHealthy, and Lifted, which says what the Fence still waits for. Whoever
+	// made the Fence writes them: central's lifecycle controller, or the cell's.
 	Conditions []v1.ConditionApplyConfiguration `json:"conditions,omitempty"`
 	// Cells holds, on central's Fence, one entry for each cell that has nothing left of
 	// what the Fence is about: no execution, no grant, and nothing that a host has not

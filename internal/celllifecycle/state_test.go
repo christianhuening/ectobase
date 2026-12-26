@@ -789,34 +789,6 @@ func TestAnAddedVolumeWaitsForItsName(t *testing.T) {
 	}
 }
 
-// A Fence is let go once it is Complete, no grant of its epoch is left, and
-// the next execution exists or the assignment ends with nothing recorded.
-func TestWhenAFenceIsLetGo(t *testing.T) {
-	ending := func(s *state) { s.asg.Status.Delegation.Phase = runtimev1alpha1.DelegationPhaseRevoking }
-	for _, tc := range []struct {
-		name   string
-		change func(*state, *runtimev1alpha1.Fence)
-		want   bool
-	}{
-		{"the next execution exists", func(*state, *runtimev1alpha1.Fence) {}, true},
-		{"a grant of its epoch is left", func(s *state, _ *runtimev1alpha1.Fence) { s.grants = []*grant{volumeGrant(executionGrant(6, "base"))} }, false},
-		{"the next epoch is recorded, and its execution does not exist", func(s *state, _ *runtimev1alpha1.Fence) { s.executions = nil }, false},
-		{"it is not Complete", func(_ *state, f *runtimev1alpha1.Fence) { f.Status.Conditions = nil }, false},
-		{"the assignment ends, and something is recorded", func(s *state, _ *runtimev1alpha1.Fence) { ending(s) }, false},
-		{"the assignment ended", func(s *state, _ *runtimev1alpha1.Fence) { ending(s); s.asg.Status.Execution.Subjects = nil }, true},
-		{"it is of an earlier assignment", func(s *state, f *runtimev1alpha1.Fence) { s.executions, f.Spec.AssignmentRef.UID = nil, "earlier" }, true},
-	} {
-		s := &state{asg: assignment(7), executions: []*runtimev1alpha1.MachineInstance{execution(7)}}
-		f := &runtimev1alpha1.Fence{ObjectMeta: labelled("web.e6", 6), Spec: runtimev1alpha1.FenceSpec{Epoch: 6,
-			AssignmentRef: &runtimev1alpha1.AssignmentReference{Name: "web.e5", UID: "central"}}}
-		f.Status.Conditions = []metav1.Condition{{Type: runtimev1alpha1.ConditionComplete, Status: metav1.ConditionTrue, Reason: "Enforced"}}
-		tc.change(s, f)
-		if got := s.over(f); got != tc.want {
-			t.Errorf("%s: let go %v, want %v", tc.name, got, tc.want)
-		}
-	}
-}
-
 // A subject that is no longer wanted leaves the record once its provider let
 // go of its grant, and not because there is none: a create of it may still be
 // under way.

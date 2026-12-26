@@ -216,6 +216,9 @@ func TestAnUnsureEpochEndsWithItsFence(t *testing.T) {
 	if c := meta.FindStatusCondition(got.Status.Conditions, runtimev1alpha1.ConditionLocalRecovery); c == nil || c.Reason != runtimev1alpha1.ReasonWaitingForFence || !strings.Contains(c.Message, "no quorum") {
 		t.Errorf("LocalRecovery %+v, want what the Fence waits for", c)
 	}
+	if err := r.Get(ctx, client.ObjectKeyFromObject(f), f); err != nil {
+		t.Fatal(err)
+	}
 	f.Status.Enforcers[0] = runtimev1alpha1.FenceEnforcerStatus{Name: f.Spec.Enforcers[0], Phase: runtimev1alpha1.FenceEnforcerEnforced, ObservedGeneration: f.Generation}
 	if err := r.Status().Update(ctx, f); err != nil {
 		t.Fatal(err)

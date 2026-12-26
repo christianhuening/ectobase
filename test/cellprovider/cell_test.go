@@ -252,7 +252,7 @@ var _ = Describe("a cell's own grants and Fences", func() {
 		By("the cell's admin confirming that the host is off")
 		Eventually(func(g Gomega) {
 			g.Expect(siteA.admin.Get(ctx, client.ObjectKeyFromObject(f), f)).To(Succeed())
-			f.Annotations = map[string]string{runtimev1alpha1.AnnotationHostExclusionConfirmed: "powered off"}
+			metav1.SetMetaDataAnnotation(&f.ObjectMeta, runtimev1alpha1.AnnotationHostExclusionConfirmed, "powered off")
 			g.Expect(siteA.admin.Update(ctx, f)).To(Succeed())
 		}).Should(Succeed())
 		siteA.entries(f, runtimev1alpha1.FenceEnforcerEnforced)

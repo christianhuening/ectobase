@@ -218,12 +218,19 @@ func (d *delegated) bind(ctx context.Context, x *runtimev1alpha1.MachineInstance
 func (d *delegated) fence(ctx context.Context, k int64, addresses ...string) *runtimev1alpha1.Fence {
 	GinkgoHelper()
 	r := record(k)
-	return &runtimev1alpha1.Fence{ObjectMeta: metav1.ObjectMeta{Namespace: d.ns, Name: runtimev1alpha1.FenceName(d.asg.Spec.MachineRef, 5+k), Labels: d.labels(5 + k), OwnerReferences: controllerRef(d.asg)},
+	f := &runtimev1alpha1.Fence{ObjectMeta: metav1.ObjectMeta{Namespace: d.ns, Name: runtimev1alpha1.FenceName(d.asg.Spec.MachineRef, 5+k), Labels: d.labels(5 + k), OwnerReferences: controllerRef(d.asg)},
 		Spec: runtimev1alpha1.FenceSpec{MachineRef: d.asg.Spec.MachineRef, Epoch: 5 + k, Reason: runtimev1alpha1.FenceReasonHostLost, HostAddresses: addresses,
 			AssignmentRef: &runtimev1alpha1.AssignmentReference{Name: "web.e5", UID: types.UID(d.central)},
 			Network:       &runtimev1alpha1.FenceNetwork{MachineUID: types.UID(d.machineUID), UpToEpoch: 5 + k, Interfaces: []string{"eth0"}, Plugins: r.Subjects.Plugins},
 			Volumes:       r.Subjects.Volumes, Enforcers: []string{evpn, ssd},
 			HostExclusionRequired: true}}
+	asg := &runtimev1alpha1.MachineInstance{}
+	Expect(d.admin.Get(ctx, client.ObjectKeyFromObject(d.asg), asg)).To(Succeed())
+	if e := asg.Status.Execution; e != nil && e.HostRef != nil {
+		metav1.SetMetaDataLabel(&f.ObjectMeta, runtimev1alpha1.LabelHost, e.HostRef.Name)
+		metav1.SetMetaDataAnnotation(&f.ObjectMeta, runtimev1alpha1.AnnotationHostUID, string(e.HostRef.UID))
+	}
+	return f
 }
 
 // report has c write the entry of enforcer on f.
@@ -341,6 +348,9 @@ var _ = Describe("a delegated Machine in its cell (M5 contracts, sections 5 to 7
 			Expect(apierrors.IsInvalid(d.manager.Create(ctx, f))).To(BeTrue(), "a cell's Fence for %s", reason)
 		}
 		refused(d.manager.Create(ctx, d.fence(ctx, 1, "10.0.0.1")), "spec.hostAddresses")
+		elsewhere := d.fence(ctx, 1)
+		elsewhere.Labels[runtimev1alpha1.LabelHost] = "another"
+		refused(d.manager.Create(ctx, elsewhere), "must name the host")
 		whole := d.fence(ctx, 1)
 		whole.Spec.DelegatedUpToEpoch = 5 + runtimev1alpha1.DelegatedEpochs
 		Expect(d.manager.Create(ctx, whole)).NotTo(Succeed())

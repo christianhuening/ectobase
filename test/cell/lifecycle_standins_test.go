@@ -181,7 +181,11 @@ const labVIP, labBridge = "10.9.1.1", "172.17.0.1"
 
 func (l *lab) addHost(ctx context.Context) *labHost {
 	GinkgoHelper()
-	h := &labHost{name: "h-" + uuidShort(), ip: fmt.Sprintf("10.9.0.%d", len(l.hosts)+1), vms: map[types.UID]*labVM{}}
+	n := len(l.hosts) + 1 // an address of its own among the hosts of every lab of the spec
+	for _, o := range labs {
+		n += len(o.hosts)
+	}
+	h := &labHost{name: "h-" + uuidShort(), ip: fmt.Sprintf("10.9.%d.%d", 2+n/250, 1+n%250), vms: map[types.UID]*labVM{}}
 	h.c = fast(l.c.HostConfig(h.name, net.ParseIP(h.ip), net.ParseIP(labVIP), net.ParseIP(labBridge)))
 	h.signer = l.cas.Signer(cellUID, h.name)
 	l.hosts = append(l.hosts, h)
@@ -853,10 +857,14 @@ func (m *labMachine) say(ctx context.Context, c client.Client, was, g client.Obj
 	}
 }
 
-// enforced reports enforcer's part of f. After a conflict the next pass does.
+// enforced reports enforcer's part of f, of which nothing stands. After a conflict the next
+// pass does.
 func (m *labMachine) enforced(ctx context.Context, c client.Client, f *runtimev1alpha1.Fence, enforcer string) {
 	GinkgoHelper()
-	err := m.report(ctx, c, f, enforcer, runtimev1alpha1.FenceEnforcerEnforced)
+	err := writeStatus(ctx, m.delegated, c, f, func(f *runtimev1alpha1.Fence) {
+		testenv.SetEnforcement(f, enforcer, runtimev1alpha1.FenceEnforcerEnforced, "")
+		runtimev1alpha1.EnforcerStatus(f, enforcer).Block = runtimev1alpha1.FenceBlockLifted
+	})
 	Expect(err == nil || apierrors.IsConflict(err)).To(BeTrue(), "%v", err)
 }
 

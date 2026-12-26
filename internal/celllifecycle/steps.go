@@ -577,8 +577,7 @@ func (r *Reconciler) cutOff(ctx context.Context, s *state) (next outcome, f *run
 			f.Spec.Epoch, f.Spec.Reason, strings.Join(missing, ", "), lifecycle.WaitsForExclusion(f, "")), nil
 	}
 	f = f.DeepCopy()
-	meta.SetStatusCondition(&f.Status.Conditions, metav1.Condition{Type: runtimev1alpha1.ConditionComplete, Status: metav1.ConditionTrue,
-		Reason: runtimev1alpha1.ReasonEnforced, Message: "every enforcer enforced the fence", ObservedGeneration: f.Generation})
+	lifecycle.SetComplete(f)
 	next, err = done(r.Status().Update(ctx, f), "completing the fence "+f.Name)
 	return next, nil, nil, err
 }
@@ -600,7 +599,7 @@ func (r *Reconciler) addresses(ctx context.Context, e *runtimev1alpha1.InstanceE
 
 // end takes the Machine down and releases what the backends hold for the
 // cell, entry by entry. The epoch is never raised any more. The copy goes
-// last, as it has the record.
+// last, as it has the record. Only a Fence may outlive it (endFences).
 func (r *Reconciler) end(ctx context.Context, s *state) (outcome, error) {
 	x, list := s.current(), entries(s.record())
 	if next, err := r.settled(ctx, s); err != nil || next != waits {
@@ -669,7 +668,7 @@ func (r *Reconciler) end(ctx context.Context, s *state) (outcome, error) {
 			return done(r.delete(ctx, g.Object), "deleting the grant "+g.GetName())
 		}
 	}
-	if len(left)+len(s.executions)+len(s.grants)+len(s.fences) > 0 || !controllerutil.ContainsFinalizer(s.asg, runtimev1alpha1.FinalizerDelegation) {
+	if len(left)+len(s.executions)+len(s.grants) > 0 || !controllerutil.ContainsFinalizer(s.asg, runtimev1alpha1.FinalizerDelegation) {
 		return outcome{after: poll}, err
 	}
 	return r.drop(ctx, s.asg.DeepCopy(), runtimev1alpha1.FinalizerDelegation)
@@ -733,7 +732,7 @@ func (r *Reconciler) complete(ctx context.Context, s *state, x *runtimev1alpha1.
 }
 
 // clear lets go of what is not of the recorded epoch: the executions before
-// it, one that holds a place the Machine does not go to, grants without an entry, Fences that did their work, and all that a
+// it, one that holds a place the Machine does not go to, grants without an entry, Fences that ended, and all that a
 // deposed leader created too late, for whatever assignment.
 func (r *Reconciler) clear(ctx context.Context, s *state) (bool, error) {
 	cleared := false
@@ -760,18 +759,8 @@ func (r *Reconciler) clear(ctx context.Context, s *state) (bool, error) {
 			did(r.drop(ctx, g.Object, runtimev1alpha1.FinalizerDelegation))
 		}
 	}
-	for _, f := range s.fences {
-		if !s.over(f) {
-			continue
-		}
-		switch {
-		case controllerutil.ContainsFinalizer(f, lifecycle.FinalizerRelease):
-			did(r.drop(ctx, f.DeepCopy(), lifecycle.FinalizerRelease))
-		case f.DeletionTimestamp.IsZero():
-			did(done(r.delete(ctx, f), "deleting the fence "+f.Name))
-		}
-	}
-	return cleared, errors.Join(errs...)
+	ended, err := r.endFences(ctx, s)
+	return cleared || ended, errors.Join(append(errs, err)...)
 }
 
 // unused is state.unused, also for the grants of a live migration's target that the
@@ -789,25 +778,6 @@ func (r *Reconciler) unused(ctx context.Context, s *state, g *grant) (bool, erro
 		}
 	}
 	return false, nil
-}
-
-// over: nothing needs f any more. The grants it covers are gone, and the next
-// execution exists or the assignment has nothing left. The epochs stay cut off.
-func (s *state) over(f *runtimev1alpha1.Fence) bool {
-	for _, g := range s.grants {
-		if g.ref.UID == f.Spec.AssignmentRef.UID && g.GetLabels()[runtimev1alpha1.LabelEpoch] == f.Labels[runtimev1alpha1.LabelEpoch] {
-			return false
-		}
-	}
-	switch {
-	case !s.mine(f.Spec.AssignmentRef.UID):
-		return true
-	case s.ending():
-		return len(entries(s.record())) == 0
-	case !lifecycle.Complete(f):
-		return false
-	}
-	return f.Spec.Epoch < s.record().Epoch && s.current() != nil
 }
 
 // delete deletes obj, this one and no later one of the name.

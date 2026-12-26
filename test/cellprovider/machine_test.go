@@ -426,6 +426,8 @@ func (e *execution) fence() *runtimev1alpha1.Fence {
 			Volumes:       r.Subjects.Volumes, Enforcers: []string{e.b.plugin, e.b.volumeEnforcer()},
 
 			HostExclusionRequired: true}}
+	metav1.SetMetaDataLabel(&f.ObjectMeta, runtimev1alpha1.LabelHost, h.Name)
+	metav1.SetMetaDataAnnotation(&f.ObjectMeta, runtimev1alpha1.AnnotationHostUID, string(h.UID))
 	Expect(e.s.manager.Create(ctx, f)).To(Succeed())
 	return f
 }

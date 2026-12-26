@@ -103,7 +103,7 @@ var _ = Describe("the cell lifecycle controller (M5 contracts, sections 2 to 6)"
 		Expect(m.volumes.Usable("c-disk.8")).To(BeFalse())
 		Expect(m.volumes.Usable("c-disk.9")).To(BeTrue())
 
-		By("the host is back: its VM stops, its grants go, and the Fence is let go")
+		By("the host is back, but still counts as lost: its VM stops, its grants go, and the block of its address stands")
 		old.away = false
 		l.settle(ctx)
 		Expect(l.runs(m, 6)).To(BeNil())
@@ -111,11 +111,20 @@ var _ = Describe("the cell lifecycle controller (M5 contracts, sections 2 to 6)"
 		Expect(m.executions(ctx)).To(HaveLen(1))
 		Expect(m.volumeGrants(ctx)).To(HaveLen(1))
 		Expect(m.networkGrants(ctx)).To(HaveLen(1))
-		Expect(m.lifted).To(Equal([]string{runtimev1alpha1.FenceName(m.asg.Spec.MachineRef, 6)}))
 		Expect(m.answers).To(BeEmpty(), "every step was in order: no backend had to refuse one")
+		Expect(m.fences(ctx)).To(HaveLen(1))
+		c := meta.FindStatusCondition(m.fences(ctx)[0].Status.Conditions, runtimev1alpha1.ConditionLifted)
+		Expect(c).NotTo(BeNil())
+		Expect(c.Reason).To(Equal(runtimev1alpha1.ReasonStands))
+		Expect(c.Message).To(ContainSubstring(ssd))
+
+		By("the host is not lost any more: the block goes, and then the Fence")
+		l.setLost(ctx, old, metav1.ConditionFalse)
+		l.settle(ctx)
+		Expect(m.fences(ctx)).To(BeEmpty())
+		Expect(m.lifted).To(Equal([]string{runtimev1alpha1.FenceName(m.asg.Spec.MachineRef, 6)}))
 
 		By("another loss: exactly that host's addresses")
-		l.setLost(ctx, old, metav1.ConditionFalse)
 		l.lose(ctx, now)
 		l.starts(ctx, m, 8)
 		l.settle(ctx)
@@ -161,7 +170,7 @@ var _ = Describe("the cell lifecycle controller (M5 contracts, sections 2 to 6)"
 		Expect(c.Message).To(And(ContainSubstring(f.Namespace+"/web.e6"), ContainSubstring("no address of that host"),
 			ContainSubstring("annotate that Fence "+runtimev1alpha1.AnnotationHostExclusionConfirmed)))
 
-		f.Annotations = map[string]string{runtimev1alpha1.AnnotationHostExclusionConfirmed: "powered off"}
+		f.Annotations[runtimev1alpha1.AnnotationHostExclusionConfirmed] = "powered off"
 		Expect(l.admin.Update(ctx, f)).To(Succeed())
 		l.starts(ctx, m, 7)
 	})
@@ -645,7 +654,7 @@ var _ = Describe("the cell lifecycle controller (M5 contracts, sections 2 to 6)"
 		old := l.starts(ctx, m, 6)
 		l.lose(ctx, old)
 		l.starts(ctx, m, 7)
-		old.away = false
+		hostsReturn(ctx, l)
 		l.asks(ctx, m, runtimev1alpha1.ReasonTerminated)
 		l.starts(ctx, m, 8)
 		l.settle(ctx)
@@ -735,12 +744,13 @@ var _ = Describe("the cell lifecycle controller (M5 contracts, sections 2 to 6)"
 		Entry("an execution, once the assignment is gone", "machineinstances/web.e6", nothing, ends, int64(0)),
 		Entry("a Fence, once the epoch after the next runs", "fences/web.e6", losesItsHost, func(ctx context.Context, l *lab, m *labMachine) {
 			l.starts(ctx, m, 7)
-			hostsReturn(l)
+			hostsReturn(ctx, l)
 			terminatesAt(ctx, l, m, 7)
 		}, int64(8)),
 		Entry("a Fence, once the assignment is gone", "fences/web.e6", losesItsHost, func(ctx context.Context, l *lab, m *labMachine) {
-			hostsReturn(l)
+			hostsAct(l) // and still count as lost, as their addresses are to be cut off
 			ends(ctx, l, m)
+			hostsReturn(ctx, l)
 		}, int64(0)),
 	)
 
@@ -1145,7 +1155,7 @@ var _ = Describe("the cell lifecycle controller (M5 contracts, sections 2 to 6)"
 
 		back := func(ctx context.Context, l *lab, m *labMachine) {
 			GinkgoHelper()
-			hostsReturn(l)
+			hostsReturn(ctx, l)
 			l.until(ctx, "the copy is gone", func() bool {
 				Expect(m.fences(ctx)).To(BeEmpty())
 				return m.assignment(ctx) == nil
@@ -1159,7 +1169,7 @@ var _ = Describe("the cell lifecycle controller (M5 contracts, sections 2 to 6)"
 			l.settle(ctx)
 			Expect(m.volumes.Usable("c-disk.8")).To(BeFalse())
 			Expect(m.fences(ctx)).To(BeEmpty(), "the Fence is central's")
-			hostsReturn(l)
+			hostsReturn(ctx, l)
 		}
 		DescribeTable("waits for a lost host, whose end nobody orders",
 			func(ctx SpecContext, goesOn func(context.Context, *lab, *labMachine)) {
@@ -1221,7 +1231,7 @@ var _ = Describe("the cell lifecycle controller (M5 contracts, sections 2 to 6)"
 			Expect(m.fences(ctx)).To(HaveLen(1))
 			Expect(m.fences(ctx)[0].Spec.HostAddresses).To(Equal([]string{old.ip}))
 			Expect(asg.Finalizers).To(ContainElement(runtimev1alpha1.FinalizerDelegation))
-			old.away = false
+			hostsReturn(ctx, l)
 			gone(ctx, l, m)
 		})
 
@@ -1236,7 +1246,7 @@ var _ = Describe("the cell lifecycle controller (M5 contracts, sections 2 to 6)"
 				Expect(m.why(ctx)).To(Equal(why))
 				m.revoke(ctx)
 				Expect(m.broker.Delete(ctx, m.assignment(ctx))).To(Succeed())
-				hostsReturn(l)
+				hostsReturn(ctx, l)
 				l.settle(ctx)
 				Expect(l.vm(m, 6)).To(BeNil(), "the VM ends, whoever is away")
 				Expect(m.why(ctx)).To(BeEmpty())
@@ -1298,10 +1308,23 @@ func losesItsHost(ctx context.Context, l *lab, m *labMachine) {
 	l.lose(ctx, l.starts(ctx, m, 6))
 }
 
-// hostsReturn: every host acts again, and lets go of what is over.
-func hostsReturn(l *lab) {
+// hostsAct: every host acts again, and lets go of what is over.
+func hostsAct(l *lab) {
 	for _, h := range l.hosts {
 		h.away = false
+	}
+}
+
+// hostsReturn: every host acts again, and none is lost any more.
+func hostsReturn(ctx context.Context, l *lab) {
+	GinkgoHelper()
+	hostsAct(l)
+	for _, h := range l.hosts {
+		obj := &runtimev1alpha1.Host{}
+		Expect(l.admin.Get(ctx, client.ObjectKey{Name: h.name}, obj)).To(Succeed())
+		if meta.IsStatusConditionTrue(obj.Status.Conditions, runtimev1alpha1.ConditionLost) {
+			l.setLost(ctx, h, metav1.ConditionFalse)
+		}
 	}
 }
 

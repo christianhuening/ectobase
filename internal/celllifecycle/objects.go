@@ -135,7 +135,8 @@ func (s *state) grantFor(e entry, base *grant, x *runtimev1alpha1.MachineInstanc
 // addresses of its host if that is still Lost. A lost host's exclusion is required
 // whether or not an address is known (M5 contracts, 12.3). What a host has let go of is
 // named too: its backend has that on record, and changes nothing about it. It starts held,
-// so that it stays until everything it covers is released.
+// so that it stays until it has ended (endFences). For that its label and annotation say
+// which host the epoch was on, as those of a grant do.
 func (s *state) fenceFor(addresses []string) *runtimev1alpha1.Fence {
 	e := s.record()
 	f := &runtimev1alpha1.Fence{
@@ -150,6 +151,10 @@ func (s *state) fenceFor(addresses []string) *runtimev1alpha1.Fence {
 
 			HostExclusionRequired: e.FenceReason == runtimev1alpha1.FenceReasonHostLost, // any other host is alive
 		},
+	}
+	if e.HostRef != nil {
+		f.Labels[runtimev1alpha1.LabelHost] = e.HostRef.Name
+		f.Annotations = map[string]string{runtimev1alpha1.AnnotationHostUID: string(e.HostRef.UID)}
 	}
 	if e.Subjects == nil {
 		return f

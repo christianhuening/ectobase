@@ -185,10 +185,17 @@ func network() *runtimeapi.NetworkAttachment {
 	return g
 }
 
+func fencedLabels() map[string]string {
+	l := labels("6")
+	l[runtimeapi.LabelHost] = "a"
+	return l
+}
+
 // fence is the Fence of execution web.e6 for reason, of host a if it is lost.
 func fence() *runtimeapi.Fence {
 	return &runtimeapi.Fence{
-		ObjectMeta: metav1.ObjectMeta{Namespace: "t", Name: runtimeapi.FenceName(runtimeapi.MachineReference{Name: "web", UID: machineUID}, 6), Labels: labels("6"), OwnerReferences: controlledBy("web.e5", "copy-uid")},
+		ObjectMeta: metav1.ObjectMeta{Namespace: "t", Name: runtimeapi.FenceName(runtimeapi.MachineReference{Name: "web", UID: machineUID}, 6), Labels: fencedLabels(), OwnerReferences: controlledBy("web.e5", "copy-uid"),
+			Annotations: map[string]string{runtimeapi.AnnotationHostUID: "a-uid"}},
 		Spec: runtimeapi.FenceSpec{MachineRef: runtimeapi.MachineReference{Name: "web", UID: machineUID}, Epoch: 6, Reason: runtimeapi.FenceReasonHostLost,
 			AssignmentRef: &runtimeapi.AssignmentReference{Name: "web.e5", UID: "c-asg"},
 			Network:       &runtimeapi.FenceNetwork{MachineUID: machineUID, UpToEpoch: 6, Interfaces: []string{"eth0"}, Plugins: subjects(1).Plugins},
@@ -843,11 +850,14 @@ func TestFenceCreate(t *testing.T) {
 		"with an enforcer beside":   {func(_ *world, f *runtimeapi.Fence) { f.Spec.Enforcers = append(f.Spec.Enforcers, "volumepool/hdd") }, "spec.enforcers"},
 
 		"a lost host's, without requiring its exclusion": {func(_ *world, f *runtimeapi.Fence) { f.Spec.HostExclusionRequired = false }, "spec.hostExclusionRequired"},
+		"that does not say which host":                   {func(_ *world, f *runtimeapi.Fence) { delete(f.Labels, runtimeapi.LabelHost) }, "the host of the frozen record"},
+		"of another host":                                {func(_ *world, f *runtimeapi.Fence) { f.Labels[runtimeapi.LabelHost] = "b" }, "the host of the frozen record"},
+		"of a later host of the name":                    {func(_ *world, f *runtimeapi.Fence) { f.Annotations[runtimeapi.AnnotationHostUID] = "a-new" }, "the host of the frozen record"},
 		"with the operator's confirmation": {func(_ *world, f *runtimeapi.Fence) {
-			f.Annotations = map[string]string{runtimev1alpha1.AnnotationHostExclusionConfirmed: "off"}
+			f.Annotations[runtimev1alpha1.AnnotationHostExclusionConfirmed] = "off"
 		}, "an administrator of the cell sets it"},
 		"with the order to lift it": {func(_ *world, f *runtimeapi.Fence) {
-			f.Annotations = map[string]string{runtimev1alpha1.AnnotationForceLift: "6"}
+			f.Annotations[runtimev1alpha1.AnnotationForceLift] = "6"
 		}, "an administrator of the cell sets it"},
 		"the host has a new generation":     {func(w *world, _ *runtimeapi.Fence) { w.hosts["a"].Status.HostGeneration.Name = "y" }, ""},
 		"another host's addresses":          {func(_ *world, f *runtimeapi.Fence) { f.Spec.HostAddresses = []string{"10.0.0.9"} }, "spec.hostAddresses"},

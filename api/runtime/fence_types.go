@@ -130,7 +130,7 @@ type FenceVolume struct {
 type FenceStatus struct {
 	// Enforcers holds one entry per enforcer, each applied by that enforcer.
 	Enforcers []FenceEnforcerStatus
-	// Conditions holds Complete and HostHealthy, written by whoever made the Fence.
+	// Conditions holds Complete, HostHealthy and Lifted, written by whoever made the Fence.
 	Conditions []metav1.Condition
 	// Cells holds, on central's Fence, one entry for each cell that has nothing left of
 	// what the Fence is about, written by that cell's broker.

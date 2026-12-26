@@ -178,8 +178,8 @@ type FenceStatus struct {
 	// +listMapKey=name
 	Enforcers []FenceEnforcerStatus `json:"enforcers,omitempty"`
 	// Conditions holds Complete, once every enforcer in spec.enforcers reported
-	// Enforced, and HostHealthy. Whoever made the Fence writes them: central's
-	// lifecycle controller, or the cell's.
+	// Enforced, HostHealthy, and Lifted, which says what the Fence still waits for. Whoever
+	// made the Fence writes them: central's lifecycle controller, or the cell's.
 	// +optional
 	// +listType=map
 	// +listMapKey=type

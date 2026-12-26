@@ -11,6 +11,7 @@ import (
 
 	apiequality "k8s.io/apimachinery/pkg/api/equality"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/apimachinery/pkg/util/sets"
 
 	runtimeapi "github.com/ectobase/ectobase/api/runtime"
@@ -66,14 +67,29 @@ func (p *Plugin) fenceCreate(ctx context.Context, cur *runtimeapi.Fence) error {
 	if err := ownedBy(cur, asg.Name, asg.UID); err != nil {
 		return err
 	}
+	var host runtimeapi.HostReference
+	if e.HostRef != nil {
+		host = *e.HostRef
+	}
+	if of := fencedHost(cur); of.Name != host.Name || of.UID != host.UID {
+		return fmt.Errorf("the label %s and the annotation %s must name the host of the frozen record, %q (%q)", runtimev1alpha1.LabelHost, runtimev1alpha1.AnnotationHostUID, host.Name, host.UID)
+	}
 	if e.FenceReason != runtimeapi.FenceReasonHostLost {
 		return nil // its host is alive, and validation lets the Fence say nothing of it
 	}
 	return p.hostAddresses(ctx, cur, e)
 }
 
-// fenceUpdate: a cell's Fence keeps its spec.
+// fencedHost is the host whose epoch f cuts off, by which its end is judged.
+func fencedHost(f *runtimeapi.Fence) runtimeapi.HostReference {
+	return runtimeapi.HostReference{Name: f.Labels[runtimev1alpha1.LabelHost], UID: types.UID(f.Annotations[runtimev1alpha1.AnnotationHostUID])}
+}
+
+// fenceUpdate: a cell's Fence keeps its spec, and the host that it is about.
 func fenceUpdate(old, cur *runtimeapi.Fence) error {
+	if fencedHost(old) != fencedHost(cur) {
+		return fmt.Errorf("the host that a cell's Fence is about (%s, %s) is immutable", runtimev1alpha1.LabelHost, runtimev1alpha1.AnnotationHostUID)
+	}
 	if !apiequality.Semantic.DeepEqual(old.Spec, cur.Spec) {
 		return errors.New("the spec of a cell's Fence is immutable")
 	}

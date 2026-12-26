@@ -167,7 +167,10 @@ func managerVolumeStatus(old, cur *runtimeapi.VolumeAttachment) *runtimeapi.Volu
 	return want
 }
 
-// managerFence: a Fence's finalizers and its Complete. The entries are its
+// fenceConditions are what the maker of a Fence says of it.
+var fenceConditions = []string{runtimev1alpha1.ConditionComplete, runtimev1alpha1.ConditionHostHealthy, runtimev1alpha1.ConditionLifted}
+
+// managerFence: a Fence's finalizers and its conditions. The entries are its
 // enforcers', the spec is what it was made of.
 func managerFence(a admission.Attributes, old, cur *runtimeapi.Fence) error {
 	if a.GetSubresource() == "status" {
@@ -175,11 +178,11 @@ func managerFence(a admission.Attributes, old, cur *runtimeapi.Fence) error {
 			return err
 		}
 		want := old.DeepCopy()
-		want.Status.Conditions = fieldallow.WithConditions(old.Status.Conditions, cur.Status.Conditions, runtimev1alpha1.ConditionComplete)
-		if err := same(want, cur, managerName+" writes only the condition "+runtimev1alpha1.ConditionComplete+" of a Fence's status: each enforcer reports its own entry"); err != nil {
+		want.Status.Conditions = fieldallow.WithConditions(old.Status.Conditions, cur.Status.Conditions, fenceConditions...)
+		if err := same(want, cur, managerName+" writes only the conditions "+strings.Join(fenceConditions, ", ")+" of a Fence's status: each enforcer reports its own entry"); err != nil {
 			return err
 		}
-		return ownership(managerName, old, cur, fieldallow.ConditionPaths(runtimev1alpha1.ConditionComplete))
+		return ownership(managerName, old, cur, fieldallow.ConditionPaths(fenceConditions...))
 	}
 	if err := same(withFinalizers(old.DeepCopy(), cur), cur, managerName+" changes only a Fence's finalizers"); err != nil {
 		return err

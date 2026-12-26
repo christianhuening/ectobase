@@ -342,6 +342,7 @@ func (d *CellDelegates) enforce(ctx context.Context, f *runtimev1alpha1.Fence) e
 			return err
 		}
 		SetEnforcement(f, enforcer, runtimev1alpha1.FenceEnforcerEnforced, "")
+		runtimev1alpha1.EnforcerStatus(f, enforcer).Block = runtimev1alpha1.FenceBlockLifted
 		if err := provider.Status().Update(ctx, f); err != nil {
 			return err
 		}

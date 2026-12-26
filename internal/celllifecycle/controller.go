@@ -125,7 +125,7 @@ func (r *Reconciler) SetupWithManager(mgr ctrl.Manager) error {
 		Watches(&runtimev1alpha1.NetworkAttachment{}, of).
 		Watches(&runtimev1alpha1.VolumeAttachment{}, of).
 		Watches(&runtimev1alpha1.Fence{}, of).
-		Watches(&runtimev1alpha1.Host{}, handler.EnqueueRequestsFromMapFunc(r.assignments), builder.WithPredicates(hostLoss)).
+		Watches(&runtimev1alpha1.Host{}, handler.EnqueueRequestsFromMapFunc(r.ofHost), builder.WithPredicates(hostLoss)).
 		Watches(&coordinationv1.Lease{}, handler.EnqueueRequestsFromMapFunc(r.centralIsBack), builder.WithPredicates(contact)).
 		Complete(rec)
 }
@@ -164,7 +164,7 @@ func assignmentOfGrant(g *grant) string {
 }
 
 // hostLoss passes a Host that appears, goes, or changes whether it is Lost:
-// what an execution on it, and the brake on mass loss, depend on.
+// what an execution on it, the end of a Fence for it, and the brake on mass loss depend on.
 var hostLoss = predicate.Funcs{
 	UpdateFunc: func(e event.UpdateEvent) bool {
 		was, ok1 := e.ObjectOld.(*runtimev1alpha1.Host)

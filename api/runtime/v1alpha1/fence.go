@@ -41,6 +41,21 @@ const (
 	// ReasonCellSilent (Unknown): the cell has not said that nothing is left there.
 	ReasonCellSilent = "CellSilent"
 
+	// ConditionLifted reports, on a Fence, whether nothing of it stands at any backend but the
+	// highest fenced epoch. While it is False, its message says what the Fence waits for, and
+	// what an operator can do.
+	ConditionLifted = "Lifted"
+	// ReasonLifted (True): every enforcer reported Lifted.
+	ReasonLifted = "Lifted"
+	// ReasonNotEnforced (False): the Fence is not Complete, and is completed first.
+	ReasonNotEnforced = "NotEnforced"
+	// ReasonStands (False): an enforcer has to be told when to lift its block, or did not say
+	// yet what stands.
+	ReasonStands = "Stands"
+	// ReasonEndsByItself (False): what stands is on the backend's own record, and ends without
+	// anybody.
+	ReasonEndsByItself = "EndsByItself"
+
 	// VolumePoolEnforcerPrefix starts the enforcer name of a volumeprovider.
 	VolumePoolEnforcerPrefix = "volumepool/"
 )

@@ -4112,7 +4112,7 @@ func schema_ectobase_api_runtime_v1alpha1_FenceStatus(ref common.ReferenceCallba
 							},
 						},
 						SchemaProps: spec.SchemaProps{
-							Description: "Conditions holds Complete, once every enforcer in spec.enforcers reported Enforced, and HostHealthy. Whoever made the Fence writes them: central's lifecycle controller, or the cell's.",
+							Description: "Conditions holds Complete, once every enforcer in spec.enforcers reported Enforced, HostHealthy, and Lifted, which says what the Fence still waits for. Whoever made the Fence writes them: central's lifecycle controller, or the cell's.",
 							Type:        []string{"array"},
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
