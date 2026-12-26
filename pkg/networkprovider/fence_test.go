@@ -113,6 +113,7 @@ var _ = Describe("fences", func() {
 
 		enforced(f, b.plugin)
 		Expect(f.Status.Enforcers).To(HaveLen(1), "it reports its own entry only")
+		Expect(runtimev1alpha1.BlockOf(f, b.plugin)).To(Equal(runtimev1alpha1.FenceBlockLifted), "a network has no block beside the epoch")
 		Expect(runtimev1alpha1.EnforcerStatus(f, b.plugin).Message).To(ContainSubstring("its interfaces were cut off from the network, on whatever host"))
 		Expect(f.ManagedFields).To(ContainElement(SatisfyAll(
 			HaveField("Manager", runtimev1alpha1.FenceEnforcerFieldManager(b.plugin)), HaveField("Subresource", "status"))))
@@ -222,7 +223,38 @@ var _ = Describe("fences", func() {
 		confirm("powered off, ticket 4711")
 		enforced(f, b.plugin)
 		Expect(runtimev1alpha1.EnforcerStatus(f, b.plugin).Message).To(And(ContainSubstring("its interfaces were not cut off from the network on the lost host"),
-			ContainSubstring("the operator's confirmation of the host's exclusion stands for it")))
+			ContainSubstring("the operator's confirmation that the host is off stands for it")))
+	})
+
+	It("does not wait for the cut once an operator who deletes the Fence forces its end, and fences the epoch all the same", func() {
+		b := newBackend()
+		delete(b.network.Capabilities, capability.SubjectFencing)
+		ns := newNamespace()
+		b.start()
+		b.newGrants(ns, "web", 3, false, required, required)
+		f := fenceOf(ns, 3, runtimev1alpha1.FenceReasonHostLost, b.plugin)
+		f.Finalizers = []string{lifecycle.FinalizerRelease}
+		failed(create(f), b.plugin, "not cut off from the network")
+		DeferCleanup(func() {
+			Eventually(func(g Gomega) {
+				g.Expect(central.Get(ctx, client.ObjectKeyFromObject(f), f)).To(Succeed())
+				f.Finalizers = nil
+				g.Expect(central.Update(ctx, f)).To(Succeed())
+			}).Should(Succeed())
+		})
+		Expect(central.Delete(ctx, f)).To(Succeed())
+		Consistently(func(g Gomega) {
+			g.Expect(entryOf(g, f, b.plugin).Phase).To(Equal(runtimev1alpha1.FenceEnforcerFailed), "deleted alone")
+		}).WithTimeout(2 * time.Second).Should(Succeed())
+		Eventually(func(g Gomega) {
+			g.Expect(central.Get(ctx, client.ObjectKeyFromObject(f), f)).To(Succeed())
+			f.Annotations = map[string]string{runtimev1alpha1.AnnotationForceLift: "3"}
+			g.Expect(central.Update(ctx, f)).To(Succeed())
+		}).Should(Succeed())
+		enforced(f, b.plugin)
+		Expect(runtimev1alpha1.BlockOf(f, b.plugin)).To(Equal(runtimev1alpha1.FenceBlockLifted))
+		Expect(runtimev1alpha1.EnforcerStatus(f, b.plugin).Message).To(ContainSubstring("an operator forced the end of the Fence, so the interfaces may still be in use there"))
+		stillFenced(b)
 	})
 
 	It("waits for the cut of a Manual Fence too if it requires that", func() {

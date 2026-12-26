@@ -291,6 +291,33 @@ func FenceRequests(f *runtimev1alpha1.Fence, pool string) []*volumeruntimev1alph
 	return reqs
 }
 
+// UnfenceRequests ask what still stands of f, one per volume of f on pool, and say what
+// the backend may lift:
+//   - all of it, if an operator forces the end of f;
+//   - what is of the host, once that came back and let go (HostHealthy), or if an
+//     operator who deletes f confirmed that the host is off or was restarted.
+//
+// That a lost cell is cut off, which an operator confirmed on the ComputeCell, lifts
+// nothing: a host that is only disconnected may come back with its VMs.
+//
+// Of a Fence of a whole assignment the first two hold for every host that this ran on, so
+// the blocks that the cell made for it go too. An operator's confirmation is about the host
+// of this Fence alone.
+func UnfenceRequests(f *runtimev1alpha1.Fence, pool string) []*volumeruntimev1alpha1.UnfenceRequest {
+	forced, letGo := runtimev1alpha1.ForceLift(f), runtimev1alpha1.HostLetGo(f)
+	confirmed := !f.DeletionTimestamp.IsZero() && runtimev1alpha1.HostExclusionConfirmed(f)
+	var reqs []*volumeruntimev1alpha1.UnfenceRequest
+	for _, fence := range FenceRequests(f, pool) {
+		req := &volumeruntimev1alpha1.UnfenceRequest{VolumeId: fence.GetVolumeId(), UpToEpoch: fence.GetUpToEpoch(),
+			HostLetGo: letGo || confirmed, Forced: forced}
+		if forced || letGo {
+			req.EndsDelegation = fence.GetEndsDelegation()
+		}
+		reqs = append(reqs, req)
+	}
+	return reqs
+}
+
 // PromoteRequest promotes va's publication, held as a live migration's
 // target, to active on the host it is bound to: the same ids and epoch as
 // its Publish, and the host and revision of its hostBinding.

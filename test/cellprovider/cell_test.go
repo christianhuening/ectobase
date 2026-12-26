@@ -74,11 +74,11 @@ var _ = Describe("a cell's own grants and Fences", func() {
 			Expect(d.GetCellUid()).To(Equal(siteA.uid), "%s: %v", s.verb, s.req)
 			Expect(ends(s.req)).To(BeNil(), "%s: %v", s.verb, s.req)
 		}
-		for _, verb := range []string{volumeRuntime + "/Publish", volumeRuntime + "/AuthorizeHost", volumeRuntime + "/Fence", volumeRuntime + "/Unpublish",
+		for _, verb := range []string{volumeRuntime + "/Publish", volumeRuntime + "/AuthorizeHost", volumeRuntime + "/Fence", volumeRuntime + "/Unfence", volumeRuntime + "/Unpublish",
 			networkRuntime + "/Commit", networkRuntime + "/Fence", networkRuntime + "/Withdraw"} {
 			Expect(seen).To(HaveKey(verb))
 		}
-		Expect(seen).To(HaveLen(7), "no Delegate and no Promote")
+		Expect(seen).To(HaveLen(8), "no Delegate and no Promote")
 	})
 
 	It("never include a copy of central's, the base grants", func() {
@@ -189,7 +189,7 @@ var _ = Describe("a cell's own grants and Fences", func() {
 		Expect(b.calls.of(volumeRuntime, "Fence")).To(BeEmpty())
 	})
 
-	It("fence a lost host's disk at its addresses and its interface wherever it is, and end neither once the Fence is let go", func() {
+	It("fence a lost host's disk at its addresses and its interface wherever it is, lift the addresses once the host let go, and keep the epoch fenced", func() {
 		b, i := newBackends(), newIDs()
 		b.delegate(i, siteA.uid)
 		b.start(newProxy(centralCfg, cut), reach(siteA)...)
@@ -206,10 +206,22 @@ var _ = Describe("a cell's own grants and Fences", func() {
 		Expect(b.volumes.StandingHostAddresses(i.volume)).To(Equal([]string{address}))
 		Expect(runtimev1alpha1.EnforcerStatus(f, b.plugin).Message).To(ContainSubstring("; its interfaces were cut off from the network"))
 
-		By("the Fence let go: the fences stand")
-		siteA.letGo(f)
+		By("the Fence is Complete, and nobody says anything of the host: the addresses stay cut off")
+		siteA.complete(f)
+		Eventually(func(g Gomega) {
+			g.Expect(siteA.admin.Get(ctx, client.ObjectKeyFromObject(f), f)).To(Succeed())
+			g.Expect(runtimev1alpha1.BlockOf(f, b.volumeEnforcer())).To(Equal(runtimev1alpha1.FenceBlockStands))
+			g.Expect(runtimev1alpha1.EnforcerStatus(f, b.volumeEnforcer()).Message).To(ContainSubstring(address))
+		}).Should(Succeed())
 		Consistently(func() []string { return b.volumes.StandingHostAddresses(i.volume) }).WithTimeout(settle).Should(Equal([]string{address}))
-		_, err := b.rawNetwork.Commit(ctx, &networkruntimev1alpha1.CommitRequest{AttachmentId: e.nicID(), Subject: i.subject(), Epoch: machGen + 1,
+
+		By("the host let go: nothing stands but the epoch")
+		siteA.letGo(f)
+		Expect(b.volumes.StandingHostAddresses(i.volume)).To(BeEmpty())
+		_, err := b.rawVolumes.Publish(ctx, &volumeruntimev1alpha1.PublishRequest{AttachmentId: e.diskID(), VolumeId: i.volume, Epoch: diskGen + 1,
+			Mode: corev1alpha1.GrantMode_GRANT_MODE_ACTIVE, Delegation: &corev1alpha1.DelegationRef{AssignmentUid: i.assignment, CellUid: siteA.uid}})
+		Expect(eristatus.Reason(err)).To(Equal(eristatus.ReasonFenced), "%v", err)
+		_, err = b.rawNetwork.Commit(ctx, &networkruntimev1alpha1.CommitRequest{AttachmentId: e.nicID(), Subject: i.subject(), Epoch: machGen + 1,
 			Mode: corev1alpha1.GrantMode_GRANT_MODE_ACTIVE, Binding: []byte("vtep"), Context: []byte(i.context), Host: &corev1alpha1.HostIncarnation{Name: h.Name, Uid: string(h.UID)},
 			Delegation: &corev1alpha1.DelegationRef{AssignmentUid: i.assignment, CellUid: siteA.uid}})
 		Expect(eristatus.Reason(err)).To(Equal(eristatus.ReasonFenced), "%v", err)

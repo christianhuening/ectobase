@@ -460,14 +460,30 @@ func entry(c client.Client, f *runtimev1alpha1.Fence, name string, phase runtime
 	return message
 }
 
-// letGo has the cell complete f and let it go.
-func (s *site) letGo(f *runtimev1alpha1.Fence) {
+// complete has the cell complete f.
+func (s *site) complete(f *runtimev1alpha1.Fence) {
 	GinkgoHelper()
 	writeStatus(s, s.manager, f, func(f *runtimev1alpha1.Fence) {
 		meta.SetStatusCondition(&f.Status.Conditions, metav1.Condition{Type: runtimev1alpha1.ConditionComplete, Status: metav1.ConditionTrue, Reason: runtimev1alpha1.ReasonEnforced})
 	})
-	controllerutil.RemoveFinalizer(f, lifecycle.FinalizerRelease)
-	Expect(s.manager.Update(ctx, f)).To(Succeed())
+}
+
+// letGo has the cell complete f, say that the host is back and let go, and let f go once
+// nothing of it stands.
+func (s *site) letGo(f *runtimev1alpha1.Fence) {
+	GinkgoHelper()
+	s.complete(f)
+	writeStatus(s, s.admin, f, func(f *runtimev1alpha1.Fence) {
+		meta.SetStatusCondition(&f.Status.Conditions, metav1.Condition{Type: runtimev1alpha1.ConditionHostHealthy, Status: metav1.ConditionTrue, Reason: runtimev1alpha1.ReasonHostLetGo, ObservedGeneration: f.Generation})
+	})
+	Eventually(func(g Gomega) {
+		g.Expect(s.admin.Get(ctx, client.ObjectKeyFromObject(f), f)).To(Succeed())
+		for _, name := range f.Spec.Enforcers {
+			g.Expect(runtimev1alpha1.BlockOf(f, name)).To(Equal(runtimev1alpha1.FenceBlockLifted), "%s: %+v", name, f.Status.Enforcers)
+		}
+		controllerutil.RemoveFinalizer(f, lifecycle.FinalizerRelease)
+		g.Expect(s.manager.Update(ctx, f)).To(Succeed())
+	}).Should(Succeed())
 }
 
 // released deletes e's grants and waits until the providers let them go.

@@ -36,7 +36,8 @@ const fenceWorkers = 4
 // spec §5): it fences each interface subject the Fence gives the plugin at
 // the backend, up to its epoch, then applies its own entry of the Fence's
 // status under its own field manager. What it fenced stays fenced for good, also
-// once the Fence is deleted: the subject's next epoch is above it.
+// once the Fence is deleted: the subject's next epoch is above it. A NetworkRuntime sets
+// no other block, so what is Enforced here is Lifted too.
 //
 // In a cell it enforces the Fences of the cell's own executions
 // (cellconn.OursToFence), through a cellconn.Conn.
@@ -62,7 +63,7 @@ type fenceReconciler struct {
 // did not cut its interfaces off from the network there, for whatever reason, while
 // one of them needs it and no operator vouches for the host (see hostCut and
 // cellconn.ExclusionOpen): the interfaces are fenced as they can be, and the
-// recovery waits.
+// recovery waits. If an operator forces the Fence's end, it does not wait for that.
 func (r *fenceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
 	f := &runtimev1alpha1.Fence{}
 	err := r.Get(ctx, req.NamespacedName, f)
@@ -109,7 +110,7 @@ func (r *fenceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl
 	}
 	cut, says := hostCut(f, r.plugin, subjects)
 	message := fmt.Sprintf("fenced %d interface(s) of machine %s; %s", len(Interfaces(f, r.plugin)), f.Spec.MachineRef.Name, says)
-	if !cut && cellconn.ExclusionOpen(f) {
+	if !cut && cellconn.ExclusionOpen(f) && !runtimev1alpha1.ForceLift(f) {
 		if required := requiresHostFencing(f, r.plugin, grants); len(required) > 0 {
 			message += fmt.Sprintf(". Its interface(s) %s require that (hostFencing). %s", strings.Join(required, ", "), cellconn.ConfirmExclusion)
 			return ctrl.Result{RequeueAfter: r.resync}, r.report(ctx, f, runtimev1alpha1.FenceEnforcerFailed, message)
@@ -143,7 +144,9 @@ func hostCut(f *runtimev1alpha1.Fence, plugin string, subjects bool) (cut bool, 
 	case f.Spec.Reason == runtimev1alpha1.FenceReasonCellLost, f.Spec.CellLost:
 		says += "; the operator's confirmation of the cell's exclusion stands for it"
 	case f.Spec.HostExclusionRequired && !cellconn.ExclusionOpen(f):
-		says += "; the operator's confirmation of the host's exclusion stands for it"
+		says += "; the operator's confirmation that the host is off stands for it"
+	case f.Spec.HostExclusionRequired && runtimev1alpha1.ForceLift(f):
+		says += "; an operator forced the end of the Fence, so the interfaces may still be in use there"
 	}
 	return false, says
 }
@@ -212,13 +215,13 @@ func (r *fenceReconciler) report(ctx context.Context, f *runtimev1alpha1.Fence, 
 	if e := runtimev1alpha1.EnforcerStatus(f, r.plugin); e != nil && e.Phase == phase && e.Message == message && e.ObservedGeneration == f.Generation {
 		return nil
 	}
+	entry := runtimeac.FenceEnforcerStatus().WithName(r.plugin).WithPhase(phase).WithMessage(message).WithObservedGeneration(f.Generation)
+	if phase == runtimev1alpha1.FenceEnforcerEnforced {
+		entry.WithBlock(runtimev1alpha1.FenceBlockLifted)
+	}
 	obj := runtimeac.Fence(f.Name, f.Namespace).
 		WithUID(f.UID).
-		WithStatus(runtimeac.FenceStatus().WithEnforcers(runtimeac.FenceEnforcerStatus().
-			WithName(r.plugin).
-			WithPhase(phase).
-			WithMessage(message).
-			WithObservedGeneration(f.Generation)))
+		WithStatus(runtimeac.FenceStatus().WithEnforcers(entry))
 	if f.Spec.AssignmentRef != nil && phase != runtimev1alpha1.FenceEnforcerEnforced {
 		obj.WithResourceVersion(f.ResourceVersion)
 	}

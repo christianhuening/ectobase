@@ -35,7 +35,7 @@ func TestEnforcedStays(t *testing.T) {
 		return f
 	}
 	report := func(f *runtimev1alpha1.Fence, phase runtimev1alpha1.FenceEnforcerPhase) error {
-		return r.report(t.Context(), f, name, phase, "m")
+		return r.report(t.Context(), f, name, phase, "", "m")
 	}
 	early := read()
 	if err := report(read(), runtimev1alpha1.FenceEnforcerFailed); err != nil {
@@ -50,5 +50,21 @@ func TestEnforcedStays(t *testing.T) {
 	}
 	if e := runtimev1alpha1.EnforcerStatus(read(), name); e == nil || e.Phase != runtimev1alpha1.FenceEnforcerEnforced {
 		t.Errorf("entry %+v, want Enforced", e)
+	}
+
+	// Of what stands the latest answer counts, and Lifted is for good.
+	enforced, stands, lifted := runtimev1alpha1.FenceEnforcerEnforced, runtimev1alpha1.FenceBlockStands, runtimev1alpha1.FenceBlockLifted
+	early = read()
+	if err := r.report(t.Context(), read(), name, enforced, runtimev1alpha1.FenceBlockEndsByItself, "m"); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.report(t.Context(), early, name, enforced, stands, "m"); err == nil {
+		t.Error("a late Stands was written")
+	}
+	if err := r.report(t.Context(), early, name, enforced, lifted, "m"); err != nil {
+		t.Error(err)
+	}
+	if b := runtimev1alpha1.BlockOf(read(), name); b != lifted {
+		t.Errorf("block %s, want Lifted", b)
 	}
 }
