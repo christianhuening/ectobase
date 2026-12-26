@@ -960,7 +960,15 @@ var _ = Describe("host scheduler", func() {
 		Eventually(func(g Gomega) {
 			c := interfacesReserved(g, "kept")
 			g.Expect(c).NotTo(BeNil())
-			g.Expect(c.Message).To(ContainSubstring("still lets go of " + ns.Name + "/gone.e2"))
+			g.Expect(c.Message).To(ContainSubstring("still lets go of a VM"))
+			// The two Machines may be of two tenants.
+			for _, name := range []string{"new", "kept"} {
+				inst := &runtimev1alpha1.MachineInstance{}
+				g.Expect(pool.Get(ctx, run(name), inst)).To(Succeed())
+				for _, c := range inst.Status.Conditions {
+					g.Expect(c.Message).NotTo(Or(ContainSubstring(ns.Name+"/"), ContainSubstring("gone.e2")), "%s says %s", name, c.Type)
+				}
+			}
 		}).Should(Succeed())
 		Consistently(func(g Gomega) {
 			g.Expect(hostOf("new")).To(BeEmpty())

@@ -24,10 +24,11 @@ import (
 // nothing up. So it is the network provider's to keep the interfaces of two networks apart
 // on a host, whoever was cut off there.
 
-// lettingGo says which Machine h, a host that has returned from a loss, still has to let go
-// of, as r shows it: "" for none. The hostwatch leaves its recovery request on a copy
-// that is being deleted (withdrawRecovery), which tells it from one that ends for another
-// reason.
+// lettingGo says that h, a host that has returned from a loss, still has to let go of a
+// Machine, as r shows it: "" for none. The Machine that waits for h shows that, and may be of
+// another namespace, so it does not say which one it is. The hostwatch leaves its recovery
+// request on a copy that is being deleted (withdrawRecovery), which tells it from one that
+// ends for another reason.
 func lettingGo(ctx context.Context, r client.Reader, h *runtimev1alpha1.Host) (string, error) {
 	if c := meta.FindStatusCondition(h.Status.Conditions, runtimev1alpha1.ConditionLost); c == nil || c.Reason != runtimev1alpha1.ReasonHostReturned {
 		return "", nil
@@ -43,7 +44,7 @@ func lettingGo(ctx context.Context, r client.Reader, h *runtimev1alpha1.Host) (s
 		}
 		if c := meta.FindStatusCondition(inst.Status.Conditions, runtimev1alpha1.ConditionRecoveryRequested); c != nil &&
 			slices.Contains([]string{runtimev1alpha1.ReasonHostLost, runtimev1alpha1.ReasonHostsLost}, c.Reason) {
-			return fmt.Sprintf("it was lost, and still lets go of %s/%s, which ended here meanwhile", inst.Namespace, inst.Name), nil
+			return "it was lost, and still lets go of a VM that ended here meanwhile", nil
 		}
 	}
 	return "", nil
