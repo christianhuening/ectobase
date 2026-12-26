@@ -332,6 +332,10 @@ const (
 	// NotFound: no call about it has an effect any more, however late, at any
 	// MachineRuntime (machine.proto, DeleteMachine).
 	resolvedDeleted = "deleted"
+	// resolvedPoweredOff: a power-off of a later generation was answered OK by an
+	// endpoint that lists UpdatePower in eri.ectobase.dev/safe-retry: a copy of the
+	// power-on that comes now is refused (PoweredOff).
+	resolvedPoweredOff = "powered-off"
 	// resolvedByOperator precedes the outcome that an operator found (ResolveJournal).
 	resolvedByOperator = "operator:"
 )
@@ -1252,9 +1256,9 @@ type MachineKey struct {
 //     and epoch is prepared for it, and is accounted as the target it is.
 //   - an AttachVolume whose machine, of the call's ERI id, Machine UID and epoch,
 //     has the volume of the call's name and attachment, and a power-on whose
-//     machine is on. The call took effect and its answer was lost, or an earlier
-//     power-on did and this one may be still to come: the list does not tell which.
-//     While it is on no pass makes the call again, but a copy of it may still be on its way.
+//     machine is on. The call took effect and its answer was lost. Of two such power-ons
+//     of a machine the list does not tell which one did, and it resolves neither: a
+//     power-off that is answered does (PoweredOff). While it is on no pass makes the call again, but a copy of it may still be on its way.
 //     So the runtime's provider must have promised safe retry of the call when it
 //     was made, and still promise it: then no copy undoes a later DetachVolume
 //     (models/tla, JournalResolution) or a power-off that was sent, which has a
@@ -1303,9 +1307,15 @@ func (j *Journal) ResolveListed(machines []*machinev1alpha1.Machine, given []Jou
 	}
 	j.mu.Lock()
 	defer j.mu.Unlock()
+	powerOns := map[JournalKey]int{}
+	for _, e := range j.entries {
+		if e.Op == JournalUpdatePower && e.unresolved() {
+			powerOns[e.Key.effect()]++
+		}
+	}
 	for _, id := range slices.Sorted(maps.Keys(j.entries)) {
 		e := j.entries[id]
-		if !e.unresolved() {
+		if !e.unresolved() || e.Op == JournalUpdatePower && powerOns[e.Key.effect()] > 1 {
 			continue
 		}
 		switch {
@@ -2016,6 +2026,68 @@ func releasedBy(o, r JournalKey) bool {
 	}
 	return o.Machine == r.Machine && o.MachineUID == r.MachineUID && o.Epoch == r.Epoch && o.Name == r.Name &&
 		(o.Attachment == "" || r.Attachment == "" || o.Attachment == r.Attachment)
+}
+
+// openPowerOn says whether a power-on of ref's machine has no known outcome: it may
+// still start the machine, though the machine shows off.
+func (j *Journal) openPowerOn(ref *machinev1alpha1.MachineRef) bool {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	for _, e := range j.entries {
+		if e.Op == JournalUpdatePower && e.unresolved() && e.Key.effect() == machineCallKey(ref) {
+			return true
+		}
+	}
+	return false
+}
+
+// PoweredOff records that a power-off of ref's machine at generation was answered OK. It
+// resolves the power-ons of earlier generations that have no known outcome, each made
+// under a promise of safe retry of UpdatePower that promises, asked only for one of them,
+// says its provider still gives: the runtime refuses them from now on, however late they
+// come (models/tla, PowerOrder). The power-off itself has no entry: one without an answer
+// is made again.
+func (j *Journal) PoweredOff(ref *machinev1alpha1.MachineRef, generation int64, promises func() string) error {
+	earlier := func(e *JournalEntry) bool {
+		return e.Op == JournalUpdatePower && e.unresolved() && e.Key.effect() == machineCallKey(ref) &&
+			e.Key.Generation > 0 && e.Key.Generation < generation && promisedBy(e, anyProvider)
+	}
+	j.mu.Lock()
+	some := slices.ContainsFunc(slices.Collect(maps.Values(j.entries)), earlier)
+	j.mu.Unlock()
+	if !some {
+		return nil
+	}
+	provider := promises()
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	for _, id := range slices.Sorted(maps.Keys(j.entries)) {
+		if e := j.entries[id]; earlier(e) && promisedBy(e, provider) {
+			c := *e
+			c.Resolved = resolvedPoweredOff
+			if err := j.append(journalLine{Entry: &c}); err != nil {
+				return err
+			}
+			j.entries[c.ID] = &c
+		}
+	}
+	return nil
+}
+
+// openAttachVolume says whether an AttachVolume of ref's machine, of the volume name and
+// the ERI attachment id, has no known outcome, and whether it may still take effect: one
+// of an earlier boot does not.
+func (j *Journal) openAttachVolume(ref *machinev1alpha1.MachineRef, name, attachment string) (open, mayCome bool) {
+	key := machineCallKey(ref)
+	key.Name, key.Attachment = name, attachment
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	for _, e := range j.entries {
+		if e.Op == JournalAttachVolume && e.unresolved() && e.Key.effect() == key {
+			open, mayCome = true, mayCome || !j.earlierBoot(e)
+		}
+	}
+	return open, mayCome
 }
 
 // Resolvable says whether an OK answer to the call id of op on key at an

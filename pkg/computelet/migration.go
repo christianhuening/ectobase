@@ -962,8 +962,7 @@ func (r *instanceReconciler) promote(ctx context.Context, inst *runtimev1alpha1.
 	return r.setMigration(ctx, inst, inst.Status.Migration, true)
 }
 
-// machineCallKey keys a migration target's PrepareMigration and runtime
-// Promote: its machine's ERI id, Machine UID and epoch.
+// machineCallKey keys the calls about a machine: its ERI id, Machine UID and epoch.
 func machineCallKey(ref *machinev1alpha1.MachineRef) JournalKey {
 	return JournalKey{Machine: ref.GetId(), MachineUID: ref.GetMachineId(), Epoch: ref.GetEpoch()}
 }

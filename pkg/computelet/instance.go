@@ -634,6 +634,10 @@ func ownMachine(machine *machinev1alpha1.Machine, ref *machinev1alpha1.MachineRe
 // generation was seen at that generation. Central goes by that: it takes a
 // volume from a guest that runs, and never from one that is yet to start.
 //
+// A machine that shows off gets the power-off too, while a power-on of it has no known
+// outcome: that one may still come, and only a later request keeps it from starting the
+// guest. The machine is reported Stopped once the power-off was answered.
+//
 // The machine is left as it is while a migration holds it (see
 // MigrationHolds), and a TERMINATED one, whose VM died, has nothing to stop. A
 // machine the host no longer has runs no guest, whatever inst still says.
@@ -667,10 +671,14 @@ func (r *instanceReconciler) observe(ctx context.Context, inst *runtimev1alpha1.
 		return r.setState(ctx, inst, state, ReadyFor(inst.Spec.Power, state))
 	}
 	if off := machinev1alpha1.Power_POWER_OFF; Power(inst.Spec.Power) == off && !MigrationHolds(inst, machine) &&
-		machine.GetState() != machinev1alpha1.MachineState_MACHINE_STATE_TERMINATED && machine.GetPower() != off {
+		machine.GetState() != machinev1alpha1.MachineState_MACHINE_STATE_TERMINATED && (machine.GetPower() != off || r.journal.openPowerOn(ref)) {
 		updated, err := r.updatePower(ctx, inst, ref, off)
 		if err != nil {
-			inst.Status.State = State(machine.GetState()) // what the error is reported with
+			// What the error is reported with. Stopped is the word that no guest starts
+			// any more, which only the answer gives.
+			if inst.Status.State = State(machine.GetState()); inst.Status.State == runtimev1alpha1.InstanceStateStopped {
+				inst.Status.State = runtimev1alpha1.InstanceStatePending
+			}
 			return err
 		}
 		machine = updated
@@ -1269,6 +1277,11 @@ func (r *instanceReconciler) deleteMachine(ctx context.Context, inst *runtimev1a
 // the broker the central grant and the Volume, stay held, so no other machine
 // can take the Volume while this one may still have the disk plugged.
 //
+// A volume that the machine does not list is unplugged as well, while an AttachVolume of
+// it has no known outcome: it may still come. If the runtime does not promise safe retry
+// of AttachVolume, a DetachVolume does not keep it from doing so, and the copy stays held
+// until the machine is deleted: nothing is unstaged that a guest may get.
+//
 // A copy that is only being deleted is no order to unplug, while the instance
 // names it: a guest that loses one disk and runs on goes on writing to the
 // others, and what it leaves on them is no longer the state of one moment. The
@@ -1373,14 +1386,29 @@ func (r *instanceReconciler) releaseRemovedVolumes(ctx context.Context, inst *ru
 				Message: fmt.Sprintf("the grant copy %s of volume %s is being deleted while the instance names it; the guest keeps the disk until its machine is powered off", va.Name, name)}
 			continue
 		}
+		var unplug []string
 		if isPlugged {
-			_, err := eriCall(ctx, r, endpointMachineRuntime, r.machines.DetachVolume, &machinev1alpha1.DetachVolumeRequest{Ref: ref, Name: name, AttachmentId: disk.GetAttachmentId()})
-			if ignoreERINotFound(err) != nil {
-				failed = detachFailed(fmt.Errorf("unplugging volume %s: %w", name, err))
-				continue
+			unplug = append(unplug, disk.GetAttachmentId())
+		}
+		attachment := va.BackendAttachmentID()
+		if open, _ := r.journal.openAttachVolume(ref, name, attachment); open && !slices.Contains(unplug, attachment) {
+			unplug = append(unplug, attachment)
+		}
+		var err error
+		for _, id := range unplug {
+			if _, err = eriCall(ctx, r, endpointMachineRuntime, r.machines.DetachVolume, &machinev1alpha1.DetachVolumeRequest{Ref: ref, Name: name, AttachmentId: id}); ignoreERINotFound(err) != nil {
+				break
 			}
 		}
-		err := r.releaseVolume(ctx, va, host)
+		if ignoreERINotFound(err) != nil {
+			failed = detachFailed(fmt.Errorf("unplugging volume %s: %w", name, err))
+			continue
+		}
+		if _, mayCome := r.journal.openAttachVolume(ref, name, attachment); mayCome {
+			failed = detachFailed(fmt.Errorf("volume %s may still be plugged by a call that the runtime did not answer; its grant copy %s stays held until the machine is deleted", name, va.Name))
+			continue
+		}
+		err = r.releaseVolume(ctx, va, host)
 		if errors.Is(err, errBindingPending) {
 			continue // never staged: the copy changing enqueues the instance
 		}

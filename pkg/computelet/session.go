@@ -149,6 +149,13 @@ func (c *sessionConn) Invoke(ctx context.Context, method string, args, reply any
 		if listed, ok := reply.(*machinev1alpha1.ListMachinesResponse); ok && err == nil {
 			c.listed(conn, listed, made)
 		}
+		if off, ok := args.(*machinev1alpha1.UpdatePowerRequest); ok && err == nil {
+			// The answer is in: what it settles is not up to the call's time. If it
+			// cannot be recorded, the power-off is made again (instanceReconciler.observe).
+			_ = c.s.journal.PoweredOff(off.GetRef(), off.GetGeneration(), func() string {
+				return c.safeRetry(context.WithoutCancel(ctx), JournalUpdatePower)
+			})
+		}
 		return err
 	}
 	if err := c.retryOnly(ctx, op, key); err != nil {
@@ -323,9 +330,7 @@ func (c *sessionConn) NewStream(ctx context.Context, desc *grpc.StreamDesc, meth
 
 // journaled is the journal's op and key of a call, if it records it.
 func (c *sessionConn) journaled(method string, args any) (JournalOp, JournalKey, bool) {
-	ref := func(r *machinev1alpha1.MachineRef) JournalKey {
-		return JournalKey{Machine: r.GetId(), MachineUID: r.GetMachineId(), Epoch: r.GetEpoch()}
-	}
+	ref := machineCallKey
 	switch a := args.(type) {
 	case *machinev1alpha1.CreateMachineRequest:
 		return JournalCreateMachine, ref(a.GetRef()), true
