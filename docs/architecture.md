@@ -155,9 +155,14 @@ The central control plane owns the product catalog, policy, resource intent and 
 
 Ectobase is an internal IaaS API without a user interface. Customers do not log in to it. A layer in front of it, such as an API gateway, a product's own API or a system like kcp, knows the customers and their organizations, decides what each may see, do and use up, and calls central for them. No customer reaches a cell or a host.
 
-- **A namespace is not a customer.** It bounds names and references: a Machine uses Volumes and networks of its own namespace. How customers map to namespaces is up to the layer in front.
-- **VMs are kept apart without it.** A network provider separates its networks, and a volume is attached for one Machine and epoch.
-- **"Tenant"** in these documents is whoever has a role for Machines, Volumes and networks in central, usually that layer.
+The boundary between tenants is the namespace, and ectobase keeps it:
+
+- **The layer in front maps** each customer to namespaces of their own, one or several. Two customers never share one: a Machine may use every Volume and network of its namespace.
+- **No reference leaves a namespace.** A Machine names Volumes, networks and other provider objects of its own namespace only, and a Volume the pull Secret of its own. The API has no field for another namespace. Providers must look a reference up in the namespace of the grant or Volume that has it.
+- **Equal names do not meet.** Outside of the API, at a backend or on a host, things are named after UIDs.
+- **Access** is by RBAC in central. The layer in front can use one identity for each tenant, with a role in its namespaces alone. A mistake there then stays inside one tenant.
+- **Not bounded by a namespace:** how much of the cells and pools a tenant uses up, and what all tenants share, such as classes and the hosts.
+- **"Tenant"** in these documents is whoever has a role for Machines, Volumes and networks in a namespace.
 
 ### Cell registration and trust
 
@@ -1430,7 +1435,8 @@ Each part has its own identity and can do no more than its row says. What it is 
 | **Cell**, with its broker | its own hosts and VMs, and what it reports of them | it sees only what central assigned to it. It writes only the status fields that are its own, its hold on central's grants, what its hosts stated when they let go of a volume, and the renewals of its heartbeat Lease. An admission policy of the chart keeps it from the marks that central makes on that Lease. None of its writes may make an object of central's larger than 512 KiB, so that central always has room for what it writes there itself. For a delegated Machine, providers accept its calls only within the range of epochs that central lent it |
 | **Host**, with its computelet, plugins and VM processes | the VMs that run on it: their memory, their disks, their traffic, and the credentials for these. It also reports its own size and state, so it can attract more VMs | it sees only the instances and grants bound to it, and writes only its own reports. No other host's binding can be used with its identity |
 | **Provider** | its backend, and the answer whether something may be used again | in central it writes only the status of its own registration, Volumes and grants, its part of the reports and Fences, and the labels of its VolumePool, never a spec. Within the status of its own objects it can write any field ([Provider identities](deployment.md#provider-identities)). But it can read every grant of its kind there, with the short-lived credentials that other providers issued. Its certificate for the cells is [taken back](deployment.md#taking-back-a-providers-certificate) in each cell |
-| **Tenant**, the layer in front that acts for the customers | the Machines, Volumes and networks that its role covers, whichever customer they are for. Telling customers apart is its own task | RBAC and admission in central. Its role must not contain `runtime.ectobase.dev`: a grant there shows the credential of its volume. It must also leave out `machines/status` and `volumes/status`: the controllers trust what is there, such as the epoch of a Machine. A status that is sent with a create is dropped. It reaches no cell and no host |
+| **Tenant**, for whom the layer in front acts | the Machines, Volumes and networks of its namespaces | no reference leaves a namespace, and RBAC and admission in central. Its role must not contain `runtime.ectobase.dev`: a grant there shows the credential of its volume. It must also leave out `machines/status` and `volumes/status`: the controllers trust what is there, such as the epoch of a Machine. A status that is sent with a create is dropped. It reaches no cell and no host |
+| **Layer in front** | what every tenant that it acts for can do | the roles that it has in central ([Customers](#customers-are-in-front-of-ectobase)) |
 | **Guest** | nothing | the machine runtime and the network of its host |
 
 What follows from it:
