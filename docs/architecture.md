@@ -4,18 +4,17 @@ This is the architecture of Ectobase's cell-based IaaS control plane:
 VM-first cloud infrastructure behind a Kubernetes-compatible northbound
 API, with autonomous compute cells. It is the design's source of truth.
 
-It describes the target. What the cell PoC runs today, and its known
-limitations, is in [The cell PoC](poc.md); the order in which the rest is
-built is in the [roadmap](roadmap.md). Passages marked *current* or
-*today* (Sections 4.2 and 6.1 in particular) describe the code as of
-milestone M3, in December 2026; the [deployment guide](deployment.md)
-describes what the chart runs now.
+It holds the design and says how far it is built. Sections 4.2 and 6.1, and
+Section 7.3 from *Epochs and ranges* on, describe the code. The other sections describe the
+design, and [Section 10](#10-what-is-built-and-what-is-not) says which parts of it are not built.
+[The cell PoC](poc.md) has the known limitations, the [roadmap](roadmap.md) what comes
+next, and the [deployment guide](deployment.md) what the chart runs.
 
 # Executive summary
 
 **Each Ectobase installation has one logical central control plane and one or more compute cells.** Replicas provide high availability under the same authority. Cells can span separate failure domains and share providers where their capabilities permit it. Scheduling, ownership transfer and migration stay within the installation.
 
-Ectobase is a standalone IaaS project. Keep its `Machine`, `Volume`, runtime grants and Ectobase Runtime Interface (ERI) as the foundation. **Make each compute cell own its host changes.** Today a cell places a delivered instance on a host, but central controllers still decide recovery and migration. A second API endpoint alone does not close that gap.
+Ectobase is a standalone IaaS project. Keep its `Machine`, `Volume`, runtime grants and Ectobase Runtime Interface (ERI) as the foundation. **Make each compute cell own its host changes.** Central assigns a Machine to a cell with a range of epochs. The cell places it on a host, starts it, moves it among its hosts and recovers it, also while central is away.
 
 The central control plane owns intent, initial placement and which cell may run a Machine. The cell owns exact allocations, host choice and explicitly delegated moves within that assignment. Providers own network and storage semantics and enforce access. Hypervisors run the **computelet** without requiring Kubernetes worker membership.
 
@@ -27,18 +26,18 @@ The availability goal is that loss of management connectivity leaves running gue
 
 ## Reading the design
 
-Section 4.2 traces the current controllers. Sections 6.1–6.2 map ERI and the network boundary. Section 7 defines target safety requirements and Section 10 gives the upgrade sequence. Unless explicitly marked current, deployment profiles, standalone serving, reservations, delegated authority and cross-cell guarantees are design targets.
+Section 4.2 traces the controllers. Sections 6.1–6.2 map ERI and the network boundary. Section 7 defines the safety requirements, and Section 10 says what is built and how it is tested.
 
-The Modular IronCore proposal (an internal design note of November 2026) supplies the split between tenant intent, resolved runtime objects and provider APIs, plus replication through a broker. Ectobase has its own API groups, ERI services and release path. Its code takes precedence for implemented behavior. In particular it adds `Host`, separates network backend and node calls, and models migration through roles, conditions and epochs. The IronCore rollout plan and proposed IRI types are not dependencies.
+The Modular IronCore proposal (an internal design note of November 2026) supplies the split between tenant intent, resolved runtime objects and provider APIs, plus replication through a broker. Ectobase has its own API groups, ERI services and release path. Its code takes precedence for implemented behavior. It adds `Host`, separates network backend and node calls, and models migration through roles, conditions and epochs. The IronCore rollout plan and proposed IRI types are not dependencies.
 
-| Concept in this design | Current Ectobase implementation | Target change |
-|---|---|---|
-| Central control plane | Aggregated API, controller manager and provider controllers. Its scheduler commits each instance to a cell by an immutable `spec.cellRef` | Keep stable public UIDs; the committed `cellRef` is the authoritative cell assignment (Section 7.3) |
-| Cell | `ComputeCell` in central; cell-apiserver with the runtime API, broker, cell scheduler and host watch | Give it independent serving, durable allocation and a local lifecycle controller |
-| Placement unit | `ComputeCell` advertises capacity by class and network profiles, and its labels are its topology (M1.5 removed `MachinePool`). `VolumePool` describes a storage backend | Central places on cells directly; a grouping of hosts inside a cell stays the cell's unless a capability contract exposes it. Storage reachability may span cells |
-| VM, flavor, instance, hypervisor | `Machine`, `MachineClass`, `MachineInstance`, `Host` | Reuse these kinds. A host move creates a new execution attempt under the same Machine UID |
-| Computelet | `ectobase-computelet` driving local ERI endpoints, with network and volume plugins found by their sockets | Add durable acceptance |
-| Provider | Provider controller plus backend, host node agent where needed | Delegate narrowly scoped operations for existing grants |
+| Concept in this design | Ectobase implementation |
+|---|---|
+| Central control plane | Aggregated API, controller manager and provider controllers. Its scheduler commits each instance to a cell by an immutable `spec.cellRef`, the authoritative cell assignment (Section 7.3) |
+| Cell | `ComputeCell` in central. In the cell: the cell-apiserver with the runtime API on its own etcd, broker, cell scheduler and cell controller manager |
+| Placement unit | `ComputeCell` advertises capacity by class and network profiles, and its labels are its topology. A grouping of hosts inside a cell stays the cell's. `VolumePool` describes a storage backend, whose reachability may span cells |
+| VM, flavor, instance, hypervisor | `Machine`, `MachineClass`, `MachineInstance`, `Host`. A host move creates a new execution under the same Machine UID |
+| Computelet | `ectobase-computelet` driving local ERI endpoints, with network and volume plugins found by their sockets. It journals the calls whose outcome it does not know |
+| Provider | Provider controller plus backend, host node agent where needed. It serves central and each cell from that one's own API |
 
 # 1. Goals, constraints and non-goals
 
@@ -401,18 +400,20 @@ flowchart TB
 | CNI / CSI | Existing network / storage gRPC plugins |
 | Device plugins / DRA | Device inventory, claims and preparation |
 
-Keep the current groups in Section 4.2. Central already registers cells and commits each instance to one (Section 7.3); add cross-cell migrations. Add local reservations, device claims, migration and recovery records in the cell. Host binding requires a committed allocation in the target design.
+The groups are those of Section 4.2. A host is bound only against a reservation in its `HostAllocation`. Only the broker connects a cell with central: central reaches no cell.
 
 ```mermaid
 flowchart TB
-  r["iaas-apiserver<br/>Machines · Classes · Cells<br/>CrossCellMigrations"]:::central
+  r["iaas-apiserver<br/>Machines · Classes · Cells<br/>MachineInstances (assignments) · Grants"]:::central
   rc["Central controllers<br/>Cell assignment (instance cellRef)"]:::central
-  c["cell-apiserver<br/>MachineInstances · Hosts · Leases<br/>Claims · Reservations · Migrations"]:::cell
+  c["cell-apiserver<br/>MachineInstances (executions) · Grants<br/>Hosts · HostAllocations · Leases"]:::cell
   cc["Cell scheduler / controllers"]:::cell
   h1["Computelet hv-01"]:::host
   h2["Computelet hv-02"]:::host
   rc -->|"client"| r
-  rc -->|"cell client"| c
+  b["Broker"]:::cell
+  b -->|"client"| r
+  b -->|"client"| c
   cc -->|"client"| c
   c -->|"host-scoped watch"| h1
   c -->|"host-scoped watch"| h2
@@ -430,7 +431,7 @@ Use familiar Kubernetes API conventions and client-go informers/work queues, but
 
 ## 4.2. Current Ectobase resource lifecycle
 
-This section describes the code as of M4 (December 2026). Central places directly on a `ComputeCell` (M1.5): there is no `MachinePool`, and instances and grants carry `spec.cellRef` (name and UID). Each cell runs a standalone cell-apiserver with the runtime group, its own etcd, a broker, a cell scheduler and a cell controller manager; hypervisors run the computelet against it. Central reaches no cell, and a cell reaches central only through its broker, authenticated with the cell's certificate (`ectobase:cell:<cell>:<UID>:<number>`), which the broker keeps and renews.
+This section describes the code. Central places directly on a `ComputeCell`: instances and grants carry `spec.cellRef` (name and UID). Each cell runs a standalone cell-apiserver with the runtime group, its own etcd, a broker, a cell scheduler and a cell controller manager; hypervisors run the computelet against it. Central reaches no cell, and a cell reaches central only through its broker, authenticated with the cell's certificate (`ectobase:cell:<cell>:<UID>:<number>`), which the broker keeps and renews.
 
 The [deployment chart](deployment.md) serves all groups centrally through Kubernetes aggregation, and `runtime` in a cell through the standalone cell-apiserver. The chart defaults to single-member etcd. Keep the following writer boundaries.
 
@@ -505,33 +506,36 @@ sequenceDiagram
   participant R as Central controllers
   participant P as Provider controllers
   participant B as Broker
-  participant C as Cell host scheduler
+  participant L as Cell controllers
   participant H as Computelet
   participant E as Host ERI
-  R->>P: Resolve instance and request grants
+  R->>P: Resolve the assignment and request its grants
   P-->>R: Constrained with eligible cells
-  R->>P: Set cellRef on instance and grants
+  R->>P: Set cellRef on the assignment and its grants
+  P->>P: Delegate the range of epochs to the cell
   P-->>B: Ready grants with opaque context
-  B->>C: Replicate assignment and grants
-  C->>H: Bind hostRef
-  B-->>P: Reflect the committed host on each grant
+  B->>L: Replicate the assignment and its grants
+  L->>P: Execution at the next epoch, with grants of its own in the cell
+  P-->>L: Ready grants
+  L->>H: Bind hostRef
+  L->>P: Record the host on each grant of the execution
   P->>P: VolumeRuntime.AuthorizeHost for that host
-  P-->>B: Authorization with the volume credential
-  B->>H: Deliver the authorization to the bound host
+  P-->>H: Authorization with the volume credential, in the cell
   H->>E: Stage volume and attach interface
   H->>E: CreateMachine with concrete devices
-  H-->>B: Report observed state and network binding
-  B-->>R: Reflect state for this attempt
-  B-->>P: Reflect the network binding
+  H-->>P: Report the network binding
   P->>P: NetworkRuntime.Commit and record committedEpoch and committedBinding
+  H-->>L: Report observed state
+  L-->>B: Current execution on the assignment
+  B-->>R: Reflect it into central
 ```
 
 Arrows between reconcilers represent writes and observations through the API. Each step may retry independently. The [instance controller](../internal/controllers/instance), [scheduler](../internal/controllers/scheduler/controller.go), [broker](../internal/broker/replicate.go) and [host reconciler](../pkg/computelet) implement separate state machines.
 
 1. A persistent Volume progresses from `Pending` through `Provisioning` to `Available` or `Failed`. Its provider can import an [OCI disk](oci-disk-artifact.md). Expansion checks volume use and resolves the class into the instance. A Machine has at least one Volume and boots from the first. A disk on the host itself is a Volume too, of the class `local-ephemeral`, and has a grant like any other.
 2. Each grant progresses from `Pending` to `Constrained` to `Ready`. Before scheduling, every grant must be at least constrained. Within one grant any allowed selector may match, with an empty list unrestricted once constrained. Across grants **all** must match the same eligible cell, together with the Machine selector and class capacity. An empty intersection leaves the attempt unscheduled.
-3. Providers prepare grants for the selected cell. Storage publishes the volume, without a credential. Network prepares context. First delivery requires every named grant Ready, on that cell and outside deletion. The broker retains central UID labels, makes the local instance the owner of grant copies and strips network `backendRef` and `parameters`. Copies have their own Kubernetes UIDs.
-4. The [host scheduler](../internal/hostscheduler/controller.go) selects a live fitting Host. Binding is sticky except for rejection such as insufficient capacity. The volume provider then authorizes that host (Section 6.1). The computelet waits for local grants and the authorization, prepares devices, realizes the guest and reports observations. The network provider commits once the execution's grant shows the plugin's binding and the committed host.
+3. Providers delegate each grant's subject to the selected cell, for the range of epochs. Delivery requires every named grant Ready, on that cell and outside deletion. The broker retains central UID labels, makes the local instance the owner of grant copies and strips network `backendRef` and `parameters`. Copies have their own Kubernetes UIDs. The cell's lifecycle controller then makes the execution and its grants, and the providers prepare these in the cell: storage publishes the volume, without a credential.
+4. The [host scheduler](../internal/hostscheduler/controller.go) selects a live fitting Host for the execution. Binding is sticky except for rejection such as insufficient capacity. The volume provider then authorizes that host (Section 6.1). The computelet waits for the execution's grants and the authorization, prepares devices, realizes the guest and reports observations. The network provider commits once the execution's grant shows the plugin's binding and the committed host.
 5. The [status projection](../internal/controllers/instance/status.go) follows the current epoch only. Machine and instance states are `Pending`, `Running`, `Stopped`, `Paused` and `Terminated`. `Paused` is a guest that stands still since a live migration failed ([operations](operations.md#a-machine-that-is-paused)). Desired power is `On` or `Off`. Scheduling, delivery, host binding, recovery and migration use separate conditions. `Terminated` can trigger recovery. It is not a request to delete tenant resources.
 
 **Three different observations matter for web.** A Ready grant permits delivery. A Running instance tells us the VMM started. A matching binding epoch and `committedEpoch` show that the network backend accepted this attachment. A missing commit can therefore leave a running VM without connectivity. Retry the same binding and surface the failure. Do not start a second VM. The Machine's `NetworkReady` reports only what is wrong (`ClassNotFound`, `NoProvider`, `HostFencingUnavailable`, `ProviderUnavailable`, `BindingConflict`) and is absent otherwise. Add a positive, generation-aware connectivity condition for providers that can verify forwarding, distinguishing backend acceptance from data-plane convergence.
@@ -543,7 +547,7 @@ Arrows between reconcilers represent writes and observations through the API. Ea
 | Power or device edit | Reconcile the current instance and named grants. A guest that runs loses a data disk only when its instance no longer names it, never because a grant is being deleted: hot-unplug the disk, then release its access. Power off waits for no grant, and a stopped machine's disks are released as their grants go. Preserve the boot disk. A host that answers another network binding than the one it reported at this epoch asks for recovery (`BindingChanged`); the backend keeps the first |
 | Delete | Finalizers and broker holds retain grants during teardown. Remove guest use, detach or unstage locally, withdraw or unpublish at the backend and release provider state. The Machine stays until its hosts let go. If the holder cannot be reached, require applicable fencing before releasing protected resources. A referenced user Volume or Network has its own lifecycle |
 | Lease expires | Pool health passes through a frozen interval before `Lost`. Host watch can request recovery on host loss. Expiry conveys uncertainty, so the epoch is cut off before the Machine starts elsewhere, by itself |
-| Recovery | Central lifecycle snapshots required enforcers and subject cutoffs in a Fence. Each enforcer reports `Enforced` or `Failed`; a provider that cannot exclude a lost host reports `Failed` until an operator confirms that the host is off, a network provider only where the class requires it (Section 6.2). Wait for `Complete` before advancing the Machine epoch and releasing holds. The Fence stays until each enforcer says that nothing of it stands at its backend: whoever made it says in `HostHealthy` whether the host let go, and in `Lifted` what is left ([A Fence that stays](operations.md#a-fence-that-stays)). A lost host, a VM that terminated and a changed binding are the cell's to recover, by Fences of its own. An epoch whose host is alive is released instead of fenced. If that host lets go of a volume and does not know whether every write arrived, whoever ends the epoch, central or the Machine's cell, fences it (`ReleaseUnsure`). A returning host must reconcile stale holders before reuse |
+| Recovery | Whoever ends the epoch, the cell or central, names the required enforcers and the subjects in a Fence. Each enforcer reports `Enforced` or `Failed`; a provider that cannot exclude a lost host reports `Failed` until an operator confirms that the host is off, a network provider only where the class requires it (Section 6.2). The next epoch starts only once it is `Complete`. The Fence stays until each enforcer says that nothing of it stands at its backend: whoever made it says in `HostHealthy` whether the host let go, and in `Lifted` what is left ([A Fence that stays](operations.md#a-fence-that-stays)). A lost host, a VM that terminated and a changed binding are the cell's to recover. A lost cell, and an operator's order to recover, are central's: its Fence ends the cell's whole range. An epoch whose host is alive is released instead of fenced. If that host lets go of a volume and does not know whether every write arrived, whoever ends the epoch, central or the Machine's cell, fences it (`ReleaseUnsure`). A returning host must reconcile stale holders before reuse |
 | Live migration | Manual request or drain starts `Preparing` with an instance that only holds a place (`spec.reservation`): a `MigrationTarget` inside the cell, a `Reservation` in another one. The target gets its grants once the place has a host. Require compatible migration group and dual-hold support. Hand the endpoint to the source in `Migrating`. Source success leads to `SwitchingOver` and a guarded Machine epoch advance. Reconcile target role, grant promotion and source retirement |
 | Failed attempt | `RollingBack` reconciles cancellation and target release while rollback is safe. Ambiguous handoff requires positive evidence. `NextEpoch` exceeds both the current epoch and `lastAttemptEpoch`, so retries skip burned targets |
 | Offline migration | `Preparing` finds a place first, with an instance of the next epoch that only holds it and has no grants; without one the source is not touched. `Stopping` waits for the guest without a limit and can be taken back. Then the epoch is released, the point of no return: its instance and grants are deleted, and the epoch advances once the source's host let go of them; the next instance gets its grants then. If its host is lost in that time, the Machine is placed anew at a later epoch. A source is fenced only if its host is lost or is not sure of the last writes, or by the operator's order. `Auto` can fall back to offline when allowed. A disk of the class `local-ephemeral` begins empty on the new host |
@@ -551,6 +555,8 @@ Arrows between reconcilers represent writes and observations through the API. Ea
 See the [lifecycle controller](../internal/controllers/lifecycle/doc.go), [migration decisions](../internal/controllers/lifecycle/migration.go) and [handoff implementation](../internal/controllers/lifecycle/attempt.go). The instance controller initializes `Machine.status.epoch`. Central lifecycle owns advances thereafter. Each one gives the cell a range of 1000 epochs, and the cell takes the Machine from one to the next of these by itself, also without central.
 
 ### Introducing reservations without a dependency cycle
+
+This is not built: central picks a cell from the capacity that it reports, and a cell without a fitting host gives the Machine back (Section 7.1).
 
 In Section 5, run Reserve **after constraints and before first delivery**. Send an immutable request with class resources, topology, provider requirements and operation ID to the candidate cell over a separate reservation resource. It must be readable before Ready grants exist. Persist the chosen cell and token, prepare grants and commit the allocation only for the matching attempt. Require both committed allocation and deliverable grants before host execution. A committed allocation alone cannot start a guest. Reconcile expired holds and unwind provisional grants before another placement. Keep capacity reserved during uncertain cleanup.
 
@@ -797,9 +803,9 @@ The runtime API persists desired work and observed results. ERI is the gRPC cont
 | Identity | Every endpoint exposes provider, contract version, services, capabilities and readiness | `GetInfo`, `Probe` |
 | MachineRuntime | Computelet to VMM provider for a single execution attempt | `CreateMachine`, `GetMachine`, `ListMachines`, `UpdatePower`, `DeleteMachine`, `AttachInterface`, `DetachInterface`, `AttachVolume`, `DetachVolume`, `PrepareMigration`, `Migrate`, `CancelMigration`, `Promote`, streaming `Exec` |
 | NetworkPlugin | Computelet to the network host agent for a compatible network device. Its requests name the host | `Attach`, `Promote`, `Detach` |
-| NetworkRuntime | [The network provider library](../pkg/networkprovider/doc.go) to provider authority after host binding, during transfer and at release, and per-host readiness | `Commit`, `Withdraw`, `Promote`, `Fence`, `AssessHosts` |
+| NetworkRuntime | [The network provider library](../pkg/networkprovider/doc.go) to provider authority for delegation, after host binding, during transfer and at release, and per-host readiness | `Delegate`, `Commit`, `Withdraw`, `Promote`, `Fence`, `AssessHosts` |
 | VolumePlugin | Computelet to the storage host agent for a usable disk. Its requests name the host | `Stage`, `Promote`, `Unstage` |
-| VolumeRuntime | [The volume provider library](../pkg/volumeprovider/doc.go) to storage authority for durable data and grants, and per-host readiness | `CreateVolume`, `ExpandVolume`, `DeleteVolume`, `Publish`, `AuthorizeHost`, `Unpublish`, `Promote`, `Fence`, `Unfence`, `AssessHosts` |
+| VolumeRuntime | [The volume provider library](../pkg/volumeprovider/doc.go) to storage authority for durable data and grants, and per-host readiness | `CreateVolume`, `ExpandVolume`, `DeleteVolume`, `Delegate`, `Publish`, `AuthorizeHost`, `Unpublish`, `Promote`, `Fence`, `Unfence`, `AssessHosts` |
 | KeyManagement | Contract for wrapped keys and holder lifecycle. End-to-end encryption support still needs provider integration | `WrapKey`, `UnwrapKey`, `Promote`, `ReleaseKey`, `Fence`, `Unfence` |
 
 **Identity across retries.** [Computelet requests](../pkg/computelet/requests.go) use the central MachineInstance UID for the runtime ID and the Machine UID for stable identity. Attachment IDs are original grant UIDs. The network subject is (Machine UID, interface name) at the Machine epoch. The storage subject is the Volume UID with a [separately allocated attachment epoch](../internal/controllers/instance/allocate.go). A disk can outlive a Machine. Never order disk access by comparing epochs from different Machines. Keep the same IDs on retries, reject conflicting reuse and retain stale-holder tombstones across restarts. `Unfence` must never resurrect a retired holder.
@@ -989,24 +995,15 @@ flowchart TB
 
 *Figure 13. Host loss is not proof of death. Without effective fencing, block recovery and retain ownership.*
 
-### Two-level ownership epochs
+### Epochs and ranges
 
-```yaml
-instanceUID: vm-12345
-ownership:
-  cell: cell-07
-  cellEpoch: 3
-  host: hv-042
-  hostEpoch: 18
-```
+A Machine has one scalar epoch, and so has each Volume for its attachments. Central assigns the Machine to a cell at epoch N, and with that lends the cell the 1000 epochs after N. Each execution in the cell takes the next of them, on the same host or on another one. Another assignment, to this cell or another, starts above the whole range. So any two epochs of a Machine can be compared, whoever counted them.
 
-The central authority grants a cell ownership epoch. Within that epoch, the cell owns a monotonic host ownership epoch. An intra-cell move changes the host and increments hostEpoch while keeping cellEpoch unchanged. A cross-cell move requires a new centrally issued cellEpoch; the destination may allocate its own initial hostEpoch. Compare the tuple (cellEpoch, hostEpoch) in the appropriate authoritative context, never compare unrelated cell-local counters alone.
-
-Reject stale commands and attachment requests. Effective fencing must be enforced at the execution or storage/network authority, using mechanisms suitable for the infrastructure (for example independently verified power fencing and enforced exclusive writer capabilities). A database row, an epoch in a payload, or a lease timeout alone cannot stop a disconnected hypervisor and must not be used as proof that it is safe to recover. Management leases must not automatically terminate otherwise healthy committed VMs.
+The backends enforce it: they refuse a cell's call outside its range, and every call at an epoch that has ended. A database row, an epoch in a payload, or a lease timeout alone cannot stop a disconnected hypervisor and is no proof that it is safe to recover. Management leases do not terminate healthy VMs.
 
 ### Cell assignment
 
-Central owns the authoritative assignment of each Machine realization to a ComputeCell. The current implementation represents that assignment through an immutable `MachineInstance.spec.cellRef`, containing the cell's name and UID. Provider grants follow the committed assignment. Execution requires independent authorization and valid resource grants. A separate assignment resource may be introduced when delegated cell-local lifecycle management requires an ownership lifetime independent of individual MachineInstances.
+Central owns the authoritative assignment of each Machine realization to a ComputeCell. It is the immutable `MachineInstance.spec.cellRef`, containing the cell's name and UID. Provider grants follow the committed assignment. Execution requires independent authorization and valid resource grants. There is no separate assignment resource.
 
 The contract, each part enforced by central (Section 4.2) and tested through kube-apiserver with a cell's own principal:
 
@@ -1017,13 +1014,9 @@ The contract, each part enforced by central (Section 4.2) and tested through kub
 5. A cell recreated under a name (same name, new UID) inherits no assignment of its predecessor.
 6. An assignment alone never authorizes execution: the execution's epoch and role, its binding to a host, and Ready grants are each still required.
 
-Assignment is not authority. The desired configuration, the epoch, the assignment, the role, the host binding, host capacity and storage and network access each have their own record and writer (Section 4.2). When the cell's lifecycle is delegated (Section 7.1), the cell records the assignment it accepted, its hostEpoch, its active and candidate attempt IDs, grant IDs, reservations and operation progress, and the broker reflects a summary tagged with both epochs. Discard reports from obsolete owners. During a partition, expose the last observation with its age and mark freshness unknown.
+Assignment is not authority. The desired configuration, the epoch, the assignment, the role, the host binding, host capacity and storage and network access each have their own record and writer (Section 4.2). The cell keeps its part on its copy of the assignment (`status.execution`): the current execution, and the steps to the next one. The broker reflects a summary of it. During a partition, central shows the last observation.
 
-Revisit a separate assignment resource only if autonomous cell-local lifecycle needs an ownership lifetime independent of a MachineInstance: ownership across several local instance epochs, a delegated budget or set of permitted operations, autonomous host recovery without a central replacement instance, or a durable cross-cell transfer record. Even then, consider extending Machine or MachineInstance first.
-
-### Transition from central epochs to cell authority
-
-Who decides each transition once the cell owns its local lifecycle:
+### Central's transitions and the cell's
 
 | Operation | Only writer of the decision | Required evidence |
 |---|---|---|
@@ -1032,11 +1025,9 @@ Who decides each transition once the cell owns its local lifecycle:
 | Publish or revoke access | Authority for that network subject or Volume | Current delegation, holder identity, subject epoch and proof appropriate to the backend |
 | Change desired power, delete or revoke entitlement | Central intent controller, acknowledged by cell | Serialized intent revision and explicit release or fencing. Keep deletion pending while the outcome is unknown |
 
-**One writer through cutover.** Initially keep all moves central. Run the new cell controller in observation mode. For an idle Machine, freeze new transitions, reconcile in-flight work, copy active IDs, burned epochs and grant high-water marks, and persist the delegation with a compare-and-swap. Disable the former writer for that assignment at admission and provider boundaries before enabling local transitions. If acknowledgement is lost, read the decision. After delegation, central status is a projection for local moves. The broker must never overwrite cell-owned attempts from stale central replicas. Rollback requires a new recorded handoff and reconciliation of all holders.
+**The delegation at the backends.** `Delegate` records at each backend which cell has the subject, under which assignment and for which epochs. A provider makes a cell's calls under that delegation, by its own connection to the cell, and the backend refuses the call of any other. The release of the assignment's grant, or a Fence of the whole range, ends the delegation, and an ended one is never active again. This is all in the scalar epochs of ERI.
 
-**Protocol change.** Current ERI has scalar epochs. Retain the current protocol for centrally managed assignments. For delegated work, negotiate an authority envelope covering cell identity, cellEpoch, hostEpoch, operation ID and permitted subjects. Enforce it at every mutating endpoint, including cleanup and Unfence. Persist the highest accepted authority and reject older calls even after restore. A shared Volume still needs its own serialized grant counter at the storage authority. Move allocation of that counter out of central Volume status for delegated volumes, then project it back. Keep original IDs for existing grants and use immutable origin IDs unique across the installation for attempts created inside a cell. Never reset a scalar epoch or pack two counters into it without a negotiated ordering contract.
-
-**Partition race.** Suppose cell A advances host 18 to 19 while the central controller sees only 18. The central controller cannot safely transfer to B by fencing host 18. It must obtain a durable freeze and complete holder inventory from A, or independently revoke A’s entire delegation at every effective authority and exclude any still-running source. If an authority cannot prove that exclusion, keep B inactive. A recovered A must validate its assignment before starting or resuming any guest. A host disconnected from its cell can preserve a running guest but cannot infer permission to restart one from a checkpoint.
+**Partition race.** Suppose cell A advances from epoch 18 to 19 while central sees only 18. Central does not need to know: its Fence covers the whole range, and every backend refuses A from then on. If a backend that the recovery needs cannot confirm that, the Machine is not started elsewhere. For a lost cell this also takes an operator's word that nothing of it runs. A host disconnected from its cell can preserve a running guest, but starts none.
 
 ## 7.4. Delegated network and storage operations
 
@@ -1051,17 +1042,17 @@ Cell-local migration/recovery requires more than existing data paths surviving: 
 | Transfer exclusive storage writer ownership | Define constraints | Execute with effective storage fencing |
 | Reserve replacement GPU under same entitlement | Define allowed flavor and policy | Execute locally |
 
-A delegated network or volume operation should carry the instance UID, immutable provider subject or volume ID, allocation/operation ID, expected source and destination, cellEpoch and hostEpoch. Backends enforce scope, generation, idempotency, attachment ownership and authorization. A retry or stale instruction cannot rebind the port or reveal the volume to an unauthorized host. The cell should have no unrestricted network provisioning, arbitrary volume access or other-cell authority simply because it has recovery permissions.
+A delegated network or volume operation should carry the instance UID, immutable provider subject or volume ID, allocation/operation ID, expected source and destination, the delegation and the epoch. Backends enforce scope, generation, idempotency, attachment ownership and authorization. A retry or stale instruction cannot rebind the port or reveal the volume to an unauthorized host. The cell should have no unrestricted network provisioning, arbitrary volume access or other-cell authority simply because it has recovery permissions.
 
 Network/storage control services may be shared if their availability and authorization remain independent of central management; established forwarding and volume sessions alone are insufficient to guarantee new bindings during failover. Validate plugin authentication and credentials throughout the supported offline interval.
 
 ### What the current providers can guarantee
 
-- **EVPN.** The central controller originates routes and needs its Kubernetes Lease. [Operations and known gaps](https://github.com/ectobase/ectobase-provider-evpn/blob/main/docs/operations.md) document bounded stale routes after leader loss and a lost VTEP’s ability to send to known MACs. Withdrawal alone cannot prove isolation. Test sustained forwarding with the central API down. Separate the durable fabric authority and route origination from the central API failure domain, and require verified ingress filtering or host fencing before promising exclusive recovery.
-- **Ceph.** [The RBD provider](https://github.com/ectobase/ectobase-provider-ceph#readme) revokes per-attachment access and uses blocklisting. A disconnected client with valid tickets can escape session-only fencing. Verify complete, stable, dedicated storage addresses and blocklist lifetime, or require independent isolation. Account for other guests affected by host-wide fencing. A lock transition alone cannot establish that the old VM stopped.
-- **Cloud Hypervisor.** [The migration relay](https://github.com/ectobase/ectobase-provider-cloud-hypervisor#readme) freezes the source before forwarding Complete and persists markers. A lost response can require operator intervention. Current central epoch advance follows source success. Section 7.7 requires a stronger guarantee that the destination waits for the central decision before running. Require a tested destination resume gate or limit that combination to offline cross-cell moves.
+- **EVPN.** Its controller originates routes and keeps its state in the Kubernetes cluster under central by default, or behind an [API server of the fabric's own](deployment.md#a-provider-that-serves-cells-directly). After a Fence every host that follows the fabric drops the frames of the old holder. A host that is itself cut off from the reflectors keeps the state it had until it is back. [Operations and known gaps](https://github.com/ectobase/ectobase-provider-evpn/blob/main/docs/operations.md) has the bounds.
+- **Ceph.** [The RBD provider](https://github.com/ectobase/ectobase-provider-ceph#readme) gives each attachment and host binding a user and a client address of its own. A Fence blocklists exactly that address, so it cuts off one attachment and no other guest of the host.
+- **Cloud Hypervisor.** [The migration relay](https://github.com/ectobase/ectobase-provider-cloud-hypervisor#readme) freezes the source before forwarding Complete and persists markers. The target holds the guest paused, and runs it only when a `Promote` of that attempt resumes it. A lost response can require operator intervention.
 
-Run delegated provider reconcilers against local grants with access to the relevant independent backend authorities. Persist entitlement handles, supported operations and policy revisions in the cell before disconnection. Never run two uncoordinated EVPN originators or Ceph grant allocators for the same subject. If the provider only works against central, advertise connected-only moves. Measure steady-state traffic survival and ability to make new bindings separately.
+A provider serves each cell from that cell's own API, so a new binding there needs no central. It needs the provider, its backend and wherever the provider keeps its state. Measure steady-state traffic survival and ability to make new bindings separately.
 
 ## 7.5. Reserve compatible HA and maintenance capacity
 
@@ -1100,6 +1091,8 @@ Cross-cell moves are exceptional. Require a durable central ownership-transfer d
 Nova Cells v2 provides a relevant precedent: its documentation distinguishes supported cross-cell cold migration/resize from intra-cell live migration and evacuation [11]. This is a precedent, not a requirement to replicate Nova's implementation.
 
 ## 7.7. Cross-cell live migration: coordinated ownership handoff
+
+This section is the design for its own migration resources, which are not built. As built, central holds the place in the other cell with an instance of the role `Reservation` and records the move in the Machine's `status.migration`; the two cells hand the guest over, and central decides only what they cannot settle (Section 4.2).
 
 The central cross-cell migration controller is the coordinator, not the data plane. It uses authenticated clients to both cell API servers and network/storage authorities. Each cell has its own migration controller; computelets run a common migration executor for both local and cross-cell moves. The QEMU/KVM migration channel runs directly between source and destination hosts over a secured, bandwidth-limited migration fabric. No VM memory or disk data travels through API servers or etcd.
 
@@ -1435,8 +1428,8 @@ Each part has its own identity and can do no more than its row says. What it is 
 | **Central** | what should exist, and where. It alone decides that a cell is lost, by the cell's heartbeat, and only an operator can take that back | the provider: it refuses an epoch that has ended, whoever asks |
 | **Cell**, with its broker | its own hosts and VMs, and what it reports of them | it sees only what central assigned to it. It writes only the status fields that are its own, its hold on central's grants, what its hosts stated when they let go of a volume, and the renewals of its heartbeat Lease. An admission policy of the chart keeps it from the marks that central makes on that Lease. None of its writes may make an object of central's larger than 512 KiB, so that central always has room for what it writes there itself. For a delegated Machine, providers accept its calls only within the range of epochs that central lent it |
 | **Host**, with its computelet, plugins and VM processes | the VMs that run on it: their memory, their disks, their traffic, and the credentials for these. It also reports its own size and state, so it can attract more VMs | it sees only the instances and grants bound to it, and writes only its own reports. No other host's binding can be used with its identity |
-| **Provider** | its backend, and the answer whether something may be used again | in central it writes only the status of its own registration, Volumes and grants, its part of the reports and Fences, and the labels of its VolumePool, never a spec. Within the status of its own objects it can write any field ([Provider identities](deployment.md#provider-identities)). But it can read every grant of its kind there, with the short-lived credentials that other providers issued. Its certificate for the cells is [taken back](deployment.md#taking-back-a-providers-certificate) in each cell |
-| **Tenant**, for whom the layer in front acts | the Machines, Volumes and networks of its namespaces | no reference of a Machine or Volume leaves its namespace, and RBAC and admission in central. Its role must not contain `runtime.ectobase.dev`: a grant there shows the credential of its volume. It must also leave out `machines/status` and `volumes/status`: the controllers trust what is there, such as the epoch of a Machine. A status that is sent with a create is dropped. It reaches no cell and no host |
+| **Provider** | its backend, and the answer whether something may be used again | in central it writes only the status of its own registration, Volumes and grants, its part of the reports and Fences, and the labels of its VolumePool, never a spec. Within the status of its own objects it can write any field ([Provider identities](deployment.md#provider-identities)). It can read every grant of its kind there, but none of them has a credential: those are in the cells, where it reads only its own grants. Its certificate for the cells is [taken back](deployment.md#taking-back-a-providers-certificate) in each cell |
+| **Tenant**, for whom the layer in front acts | the Machines, Volumes and networks of its namespaces | no reference of a Machine or Volume leaves its namespace, and RBAC and admission in central. Its role must not contain `runtime.ectobase.dev`: what is there is the platform's own record. It must also leave out `machines/status` and `volumes/status`: the controllers trust what is there, such as the epoch of a Machine. A status that is sent with a create is dropped. It reaches no cell and no host |
 | **Layer in front** | what every tenant that it acts for can do | the roles that it has in central ([Customers](#customers-are-in-front-of-ectobase)) |
 | **Guest** | nothing | the machine runtime and the network of its host |
 
@@ -1450,49 +1443,50 @@ What follows from it:
 - **The target cell of a live move is believed once the guest was ordered there.** Before that, and after the guest stayed where it was, its word that it has the Machine changes nothing. Once the order is out, a cell that lies can have the Machine without its memory, so that it starts anew from its disks there. It still gets no disk that another cell writes to, as the provider decides that.
 - **Time gives nobody the right to write.** That a host was silent for too long only starts its recovery. Who gets the disk next is the provider's answer, never a clock's.
 
-# 10. Implementation roadmap and acceptance gates
+# 10. What is built, and what is not
 
-Start with a connected, single-cell deployment. Preserve the existing Machine API, provider repositories and controller tests. Each stage adds a capability that can be enabled per class or cell after verification.
-
-| Stage | Changes in the code | Exit test |
+| Part | Built | Not built |
 |---|---|---|
-| 0. Record the baseline | Pin compatible revisions of core, ERI and all three providers. Trace one Machine UID across grants, replicas and ERI calls | Boot EVPN + Ceph + Cloud Hypervisor, hot-plug a disk, migrate live and offline, delete and verify no leaked holders. Record actual behavior under central loss |
-| 1. Independent networking | Add class registry and local dispatch in `pkg/computelet`, class-aware fit in `internal/hostscheduler` and a second routed test provider. Extend ERI only for demonstrated missing binding semantics | One Machine has EVPN and routed NICs. Restart each agent, remove a class, replace a referenced object and replay stale Withdraw. Verify correct routing, rejection and independent cleanup |
-| 2. Standalone cell | Reuse `cmd/ectobase-apiserver` runtime storage. Add direct TLS serving with local authentication, authorization, discovery and host-scoped watches. Serve local Leases for heartbeats and elections. Register each cell. Extract host scheduling and watch from `cmd/ectobase-broker`. Journal computelet work | Stop both management Kubernetes and broker, restart cell services and computelet. Adopt existing guests without duplicate starts. Verify another host cannot read grant context. Repeat in compact and distributed profiles |
-| 3. Allocation and assignment | Keep the committed `cellRef` as the cell assignment (Section 7.3; done in M3, with the delivery boundary of Section 4.2). Add Reserve/Commit around `internal/controllers/scheduler` and `internal/hostscheduler`. Persist CPU/RAM holds first, then topology and device claims | Race for the last slot, lose acknowledgements and change leader. Prove one allocation, no use of expired holds and no duplicate VF allocation |
-| 4. Local lifecycle | Reuse `internal/controllers/lifecycle` transition logic with a cell-owned record. Introduce delegated ERI and independent provider authorities per Sections 7.3–7.4. Keep unsupported classes central | Partition during local move, race central reassignment, replay old promotion and restore stale state. Verify one owner, one writer and rejection of stale traffic. Pass the disconnected test in Section 7.8 |
-| 5. Multiple cells | Add the central transfer decision and two cell operations. Qualify offline first, then gated live transfer per provider combination. Load-test summaries, protected reserves and reconnects | Lose the commit response and restart both cells. Preserve Machine UID and provider identities. Demonstrate destination cannot execute early or source resume late |
-
-**Stage 1 as built (M4).** The class registry, dispatch per plugin and class-aware placement are in core. The control plane's [test](../test/envtest/plugins_test.go) uses two fake plugins: only a host with both accepts the two-interface Machine, a failed second Attach is retried with the same IDs, and a changed class affects new grants only.
+| Networking (6.2) | Classes, dispatch per plugin and class-aware placement. The control plane's [test](../test/envtest/plugins_test.go) uses two plugins at once | A second network provider: evpn is the only one, the next is planned on OVN |
+| Standalone cell (4.1) | A cell-apiserver with its own etcd, authentication, authorization, host-scoped watches and Leases. The computelet journals the calls whose outcome it does not know | |
+| Deployment profiles (3.1) | The chart installs central and each cell as releases of their own | A profile as a resource, and tests of one profile against another |
+| Allocation (5) | Reservations in the host's `HostAllocation`, under the cell-apiserver's admission. A place in another cell is held before a move. A cell without room gives the Machine back | Reserve and Commit between central and a cell. Topology, NUMA, GPUs and other device claims |
+| Local lifecycle (7.1–7.4) | A cell starts, drains and recovers its Machines within its range of epochs, without central. Providers serve each cell directly and enforce the range | |
+| HA capacity and policy (7.5, 7.6) | | Protected reserves, and an availability policy per VM |
+| Moves between cells (7.7) | Offline, and live as an [experiment](poc.md#moves) that is off by default | Migration resources of their own |
+| Partitioning (8) | | More than one API shard or cell database |
 
 ## Required failure-injection tests
 
-- Drop EVPN controller sessions beyond graceful restart and send traffic from a fenced VTEP. Reconnect a partitioned Ceph client with cached tickets and no visible session. Require independent proof of exclusion before enabling recovery for either configuration.
+These run in core's test suites, in the [simulator](simulator.md) with the real control planes and simulated backends, or in the [end-to-end suite](poc.md#what-works) with real providers and VMs:
 
-- Test compact and distributed installations using identical computelet and cell APIs. In compact/consolidated mode shut down shared management services/store: established VMs remain running and unsafe coordination freezes. In distributed mode isolate the central control plane while the cell continues authorized local recovery and migrations.
-- Shut off the central API and etcd quorum during active I/O and network traffic; established workloads keep running.
-- Partition cell from the central control plane and host from cell independently; verify no inferred deletion, no new unsafe placement, and ordered reconnection.
-- Interrupt Reserve or Commit before and after each durable write/ack; restart controllers; check identical operation IDs converge without duplicate allocation.
-- Exhaust or fragment GPU/CPU pools; run concurrent requests and verify capacity accounting and safe rejection.
-- Kill computelet/plugin, restart host under declared policies, and exercise unavailable storage or network control services.
-- Restore an older cell backup while surviving VMs are present; validate quarantine, adoption and fencing before enabling scheduling.
-- Exercise credential rotation and prolonged outage, including DHCP/metadata and volume session renewal.
-- Disconnect the cell from central management for a proposed 24-hour test; execute local maintenance migration and inject a fenced host failure; verify recovery, port rebinding, volume ownership and deduplicated reporting on reconnect.
-- Crash the migration controller before, during and after cutover, including a lost acknowledgement; verify adoption and at most one active owner. Test destination failure and unsupported rollback modes.
-- Fill protected recovery pools and fragment GPU placement; verify normal provisioning cannot consume protected HA capacity and recovery fails safely if no compatible spare remains.
-- Interrupt cross-cell transfer after target reservation, while pre-copying, after source quiesce but before known commit, after commit but before activation, and during cleanup; restart both controllers and computelets. Prove the old cell cannot resume after commit, no shadow runs prematurely, and an ambiguous ownership outcome blocks activation until resolved. Verify storage writer fencing and port rebind retries cannot affect new ownership. Test safe abort on non-converging pre-copy and preservation of customer VM UID, IP/MAC and volume IDs.
-- Load test API LIST/WATCH, update bursts, cell summary recovery and host reconnect storms; determine cell-size and etcd headroom based on measurements.
+- Central is away while VMs run, and a cell recovers a VM from a lost host meanwhile (end-to-end).
+- A host is partitioned from its cell, and a cell from central (end-to-end). The VM left on the host is cut off at the network and the disk.
+- A provider is out, and comes back (end-to-end).
+- A scheduler dies or stalls right after its reservation, and its successor goes on ([test](../test/cell/contended_test.go)).
+- The cell's lifecycle controller changes its leader at any write of a live move ([test](../test/cell/lifecycle_live_test.go)).
+- A source or target host, or the source cell, is lost during a live move, before and after the takeover (simulator).
+- Hosts reboot, most hosts of a cell are lost at once, a cell loses its power (simulator).
+- A cell's etcd is restored to an older state ([test](../test/cell/restore_test.go)), and certificates are renewed ([test](../test/cell/renewal_test.go)).
+
+These are still missing:
+
+- 24 hours without central, with a drain and a lost host in that time, and past the renewal of DHCP, volume sessions and credentials (Section 7.8).
+- With real VMs: a host or a cell lost during a live move, a cancellation, and a guest whose memory changes too fast for the transfer to end.
+- With real VMs: many hosts lost at once, all hosts of a cell booting at once, two network providers on one host, and a network that cannot cut a host off.
+- A host that loses the EVPN reflectors, or Ceph itself, for longer than their grace, and comes back.
+- Load on real hosts: LIST and WATCH, update bursts and hosts that reconnect all at once. Cell size and etcd headroom follow from what is measured.
+- What Section 5 and Section 7.5 need once they are built: fragmented GPUs and CPUs, and a full recovery reserve.
 
 # 11. Open decisions
 
-- Target fleet size, architecture mix, VM density and expected churn; management API latency/availability and workload continuity targets. Select supported installation profiles and their minimum infrastructure prerequisites.
-- Required offline duration and scope: proposed autonomous intra-cell HA and migration; determine offline target, permitted maintenance, central provisioning and degraded-operation limits.
-- Availability classes, protected HA and migration headroom, recovery-time and recovery-point objectives, migration downtime, escalation criteria and cross-cell migration product requirements.
+- Target fleet size, architecture mix, VM density and expected churn; management API latency/availability and workload continuity targets. Supported installation profiles and their minimum infrastructure prerequisites.
+- How long a cell has to work without central, and what must still be possible then.
+- Availability classes, protected HA and migration headroom, recovery-time and recovery-point objectives, and migration downtime.
 - Cell boundaries relative to racks, zones, network fabrics, storage ownership and failure-budget targets.
 - GPU modes and device catalog; custom shapes versus fixed flavors; MIG/vGPU layout management.
-- Fencing mechanism, single-writer storage guarantees, network authority and supported live migration modes.
-- HA cell database implementation, consensus/failover deployment, backup and recovery ownership.
-- Revocation of delegated cell permissions during outages and safeguards for operator approvals.
+- Which provider combination is qualified for live migration first, and what that takes.
+- The topology of a cell's etcd in production, and who backs it up and restores it.
 - Public API compatibility requirements for cross-shard LIST/WATCH and future re-sharding.
 
 # References and architecture precedents
