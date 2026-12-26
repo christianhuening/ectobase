@@ -73,6 +73,9 @@ const (
 	LiveNetwork Need = "live-network"
 	// DefaultTimings: the environment has the timings of the deployed binaries.
 	DefaultTimings Need = "default-timings"
+	// BlockByAddress: the simulated storage cuts a lost host off by its addresses, and the
+	// Machines use it.
+	BlockByAddress Need = "block-by-address"
 )
 
 // Fixture makes what the Machines of a scenario need of the providers under
@@ -159,7 +162,7 @@ type Result struct {
 
 // All are the scenarios, in the order in which they run.
 func All() []Scenario {
-	return []Scenario{placement, lifecycle, change, drain, betweenCells, lastPlace, cellDrain, drainNoPlaces, cellLive, cellFull, fullAtStart, cellFullHostLost, cellFullCentralAway, cellFullCellLost, noCellHasRoom, manyInFullCell, cellFullPluginsOut, noCellFits, providerOutBriefly, cellsLive, offOnItsWay, sourceCellLost, tookOverHostLost, halfPromoted, nextCell, deletion, isolation, providerIndependence, twoNetworks, oneVolume, vmEnds, ephemeralDisk, ephemeralDiskMoves, ephemeralDiskNoRoom, ephemeralDiskCellFull, ephemeralDiskHostLost, ephemeralDiskCellLost, hostLoss, sourceLost, unsureSource, silentSource, placeLost, hostReturn, hostReboot, sourceReboots, sourceEnds, uncutHost, hostsLost, hostsLostOrder, centralDisconnection, cellPowerLoss, centralAway, knownCells, cellLoss, machineGone, silentConnection, cleanup}
+	return []Scenario{placement, lifecycle, change, drain, betweenCells, lastPlace, cellDrain, drainNoPlaces, cellLive, cellFull, fullAtStart, cellFullHostLost, cellFullCentralAway, cellFullCellLost, noCellHasRoom, manyInFullCell, cellFullPluginsOut, noCellFits, providerOutBriefly, cellsLive, offOnItsWay, sourceCellLost, tookOverHostLost, halfPromoted, nextCell, deletion, isolation, providerIndependence, twoNetworks, oneVolume, vmEnds, ephemeralDisk, ephemeralDiskMoves, ephemeralDiskNoRoom, ephemeralDiskCellFull, ephemeralDiskHostLost, ephemeralDiskCellLost, hostLoss, sourceLost, unsureSource, silentSource, placeLost, hostReturn, fenceEnds, hostReboot, sourceReboots, sourceEnds, uncutHost, hostsLost, hostsLostOrder, centralDisconnection, cellPowerLoss, centralAway, knownCells, cellLoss, machineGone, silentConnection, cleanup}
 }
 
 // Selected are the scenarios to run. It is an error if the options name
@@ -246,6 +249,10 @@ func (s Scenario) unmet(env *sim.Env) error {
 		case DefaultTimings:
 			if env.Timings() != sim.DefaultTimings {
 				return &unmet{n, Skipped, "the environment has others"}
+			}
+		case BlockByAddress:
+			if !env.BlocksByAddress() {
+				return &unmet{n, Skipped, "the environment's storage excludes clients by name"}
 			}
 		case TwoCells:
 			if len(cells) < 2 {

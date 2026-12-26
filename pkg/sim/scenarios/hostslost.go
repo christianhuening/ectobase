@@ -121,6 +121,7 @@ var hostsLostOrder = withLoss("hosts-lost-order",
 		}
 
 		gone, last := l.cut[:2], l.cut[2]
+		w.hostsDeleted = true
 		for _, h := range gone {
 			if err := c.api.Delete(ctx, &runtimev1alpha1.Host{ObjectMeta: metav1.ObjectMeta{Name: h.Name()}}); err != nil {
 				return err

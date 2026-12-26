@@ -60,6 +60,8 @@ type world struct {
 	fixture     Fixture
 	// loss: the scenario loses a host or a cell (Scenario.Loss).
 	loss bool
+	// hostsDeleted: the scenario deleted the Host object of a lost host (fencesEnd).
+	hostsDeleted bool
 	// patience is how long a condition may take.
 	patience time.Duration
 	// books are of the check after the scenario; nil until it began.
@@ -71,7 +73,7 @@ type world struct {
 	classes []client.Object
 	// ranges are those of the Machines that have not their first any more, and holders
 	// are of the Volumes (runs.go).
-	ranges  map[types.UID]epochRange
+	ranges  map[types.UID][]epochRange
 	holders map[string]holder
 }
 
@@ -96,7 +98,7 @@ func newScheme() (*runtime.Scheme, error) {
 func inWorld(ctx context.Context, env *sim.Env, fixture Fixture, loss bool, f func(context.Context, *world) error) error {
 	w := &world{env: env, network: computev1alpha1.NetworkAttachmentSource{ClassName: sim.NetworkClass}, volumeClass: sim.VolumeClass,
 		fixture: fixture, loss: loss, patience: patience,
-		ranges: map[types.UID]epochRange{}, holders: map[string]holder{}}
+		ranges: map[types.UID][]epochRange{}, holders: map[string]holder{}}
 	scheme, err := newScheme()
 	if err != nil {
 		return err
@@ -245,7 +247,7 @@ func (w *world) atTheEnd(f func(context.Context) error) { w.undo = append(w.undo
 // the environment is in order again. ctx is not the scenario's, which may
 // have ended.
 func (w *world) close(ctx context.Context) error {
-	if w.books != nil && w.books.stop != nil {
+	if w.books != nil {
 		defer w.books.stop()
 	}
 	ctx, cancel := context.WithTimeout(ctx, 2*w.patience)
@@ -253,6 +255,9 @@ func (w *world) close(ctx context.Context) error {
 	var errs []error
 	for _, f := range slices.Backward(w.undo) {
 		errs = append(errs, f(ctx))
+	}
+	if errors.Join(errs...) == nil && w.books != nil {
+		errs = append(errs, w.fencesEnd(ctx))
 	}
 	if w.ns != "" {
 		errs = append(errs, w.deleteAll(ctx))

@@ -36,9 +36,11 @@ type books struct {
 	before map[string]sim.Holdings
 
 	mu sync.Mutex
-	// fences are the Fences that appeared, one line for each. They go with
-	// their Machines, so a look at the end would not show them.
+	// fences are the Fences that appeared, one line for each. They end once nothing
+	// stands of them, so a look at the end would not show them.
 	fences map[types.UID]string
+	// last is each of them as it was seen last.
+	last map[types.UID]*runtimev1alpha1.Fence
 	// decided are those by which central had a disk's backend decide who has a Machine
 	// (decidedOnce). They cut off nobody that works.
 	decided map[types.UID]bool
@@ -46,7 +48,7 @@ type books struct {
 	closing bool
 	// blind says for each API whose Fences are not known at the moment why.
 	blind map[string]error
-	// stop ends the watches; nil without any.
+	// stop ends the watches.
 	stop func()
 }
 
@@ -57,27 +59,25 @@ func (w *world) open(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	b := &books{before: map[string]sim.Holdings{}, fences: map[types.UID]string{}, decided: map[types.UID]bool{}, blind: map[string]error{}}
+	b := &books{before: map[string]sim.Holdings{}, fences: map[types.UID]string{}, last: map[types.UID]*runtimev1alpha1.Fence{}, decided: map[types.UID]bool{}, blind: map[string]error{}}
 	for _, h := range now {
 		b.before[h.Part] = h
 	}
-	if !w.loss {
-		ctx, stop := context.WithCancel(ctx)
-		b.stop = func() {
-			b.mu.Lock()
-			b.closing = true
-			b.mu.Unlock()
-			stop()
-		}
-		if err := w.watchFences(ctx, b, "central", w.central); err != nil {
+	ctx, stop := context.WithCancel(ctx)
+	b.stop = func() {
+		b.mu.Lock()
+		b.closing = true
+		b.mu.Unlock()
+		stop()
+	}
+	if err := w.watchFences(ctx, b, "central", w.central); err != nil {
+		b.stop()
+		return err
+	}
+	for _, c := range w.cells {
+		if err := w.watchFences(ctx, b, c.Name(), c.api); err != nil {
 			b.stop()
 			return err
-		}
-		for _, c := range w.cells {
-			if err := w.watchFences(ctx, b, c.Name(), c.api); err != nil {
-				b.stop()
-				return err
-			}
 		}
 	}
 	w.books = b
@@ -89,9 +89,11 @@ func (w *world) watchFences(ctx context.Context, b *books, where string, api cli
 	note := func(o client.Object) {
 		b.mu.Lock()
 		defer b.mu.Unlock()
-		if f := o.(*runtimev1alpha1.Fence); b.fences[f.UID] == "" {
+		f := o.(*runtimev1alpha1.Fence)
+		if b.fences[f.UID] == "" {
 			b.fences[f.UID] = where + ": " + line(f)
 		}
+		b.last[f.UID] = f
 	}
 	look := func(why error) (closing bool) {
 		b.mu.Lock()
@@ -205,6 +207,48 @@ func (w *world) holdingsWith(ctx context.Context, h *sim.Host) (all []sim.Holdin
 		return errors.Join(wrong...)
 	})
 	return all, err
+}
+
+// fencesEnd waits until every Fence is gone and no address is blocked any more, with the
+// Machines still there: each host of the scenario is back and let go of what it had, so
+// nothing has to stand. Only a host whose Host object the scenario deleted (hostsDeleted)
+// says that to nobody. It booted since, so an operator confirms that, and deletes its Fences.
+func (w *world) fencesEnd(ctx context.Context) error {
+	if w.fixture.Volume != nil {
+		if !w.loss {
+			return nil
+		}
+		leaveOut(ctx, "not checked: that the Fences end by themselves, as the backend of the fixture's storage may take hours for that")
+		return nil
+	}
+	apis := map[string]client.Client{"central": w.central}
+	for _, c := range w.cells {
+		apis[c.Name()] = c.api
+	}
+	return w.await(ctx, "every host is back, so each Fence ends, and no storage blocks an address any more", func() error {
+		var left []error
+		for where, api := range apis {
+			fences := &runtimev1alpha1.FenceList{}
+			if err := api.List(ctx, fences, client.InNamespace(w.ns)); err != nil {
+				return err
+			}
+			for i := range fences.Items {
+				f := &fences.Items[i]
+				left = append(left, fmt.Errorf("%s: %s; %s", where, line(f), conditions(f.Status.Conditions)))
+				healthy := meta.FindStatusCondition(f.Status.Conditions, runtimev1alpha1.ConditionHostHealthy)
+				if !w.hostsDeleted || !f.DeletionTimestamp.IsZero() || healthy == nil || healthy.Reason != runtimev1alpha1.ReasonHostDeleted {
+					continue
+				}
+				if err := w.annotate(ctx, api, f, runtimev1alpha1.AnnotationHostExclusionConfirmed, "rebooted"); err != nil {
+					return err
+				}
+				if err := api.Delete(ctx, f); err != nil {
+					return err
+				}
+			}
+		}
+		return errors.Join(append(left, w.addressesBlocked(ctx))...)
+	}, w.inCentral("get fences -o yaml"), w.inCells("get fences -o yaml"))
 }
 
 // settled is the end of the check, once the APIs have nothing of the scenario left.

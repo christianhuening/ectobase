@@ -118,7 +118,7 @@ func run(ctx context.Context, end context.CancelCauseFunc, c wire.Config, log lo
 	cells, err := b.build(ctx)
 	parts.cells, parts.add = cells, b.addCell
 	if err == nil {
-		err = parts.operate(ctx, c, wire.Status{Cells: cells, Timings: c.Timings, SocketDir: c.SocketDir}, ready)
+		err = parts.operate(ctx, c, wire.Status{Cells: cells, Timings: c.Timings, BlockByAddress: c.BlockByAddress, SocketDir: c.SocketDir}, ready)
 	}
 	// What ended the environment says more than the step it interrupted.
 	if cause := context.Cause(ctx); cause != nil {

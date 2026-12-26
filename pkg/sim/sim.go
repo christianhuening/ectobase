@@ -122,6 +122,11 @@ type Options struct {
 
 	Timings Timings
 
+	// BlockByAddress: the simulated storage of VolumeClass cuts a lost host off by its
+	// addresses, for every volume at once, until somebody says that the block may go.
+	// Without it, it excludes each client by its name.
+	BlockByAddress bool
+
 	// Networks are network providers that the caller runs, beside the simulated ones.
 	Networks []Network
 
@@ -158,6 +163,7 @@ type Env struct {
 	central   *Central
 	cells     []*Cell
 	timings   Timings
+	byAddress bool
 	sockets   string // the directory of the hosts' sockets
 
 	cmd    *exec.Cmd
@@ -324,6 +330,7 @@ func (e *Env) launch(o Options) error {
 		Cells:              o.Cells,
 		HostsPerCell:       o.HostsPerCell,
 		Timings:            string(o.Timings),
+		BlockByAddress:     o.BlockByAddress,
 		Networks:           networks,
 	})
 	if err != nil {
@@ -558,6 +565,7 @@ func (e *Env) connect(s wire.Status) error {
 		return err
 	}
 	e.central, e.timings, e.sockets = &Central{env: e, config: config}, Timings(s.Timings), s.SocketDir
+	e.byAddress = s.BlockByAddress
 	return e.addCells(s.Cells)
 }
 
@@ -618,6 +626,9 @@ func (e *Env) Cells() []*Cell { return slices.Clone(e.cells) }
 
 // Timings are those that the environment was started with.
 func (e *Env) Timings() Timings { return e.timings }
+
+// BlocksByAddress is Options.BlockByAddress of the environment.
+func (e *Env) BlocksByAddress() bool { return e.byAddress }
 
 // Config reaches central as its administrator.
 func (c *Central) Config() *rest.Config { return rest.CopyConfig(c.config) }

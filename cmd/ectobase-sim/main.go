@@ -129,6 +129,7 @@ func environmentFlags(fs *pflag.FlagSet) func() (sim.Options, error) {
 	fs.StringVar(&o.Dir, "dir", "", "The environment's directory, kept with its log when it ends. A temporary one if empty.")
 	fs.StringVar(&o.KubernetesBinaries, "kubernetes-binaries", "", "A directory with etcd, kube-apiserver and kube-controller-manager ($ECTOBASE_SIM_KUBERNETES_BINARIES if empty).")
 	fs.DurationVar(&o.StartTimeout, "start-timeout", 0, "The limit for the start (3m if 0).")
+	fs.BoolVar(&o.BlockByAddress, "block-by-address", false, "The simulated storage cuts a lost host off by its addresses, and not each of its clients by name.")
 	timings := fs.String("timings", "fast", `"fast" loses a silent host after seconds; "default" has the timings of the deployed binaries.`)
 	return func() (sim.Options, error) {
 		switch *timings {

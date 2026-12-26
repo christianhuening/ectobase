@@ -343,22 +343,53 @@ func TestLeaks(t *testing.T) {
 			t.Errorf("with a block between two answers: %+v", r)
 		}
 	})
-	t.Run("a lost host, with its Fence and its block", func(t *testing.T) {
-		fails(t, []string{"cleaning up after the scenario", "1 Fences: cell-1: Fence vm.e2.", ": HostLost, enforced by", "the providers made 2 blocks", "the backend of simulated: address", "the backend of simulated: client"},
+	// lost has a VM leave a host that is lost, by a Fence. The host is back at the end.
+	lost := func(ctx context.Context, w *world) (lossOfRun, error) {
+		m := w.machine("vm", w.cells)
+		if err := w.create(ctx, m); err != nil {
+			return lossOfRun{}, err
+		}
+		c, h, err := w.cellOf(ctx, m)
+		if err != nil {
+			return lossOfRun{}, err
+		}
+		w.atTheEnd(func(ctx context.Context) error { return w.returnHost(ctx, c, h) })
+		if err := h.Kill(ctx); err != nil {
+			return lossOfRun{}, err
+		}
+		l := w.hostLost(c, m)
+		return l, w.recovered(ctx, m, m.Name, l)
+	}
+	t.Run("a lost host, with its Fence and its blocks, which end once it is back", func(t *testing.T) {
+		fails(t, []string{"cleaning up after the scenario", "1 Fences: cell-1: Fence vm.e2.", ": HostLost, enforced by", "the providers made 2 blocks, and keep []"},
+			func(ctx context.Context, w *world) error { _, err := lost(ctx, w); return err })
+	})
+	t.Run("a block that nobody lifts, as its Fence is gone", func(t *testing.T) {
+		// Somebody takes the finalizers off the Fence while the storage provider is away.
+		fails(t, []string{"each Fence ends, and no storage blocks an address any more", `the storage blocks ["the backend of simulated: address `},
 			func(ctx context.Context, w *world) error {
-				m := w.machine("vm", w.cells)
-				if err := w.create(ctx, m); err != nil {
-					return err
-				}
-				c, h, err := w.cellOf(ctx, m)
+				l, err := lost(ctx, w)
 				if err != nil {
 					return err
 				}
-				w.atTheEnd(func(ctx context.Context) error { return w.returnHost(ctx, c, h) })
-				if err := h.Kill(ctx); err != nil {
+				w.patience = 20 * time.Second
+				provider, f := env.Provider(wire.VolumePool), &runtimev1alpha1.Fence{}
+				w.atTheEnd(provider.Start)
+				if err := provider.Stop(ctx); err != nil {
 					return err
 				}
-				return w.recovered(ctx, m, m.Name, w.hostLost(c, m))
+				if err := l.in.api.Get(ctx, w.key(l.fence), f); err != nil {
+					return err
+				}
+				if err := l.in.api.Delete(ctx, f); err != nil {
+					return err
+				}
+				return w.await(ctx, "the Fence is gone", func() error {
+					if err := l.in.api.Patch(ctx, f, client.RawPatch(types.MergePatchType, []byte(`{"metadata":{"finalizers":null}}`))); client.IgnoreNotFound(err) != nil {
+						return err
+					}
+					return isGone(ctx, l.in.api, w.key(l.fence), f)
+				})
 			})
 	})
 }

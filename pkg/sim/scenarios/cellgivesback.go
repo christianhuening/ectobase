@@ -248,16 +248,14 @@ func (w *world) cutOffAndGivenBack(ctx context.Context, l *lostInFullCell, then 
 			return ok && i.Namespace == w.ns && i.Name == assignment && i.Status.Execution.GivenBack()
 		},
 		func(client.Object) error {
-			if err := then(); err != nil {
-				return err
-			}
+			// Before then, by which the Fence may end.
 			fences := &runtimev1alpha1.FenceList{}
 			if err := l.here.api.List(ctx, fences, client.InNamespace(w.ns)); err != nil {
 				return err
 			}
 			for i := range fences.Items {
 				if f := &fences.Items[i]; f.Spec.MachineRef.UID == l.m.UID && meta.IsStatusConditionTrue(f.Status.Conditions, runtimev1alpha1.ConditionComplete) {
-					return nil
+					return then()
 				}
 			}
 			return w.unexpected("the lost host is cut off before "+l.m.Name+" is given back", fmt.Errorf("%d Fences, and none of it that is Complete", len(fences.Items)), 0, w.in(l.here, "get fences -o yaml"))
@@ -334,7 +332,7 @@ func (w *world) keptWithoutRoom(ctx context.Context, l *lostInFullCell) error {
 	kept := func() error {
 		a, x, f := &runtimev1alpha1.MachineInstance{}, &runtimev1alpha1.MachineInstance{}, &runtimev1alpha1.Fence{}
 		if err := errors.Join(l.here.api.Get(ctx, w.key(copyName(l.m.Name, l.was.Epoch)), a), l.here.api.Get(ctx, w.key(copyName(l.m.Name, run)), x),
-			l.here.api.Get(ctx, w.key(copyName(l.m.Name, run-1)), f)); err != nil {
+			l.here.api.Get(ctx, w.key(fenceName(l.m, run-1)), f)); err != nil {
 			return err
 		}
 		c := meta.FindStatusCondition(a.Status.Conditions, runtimev1alpha1.ConditionLocalRecovery)

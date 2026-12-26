@@ -175,18 +175,25 @@ func (h *host) shutDown() {
 	h.stopServers = nil
 }
 
-// reboot: no machine runs any more, and no disk or interface is there. The volume
-// plugin knows nothing of those there were (see boot). The network plugin may still
+// powerOff: no machine runs any more, and no disk or interface is there. The volume
+// plugin knows nothing of those there were. The network plugin may still
 // know, as real ones do from their files. It keeps its node: a host that answered
 // another binding after a reboot would make central recover its Machines.
-func (h *host) reboot() {
+func (h *host) powerOff() {
 	h.kill()
 	h.shutDown()
 	h.network.Reboot()
 	for _, n := range h.more {
 		n.Reboot()
 	}
-	h.boot()
+	h.volumes.SetBoot("")
+	h.ephemeral.SetBoot("")
+	h.machines, h.runs = fake.NewMachineRuntime(), &runs{}
+}
+
+// reboot is powerOff and start.
+func (h *host) reboot() {
+	h.powerOff()
 	h.start()
 }
 
@@ -292,12 +299,15 @@ func (r *computeletRun) pause(on bool) {
 // been killed nor crashed.
 func (h *host) running() bool { return h.run != nil && !h.run.current().Killed() }
 
-// start starts the computelet, unless it runs.
+// start starts the computelet, unless it runs. A host that is off boots first.
 func (h *host) start() {
 	if h.running() {
 		return
 	}
 	h.kill()
+	if h.stopServers == nil {
+		h.boot()
+	}
 	conn, err := socket.Dial("unix://" + wire.RuntimeSocket(h.socketDir, h.name))
 	succeed(err)
 	r := &computeletRun{options: h.options, faults: &testenv.JournalFaults{}, done: make(chan struct{})}

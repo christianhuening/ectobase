@@ -180,7 +180,12 @@ func (b *builder) startControllers(ctx context.Context) {
 		succeed(writeKubeconfig(config, n.Plugin, wire.ProviderKubeconfig(b.Dir, n.Plugin)))
 		b.env.external[n.Plugin] = true
 	}
-	b.storage = teststorage.StartProvider(ctx, b.central, b.config, wire.VolumePool, func(f *fake.VolumeRuntime) { f.NeedStatements(b.signing.Roots) })
+	b.storage = teststorage.StartProvider(ctx, b.central, b.config, wire.VolumePool, func(f *fake.VolumeRuntime) {
+		f.NeedStatements(b.signing.Roots)
+		if b.BlockByAddress {
+			f.BlockByAddress()
+		}
+	})
 	b.env.providers[wire.VolumePool], b.env.backends[wire.VolumePool] = b.storage, b.storage.Backend
 	b.ephemeral = teststorage.StartLocalEphemeral(ctx, b.central, b.config, wire.LocalEphemeralVolumeClass, wire.LocalEphemeralVolumePool)
 	b.env.providers[wire.LocalEphemeralVolumePool], b.env.backends[wire.LocalEphemeralVolumePool] = b.ephemeral, b.ephemeral.Backend

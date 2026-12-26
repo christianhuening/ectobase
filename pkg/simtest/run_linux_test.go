@@ -22,13 +22,13 @@ import (
 )
 
 // TestRun runs every scenario in one environment. Each has to run, except those that need
-// other timings, a third cell (TestRunWithThreeCells) or four hosts in a cell
-// (TestRunWithFourHosts).
+// other timings, a third cell (TestRunWithThreeCells), four hosts in a cell
+// (TestRunWithFourHosts) or a storage that blocks by address (TestRunBlockedByAddress).
 func TestRun(t *testing.T) {
 	env := simtest.Start(t, sim.Options{Binary: build(t)})
 	t.Run("fixtures", func(t *testing.T) { fixtures(t, env) })
 	simtest.Run(t, env, scenarios.Options{Mandatory: named(func(needs []scenarios.Need) bool {
-		return !slices.Contains(needs, scenarios.DefaultTimings) && !slices.Contains(needs, scenarios.ThreeCells) && !slices.Contains(needs, scenarios.FourHosts)
+		return !slices.Contains(needs, scenarios.DefaultTimings) && !slices.Contains(needs, scenarios.ThreeCells) && !slices.Contains(needs, scenarios.FourHosts) && !slices.Contains(needs, scenarios.BlockByAddress)
 	})})
 }
 
@@ -50,6 +50,19 @@ func TestRunWithFourHosts(t *testing.T) {
 		t.Fatal("no scenario needs four hosts: this test would run all of them")
 	}
 	simtest.Run(t, env, scenarios.Options{Scenarios: four, Mandatory: four})
+}
+
+// TestRunBlockedByAddress runs the scenarios that need a storage that cuts a lost host off by
+// its addresses, and some that lose a host or a cell: whatever Fence they make, no address
+// stays blocked once the host is back.
+func TestRunBlockedByAddress(t *testing.T) {
+	env := simtest.Start(t, sim.Options{BlockByAddress: true, Binary: build(t)})
+	blocked := named(func(needs []scenarios.Need) bool { return slices.Contains(needs, scenarios.BlockByAddress) })
+	if len(blocked) == 0 {
+		t.Fatal("no scenario needs a storage that blocks by address")
+	}
+	blocked = append(blocked, "host-loss", "source-cell-lost", "new-host-lost", "cell-loss")
+	simtest.Run(t, env, scenarios.Options{Scenarios: blocked, Mandatory: blocked})
 }
 
 // named are the names of the scenarios whose needs are as wanted.

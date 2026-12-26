@@ -76,6 +76,10 @@ func (h *Host) Stall(ctx context.Context) error { return h.ask(ctx, wire.HostSta
 // on it, only the computelet's journal is left.
 func (h *Host) Reboot(ctx context.Context) error { return h.ask(ctx, wire.HostReboot) }
 
+// PowerOff ends the host as the loss of its power does: nothing of it runs any more, neither
+// the computelet nor a machine. Start and Reboot boot it.
+func (h *Host) PowerOff(ctx context.Context) error { return h.ask(ctx, wire.HostPowerOff) }
+
 // LoseAnswers makes the host's machine runtime do what the next n calls of
 // method ask for, and answer UNAVAILABLE; with 0 it answers again. method is a
 // call that changes a machine, such as "CreateMachine".

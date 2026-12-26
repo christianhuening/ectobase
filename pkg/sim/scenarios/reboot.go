@@ -29,7 +29,7 @@ import (
 )
 
 var hostReboot = withLoss("host-reboot",
-	"A host reboots with VMs on it, and its volume plugin knows nothing of them any more. Each VM's disk is blocked for what ran before the reboot, and only then the VM starts afresh from it: on the same host, on another one, or another VM gets the disk. One that was off during the reboot starts when it is powered on. Nobody has to help, nothing is fenced, and the VMs of other hosts run on.",
+	"A host reboots with VMs on it, and its volume plugin knows nothing of them any more. Each VM's disk is blocked for what ran before the reboot, and only then the VM starts afresh from it: on the same host, on another one, or another VM gets the disk. If its cell has no room before the host works again, it gives the VM back, and central starts it there. One that was off during the reboot starts when it is powered on. Nobody has to help, nothing is fenced, and the VMs of other hosts run on.",
 	func(ctx context.Context, w *world) error {
 		small, err := w.class(ctx, "small", smallVM)
 		if err != nil {
@@ -81,7 +81,9 @@ var hostReboot = withLoss("host-reboot",
 			return err
 		}
 		for _, m := range on[rebooted.Name()] {
-			if err := w.runsAt(ctx, m, 2); err != nil {
+			// For a moment after its reboot the host does not count yet, and the cell has no
+			// room for a big one.
+			if err := w.runsAtOrAnew(ctx, m, 2); err != nil {
 				return fmt.Errorf("after the host %s rebooted:\n%w", rebooted.Name(), err)
 			}
 			if err := w.holds(ctx, m, disk(m), 2); err != nil {
@@ -100,7 +102,7 @@ var hostReboot = withLoss("host-reboot",
 		if err != nil {
 			return err
 		}
-		if slices.ContainsFunc(runs, func(r sim.Run) bool { return r.Epoch == w.nth(m, 1) }) { // each has the same range
+		if slices.ContainsFunc(runs, func(r sim.Run) bool { return r.Epoch == w.nth(m, 1) }) { // they all had the same range then
 			return w.unexpected("the rebooted host "+rebooted.Name()+" starts no VM of before its reboot", fmt.Errorf("its runtime was asked to run %+v", runs), 0)
 		}
 		for host, machines := range on {
@@ -260,6 +262,10 @@ func (w *world) sourceReboots(ctx context.Context, to *cell, told bool) error {
 	if err != nil {
 		return err
 	}
+	blocks, err := w.blocksMade(ctx)
+	if err != nil {
+		return err
+	}
 	old, target, prepared := w.run(m, 1), w.run(m, 2), w.afterRange(m, true)
 	if to != c {
 		target = copyName(m.Name, prepared+1)
@@ -328,8 +334,16 @@ func (w *world) sourceReboots(ctx context.Context, to *cell, told bool) error {
 		if err := w.decidedOnce(ctx, m, prepared); err != nil {
 			return err
 		}
-	}
-	if err := w.blockedFirst(ctx, grants, m, 1, to == c, 1); err != nil {
+		if _, err := w.bootOver(ctx, grants, m, 1, false); err != nil {
+			return err
+		}
+		// The Fence blocked the old boot, and its block ends with it.
+		if made, err := w.blocksMade(ctx); err != nil {
+			return err
+		} else if w.fixture.Volume == nil && made != blocks+1 {
+			return w.unexpected("the storage blocked the client that the boot before had of the disk, once", fmt.Errorf("it made %d blocks", made-blocks), 0, look...)
+		}
+	} else if err := w.blockedFirst(ctx, grants, m, 1, to == c, 1); err != nil {
 		return err
 	}
 	return w.endsMove(ctx, m, from, to, now.Name, old, target)
@@ -461,14 +475,21 @@ func (w *world) beside(ctx context.Context, c *cell, h *sim.Host, name string) (
 // to go to. It is Complete, is about that disk alone and names no address of a host.
 // notCutOff looks for any other.
 func (w *world) decidedOnce(ctx context.Context, m *computev1alpha1.Machine, prepared int64) error {
-	disk, f := &storagev1alpha1.Volume{}, &runtimev1alpha1.Fence{}
+	disk := &storagev1alpha1.Volume{}
 	if err := w.central.Get(ctx, w.key(m.Spec.Volumes[0].VolumeRef.Name), disk); err != nil {
 		return err
 	}
-	name := fenceName(m, prepared)
+	name := runtimev1alpha1.DecisionFenceName(runtimev1alpha1.MachineReference{Name: m.Name, UID: m.UID}, prepared)
 	want, look := "central had the backend of the disk "+disk.Name+" decide who has the Machine "+m.Name+", by the Fence "+name+" of that disk alone", w.inCentral("get fences -o yaml")
-	if err := w.central.Get(ctx, w.key(name), f); err != nil {
-		return w.unexpected(want, err, 0, look)
+	// It ends once nothing stands of it, so it may be gone.
+	var f *runtimev1alpha1.Fence
+	if err := w.await(ctx, want, func() error {
+		if f = w.books.seen(name); f == nil {
+			return errors.New("there was none")
+		}
+		return nil
+	}, look); err != nil {
+		return err
 	}
 	if v := f.Spec.Volumes; !meta.IsStatusConditionTrue(f.Status.Conditions, runtimev1alpha1.ConditionComplete) || f.Spec.MachineRef.UID != m.UID || f.Spec.Epoch != prepared || f.Spec.Reason != runtimev1alpha1.FenceReasonReleaseUnsure ||
 		len(v) != 1 || v[0].VolumeUID != disk.UID || f.Spec.Network != nil || len(f.Spec.HostAddresses) > 0 {
@@ -477,6 +498,18 @@ func (w *world) decidedOnce(ctx context.Context, m *computev1alpha1.Machine, pre
 	w.books.mu.Lock()
 	defer w.books.mu.Unlock()
 	w.books.decided[f.UID] = true
+	return nil
+}
+
+// seen is the Fence called name as it was seen last, nil if it never was.
+func (b *books) seen(name string) *runtimev1alpha1.Fence {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	for _, f := range b.last {
+		if f.Name == name {
+			return f
+		}
+	}
 	return nil
 }
 
@@ -629,9 +662,7 @@ func (g *grants) see(event watch.EventType, o client.Object) {
 // write: a drain begins one if the cell does not know of the reboot yet. blocks is how many
 // boots have had the disk and are over. Nobody made a Fence.
 func (w *world) blockedFirst(ctx context.Context, g *grants, m *computev1alpha1.Machine, n int64, goesOn bool, blocks int) error {
-	volume, err := w.wentFirst(ctx, g, m, n, goesOn, "the word of its host that the generation is over, unsettled", func(said *corev1alpha1.ReleaseStatement) bool {
-		return said.GetOutcome() == corev1alpha1.ReleaseOutcome_RELEASE_OUTCOME_UNSURE && said.GetUnsureReason() == corev1alpha1.UnsureReason_UNSURE_REASON_GENERATION_OVER && !said.GetSettled()
-	})
+	volume, err := w.bootOver(ctx, g, m, n, goesOn)
 	if err != nil {
 		return err
 	}
@@ -655,6 +686,24 @@ func (w *world) blockedFirst(ctx context.Context, g *grants, m *computev1alpha1.
 		return w.unexpected(fmt.Sprintf("the storage blocks the %d clients that boots before had of the volume %s", blocks, volume), fmt.Errorf("it blocks %q", kept), 0)
 	}
 	return nil
+}
+
+// bootOver is wentFirst for a run whose host rebooted.
+func (w *world) bootOver(ctx context.Context, g *grants, m *computev1alpha1.Machine, n int64, goesOn bool) (volume string, err error) {
+	return w.wentFirst(ctx, g, m, n, goesOn, "the word of its host that the generation is over, unsettled", func(said *corev1alpha1.ReleaseStatement) bool {
+		return said.GetOutcome() == corev1alpha1.ReleaseOutcome_RELEASE_OUTCOME_UNSURE && said.GetUnsureReason() == corev1alpha1.UnsureReason_UNSURE_REASON_GENERATION_OVER && !said.GetSettled()
+	})
+}
+
+// blocksMade is how many blocks the storage made since the scenario began, also those that
+// ended.
+func (w *world) blocksMade(ctx context.Context) (int, error) {
+	now, err := w.env.Holdings(ctx)
+	if err != nil {
+		return 0, err
+	}
+	_, made := w.books.blocks(now)
+	return made, nil
 }
 
 // wentFirst checks that the provider letGo of the volume grant of the n-th run of m, and that

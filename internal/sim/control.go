@@ -238,7 +238,7 @@ func (e *environment) silence(r wire.Request, before bool) {
 		}
 	}
 	switch r.Do {
-	case wire.HostKill, wire.HostPause, wire.HostCrashAt, wire.HostReboot, wire.CellCut, wire.CentralStop:
+	case wire.HostKill, wire.HostPause, wire.HostCrashAt, wire.HostReboot, wire.HostPowerOff, wire.CellCut, wire.CentralStop:
 		if before && last < 0 {
 			e.silences = append(e.silences, wire.Silence{Name: r.Name, From: time.Now()})
 		}
@@ -342,6 +342,8 @@ func (e *environment) fault(ctx context.Context, r wire.Request) (func(), error)
 		return h.start, nil
 	case wire.HostReboot:
 		return h.reboot, nil
+	case wire.HostPowerOff:
+		return h.powerOff, nil
 	case wire.HostLoseAnswers:
 		if err := droppable(r.Method); err != nil {
 			return nil, err

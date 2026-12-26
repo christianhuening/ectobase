@@ -96,7 +96,9 @@ type Config struct {
 	KubernetesBinaries  string
 	Cells, HostsPerCell int
 	Timings             string
-	Networks            []Network
+	// BlockByAddress is Options.BlockByAddress of pkg/sim.
+	BlockByAddress bool
+	Networks       []Network
 }
 
 // Network is a network provider that the caller runs (pkg/sim, Network).
@@ -114,6 +116,8 @@ type Status struct {
 	Cells    []Cell `json:",omitempty"`
 	// Timings are the environment's (Config.Timings).
 	Timings string `json:",omitempty"`
+	// BlockByAddress is Config.BlockByAddress.
+	BlockByAddress bool `json:",omitempty"`
 	// SocketDir is Config.SocketDir.
 	SocketDir string `json:",omitempty"`
 	// Runs answers HostRuns.
@@ -264,6 +268,7 @@ const (
 	HostPause       = "host pause"
 	HostResume      = "host resume"
 	HostReboot      = "host reboot"
+	HostPowerOff    = "host power-off"
 	HostLoseAnswers = "host lose-answers"
 	HostCrashAt     = "host crash-at"
 	HostIgnoreStops = "host ignore-stops"

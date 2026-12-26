@@ -8,6 +8,7 @@ package scenarios
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -42,8 +43,8 @@ func (w *world) class(ctx context.Context, name string, resources corev1.Resourc
 }
 
 func (w *world) rangeOf(m *computev1alpha1.Machine) epochRange {
-	if r, ok := w.ranges[m.UID]; ok {
-		return r
+	if all := w.ranges[m.UID]; len(all) > 0 {
+		return all[len(all)-1]
 	}
 	return epochRange{epoch: 1}
 }
@@ -60,12 +61,20 @@ func (w *world) afterRange(m *computev1alpha1.Machine, held bool) int64 {
 
 // newRange: central gives m a new range from its n-th run on.
 func (w *world) newRange(m *computev1alpha1.Machine, n int64, held bool) {
-	w.ranges[m.UID] = epochRange{epoch: w.afterRange(m, held), before: n - 1}
+	if len(w.ranges[m.UID]) == 0 {
+		w.ranges[m.UID] = []epochRange{w.rangeOf(m)}
+	}
+	w.ranges[m.UID] = append(w.ranges[m.UID], epochRange{epoch: w.afterRange(m, held), before: n - 1})
 }
 
-// nth is the epoch of the n-th run of m.
+// nth is the epoch of the n-th run of m, in the range that m had then.
 func (w *world) nth(m *computev1alpha1.Machine, n int64) int64 {
 	r := w.rangeOf(m)
+	for _, earlier := range slices.Backward(w.ranges[m.UID]) {
+		if r = earlier; n > r.before {
+			break
+		}
+	}
 	return r.epoch + n - r.before
 }
 
@@ -107,6 +116,29 @@ func (w *world) isAt(ctx context.Context, m *computev1alpha1.Machine, state comp
 // runsAt is isAt for a VM that runs.
 func (w *world) runsAt(ctx context.Context, m *computev1alpha1.Machine, n int64) error {
 	return w.isAt(ctx, m, computev1alpha1.MachineStateRunning, n)
+}
+
+// runsAtOrAnew is runsAt for a VM that lost its host while its cell may have no room for it
+// (yet). The cell then gives it back, and central, which knows no other cell for it, gives it
+// a new range there.
+func (w *world) runsAtOrAnew(ctx context.Context, m *computev1alpha1.Machine, n int64) error {
+	here, anew := w.rangeOf(m).epoch, w.afterRange(m, false)
+	if err := w.await(ctx, fmt.Sprintf("the Machine %s runs for the %d. time, at epoch %d, or at %d if its cell gave it back", m.Name, n, here, anew), func() error {
+		if err := w.central.Get(ctx, client.ObjectKeyFromObject(m), m); err != nil {
+			return err
+		}
+		if s := m.Status; s.State != computev1alpha1.MachineStateRunning || s.Epoch != anew && (s.Epoch != here || s.ExecutionEpoch != w.nth(m, n)) {
+			return fmt.Errorf("%s; its cell runs it at epoch %d", machineLine(m), s.ExecutionEpoch)
+		}
+		return nil
+	}, w.inCentral("get machine "+m.Name+" -o yaml"), w.inCentral("get machineinstances,fences"), w.inCells("get machineinstances,volumeattachments,networkattachments,fences")); err != nil {
+		return err
+	}
+	if m.Status.Epoch == anew {
+		note(ctx, "%s: its cell gave it back, and central started it there again", m.Name)
+		w.newRange(m, n, false)
+	}
+	return w.runsAt(ctx, m, n)
 }
 
 // inCells is a command for each cell, for whoever looks into a failure.
