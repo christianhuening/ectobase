@@ -5,6 +5,7 @@ package apiservercmd
 
 import (
 	"context"
+	"slices"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -48,43 +49,57 @@ func (l providerLookup) NetworkPlugin(ctx context.Context, name string) (*provid
 	return &providerprincipal.Registration{UID: p.UID, Identity: &providerprincipal.Identity{Name: ref.Name, UID: ref.UID}}, nil
 }
 
-// Obligations names a Fence that lists the provider as an enforcer, or a
+// Obligations names a Fence that lists the provider as an enforcer, and a
 // grant it serves: a VolumeAttachment labelled with the pool, a
-// NetworkAttachment of the plugin. Withdrawals are rare, so the lists are
-// whole.
-func (l providerLookup) Obligations(ctx context.Context, kind runtimeapi.ProviderKind, name string) (string, error) {
+// NetworkAttachment of the plugin. It is asked when a guarantee is withdrawn or a
+// provider's object deleted. Both are rare, and no selector finds a Fence by an
+// enforcer, so that list is whole.
+func (l providerLookup) Obligations(ctx context.Context, kind runtimeapi.ProviderKind, name string) ([]string, error) {
 	rt := l.cs.RuntimeV1alpha1()
 	enforcer, selector := name, runtimev1alpha1.LabelProvider+"="+name
 	if kind == runtimeapi.ProviderVolumePool {
 		enforcer, selector = runtimev1alpha1.VolumePoolEnforcer(name), storagev1alpha1.LabelVolumePool+"="+name
 	}
+	var found []string
 	fences, err := rt.Fences("").List(ctx, metav1.ListOptions{})
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	for _, f := range fences.Items {
-		for _, e := range f.Spec.Enforcers {
-			if e == enforcer {
-				return "the obligation of Fence " + f.Namespace + "/" + f.Name, nil
-			}
+		if slices.Contains(f.Spec.Enforcers, enforcer) {
+			found = append(found, "Fence "+f.Namespace+"/"+f.Name)
+			break
 		}
 	}
+	one := metav1.ListOptions{LabelSelector: selector, Limit: 1}
 	if kind == runtimeapi.ProviderVolumePool {
-		grants, err := rt.VolumeAttachments("").List(ctx, metav1.ListOptions{LabelSelector: selector, Limit: 1})
+		grants, err := rt.VolumeAttachments("").List(ctx, one)
 		if err != nil {
-			return "", err
+			return nil, err
 		}
-		if len(grants.Items) > 0 {
-			return "the dependent grant " + grants.Items[0].Namespace + "/" + grants.Items[0].Name, nil
+		for _, g := range grants.Items {
+			found = append(found, "VolumeAttachment "+g.Namespace+"/"+g.Name)
 		}
-		return "", nil
+		return found, nil
 	}
-	grants, err := rt.NetworkAttachments("").List(ctx, metav1.ListOptions{LabelSelector: selector, Limit: 1})
+	grants, err := rt.NetworkAttachments("").List(ctx, one)
+	if err != nil {
+		return nil, err
+	}
+	for _, g := range grants.Items {
+		found = append(found, "NetworkAttachment "+g.Namespace+"/"+g.Name)
+	}
+	return found, nil
+}
+
+// VolumeOn names a Volume that the volume scheduler placed on the pool: it labels it first.
+func (l providerLookup) VolumeOn(ctx context.Context, pool string) (string, error) {
+	volumes, err := l.cs.StorageV1alpha1().Volumes("").List(ctx, metav1.ListOptions{LabelSelector: storagev1alpha1.LabelVolumePool + "=" + pool, Limit: 1})
 	if err != nil {
 		return "", err
 	}
-	if len(grants.Items) > 0 {
-		return "the dependent grant " + grants.Items[0].Namespace + "/" + grants.Items[0].Name, nil
+	for _, v := range volumes.Items {
+		return "Volume " + v.Namespace + "/" + v.Name, nil
 	}
 	return "", nil
 }

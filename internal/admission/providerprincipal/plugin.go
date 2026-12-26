@@ -52,6 +52,9 @@
 // provider Leases, which kube-apiserver serves, follow the same rule
 // through the chart's ValidatingAdmissionPolicy.
 //
+// It is deleted only once no Volume, grant or Fence needs its provider any more: without
+// the registration the provider writes nothing, so all of them would stay.
+//
 // A provider that declared an exclusion guarantee (a report's
 // status.exclusionGuarantee Provided) cannot withdraw it while it has
 // outstanding obligations (a Fence naming it an enforcer) or dependent
@@ -161,9 +164,11 @@ type Lookup interface {
 	// nil if there is none.
 	VolumePool(ctx context.Context, name string) (*Registration, error)
 	NetworkPlugin(ctx context.Context, name string) (*Registration, error)
-	// Obligations names one outstanding obligation or dependent grant of
-	// the provider (kind, name), "" if it has none.
-	Obligations(ctx context.Context, kind runtimeapi.ProviderKind, name string) (string, error)
+	// Obligations names a Fence that has the provider (kind, name) as an enforcer and a
+	// grant it serves, as far as there are any.
+	Obligations(ctx context.Context, kind runtimeapi.ProviderKind, name string) ([]string, error)
+	// VolumeOn names a Volume on the VolumePool, "" if there is none.
+	VolumeOn(ctx context.Context, pool string) (string, error)
 }
 
 // Plugin is the admission plugin.
@@ -262,6 +267,10 @@ func (p *Plugin) Validate(ctx context.Context, a admission.Attributes, _ admissi
 			if err == nil {
 				err = w.recovery(a)
 			}
+		case admission.Delete:
+			if registrations[gr.String()] && sub == "" {
+				err = w.notNeeded(a)
+			}
 		}
 	}
 	if err == nil {
@@ -294,6 +303,40 @@ func (p *Plugin) mayRegister(ctx context.Context, a admission.Attributes) error 
 		return apierrors.NewInternalError(fmt.Errorf("authorizing the registration of %s %s: %w", gvr.Resource, a.GetName(), err))
 	}
 	return fmt.Errorf("only a caller that may update %s %s registers it", gvr.Resource, a.GetName())
+}
+
+// notNeeded refuses the deletion of a registration while a Volume, a grant or a Fence
+// depends on its provider: without it the provider writes nothing any more, so all of
+// these would stay. It asks once for each deletion, so nothing is held that nothing
+// needs. A Fence or a grant that a cell made itself is not seen: only the cell has it.
+func (w write) notNeeded(a admission.Attributes) error {
+	kind, what := runtimeapi.ProviderNetworkPlugin, "NetworkPlugin"
+	if a.GetResource().GroupResource() == storage.Resource("volumepools") {
+		kind, what = runtimeapi.ProviderVolumePool, "VolumePool"
+	}
+	name := a.GetName()
+	if o, ok := a.GetOldObject().(metav1.Object); ok {
+		name = o.GetName() // a deletion of many names none
+	}
+	var needs []string
+	if kind == runtimeapi.ProviderVolumePool {
+		volume, err := w.p.lookup.VolumeOn(w.ctx, name)
+		if err != nil {
+			return apierrors.NewInternalError(fmt.Errorf("looking for the Volumes of VolumePool %s: %w", name, err))
+		}
+		if volume != "" {
+			needs = append(needs, volume)
+		}
+	}
+	obligations, err := w.p.lookup.Obligations(w.ctx, kind, name)
+	if err != nil {
+		return apierrors.NewInternalError(fmt.Errorf("looking for what needs %s %s: %w", what, name, err))
+	}
+	if needs = append(needs, obligations...); len(needs) == 0 {
+		return nil
+	}
+	return fmt.Errorf("%s %s is still needed by %s: delete the Machines and Volumes it serves first, and wait until no Fence names it",
+		what, name, strings.Join(needs, " and "))
 }
 
 // confirmation admits a change of a Fence's confirmation annotation, or of the order to
@@ -650,8 +693,8 @@ func (w write) report(old, cur *runtimeapi.HostProviderStatus) error {
 		if err != nil {
 			return err
 		}
-		if ob != "" {
-			return fmt.Errorf("%s declared an exclusion guarantee and cannot withdraw it while it has %s", what, ob)
+		if len(ob) > 0 {
+			return fmt.Errorf("%s declared an exclusion guarantee and cannot withdraw it while it is needed by %s", what, strings.Join(ob, " and "))
 		}
 	}
 	return nil

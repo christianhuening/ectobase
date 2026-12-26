@@ -5,8 +5,11 @@ package testenv
 
 import (
 	"context"
+	"strings"
+	"time"
 
 	"github.com/onsi/gomega"
+	clientv3 "go.etcd.io/etcd/client/v3"
 	authenticationv1 "k8s.io/api/authentication/v1"
 	corev1 "k8s.io/api/core/v1"
 	rbacv1 "k8s.io/api/rbac/v1"
@@ -24,6 +27,7 @@ import (
 	runtimev1alpha1 "github.com/ectobase/ectobase/api/runtime/v1alpha1"
 	storagev1alpha1 "github.com/ectobase/ectobase/api/storage/v1alpha1"
 	"github.com/ectobase/ectobase/internal/admission/providerprincipal"
+	ginkgo "github.com/ectobase/ectobase/internal/harness"
 )
 
 // TestProvider is the provider identity the suites register on the pools
@@ -216,4 +220,26 @@ func assessed(rep *runtimev1alpha1.HostProviderStatus, ready metav1.Condition) {
 		meta.SetStatusCondition(&rep.Status.Conditions, metav1.Condition{Type: runtimev1alpha1.ConditionFenceIntegrityHealthy, Status: metav1.ConditionTrue, Reason: "Healthy"})
 	}
 	meta.SetStatusCondition(&rep.Status.Conditions, ready)
+}
+
+// LoseRegistration removes the registration of a provider, resource "volumepools" or
+// "networkplugins", from central's etcd. The API refuses its deletion while something
+// needs the provider. It can be gone all the same: something was placed on it as it was
+// deleted, or an older ectobase let it go.
+func LoseRegistration(ctx context.Context, resource, name string) {
+	ginkgo.GinkgoHelper()
+	e, err := clientv3.New(clientv3.Config{Endpoints: []string{CentralEtcdURL()}, DialTimeout: 10 * time.Second})
+	gomega.Expect(err).NotTo(gomega.HaveOccurred())
+	defer func() { _ = e.Close() }()
+	keys, err := e.Get(ctx, "/", clientv3.WithPrefix(), clientv3.WithKeysOnly())
+	gomega.Expect(err).NotTo(gomega.HaveOccurred())
+	gone := int64(0)
+	for _, kv := range keys.Kvs {
+		if strings.HasSuffix(string(kv.Key), "/"+resource+"/"+name) {
+			d, err := e.Delete(ctx, string(kv.Key))
+			gomega.Expect(err).NotTo(gomega.HaveOccurred())
+			gone += d.Deleted
+		}
+	}
+	gomega.Expect(gone).To(gomega.Equal(int64(1)), "the stored %s %s", resource, name)
 }

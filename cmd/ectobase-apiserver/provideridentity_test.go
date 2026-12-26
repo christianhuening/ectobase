@@ -10,6 +10,7 @@ import (
 
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/apimachinery/pkg/util/uuid"
@@ -143,6 +144,51 @@ var _ = Describe("provider identities", func() {
 		fresh := newReport(runtimev1alpha1.ProviderVolumePool, poolA, recreated)
 		Expect(fresh.Name).NotTo(Equal(reportA.Name))
 		Expect(write(asA, fresh, runtimev1alpha1.ExclusionProvided)).To(Succeed())
+	})
+
+	It("keeps a registration while a Volume, a grant or a Fence needs its provider, and lets it go afterwards", func() {
+		ns := &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{GenerateName: "needed-"}}
+		Expect(k8sClient.Create(ctx, ns)).To(Succeed())
+		DeferCleanup(k8sClient.Delete, context.Background(), ns)
+		meta := func(name string, labels map[string]string) metav1.ObjectMeta {
+			return metav1.ObjectMeta{Namespace: ns.Name, Name: name, Labels: labels}
+		}
+		m := runtimev1alpha1.MachineReference{Name: "web", UID: "m-uid"}
+		volume := &storagev1alpha1.Volume{ObjectMeta: meta("root", map[string]string{storagev1alpha1.LabelVolumePool: poolA}),
+			Spec: storagev1alpha1.VolumeSpec{VolumeClassRef: storagev1alpha1.LocalObjectReference{Name: "fast"}, Size: resource.MustParse("1Gi")}}
+		fence := &runtimev1alpha1.Fence{ObjectMeta: meta(runtimev1alpha1.FenceName(m, 1), nil), Spec: runtimev1alpha1.FenceSpec{
+			MachineRef: m, Epoch: 1, Reason: runtimev1alpha1.FenceReasonManual,
+			Volumes:   []runtimev1alpha1.FenceVolume{{VolumeUID: "v-uid", UpToEpoch: 1, Pool: poolA}},
+			Network:   &runtimev1alpha1.FenceNetwork{MachineUID: m.UID, UpToEpoch: 1, Interfaces: []string{"eth0"}},
+			Enforcers: []string{runtimev1alpha1.VolumePoolEnforcer(poolA), pluginB},
+		}}
+		pool := &storagev1alpha1.VolumePool{ObjectMeta: metav1.ObjectMeta{Name: poolA}}
+		plugin := &networkingv1alpha1.NetworkPlugin{ObjectMeta: metav1.ObjectMeta{Name: pluginB}}
+		uidOf(pool)
+		uidOf(plugin)
+		needs := func(o client.Object, names ...string) {
+			GinkgoHelper()
+			err := k8sClient.Delete(ctx, o)
+			Expect(err).To(Satisfy(apierrors.IsForbidden))
+			for _, n := range names {
+				Expect(err).To(MatchError(ContainSubstring(ns.Name + "/" + n)))
+			}
+		}
+		Expect(k8sClient.Create(ctx, volume)).To(Succeed())
+		Expect(k8sClient.Create(ctx, fence)).To(Succeed())
+		needs(pool, volume.Name, fence.Name)
+		needs(plugin, fence.Name)
+		Expect(k8sClient.DeleteAllOf(ctx, &storagev1alpha1.VolumePool{}, client.DryRunAll)).To(Satisfy(apierrors.IsForbidden), "with all others")
+		uidOf(pool)
+
+		By("the Fence gone: nothing needs the plugin, and the Volume still the pool")
+		Expect(k8sClient.Delete(ctx, fence)).To(Succeed())
+		Expect(k8sClient.Delete(ctx, plugin)).To(Succeed())
+		needs(pool, volume.Name)
+
+		By("the Volume gone")
+		Expect(k8sClient.Delete(ctx, volume)).To(Succeed())
+		Expect(k8sClient.Delete(ctx, pool)).To(Succeed())
 	})
 
 	It("refuses withdrawing an exclusion guarantee while the provider has an obligation", func() {

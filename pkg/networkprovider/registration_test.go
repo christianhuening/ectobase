@@ -14,8 +14,8 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 
-	networkingv1alpha1 "github.com/ectobase/ectobase/api/networking/v1alpha1"
 	runtimev1alpha1 "github.com/ectobase/ectobase/api/runtime/v1alpha1"
+	"github.com/ectobase/ectobase/internal/testenv"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -27,10 +27,10 @@ func machineUID(na *runtimev1alpha1.NetworkAttachment) types.UID {
 }
 
 var _ = Describe("a grant's registration", func() {
-	// reregister deletes b's NetworkPlugin and registers it again.
+	// reregister takes b's NetworkPlugin away and registers it again.
 	reregister := func(b *backend) {
 		old := b.registration()
-		Expect(central.Delete(ctx, &networkingv1alpha1.NetworkPlugin{ObjectMeta: metav1.ObjectMeta{Name: b.plugin}})).To(Succeed())
+		testenv.LoseRegistration(ctx, "networkplugins", b.plugin)
 		Expect(b.registration()).NotTo(Equal(old))
 	}
 	// refused waits until na shows that nobody serves it.

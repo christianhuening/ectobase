@@ -5,7 +5,9 @@ package providerprincipal_test
 
 import (
 	"context"
+	"errors"
 	"slices"
+	"strings"
 	"testing"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -50,7 +52,9 @@ var (
 type lookup struct {
 	pools       map[string]*providerprincipal.Registration
 	plugins     map[string]*providerprincipal.Registration
-	obligations string
+	obligations []string
+	volume      string
+	fails       error
 }
 
 func newLookup() *lookup {
@@ -75,9 +79,11 @@ func (l *lookup) NetworkPlugin(_ context.Context, name string) (*providerprincip
 	return l.plugins[name], nil
 }
 
-func (l *lookup) Obligations(context.Context, runtimeapi.ProviderKind, string) (string, error) {
+func (l *lookup) Obligations(context.Context, runtimeapi.ProviderKind, string) ([]string, error) {
 	return l.obligations, nil
 }
+
+func (l *lookup) VolumeOn(context.Context, string) (string, error) { return l.volume, l.fails }
 
 func plugin(l *lookup) *providerprincipal.Plugin {
 	p := providerprincipal.New()
@@ -235,17 +241,68 @@ func TestExclusionWithdrawal(t *testing.T) {
 	p := plugin(l)
 	pool := report(runtimeapi.ProviderVolumePool, "ceph-a", "pool-a")
 	provided, notProvided, undeclared := reported(pool, runtimeapi.ExclusionProvided), reported(pool, runtimeapi.ExclusionNotProvided), reported(pool, "")
-	l.obligations = "Fence tenant/web.e3"
+	l.obligations = []string{"Fence tenant/web.e3"}
 	check(t, p, []row{
 		{"withdraw while obligations exist", cephA, admission.Update, "status", notProvided, provided, false},
 		{"drop the declaration while obligations exist", cephA, admission.Update, "status", undeclared, provided, false},
 		{"keep it", cephA, admission.Update, "status", provided, provided, true},
 		{"declare it", cephA, admission.Update, "status", provided, notProvided, true},
 	})
-	l.obligations = ""
+	l.obligations = nil
 	check(t, p, []row{
 		{"withdraw without obligations", cephA, admission.Update, "status", notProvided, provided, true},
 	})
+}
+
+// TestNeededRegistration: a VolumePool or NetworkPlugin is deleted only while nothing
+// needs its provider, and the refusal names what does. A failed look decides nothing.
+func TestNeededRegistration(t *testing.T) {
+	const fence, grant, volume = "Fence tenant/web.e3", "VolumeAttachment tenant/web.e3.root", "Volume tenant/root"
+	pool := &storage.VolumePool{ObjectMeta: metav1.ObjectMeta{Name: "ceph-a", UID: "pool-a"}}
+	plug := &networking.NetworkPlugin{ObjectMeta: metav1.ObjectMeta{Name: "evpn", UID: "plugin-evpn"}}
+	for name, c := range map[string]struct {
+		of          runtime.Object
+		obligations []string
+		volume      string
+		says        []string
+	}{
+		"a pool that nothing needs":       {of: pool},
+		"a pool with a Volume":            {of: pool, volume: volume, says: []string{volume}},
+		"a pool with a grant and a Fence": {of: pool, obligations: []string{fence, grant}, says: []string{fence, grant}},
+		"a pool with all of them":         {of: pool, volume: volume, obligations: []string{fence, grant}, says: []string{volume, fence, grant}},
+		"a plugin that nothing needs":     {of: plug, volume: volume},
+		"a plugin with a Fence":           {of: plug, obligations: []string{fence}, says: []string{"NetworkPlugin evpn", fence}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			l := newLookup()
+			l.obligations, l.volume = c.obligations, c.volume
+			del := func(u user.Info, name string) error {
+				return plugin(l).Validate(context.Background(), admission.NewAttributesRecord(nil, c.of, schema.GroupVersionKind{}, "", name,
+					resourceOf(c.of), "", admission.Delete, nil, false, u), nil)
+			}
+			own := c.of.(metav1.Object).GetName()
+			for _, name := range []string{own, ""} { // by its name, and with all of its kind
+				err := del(admin, name)
+				if len(c.says) == 0 && err != nil || len(c.says) > 0 && !apierrors.IsForbidden(err) {
+					t.Errorf("deleting %q: %v, want it refused: %v", name, err, len(c.says) > 0)
+				}
+				for _, s := range c.says {
+					if err != nil && !strings.Contains(err.Error(), s) {
+						t.Errorf("%q does not name %s", err, s)
+					}
+				}
+			}
+			if err := del(cephA, own); !apierrors.IsForbidden(err) {
+				t.Errorf("a provider deletes it: %v", err)
+			}
+			if c.of == runtime.Object(pool) {
+				l.fails = errors.New("etcd is away")
+				if err := del(admin, own); !apierrors.IsInternalError(err) {
+					t.Errorf("a failed look: %v, want an internal error", err)
+				}
+			}
+		})
+	}
 }
 
 // TestPoolAndPlugin: a VolumePool's status and a NetworkPlugin's are their

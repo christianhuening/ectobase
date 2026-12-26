@@ -1617,9 +1617,8 @@ that is deleted and created again under its name is another provider. The
 new network provider gets no call for its predecessor's grants: they show
 `Ready=False/NoProvider` and wait for an operator ([A network provider that
 was registered again](operations.md#a-network-provider-that-was-registered-again)).
-Volume grants are not checked that way yet, so do not delete a VolumePool
-that has volumes. Without its registration a provider writes nothing at
-all: delete it last, and if it is gone too early, see
+Without its registration a provider writes nothing at all. So central refuses to delete
+it while a Volume, a grant or a Fence needs it; see
 [Removing a provider](operations.md#removing-a-provider).
 
 **Provider Lease.** The leading replica of a provider renews

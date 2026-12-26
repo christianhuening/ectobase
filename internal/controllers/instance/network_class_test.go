@@ -95,7 +95,7 @@ var _ = Describe("network classes", func() {
 		asEdited(granted("web.e1002.eth1"))
 
 		By("registering the plugin anew under its name: it takes over no interface")
-		Expect(k8sClient.Delete(ctx, plugin)).To(Succeed())
+		testenv.LoseRegistration(ctx, "networkplugins", plugin.Name)
 		testenv.RegisterNetworkPlugin(ctx, k8sClient, testenv.CentralConfig(), f.plugin, "another-"+f.plugin)
 		f.advance(m, 3+2*w)
 		f.shows(m, computev1alpha1.ReasonNoProvider, "interface eth0: network plugin "+f.plugin+" is not registered")

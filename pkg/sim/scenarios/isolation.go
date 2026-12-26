@@ -28,7 +28,7 @@ import (
 )
 
 var isolation = scenario("isolation",
-	"The identity of each host reads what it runs in the cell, the volumes' credentials included, and that of each cell what central gave to it, without a credential; each is refused what others run, and every change beyond its own report. A provider's identity writes nothing of another provider's.",
+	"The identity of each host reads what it runs in the cell, the volumes' credentials included, and that of each cell what central gave to it, without a credential; each is refused what others run, and every change beyond its own report. A provider's identity writes nothing of another provider's, and nobody deletes the registration of a provider that a Machine needs.",
 	func(ctx context.Context, w *world) error {
 		c := w.cells[0]
 		half, err := w.more(ctx, c, false)
@@ -337,6 +337,7 @@ func (w *world) cellAlone(ctx context.Context, own, other *placed) error {
 
 // providersAlone checks that the two identities that serve instance's grants, one a
 // volume's and one a network's, write nothing of each other's. volume is instance's.
+// Nobody deletes their registrations meanwhile.
 func (w *world) providersAlone(ctx context.Context, instance, volume string) error {
 	grants := w.grantsOf(instance)
 	va, na := grants[0].(*runtimev1alpha1.VolumeAttachment), grants[1].(*runtimev1alpha1.NetworkAttachment)
@@ -399,5 +400,7 @@ func (w *world) providersAlone(ctx context.Context, instance, volume string) err
 			return err
 		}
 	}
-	return nil
+	return w.refusedAll("an operator", // admission decides a dry run too
+		request{"VolumePool " + pool.Name + ", to delete", w.central.Delete(ctx, pool, client.DryRunAll), []metav1.StatusReason{forbidden}},
+		request{"NetworkPlugin " + plugin.Name + ", to delete", w.central.Delete(ctx, plugin, client.DryRunAll), []metav1.StatusReason{forbidden}})
 }
