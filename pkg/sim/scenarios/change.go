@@ -145,18 +145,26 @@ func (w *world) imported(ctx context.Context, name string) error {
 		leaveOut(ctx, "the import from an image, as the fixture's storage would need a real one")
 		return w.volume(ctx, name)
 	}
-	const registry = "registry.example.com"
-	if err := w.central.Create(ctx, &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Namespace: w.ns, Name: "pull"}, Type: corev1.SecretTypeDockerConfigJson,
-		Data: map[string][]byte{corev1.DockerConfigJsonKey: []byte(`{"auths":{"` + registry + `":{"username":"scenario","password":"scenario"}}}`)}}); err != nil {
-		return err
-	}
-	if err := w.central.Create(ctx, &storagev1alpha1.Volume{ObjectMeta: metav1.ObjectMeta{Namespace: w.ns, Name: name}, Spec: storagev1alpha1.VolumeSpec{
-		VolumeClassRef: storagev1alpha1.LocalObjectReference{Name: w.volumeClass}, Size: resource.MustParse("1Gi"),
-		Source: &storagev1alpha1.VolumeSource{Image: &storagev1alpha1.OCIImageSource{Reference: registry + "/disks/scenario:1", PullSecretRef: &storagev1alpha1.LocalObjectReference{Name: "pull"}}},
-	}}); err != nil {
+	if err := errors.Join(w.pullSecret(ctx), w.fromImage(ctx, name)); err != nil {
 		return err
 	}
 	return w.volumeIs(ctx, name, "1Gi")
+}
+
+const registry = "registry.example.com"
+
+// pullSecret makes the Secret "pull" for the registry.
+func (w *world) pullSecret(ctx context.Context) error {
+	return w.central.Create(ctx, &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Namespace: w.ns, Name: "pull"}, Type: corev1.SecretTypeDockerConfigJson,
+		Data: map[string][]byte{corev1.DockerConfigJsonKey: []byte(`{"auths":{"` + registry + `":{"username":"scenario","password":"scenario"}}}`)}})
+}
+
+// fromImage makes a Volume from an image of the registry, with the Secret "pull".
+func (w *world) fromImage(ctx context.Context, name string) error {
+	return w.central.Create(ctx, &storagev1alpha1.Volume{ObjectMeta: metav1.ObjectMeta{Namespace: w.ns, Name: name}, Spec: storagev1alpha1.VolumeSpec{
+		VolumeClassRef: storagev1alpha1.LocalObjectReference{Name: w.volumeClass}, Size: resource.MustParse("1Gi"),
+		Source: &storagev1alpha1.VolumeSource{Image: &storagev1alpha1.OCIImageSource{Reference: registry + "/disks/scenario:1", PullSecretRef: &storagev1alpha1.LocalObjectReference{Name: "pull"}}},
+	}})
 }
 
 // grow makes a Volume larger, and waits until it is.

@@ -175,6 +175,13 @@ func (w *world) deleteAll(ctx context.Context) error {
 	if w.ns == "" {
 		return nil
 	}
+	if err := w.deleteObjects(ctx); err != nil {
+		return err
+	}
+	return w.nothingLeft(ctx)
+}
+
+func (w *world) deleteObjects(ctx context.Context) error {
 	for _, l := range []client.ObjectList{&computev1alpha1.MachineList{}, &storagev1alpha1.VolumeList{}} {
 		objects, err := w.objects(ctx, w.central, l)
 		if err != nil {
@@ -186,11 +193,12 @@ func (w *world) deleteAll(ctx context.Context) error {
 			}
 		}
 	}
-	return w.nothingLeft(ctx)
+	return nil
 }
 
 // nothingLeft waits until neither central nor a cell has an object of the
-// scenario, and until no host has a machine or a reservation any more.
+// scenario, and until no host has a machine or a reservation any more. A guest
+// is not alone on the hosts, and only its own reservations count.
 func (w *world) nothingLeft(ctx context.Context) error {
 	if err := w.await(ctx, "nothing is left in central of the deleted Machines and Volumes", func() error {
 		return w.empty(ctx, w.central, leftovers(true))
@@ -201,6 +209,9 @@ func (w *world) nothingLeft(ctx context.Context) error {
 		if err := w.await(ctx, "nothing is left in "+c.Name()+" of the deleted Machines, and none on its hosts", func() error {
 			if err := w.empty(ctx, c.api, leftovers(false)); err != nil {
 				return err
+			}
+			if w.guest {
+				return w.noRoomHeld(ctx, c)
 			}
 			return w.hostsEmpty(ctx, c)
 		}, w.in(c, "get machineinstances,networkattachments,volumeattachments,fences -o yaml"), w.in(c, "get hosts,hostallocations -o yaml")); err != nil {
@@ -223,6 +234,22 @@ func (w *world) empty(ctx context.Context, api client.Client, lists []client.Obj
 	}
 	if len(left) > 0 {
 		return errors.New(strings.Join(left, "; "))
+	}
+	return nil
+}
+
+// noRoomHeld is an error if a host of c has room reserved for a Machine of the namespace.
+func (w *world) noRoomHeld(ctx context.Context, c *cell) error {
+	records := &runtimev1alpha1.HostAllocationList{}
+	if err := c.api.List(ctx, records); err != nil {
+		return err
+	}
+	for _, r := range records.Items {
+		for _, e := range r.Spec.Entries {
+			if e.Instance.Namespace == w.ns {
+				return fmt.Errorf("the HostAllocation %s still holds room for %s", r.Name, e.Instance.Name)
+			}
+		}
 	}
 	return nil
 }

@@ -60,6 +60,9 @@ type world struct {
 	fixture     Fixture
 	// loss: the scenario loses a host or a cell (Scenario.Loss).
 	loss bool
+	// guest: this is a second namespace of a scenario (tenant), so the hosts have Machines
+	// that are not of this one.
+	guest bool
 	// hostsDeleted: the scenario deleted the Host object of a lost host (fencesEnd).
 	hostsDeleted bool
 	// patience is how long a condition may take.
@@ -180,6 +183,16 @@ func (w *world) prepare(ctx context.Context, f Fixture) error {
 	return w.fencing(ctx)
 }
 
+// tenant is a second world in the environment of w: a namespace of its own, with a network
+// and Volumes of its own. What is left of it at the end goes before what is left of w.
+func (w *world) tenant(ctx context.Context) (*world, error) {
+	t := *w
+	t.ns, t.guest, t.undo, t.classes = "", true, nil, nil
+	t.ranges, t.holders = map[types.UID][]epochRange{}, map[string]holder{}
+	w.atTheEnd(t.vacate)
+	return &t, t.prepare(ctx, w.fixture)
+}
+
 // fencing checks the need HostFencing: without it no Machine that uses the
 // network is recovered from a lost host.
 func (w *world) fencing(ctx context.Context) error {
@@ -252,6 +265,17 @@ func (w *world) close(ctx context.Context) error {
 	}
 	ctx, cancel := context.WithTimeout(ctx, 2*w.patience)
 	defer cancel()
+	if err := w.vacate(ctx); err != nil {
+		return err
+	}
+	if err := w.whole(ctx); err != nil || w.books == nil {
+		return err
+	}
+	return w.settled(ctx)
+}
+
+// vacate undoes the faults and deletes the namespace with all that is in it.
+func (w *world) vacate(ctx context.Context) error {
 	var errs []error
 	for _, f := range slices.Backward(w.undo) {
 		errs = append(errs, f(ctx))
@@ -265,12 +289,6 @@ func (w *world) close(ctx context.Context) error {
 	}
 	for _, c := range w.classes {
 		errs = append(errs, client.IgnoreNotFound(w.central.Delete(ctx, c)))
-	}
-	if errors.Join(errs...) == nil {
-		errs = append(errs, w.whole(ctx))
-	}
-	if errors.Join(errs...) == nil && w.books != nil {
-		errs = append(errs, w.settled(ctx))
 	}
 	return errors.Join(errs...)
 }

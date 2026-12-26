@@ -200,6 +200,8 @@ A scenario that loses no host and no cell also fails if there was a Fence or a b
 
 What a provider keeps shows in no API. The simulated ones answer `sim.Env.Holdings`. If yours takes the place of one, answer the same for it in `Fixture.Holdings`, for the backend and for your plugin on each host; the name of a plugin's part contains "plugin of ". Without that, the result says for each half that it was not checked. A simulated plugin on the hosts still answers for its half.
 
+`two-tenants` has two namespaces with Machines and Volumes of the same names. After each step nothing in one namespace may name anything of the other: no reference, condition or event. With a volume class of a `Fixture` the step with a pull Secret is "left out".
+
 The scenarios `ephemeral-disk…` check the local ephemeral disks of the simulated storage, whatever VolumeClass a `Fixture` names.
 
 `hosts-lost` and `hosts-lost-order` need four hosts in a cell, and are SKIPPED with fewer: `ectobase-sim run --cells 1 --hosts 4 hosts-lost hosts-lost-order`.
