@@ -52,11 +52,6 @@ var cellTransitions = map[CellLifecycle][]CellLifecycle{
 // (computev1alpha1.ConditionRetired): True once a Retired cell is empty.
 const conditionRetired = "Retired"
 
-// ReservedCellNames are no cell names. The rule is from when a cell was a
-// ServiceAccount of the cells' namespace, which has one named default; since a
-// cell is known by its certificate, nothing depends on it.
-var ReservedCellNames = []string{"default"}
-
 // retiredFinal reports whether c is Retired and empty: its Retired
 // condition is True.
 func retiredFinal(c *ComputeCell) bool {
@@ -195,9 +190,6 @@ func validateComputeCell(c *ComputeCell) field.ErrorList {
 	}
 	for _, msg := range validation.IsDNS1123Label(c.Name) {
 		errs = append(errs, field.Invalid(field.NewPath("metadata", "name"), c.Name, msg))
-	}
-	if slices.Contains(ReservedCellNames, c.Name) {
-		errs = append(errs, field.Invalid(field.NewPath("metadata", "name"), c.Name, "is reserved"))
 	}
 	valid := false
 	for _, l := range cellLifecycles {

@@ -127,14 +127,6 @@ func TestRetiredReturnsToDrainingWhileNotEmpty(t *testing.T) {
 	}
 }
 
-// "default" is no cell name (ReservedCellNames).
-func TestDefaultIsNoCellName(t *testing.T) {
-	c := &ComputeCell{ObjectMeta: metav1.ObjectMeta{Name: "default"}, Spec: ComputeCellSpec{Lifecycle: CellActive}}
-	if errs := c.Validate(context.Background()); len(errs) == 0 {
-		t.Error("a cell named default is admitted")
-	}
-}
-
 // What a range may be is hostrange's (its own tests); here, that a cell's are
 // held to it, and that they never change.
 func TestHostRangesValidation(t *testing.T) {

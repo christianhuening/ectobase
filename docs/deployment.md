@@ -952,7 +952,7 @@ is cluster-scoped and created by an operator:
 apiVersion: compute.ectobase.dev/v1alpha1
 kind: ComputeCell
 metadata:
-  name: cell-a                # a DNS-1123 label, at most 58 characters, not "default"
+  name: cell-a                # a DNS-1123 label, at most 58 characters
   labels:                     # placement topology: what selectors match
     topology.ectobase.dev/zone: zone-a
 spec:
