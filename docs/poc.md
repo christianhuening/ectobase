@@ -116,7 +116,7 @@ Live migration is an experiment that an operator turns on in Cloud Hypervisor an
 ([Live migration capabilities](deployment.md#live-migration-capabilities)). A VM
 with a Ceph volume and an evpn network then moves with its memory and its address, between
 two hosts of a cell or between two cells. `make e2e-live-migration` shows both with real
-VMs; on 2026-12-26 the VM was down for 1.4 s within a cell and for 1.7 s between cells.
+VMs; in two runs on 2026-12-26 the VM was down for 1.4 s within a cell, and for 1.7 s and 2.8 s between cells: there the target asks once a second whether the source let go.
 
 ## Known limitations
 
