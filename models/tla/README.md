@@ -167,16 +167,15 @@ TLC 2.18, 16 workers. "Distinct" is the number of distinct states.
 | `HostLostOpenFence` | quick | the same, and the Fence may stay open for good: a host that is back lets go of the closed run all the same | pass | 447,524 | 48 s (4 workers, a busy machine) |
 | `HostLostUntold` | quick | the same | fails `WorkNeverMeets` as expected: a host is back, the run's record is closed, and its cell was not told yet, so it places new work beside the copy | to the violation | < 5 s |
 | `HostLostSkew` | quick | `LostSerialized` alone (the mutations of the write skew) | pass | 27,916 | < 1 s |
-| `MCJournalResolution` | quick | one attachment at a provider promising safe retry: a timed-out attach, its delayed original, the repeat, a list, a release and detach, foreign machines, stale inventories, a reboot at any step | pass | 556,704 | 3 s |
-| `MCJournalResolutionNoPromise` | quick | the same at a provider promising nothing | pass | 169,886 | 3 s |
+| `MCJournalResolution` | quick | one attachment at a provider promising safe retry: a timed-out attach, its delayed original, the repeat, a list, a release and detach, foreign machines, stale inventories, a reboot at any step | pass | 433,557 | 6 s |
+| `MCJournalResolutionNoPromise` | quick | the same at a provider promising nothing | pass | 153,980 | 3 s |
 | `MCJournalResolutionMachine` | quick | the same for a machine at a runtime that never creates a deleted id again: a delete whose answer may be lost, a restart of the runtime | pass | 1,683,694 | 9 s |
+| `MCJournalResolutionMachinePromise` | quick | the same at a runtime that promises safe retry of the create: its exact repeat goes on under the quarantine | pass | 2,375,660 | 17 s |
 | `MCJournalRepeat` | quick | the attach of a machine that runs, repeated at each resync, at a provider promising nothing: a repeat answered, timed out or cut off by a crash, its late copy, the compaction that drops the older entry, a release, a reboot at any step | pass | 15,096 | 1 s |
 | `MCJournalRepeatPromise` | quick | the same at a provider promising safe retry | pass | 82,877 | 1 s |
 | `MCJournalRepeatMachine` | quick | the same for the `CreateMachine` of a machine that runs, at a runtime that may restart | pass | 346,612 | 5 s |
-| `PowerOrder` | quick | four generations, any copy of any call at any time: a power-on that the list resolved starts no guest that is to be off | pass | 23,585 | 1 s |
-| `PowerOrderOffUnsent` | quick | the same: a machine reported stopped is started by no earlier call. The computelet sends no "off" to a machine that shows off, so a late power-on starts it, until the next pass | fails (finding, open): `StoppedStays` | 601 | 1 s |
-| `PowerOrderOffSent` | quick | its remedy, not built: the "off" is sent once per generation, and "stopped" waits for the answer | pass | 24,367 | 1 s |
-| `PowerOrderTwoOpen` | quick | with two power-ons open, the effect of the first resolves the second as well, which is still to come. No harm: see `PowerOrder` | fails (as it must): `ResolvedWasApplied` | 4,499 | 1 s |
+| `PowerOrder` | quick | four generations, any copy of any call at any time: a power-on that the list or a later power-off resolved starts no guest that is to be off, and a machine reported stopped is started by no earlier call. The "off" is also sent to a machine that shows off, while a power-on is open. A list resolves nothing while two power-ons are open | pass | 15,679 | 1 s |
+| `PowerOrderOffUnsent` | quick | as it was before: no "off" goes to a machine that shows off, so a late power-on starts it, until the next pass | fails (finding, closed by `PowerOrder`): `StoppedStays` | to the violation | 1 s |
 | `Delegation` | quick | two assignments, each delegated or undelegated, in either cell; every message delayed and repeated, partial delegation and partial revocation | pass | 147,521 | 6 s |
 | `DelegationCell` | quick | one assignment, W = 3, two hosts: two local moves, late writes, a restore of the cell's etcd | pass | 1,474,385 | 42 s |
 | `DelegationVolume` | quick | one assignment, two hosts: subjects recorded, frozen, fenced, released and removed in separate steps, late writes | pass | 1,782,423 | 42 s |
@@ -367,12 +366,15 @@ name the property; the table names the one the configuration checks.
 | `answeredReplacesUncertain`: an answered entry replaces one without an answer | [af] §4.19 "Retention" | `MCJournalRepeat` | `NoUnaccountedDevice` fails |
 | `replacesBeforeAnswer`: the older entry goes once the repeat is begun, not once it is answered | contracts 13.17.13 | `MCJournalRepeat` | `AnswerRemembered` fails: the journal no longer knows that the plugin had made the attachment |
 | `replacesInMemoryOnly`: the older entry leaves the memory, and the file only at a later compaction | [af] §4.19 "Retention" | `MCJournalRepeat` | `ReleasedStaysClosed` fails: a release closes only the newer entry, and after a crash the older one is open again |
-| `exceptionIgnoresAllocation`, `exceptionIgnoresForeign`: the gate's exact-repeat exception skips the allocation check, or the foreign evidence | [af] §4.17 | `MCJournalResolution` | `NoActivationWithoutAllocation`, `NoBypassWithForeign` fail |
+| `exceptionIgnoresAllocation`, `exceptionIgnoresForeign`: the gate's exact-repeat exception skips the allocation check, or the foreign evidence | [af] §4.17 | `MCJournalResolution`, `MCJournalResolutionMachinePromise` | `NoActivationWithoutAllocation`, `NoBypassWithForeign` fail |
+| `holdsVMAlone`: a call without an answer never holds the host, also if it may make a machine, or bring an attachment whose allocation is released | [af] §4.17 | `MCJournalResolutionNoPromise`, `MCJournalResolutionMachine` | `UncountedHoldsHost` fails |
 | `dropIgnoresNonce`, `dropAll`: a reason drops on a stale snapshot, or every reason drops when one is satisfied | [af] §4.17 | `MCJournalResolution` | `ReasonsLeaveOnFreshEvidence` fails |
 | `ignoresGeneration`: the runtime promises safe retry and applies a lower generation | machine.proto `UpdatePowerRequest` | `PowerOrder` | `ResolvedIsHarmless` fails |
 | `startsEnded`: the runtime starts a TERMINATED machine again. Both runtimes refuse it; no text of machine.proto says so | the code | `PowerOrder` | `ResolvedIsHarmless` fails: the guest shut itself down |
-| `listedOff`: a list resolves a power-on whose machine is off | [af] §4.19 | `PowerOrder` | `ResolvedIsHarmless` fails |
-| `givenLate`: a list resolves a power-on that was given up after it was asked for | the same | `PowerOrder` | `ResolvedIsHarmless` fails |
+| `listedOff`: a list resolves a power-on whose machine is off | [af] §4.19 | `PowerOrder` | `ResolvedWasApplied` fails |
+| `givenLate`: a list resolves a power-on that was given up after it was asked for | the same | `PowerOrder` | `ResolvedWasApplied` fails |
+| `listedAll`: a list that shows the machine on resolves each of two open power-ons | the same | `PowerOrder` | `ResolvedWasApplied` fails: a late "off" stops the guest, and the second power-on, no longer open, starts it again |
+| `lostOffResolves`: a power-off without an answer resolves the open power-ons | the same | `PowerOrder` | `ResolvedIsHarmless` fails |
 | `unfenceLowers`: `Unfence` lowers the watermark | M5 plan, rule 1 | `Delegation` | `RevokedNoAccess` fails |
 | `neverRecorded`: `Unfence` lowers the watermark of a subject whose delegation was never recorded, and a Fence records nothing there (rules 1 and 2 both removed) | rules 1, 2 | `Delegation` | `RevokedNoAccess` fails; with either rule back it passes (`Delegation*Only`) |
 | `delegateBesideHolder`: `Delegate` accepted beside a live holder | rule 3 | `DelegationRestoreSmall` | `ActiveAlone` fails (`OneHolder`: `DelegationAsWrittenRestore`) |

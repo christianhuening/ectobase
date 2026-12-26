@@ -25,6 +25,10 @@
 (*     (UO) from the published inventory, under a new nonce when a reason  *)
 (*     enters, and drops each reason only on a snapshot echoing the        *)
 (*     current nonce that satisfies it;                                    *)
+(*   - an uncertain entry holds the host (UO) only if what it may still    *)
+(*     bring is not counted: that of a machine, or of an attachment whose  *)
+(*     allocation was released. Any other holds its VM alone, and the host *)
+(*     takes others (HostAllocationSpec.HoldsHost);                        *)
 (*   - the gate admits a repeat while quarantined only under UO alone,     *)
 (*     the allocation valid, no foreign machine reported, and the          *)
 (*     provider's promise (the reconciliation exception).                  *)
@@ -95,6 +99,7 @@
 (*   repeatRecordsNothing     a repeat of an answered attach has no intent *)
 (*   answeredReplacesUncertain  an answered entry replaces an uncertain one *)
 (*   replacesBeforeAnswer     the older entry goes once the repeat is begun *)
+(*   holdsVMAlone             no uncertain entry holds the host             *)
 (*   replacesInMemoryOnly     the older entry leaves the memory, not the file *)
 (***************************************************************************)
 EXTENDS Naturals, FiniteSets
@@ -429,9 +434,12 @@ Publish ==
     /\ snap.valid /\ inv' = snap /\ snap' = None
     /\ UNCHANGED <<repeats, runtime, alloc, device, tomb, orig, unres, open, foreign, appeared, q, nonce, t, entered, dropEvidence, dropSound, badActivation, badRetry, booted, freed>>
 
+\* What an uncertain entry may still bring is not counted in the record.
+Uncounted == Machine \/ alloc = "released"
+HoldsHost == inv.unres /\ Uncounted /\ Mutation # "holdsVMAlone"
 \* What the published inventory calls for.
-Found == {r \in Reasons : (r = "FM" /\ inv.foreign) \/ (r = "UO" /\ inv.unres)}
-Satisfied(r) == (r = "FM" /\ ~inv.foreign) \/ (r = "UO" /\ ~inv.unres)
+Found == {r \in Reasons : (r = "FM" /\ inv.foreign) \/ (r = "UO" /\ HoldsHost)}
+Satisfied(r) == (r = "FM" /\ ~inv.foreign) \/ (r = "UO" /\ ~HoldsHost)
 Fresh == inv.nonce = nonce \/ Mutation = "dropIgnoresNonce"
 Dropped ==
     IF ~(inv.valid /\ Fresh) THEN {}
@@ -495,6 +503,10 @@ NoActivationWithoutAllocation == ~badActivation
 \* ForeignMachines gains no bypass: no repeat runs under quarantine while
 \* the published inventory reports a foreign machine.
 NoBypassWithForeign == ~badRetry
+
+\* Once the scheduler has dealt with an inventory, the host takes no VM while a call of it
+\* may bring what is not counted.
+UncountedHoldsHost == (inv.valid /\ Found \subseteq q /\ inv.unres /\ Uncounted) => "UO" \in q
 
 \* A reason leaves only on a snapshot taken after it entered (its nonce),
 \* which showed it satisfied: a stale inventory never clears a

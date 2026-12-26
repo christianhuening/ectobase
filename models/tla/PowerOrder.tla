@@ -5,18 +5,20 @@
 (* number of times; the MachineRuntime that keeps the highest generation   *)
 (* it applied (eri.ectobase.dev/safe-retry); the journal's open power-ons, *)
 (* and the runtime's list that resolves them (Journal.ResolveListed). The  *)
-(* guest may shut itself down. DeleteMachine is not here: it bars the id,  *)
-(* see JournalResolution.                                                  *)
+(* guest may shut itself down. The answer to a power-off resolves the open *)
+(* power-ons of earlier generations (Journal.PoweredOff). DeleteMachine is *)
+(* not here: it bars the id, see JournalResolution.                        *)
 (***************************************************************************)
 EXTENDS Integers, FiniteSets
 
 CONSTANTS
     G,          \* the generations of the instance, 1..G
-    OffIsSent,  \* "ifOn": a power-off is sent only to a machine that is on (the code)
-                \* "always": once for its generation, whatever the machine shows
+    OffIsSent,  \* "ifOpen": a power-off is sent to a machine that is on, or of which a
+                \* power-on is open; its answer resolves that one (the code)
+                \* "ifOn": only to a machine that is on (as it was before)
     Mutation
-MutationSet == {"none", "ignoresGeneration", "startsEnded", "listedOff", "givenLate"}
-ASSUME G \in 1..5 /\ OffIsSent \in {"ifOn", "always"} /\ Mutation \in MutationSet
+MutationSet == {"none", "ignoresGeneration", "startsEnded", "listedOff", "givenLate", "lostOffResolves", "listedAll"}
+ASSUME G \in 1..5 /\ OffIsSent \in {"ifOn", "ifOpen"} /\ Mutation \in MutationSet
 Mut(x) == Mutation = x
 Gens == 1..G
 Powers == {"on", "off"}
@@ -82,16 +84,21 @@ On ==
        \/ open' = open \cup {gen} /\ UNCHANGED runtime
     /\ UNCHANGED <<inst, said, list>>
 Off ==
-    /\ want[gen] = "off" /\ (power = "on" \/ (OffIsSent = "always" /\ high < gen))
+    /\ want[gen] = "off" /\ (power = "on" \/ (OffIsSent = "ifOpen" /\ open # {}))
     /\ net' = net \cup {Call("off")}
-    /\ Apply(Call("off")) \/ UNCHANGED runtime
-    /\ UNCHANGED <<inst, open, said, list>>
+    \* It is applied and answered, applied without an answer, or not applied yet.
+    /\ LET resolved == IF OffIsSent = "ifOpen" THEN {g \in open : g < gen} ELSE {}
+       IN \/ Apply(Call("off")) /\ open' = open \ resolved
+          \/ Apply(Call("off")) /\ UNCHANGED open
+          \/ UNCHANGED runtime /\ open' = IF Mut("lostOffResolves") THEN open \ resolved ELSE open
+    /\ UNCHANGED <<inst, said, list>>
 ReportStopped ==
     /\ want[gen] = "off" /\ power = "off" /\ said < gen
-    /\ OffIsSent = "always" => high >= gen
+    /\ OffIsSent = "ifOpen" => open = {}
     /\ said' = gen
     /\ UNCHANGED <<inst, net, open, runtime, list>>
-\* The inventory: what is open, then the runtime's list, then what it resolves.
+\* The inventory: what is open, then the runtime's list, then what it resolves: nothing if
+\* two are open, as the list does not tell which of them took effect.
 Ask ==
     /\ list.is = "no" /\ open # {}
     /\ list' = [is |-> "asked", given |-> open]
@@ -102,7 +109,7 @@ Answer ==
     /\ UNCHANGED <<inst, net, open, said, runtime>>
 Resolve ==
     /\ list.is \in Powers
-    /\ open' = IF list.is = "on" \/ Mut("listedOff")
+    /\ open' = IF (list.is = "on" \/ Mut("listedOff")) /\ (Cardinality(open) = 1 \/ Mut("listedAll"))
                THEN open \ (IF Mut("givenLate") THEN open ELSE list.given) ELSE open
     /\ list' = [is |-> "no", given |-> {}]
     /\ UNCHANGED <<inst, net, said, runtime>>
@@ -121,7 +128,6 @@ ResolvedIsHarmless ==
         <<g, "on">> \in net /\ want[gen] = "off" /\ power = "off" => ~Accepts(<<g, "on">>)
 \* A machine that was reported stopped is started by no earlier call.
 StoppedStays == power = "on" => by > said
-\* What the list resolved was applied, or something later was. Not so: with two power-ons
-\* open, the effect of the first resolves the second as well, which is still to come.
+\* What the list resolved was applied, or something later was.
 ResolvedWasApplied == \A g \in Gens \ open : <<g, "on">> \in net => high >= g
 =============================================================================
