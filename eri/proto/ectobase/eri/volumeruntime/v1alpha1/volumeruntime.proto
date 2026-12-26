@@ -62,6 +62,13 @@ service VolumeRuntime {
   // import is not a holder, so it never makes a volume IN_USE. A later
   // CreateVolume of the same volume_id creates a new volume and starts a new
   // import, from scratch.
+  //
+  // What STANDS of a Fence of the volume (Unfence) goes with the volume, and holds up no
+  // DeleteVolume: a host's address that only this volume's Fences block is free once
+  // DeleteVolume is OK. The caller may let the Fence go then, so nobody would end the block. What
+  // ENDS_BY_ITSELF may outlast the volume, as the backend ends it. A backend that gives
+  // the space of a deleted volume to another one first makes sure by itself that no
+  // client that was cut off can write there.
   rpc DeleteVolume(DeleteVolumeRequest) returns (DeleteVolumeResponse);
   // Delegate gives a cell a range of the volume's epochs (core.Delegation).
   // Central alone calls it, before it hands the cell the grant, and it is
@@ -263,9 +270,36 @@ service VolumeRuntime {
   // restart: Promote and AuthorizeHost of an ACTIVE attachment finish the Fence,
   // or answer Unavailable. The same Fence repeated finishes it too.
   rpc Fence(FenceRequest) returns (FenceResponse);
-  // Unfence ends the address fences (FenceRequest.host_addresses) set for the
-  // volume. It never lowers its fence watermark: an epoch once fenced stays
-  // fenced.
+  // Unfence asks what is left of a Fence that was OK, and lifts it if the request
+  // allows that. What is left is what the backend keeps against clients: a block of the
+  // host's addresses (FenceRequest.host_addresses), or of the clients themselves. The
+  // answer says which of three it is now (FenceBlock). It is asked again until it is
+  // LIFTED, which is for good.
+  //
+  // It is about one Fence, the one of the caller up to up_to_epoch, and lifts nothing of
+  // any other: a host's address that two Fences block is free with the last of them.
+  // Central's with ends_delegation is about those of the cell too, under that
+  // assignment.
+  //
+  // It never lowers the volume's fence watermark: an epoch once fenced stays fenced,
+  // and nobody gets access at it again. And no block comes back: a Fence up to an epoch
+  // at or below one that was lifted is OK and changes nothing. It is a late one. A
+  // repeat would find what it asks for: a holder comes only once all before it were
+  // released or fenced, so a Fence above another one was made after that was OK.
+  //
+  // Without forced nothing of a Fence that is not in effect yet is lifted: STANDS.
+  //
+  // A Fence and an Unfence of one volume may come at the same time, from a leader that
+  // was deposed and its successor. A backend handles the calls about one volume,
+  // DeleteVolume among them, one after the other: from what it reads of its record to
+  // the last block that it sets or lifts. Or it reads the record again after it set a
+  // block, and takes that back if its Fence was lifted meanwhile, or the volume is gone.
+  // Without that a block could stay that nobody ends. After a crash too a backend sets no
+  // block of a Fence that its record says was lifted.
+  //
+  // A cell's is no question of who has the delegation: it is OK for the cell's own
+  // Fences also once its delegation has ended or another cell has the volume, and
+  // LIFTED if the backend has none. So is one about a volume that is gone (DeleteVolume).
   rpc Unfence(UnfenceRequest) returns (UnfenceResponse);
   // AssessHosts reports the provider's readiness and fence integrity for
   // each host incarnation (core.HostReadiness; added for provider
@@ -513,8 +547,45 @@ message UnfenceRequest {
   string volume_id = 1;
   // delegation is set on a cell's call only (core.Delegation).
   ectobase.eri.core.v1alpha1.DelegationRef delegation = 2;
+  // up_to_epoch is that of the Fence.
+  int64 up_to_epoch = 3;
+  // host_let_go: nothing that the fenced epochs had is left on the host of the Fence. The
+  // host came back and let go of it, or an operator confirmed that it is off or was
+  // restarted since. The backend lifts a block of its addresses. It may lift a block of
+  // clients on that word, or go on until it knows by itself that they are gone. Without
+  // host_let_go and forced it lifts nothing, and answers what is left.
+  bool host_let_go = 4;
+  // forced: an operator orders the end, whatever the host does. The backend lifts all
+  // that is left, whether or not a client can write then. If the Fence is not in effect
+  // yet, or never reached the backend, it first records the epoch as Fence does (the
+  // watermark, and the end of the delegation), with the same refusals, and sets no block.
+  // The clients that nothing has cut off yet stay as they are, and hold up no later
+  // holder. The answer is LIFTED.
+  bool forced = 5;
+  // ends_delegation is set on central's call only, as on its Fence of the delegated
+  // range, and only if host_let_go is true of every host that the assignment ran on, or
+  // with forced.
+  ectobase.eri.core.v1alpha1.EndedDelegation ends_delegation = 6;
 }
-message UnfenceResponse {}
+message UnfenceResponse {
+  FenceBlock block = 1;
+  // message says what stands, for an operator; empty for LIFTED.
+  string message = 2;
+}
+
+// FenceBlock is what a backend still keeps against the clients that a Fence cut off.
+// None of them says that an epoch is not fenced any more.
+enum FenceBlock {
+  FENCE_BLOCK_UNSPECIFIED = 0;
+  // STANDS: something stands, and the backend cannot tell when to lift it: it has to be
+  // told (host_let_go, forced).
+  FENCE_BLOCK_STANDS = 1;
+  // ENDS_BY_ITSELF: something stands, the backend has it on its own record, and lifts it
+  // once it knows by itself that no client is left. Nobody has to call for that.
+  FENCE_BLOCK_ENDS_BY_ITSELF = 2;
+  // LIFTED: nothing stands but the watermark.
+  FENCE_BLOCK_LIFTED = 3;
+}
 
 // VolumeSource is what a new volume is populated from.
 message VolumeSource {

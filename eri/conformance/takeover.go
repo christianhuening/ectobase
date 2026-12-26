@@ -84,7 +84,7 @@ func takeoverRows(t *testing.T, s delegationSuite) {
 		expectRefused(t, sub.tryAcquire(at(b, 23)), eristatus.ReasonInUse, s.acquireVerb+" in ACTIVE under a prepared delegation")
 		expectRefused(t, sub.promote(t.Context(), receiving(b, 22)), eristatus.ReasonReleaseRequired, "Promote under a prepared delegation")
 		for _, v := range sub.every(at(b, 22)) {
-			if v.name == "Fence" || v.name == "Unfence" {
+			if v.name == "Fence" {
 				expectAnother(t, v.call(), a, v.name+" under a prepared delegation")
 			}
 		}

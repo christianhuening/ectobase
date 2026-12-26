@@ -65,8 +65,8 @@ enum GrantMode {
 // without a DelegationRef is DELEGATED_TO_ANOTHER while the subject is
 // delegated, and NOT_DELEGATED otherwise.
 //
-// A cell's call (Publish, AuthorizeHost, Commit, Promote, Unpublish, Withdraw, Fence,
-// a VolumeRuntime's Unfence) is answered by the subject's record, before any other rule:
+// A cell's call (Publish, AuthorizeHost, Commit, Promote, Unpublish, Withdraw, Fence)
+// is answered by the subject's record, before any other rule:
 //   - no delegation on record: NOT_DELEGATED;
 //   - an active one of another cell or assignment: DELEGATED_TO_ANOTHER,
 //     without saying whose;
@@ -119,9 +119,10 @@ enum GrantMode {
 //     (EndedDelegation).
 //
 // A VolumeRuntime's Unfence never lowers a watermark, delegated or not, whoever
-// calls: a delegation may have been ended before this backend recorded it. It
-// ends address fences only, and a cell's ends only those a Fence above
-// base_epoch set, never one of central's.
+// calls: a delegation may have been ended before this backend recorded it. A
+// cell's is about the cell's own Fences alone, never one of central's. It is
+// judged by whose Fence it was, not by who has the delegation now: a cell can
+// lift its own also once that has ended.
 //
 // A prepared delegation. A Machine that moves live from one cell to another has a
 // second delegation on the record, beside the active one: Delegate with
@@ -133,7 +134,7 @@ enum GrantMode {
 //     DELEGATED_TO_ANOTHER. If the active one is over: DELEGATION_ENDED;
 //   - the calls under it are judged as under an active one, with these differences.
 //     A Publish or Commit in GRANT_MODE_MIGRATION_TARGET comes beside the active
-//     holder of the other delegation. Fence and Unfence are DELEGATED_TO_ANOTHER;
+//     holder of the other delegation. Fence is DELEGATED_TO_ANOTHER;
 //   - it becomes the active delegation with the first attachment that holds the
 //     subject actively under it: by its Promote, or by a Publish or Commit in
 //     GRANT_MODE_ACTIVE. In the same durable write the other delegation is over.

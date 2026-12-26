@@ -57,7 +57,7 @@ func WithAssignment(ctx context.Context, uid types.UID) context.Context {
 // call made for a cell may say: the libraries' cell side holds no other
 // connection to the backend.
 //   - The call is one of those a cell makes: Publish, AuthorizeHost, Commit,
-//     Promote, Unpublish, Withdraw, Fence, AssessHosts and Identity's. Any
+//     Promote, Unpublish, Withdraw, Fence, Unfence, AssessHosts and Identity's. Any
 //     other, a new one too, is refused: never Delegate.
 //   - Every one of them that changes something carries the delegation:
 //     assignment_uid from the context (WithAssignment), cell_uid from cell,
@@ -130,6 +130,8 @@ func (c *conn) asCell(ctx context.Context, method string, args any) (proto.Messa
 		to, ends = &r.Delegation, r.GetEndsDelegation()
 	case *volumeruntimev1alpha1.FenceRequest:
 		to, ends, addresses, wrong = &r.Delegation, r.GetEndsDelegation(), r.GetHostAddresses(), wrongReason(r.GetReason())
+	case *volumeruntimev1alpha1.UnfenceRequest:
+		to, ends = &r.Delegation, r.GetEndsDelegation()
 	case *networkruntimev1alpha1.CommitRequest:
 		to, wrong = &r.Delegation, wrongHost(r.GetHost())
 	case *networkruntimev1alpha1.PromoteRequest:

@@ -94,6 +94,13 @@ type VolumeRuntimeClient interface {
 	// import is not a holder, so it never makes a volume IN_USE. A later
 	// CreateVolume of the same volume_id creates a new volume and starts a new
 	// import, from scratch.
+	//
+	// What STANDS of a Fence of the volume (Unfence) goes with the volume, and holds up no
+	// DeleteVolume: a host's address that only this volume's Fences block is free once
+	// DeleteVolume is OK. The caller may let the Fence go then, so nobody would end the block. What
+	// ENDS_BY_ITSELF may outlast the volume, as the backend ends it. A backend that gives
+	// the space of a deleted volume to another one first makes sure by itself that no
+	// client that was cut off can write there.
 	DeleteVolume(ctx context.Context, in *DeleteVolumeRequest, opts ...grpc.CallOption) (*DeleteVolumeResponse, error)
 	// Delegate gives a cell a range of the volume's epochs (core.Delegation).
 	// Central alone calls it, before it hands the cell the grant, and it is
@@ -295,9 +302,36 @@ type VolumeRuntimeClient interface {
 	// restart: Promote and AuthorizeHost of an ACTIVE attachment finish the Fence,
 	// or answer Unavailable. The same Fence repeated finishes it too.
 	Fence(ctx context.Context, in *FenceRequest, opts ...grpc.CallOption) (*FenceResponse, error)
-	// Unfence ends the address fences (FenceRequest.host_addresses) set for the
-	// volume. It never lowers its fence watermark: an epoch once fenced stays
-	// fenced.
+	// Unfence asks what is left of a Fence that was OK, and lifts it if the request
+	// allows that. What is left is what the backend keeps against clients: a block of the
+	// host's addresses (FenceRequest.host_addresses), or of the clients themselves. The
+	// answer says which of three it is now (FenceBlock). It is asked again until it is
+	// LIFTED, which is for good.
+	//
+	// It is about one Fence, the one of the caller up to up_to_epoch, and lifts nothing of
+	// any other: a host's address that two Fences block is free with the last of them.
+	// Central's with ends_delegation is about those of the cell too, under that
+	// assignment.
+	//
+	// It never lowers the volume's fence watermark: an epoch once fenced stays fenced,
+	// and nobody gets access at it again. And no block comes back: a Fence up to an epoch
+	// at or below one that was lifted is OK and changes nothing. It is a late one. A
+	// repeat would find what it asks for: a holder comes only once all before it were
+	// released or fenced, so a Fence above another one was made after that was OK.
+	//
+	// Without forced nothing of a Fence that is not in effect yet is lifted: STANDS.
+	//
+	// A Fence and an Unfence of one volume may come at the same time, from a leader that
+	// was deposed and its successor. A backend handles the calls about one volume,
+	// DeleteVolume among them, one after the other: from what it reads of its record to
+	// the last block that it sets or lifts. Or it reads the record again after it set a
+	// block, and takes that back if its Fence was lifted meanwhile, or the volume is gone.
+	// Without that a block could stay that nobody ends. After a crash too a backend sets no
+	// block of a Fence that its record says was lifted.
+	//
+	// A cell's is no question of who has the delegation: it is OK for the cell's own
+	// Fences also once its delegation has ended or another cell has the volume, and
+	// LIFTED if the backend has none. So is one about a volume that is gone (DeleteVolume).
 	Unfence(ctx context.Context, in *UnfenceRequest, opts ...grpc.CallOption) (*UnfenceResponse, error)
 	// AssessHosts reports the provider's readiness and fence integrity for
 	// each host incarnation (core.HostReadiness; added for provider
@@ -483,6 +517,13 @@ type VolumeRuntimeServer interface {
 	// import is not a holder, so it never makes a volume IN_USE. A later
 	// CreateVolume of the same volume_id creates a new volume and starts a new
 	// import, from scratch.
+	//
+	// What STANDS of a Fence of the volume (Unfence) goes with the volume, and holds up no
+	// DeleteVolume: a host's address that only this volume's Fences block is free once
+	// DeleteVolume is OK. The caller may let the Fence go then, so nobody would end the block. What
+	// ENDS_BY_ITSELF may outlast the volume, as the backend ends it. A backend that gives
+	// the space of a deleted volume to another one first makes sure by itself that no
+	// client that was cut off can write there.
 	DeleteVolume(context.Context, *DeleteVolumeRequest) (*DeleteVolumeResponse, error)
 	// Delegate gives a cell a range of the volume's epochs (core.Delegation).
 	// Central alone calls it, before it hands the cell the grant, and it is
@@ -684,9 +725,36 @@ type VolumeRuntimeServer interface {
 	// restart: Promote and AuthorizeHost of an ACTIVE attachment finish the Fence,
 	// or answer Unavailable. The same Fence repeated finishes it too.
 	Fence(context.Context, *FenceRequest) (*FenceResponse, error)
-	// Unfence ends the address fences (FenceRequest.host_addresses) set for the
-	// volume. It never lowers its fence watermark: an epoch once fenced stays
-	// fenced.
+	// Unfence asks what is left of a Fence that was OK, and lifts it if the request
+	// allows that. What is left is what the backend keeps against clients: a block of the
+	// host's addresses (FenceRequest.host_addresses), or of the clients themselves. The
+	// answer says which of three it is now (FenceBlock). It is asked again until it is
+	// LIFTED, which is for good.
+	//
+	// It is about one Fence, the one of the caller up to up_to_epoch, and lifts nothing of
+	// any other: a host's address that two Fences block is free with the last of them.
+	// Central's with ends_delegation is about those of the cell too, under that
+	// assignment.
+	//
+	// It never lowers the volume's fence watermark: an epoch once fenced stays fenced,
+	// and nobody gets access at it again. And no block comes back: a Fence up to an epoch
+	// at or below one that was lifted is OK and changes nothing. It is a late one. A
+	// repeat would find what it asks for: a holder comes only once all before it were
+	// released or fenced, so a Fence above another one was made after that was OK.
+	//
+	// Without forced nothing of a Fence that is not in effect yet is lifted: STANDS.
+	//
+	// A Fence and an Unfence of one volume may come at the same time, from a leader that
+	// was deposed and its successor. A backend handles the calls about one volume,
+	// DeleteVolume among them, one after the other: from what it reads of its record to
+	// the last block that it sets or lifts. Or it reads the record again after it set a
+	// block, and takes that back if its Fence was lifted meanwhile, or the volume is gone.
+	// Without that a block could stay that nobody ends. After a crash too a backend sets no
+	// block of a Fence that its record says was lifted.
+	//
+	// A cell's is no question of who has the delegation: it is OK for the cell's own
+	// Fences also once its delegation has ended or another cell has the volume, and
+	// LIFTED if the backend has none. So is one about a volume that is gone (DeleteVolume).
 	Unfence(context.Context, *UnfenceRequest) (*UnfenceResponse, error)
 	// AssessHosts reports the provider's readiness and fence integrity for
 	// each host incarnation (core.HostReadiness; added for provider

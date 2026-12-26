@@ -357,11 +357,11 @@ func TestANewRangeOfAnAssignmentWhosePreparedOneEnded(t *testing.T) {
 		if err := r.Authorize(&volumeruntimev1alpha1.AuthorizeHostRequest{AttachmentId: "g3.42", Epoch: 42, CellUid: "c2", Delegation: ref}); err != nil {
 			t.Errorf("AuthorizeHost: %v", err)
 		}
-		if above, err := r.Unfence(&volumeruntimev1alpha1.UnfenceRequest{Delegation: ref}); err != nil || above != 41 {
-			t.Errorf("Unfence above %d, %v", above, err)
-		}
 		if fenced, err := r.Fence(&volumeruntimev1alpha1.FenceRequest{UpToEpoch: 42, Delegation: ref}); err != nil || !fenced {
 			t.Errorf("Fence: %v, %v", fenced, err)
+		}
+		if fenced, err := r.Unfence(&volumeruntimev1alpha1.UnfenceRequest{UpToEpoch: 42, HostLetGo: true, Delegation: ref}); err != nil || !fenced {
+			t.Errorf("Unfence: %v, %v", fenced, err)
 		}
 	})
 	t.Run("the ended range stays over", func(t *testing.T) {

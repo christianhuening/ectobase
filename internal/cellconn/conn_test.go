@@ -40,7 +40,7 @@ var cellA = providercell.Cell{Name: "a", UID: "cell-a", HostRanges: []netip.Pref
 
 // calls are the methods a cell may call, by service.
 var calls = map[string][]string{
-	volumeruntimev1alpha1.VolumeRuntime_ServiceDesc.ServiceName:   {"AssessHosts", "AuthorizeHost", "Fence", "Promote", "Publish", "Unpublish"},
+	volumeruntimev1alpha1.VolumeRuntime_ServiceDesc.ServiceName:   {"AssessHosts", "AuthorizeHost", "Fence", "Promote", "Publish", "Unfence", "Unpublish"},
 	networkruntimev1alpha1.NetworkRuntime_ServiceDesc.ServiceName: {"AssessHosts", "Commit", "Fence", "Promote", "Withdraw"},
 }
 
@@ -153,8 +153,8 @@ func TestNoCallOfACellEndsADelegation(t *testing.T) {
 			t.Errorf("%v, reached %v", err, r.got)
 		}
 	})
-	if n != 4 {
-		t.Errorf("%d requests can end a delegation, want 4", n)
+	if n != 5 {
+		t.Errorf("%d requests can end a delegation, want 5", n)
 	}
 }
 

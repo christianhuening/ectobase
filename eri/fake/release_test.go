@@ -136,8 +136,11 @@ func (w *releaseWorld) publish(a attachment) error {
 
 func (a attachment) binding() *volumeruntimev1alpha1.AuthorizeHostRequest {
 	return &volumeruntimev1alpha1.AuthorizeHostRequest{AttachmentId: a.id, VolumeId: a.volume, Epoch: a.epoch, Mode: a.mode,
-		Host: a.incarnation(), Addresses: []string{"192.0.2.1"}, CellUid: "cell", InstanceUid: a.id, MachineEpoch: a.epoch, BindingRevision: a.revision, Delegation: cellOf(a.volume)}
+		Host: a.incarnation(), Addresses: []string{addressOf(a.host)}, CellUid: "cell", InstanceUid: a.id, MachineEpoch: a.epoch, BindingRevision: a.revision, Delegation: cellOf(a.volume)}
 }
+
+// addressOf is the storage address of host a, b or c.
+func addressOf(host string) string { return "192.0.2." + strconv.Itoa(int(host[0]-'a')+1) }
 
 func incarnation(host string) *corev1alpha1.HostIncarnation {
 	return &corev1alpha1.HostIncarnation{Name: host, Uid: "uid-" + host}

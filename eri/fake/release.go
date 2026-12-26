@@ -29,12 +29,17 @@ import (
 // does that, and the exclusion stays until a statement says that the client is
 // gone. The release of an attachment whose host restarted does it too, and nobody
 // can say of that client any more that it is gone.
+//
+// With BlockByAddress it is the same but for a lost host, whose addresses a Fence names:
+// they are blocked, and none of its clients is excluded by name.
 
 // client is a client of an attachment that connected to the backend.
 type client struct {
 	volume, attachment string
 	credential         string
-	excluded           bool
+	// addresses are those of its host.
+	addresses []string
+	excluded  bool
 	// writable: it was given the right to write, by an active attachment or by a Promote,
 	// from the moment on that this began. Only its exclusion or its end takes that away.
 	writable bool
@@ -65,7 +70,7 @@ func (f *VolumeRuntime) Connect(id, name string, credential []byte) error {
 	}
 	h, held := f.records.state(auth.binding.GetVolumeId()).Holders[id]
 	target := auth.binding.GetMode() == corev1alpha1.GrantMode_GRANT_MODE_MIGRATION_TARGET && (!held || h.Mode == subject.MigrationTarget)
-	f.clients[name] = &client{volume: auth.binding.GetVolumeId(), attachment: id, credential: string(credential),
+	f.clients[name] = &client{volume: auth.binding.GetVolumeId(), attachment: id, credential: string(credential), addresses: auth.binding.GetAddresses(),
 		writable: !target || f.raising[id]}
 	return nil
 }
@@ -100,13 +105,23 @@ func (f *VolumeRuntime) canWrite(name string) bool {
 
 // serves reports whether the backend still answers c.
 func (f *VolumeRuntime) serves(c *client) bool {
-	if f.roots != nil {
-		return !c.excluded
+	if f.keepsClients() {
+		return !c.excluded && !f.cutOffByAddress(c)
 	}
 	st := f.records.state(c.volume)
 	h, held := st.Holders[c.attachment]
 	auth := f.authorizations[c.attachment]
 	return held && h.Epoch > st.FencedUpTo && !f.excluded[c.attachment] && auth != nil && c.credential == string(auth.credential)
+}
+
+// keepsClients: a client that connected writes until something cuts it off, whatever
+// happens to its credential.
+func (f *VolumeRuntime) keepsClients() bool { return f.roots != nil || f.byAddress }
+
+// cutOffByAddress reports whether the addresses that Fences block, of whichever volume,
+// are all that c's host has.
+func (f *VolumeRuntime) cutOffByAddress(c *client) bool {
+	return f.byAddress && cutOffAt(c.addresses, f.fenced.blocked())
 }
 
 // FencedUpTo returns the epoch up to which volume id was ever fenced, 0 if no
@@ -233,8 +248,11 @@ func (f *VolumeRuntime) raise(id string) {
 // exclude cuts off every client of attachment id, for good unless a statement
 // ends it (lift).
 func (f *VolumeRuntime) exclude(id string) {
-	if b := f.binding(id); f.roots != nil && b != nil {
+	if b := f.binding(id); f.keepsClients() && b != nil {
 		f.fencedOn[id] = b
+		if f.byAddress && cutOffAt(f.authorizations[id].binding.GetAddresses(), f.fenced.stand(b.holder.VolumeID, anyFence)) {
+			return
+		}
 		f.cutOff(id)
 	}
 }
@@ -255,7 +273,7 @@ func (f *VolumeRuntime) cutOff(id string) {
 // writes. It returns the binding they were judged by, nil without one.
 func (f *VolumeRuntime) lift(id string, signed []*corev1alpha1.SignedStatement) *bound {
 	b := f.fencedOn[id]
-	if b == nil {
+	if b == nil || f.roots == nil {
 		return nil
 	}
 	outcome, gone := statement.Late(signed, f.roots(b.cell), time.Now(), b.holder)

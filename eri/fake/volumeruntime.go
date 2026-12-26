@@ -86,6 +86,10 @@ type VolumeRuntime struct {
 	// Fence that was OK covered: no later one has to exclude their hosts.
 	excludes bool
 	excluded map[string]bool
+	// fencers are the Fences that ended the attachments, by attachment: the first that
+	// covered each. byAddress is BlockByAddress.
+	fencers   map[string]fenceID
+	byAddress bool
 	// wanting are the attachments whose Fence still needs their host excluded
 	// (HOST_ADDRESSES_REQUIRED), and heldExclusions the volumes HoldExclusion
 	// names.
@@ -172,6 +176,7 @@ func NewVolumeRuntime() *VolumeRuntime {
 		clients:      map[string]*client{},
 		disconnected: map[string]bool{},
 		fencedOn:     map[string]*bound{},
+		fencers:      map[string]fenceID{},
 
 		unpublished:    map[string]bool{},
 		wanting:        map[string]bool{},
@@ -300,6 +305,10 @@ func (f *VolumeRuntime) DeleteVolume(_ context.Context, req *volumeruntimev1alph
 	// The record goes with the volume: an unknown one takes no Delegate.
 	delete(f.records.stored, req.GetVolumeId())
 	delete(f.volumes, req.GetVolumeId())
+	// So do the addresses that its Fences block, and the clients that nothing else cut off:
+	// they have no volume to write to. The exclusion of a client may outlast it.
+	f.fenced.lift(req.GetVolumeId(), anyFence)
+	maps.DeleteFunc(f.clients, func(_ string, c *client) bool { return c.volume == req.GetVolumeId() && !c.excluded })
 	return &volumeruntimev1alpha1.DeleteVolumeResponse{}, nil
 }
 
@@ -564,10 +573,13 @@ func (f *VolumeRuntime) fence(req *volumeruntimev1alpha1.FenceRequest) (*volumer
 	if err := f.records.store(req.GetVolumeId(), rec); err != nil {
 		return nil, err
 	}
-	f.fenced.record(req.GetVolumeId(), req.GetUpToEpoch(), req.GetHostAddresses())
-	covered := func(id string) bool {
-		vol, epoch, ok := f.live(id)
-		return ok && vol == req.GetVolumeId() && (epoch <= req.GetUpToEpoch() || f.raisedUnder(rec.State(), id))
+	by := fenceOf(req.GetDelegation(), req.GetUpToEpoch())
+	f.fenced.record(req.GetVolumeId(), by, req.GetHostAddresses(), f.byAddress || !f.excludes)
+	covered := func(id string) bool { return f.covers(rec.State(), req.GetVolumeId(), req.GetUpToEpoch(), id) }
+	for id := range f.publications {
+		if _, there := f.fencers[id]; !there && covered(id) {
+			f.fencers[id] = by
+		}
 	}
 	missing := ""
 	for id, auth := range f.authorizations {
@@ -577,7 +589,7 @@ func (f *VolumeRuntime) fence(req *volumeruntimev1alpha1.FenceRequest) (*volumer
 		delete(f.wanting, id)
 		host := auth.binding.GetHost()
 		target := rec.State().Holders[id].Mode == subject.MigrationTarget || f.raisedUnder(rec.State(), id)
-		if req.GetHostExclusionRequired() && !f.excludes && !target && !f.excluded[id] && !cutOffAt(auth, f.fenced.stand(req.GetVolumeId())) {
+		if req.GetHostExclusionRequired() && !f.excludes && !target && !f.excluded[id] && !cutOffAt(auth.binding.GetAddresses(), f.fenced.stand(req.GetVolumeId(), anyFence)) {
 			f.wanting[id], missing = true, fmt.Sprintf("%s, bound to host %s (generation %q)", id, host.GetName(), host.GetGeneration())
 		}
 	}
@@ -588,6 +600,12 @@ func (f *VolumeRuntime) fence(req *volumeruntimev1alpha1.FenceRequest) (*volumer
 		return nil, addressesRequired(req, "nothing given cuts off the host of attachment "+missing)
 	}
 	return &volumeruntimev1alpha1.FenceResponse{}, f.excludeFenced(req.GetVolumeId())
+}
+
+// covers reports whether a Fence of a volume in state st up to upTo ends attachment id.
+func (f *VolumeRuntime) covers(st *subject.SubjectState, volumeID string, upTo int64, id string) bool {
+	vol, epoch, ok := f.live(id)
+	return ok && vol == volumeID && (epoch <= upTo || f.raisedUnder(st, id))
 }
 
 // raisedUnder reports whether id is a target that a Promote began to give the right to
@@ -670,10 +688,9 @@ func addressesRequired(req *volumeruntimev1alpha1.FenceRequest, why string) erro
 		"volume %s is fenced up to epoch %d, but a client may still write: %s", req.GetVolumeId(), req.GetUpToEpoch(), why)
 }
 
-// cutOffAt reports whether fenced has every address of the host auth is for. A
+// cutOffAt reports whether fenced has every one of addrs, a host's addresses. A
 // host authorized without one is never known to be cut off.
-func cutOffAt(auth *hostAuthorization, fenced []string) bool {
-	addrs := auth.binding.GetAddresses()
+func cutOffAt(addrs, fenced []string) bool {
 	return len(addrs) > 0 && !slices.ContainsFunc(addrs, func(a string) bool { return !slices.Contains(fenced, a) })
 }
 
@@ -690,22 +707,22 @@ func (f *VolumeRuntime) ExcludeWithoutAddresses() {
 }
 
 // FencedHostAddresses returns, sorted, every host address a Fence of volume
-// id carried (FenceRequest host_addresses): the fake records them, as it has
-// no clients at addresses to cut off.
+// id carried (FenceRequest host_addresses).
 func (f *VolumeRuntime) FencedHostAddresses(id string) []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.fenced.of(id)
 }
 
-// StandingHostAddresses are those of FencedHostAddresses no Unfence ended.
+// StandingHostAddresses are those of FencedHostAddresses that no Unfence lifted.
 func (f *VolumeRuntime) StandingHostAddresses(id string) []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return f.fenced.stand(id)
+	return f.fenced.stand(id, anyFence)
 }
 
-// Unfence ends address fences only: the watermark never lowers.
+// Unfence answers what stands of a Fence, and lifts it as the request says. An address
+// STANDS until somebody says that it may go; the exclusion of a client ENDS_BY_ITSELF.
 func (f *VolumeRuntime) Unfence(_ context.Context, req *volumeruntimev1alpha1.UnfenceRequest) (*volumeruntimev1alpha1.UnfenceResponse, error) {
 	return serve(&f.backendFaults, "Unfence", req.GetVolumeId(), func() (*volumeruntimev1alpha1.UnfenceResponse, error) { return f.unfence(req) })
 }
@@ -714,21 +731,68 @@ func (f *VolumeRuntime) unfence(req *volumeruntimev1alpha1.UnfenceRequest) (*vol
 	if req.GetVolumeId() == "" {
 		return nil, status.Error(codes.InvalidArgument, "Unfence needs a volume_id")
 	}
+	const stands, endsByItself, lifted = volumeruntimev1alpha1.FenceBlock_FENCE_BLOCK_STANDS, volumeruntimev1alpha1.FenceBlock_FENCE_BLOCK_ENDS_BY_ITSELF, volumeruntimev1alpha1.FenceBlock_FENCE_BLOCK_LIFTED
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if _, ok := f.volumes[req.GetVolumeId()]; !ok && req.GetDelegation() != nil {
-		return nil, status.Errorf(codes.NotFound, "volume %s not found", req.GetVolumeId())
+	id, own := req.GetVolumeId(), fenceOf(req.GetDelegation(), req.GetUpToEpoch())
+	ends := func(by fenceID) bool {
+		return by == own || by.assignment != "" && by.assignment == req.GetEndsDelegation().GetAssignmentUid()
 	}
-	rec, err := f.records.load(req.GetVolumeId())
+	if _, ok := f.volumes[id]; !ok {
+		return &volumeruntimev1alpha1.UnfenceResponse{Block: lifted}, nil
+	}
+	rec, err := f.records.load(id)
 	if err != nil {
 		return nil, err
 	}
-	above, err := rec.Unfence(req)
+	fenced, err := rec.Unfence(req)
 	if err != nil {
 		return nil, err
 	}
-	f.fenced.unfence(req.GetVolumeId(), above)
-	return &volumeruntimev1alpha1.UnfenceResponse{}, nil
+	if !req.GetForced() && (!fenced || f.unfinished(id, ends)) {
+		return &volumeruntimev1alpha1.UnfenceResponse{Block: stands, Message: "the Fence is not in effect yet"}, nil
+	}
+	if err := f.records.store(id, rec); err != nil {
+		return nil, err
+	}
+	// What a forced one finds that nobody cut off stays so, and is no Fence's any more
+	// that somebody would finish.
+	for a := range f.publications {
+		if req.GetForced() && rec.State().LiftedUpTo >= req.GetUpToEpoch() && f.covers(rec.State(), id, req.GetUpToEpoch(), a) && !f.excluded[a] {
+			f.excluded[a] = true
+			delete(f.wanting, a)
+		}
+	}
+	addresses, clients := f.left(id, ends)
+	if req.GetForced() || req.GetHostLetGo() {
+		f.fenced.lift(id, ends)
+		for _, name := range clients {
+			// One that is still there after all writes again, and a test finds it.
+			f.clients[name].excluded = false
+		}
+		addresses, clients = nil, nil
+	}
+	switch {
+	case len(addresses) > 0:
+		return &volumeruntimev1alpha1.UnfenceResponse{Block: stands, Message: standing(addresses, clients)}, nil
+	case len(clients) > 0:
+		return &volumeruntimev1alpha1.UnfenceResponse{Block: endsByItself, Message: standing(addresses, clients)}, nil
+	}
+	return &volumeruntimev1alpha1.UnfenceResponse{Block: lifted}, nil
+}
+
+// unfinished reports whether a holder that a Fence of volume id ended, one that ends
+// names, is not cut off yet.
+func (f *VolumeRuntime) unfinished(id string, ends func(fenceID) bool) bool {
+	for a := range f.publications {
+		if vol, _, _ := f.live(a); vol != id || f.excluded[a] {
+			continue
+		}
+		if by, fenced := f.fencers[a]; fenced && ends(by) {
+			return true
+		}
+	}
+	return false
 }
 
 // Restart models a new process on the same storage: what a backend stores
@@ -835,7 +899,7 @@ func (f *VolumeRuntime) AssessHosts(_ context.Context, req *volumeruntimev1alpha
 	hosts := f.Hosts.assessFor(req.GetCellUid(), req.GetHosts())
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if f.fenced.shown {
+	if f.byAddress {
 		f.fenced.cutOff(req.GetHosts(), hosts)
 	}
 	return &volumeruntimev1alpha1.AssessHostsResponse{Hosts: hosts}, nil
@@ -848,16 +912,6 @@ func (f *VolumeRuntime) AssessHosts(_ context.Context, req *volumeruntimev1alpha
 func (f *VolumeRuntime) SetAway(away bool) {
 	f.SetUnready(away)
 	f.Hosts.setAway(away)
-}
-
-// ShowAddressFences makes AssessHosts report a host not Ready
-// (OutstandingHostFence) while an address fence cuts one of its addresses off,
-// as a real backend does. By default the fake leaves that to SetReady: core
-// ends no address fence of a volume, so a host once fenced would stay out.
-func (f *VolumeRuntime) ShowAddressFences() {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.fenced.shown = true
 }
 
 // Unpublished reports whether attachment id was unpublished.

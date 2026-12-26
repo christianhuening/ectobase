@@ -93,7 +93,7 @@ func runVolumeRuntimeConformance(t *testing.T, f *fake.VolumeRuntime, release *c
 	f.SetImportDelay(200 * time.Millisecond)
 	unpullable := "registry.example.com/disks/missing:1"
 	f.FailImport(unpullable, "", "manifest unknown")
-	f.ShowAddressFences()
+	f.BlockByAddress()
 	invalid := "registry.example.com/disks/backed:1"
 	f.FailImport(invalid, eristatus.ReasonSourceInvalid, "the disk has a backing file")
 	fixture := conformance.VolumeRuntimeFixture{
@@ -384,7 +384,7 @@ func TestVolumeRuntimeConformanceWithoutSources(t *testing.T) {
 // fake that needs no address of a lost host to exclude its clients.
 func TestVolumeRuntimeConformanceExcludesWithoutAddresses(t *testing.T) {
 	f := fake.NewVolumeRuntime()
-	f.ShowAddressFences()
+	f.BlockByAddress()
 	f.ExcludeWithoutAddresses()
 	conformance.VolumeRuntime(t, conformance.VolumeRuntimeFixture{Dial: dialer(fake.Serve(t, f.Register)),
 		Restart: func(*testing.T) { f.Restart() }, ExcludesWithoutAddresses: true})

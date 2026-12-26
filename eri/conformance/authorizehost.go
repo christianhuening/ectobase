@@ -244,8 +244,9 @@ func authorizeRows(t *testing.T, s authorizeSuite) {
 		_, err := s.client(t).Fence(t.Context(), v.fenceReq(11))
 		expectOK(t, err, "Fence")
 		refused(t, req, eristatus.ReasonFenced, "AuthorizeHost at the fenced epoch")
-		_, err = s.client(t).Unfence(t.Context(), &volumeruntimev1alpha1.UnfenceRequest{VolumeId: v.id, Delegation: ref(v.d)})
+		_, err = s.client(t).Unfence(t.Context(), &volumeruntimev1alpha1.UnfenceRequest{VolumeId: v.id, UpToEpoch: 11, Forced: true, Delegation: ref(v.d)})
 		expectOK(t, err, "Unfence")
+		refused(t, req, eristatus.ReasonFenced, "AuthorizeHost at the fenced epoch after Unfence")
 	})
 
 	t.Run("Unpublish revokes the credential", func(t *testing.T) {

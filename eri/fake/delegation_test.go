@@ -142,7 +142,7 @@ func TestObserve(t *testing.T) {
 }
 
 // TestDelegatedAddressFences: a Fence that changes nothing fences no address,
-// and a cell's Unfence ends the address fences of its own Fences only.
+// and a cell's Unfence lifts the addresses of its own Fences only.
 func TestDelegatedAddressFences(t *testing.T) {
 	f := fake.NewVolumeRuntime()
 	c := newVolume(t, f)
@@ -150,8 +150,8 @@ func TestDelegatedAddressFences(t *testing.T) {
 		_, err := c.Fence(t.Context(), &volumeruntimev1alpha1.FenceRequest{VolumeId: "vol", UpToEpoch: upTo, HostAddresses: []string{addr}, Delegation: ref})
 		return err
 	}
-	unfence := func(ref *corev1alpha1.DelegationRef) error {
-		_, err := c.Unfence(t.Context(), &volumeruntimev1alpha1.UnfenceRequest{VolumeId: "vol", Delegation: ref})
+	unfence := func(upTo int64, ref *corev1alpha1.DelegationRef) error {
+		_, err := c.Unfence(t.Context(), &volumeruntimev1alpha1.UnfenceRequest{VolumeId: "vol", UpToEpoch: upTo, HostLetGo: true, Delegation: ref})
 		return err
 	}
 	ok := func(err error) {
@@ -175,9 +175,9 @@ func TestDelegatedAddressFences(t *testing.T) {
 	expect("after Fences that changed nothing", "central")
 	ok(fence(11, "cell", cellRef))
 	expect("after the cell's Fence", "cell", "central")
-	ok(unfence(cellRef))
+	ok(unfence(11, cellRef))
 	expect("after the cell's Unfence", "central")
-	ok(unfence(nil))
+	ok(unfence(5, nil))
 	expect("after central's Unfence")
 }
 

@@ -206,16 +206,70 @@ func TestRecordReleased(t *testing.T) {
 	}
 }
 
-// TestRecordUnfence: a cell ends the address fences of its own Fences, central
-// every one.
+// TestRecordUnfence: what Unfence notes, and that a Fence it lifted is not made again.
 func TestRecordUnfence(t *testing.T) {
+	other := &corev1alpha1.DelegationRef{AssignmentUid: "a9", CellUid: "c9"}
+	central := &corev1alpha1.EndedDelegation{AssignmentUid: ownCell.GetAssignmentUid(), UpToEpoch: 20}
+	for what, c := range map[string]struct {
+		// before is the epoch the cell fenced first, 0 for none.
+		before     int64
+		req        *volumeruntimev1alpha1.UnfenceRequest
+		fenced     bool
+		reason     string
+		fencedUpTo int64
+		// again: a Fence of the cell up to its epoch still cuts somebody off.
+		again bool
+	}{
+		"a question changes nothing":            {11, &volumeruntimev1alpha1.UnfenceRequest{Delegation: ownCell, UpToEpoch: 11}, true, "", 11, true},
+		"the host let go":                       {11, &volumeruntimev1alpha1.UnfenceRequest{Delegation: ownCell, UpToEpoch: 11, HostLetGo: true}, true, "", 11, false},
+		"the host let go of what nobody fenced": {0, &volumeruntimev1alpha1.UnfenceRequest{Delegation: ownCell, UpToEpoch: 11, HostLetGo: true}, false, "", 0, true},
+		"a forced one":                          {11, &volumeruntimev1alpha1.UnfenceRequest{Delegation: ownCell, UpToEpoch: 11, Forced: true}, true, "", 11, false},
+		"a forced one before the Fence":         {0, &volumeruntimev1alpha1.UnfenceRequest{Delegation: ownCell, UpToEpoch: 11, Forced: true}, true, "", 11, false},
+		"a forced one of the whole range":       {0, &volumeruntimev1alpha1.UnfenceRequest{Delegation: ownCell, UpToEpoch: 20, Forced: true}, false, eristatus.ReasonDelegatedRangeExceeded, 0, true},
+		"a forced one of a stranger":            {0, &volumeruntimev1alpha1.UnfenceRequest{Delegation: other, UpToEpoch: 11, Forced: true}, true, "", 0, true},
+		"the host let go, says a stranger":      {11, &volumeruntimev1alpha1.UnfenceRequest{Delegation: other, UpToEpoch: 11, HostLetGo: true}, true, "", 11, true},
+		"the host let go, says central":         {11, &volumeruntimev1alpha1.UnfenceRequest{UpToEpoch: 11, HostLetGo: true}, true, "", 11, true},
+		"central's, short of the range":         {0, &volumeruntimev1alpha1.UnfenceRequest{UpToEpoch: 12, Forced: true}, false, eristatus.ReasonDelegatedRangeNotCovered, 0, true},
+		"central's before the Fence":            {0, &volumeruntimev1alpha1.UnfenceRequest{UpToEpoch: 20, Forced: true, EndsDelegation: central}, true, "", 20, false},
+	} {
+		t.Run(what, func(t *testing.T) {
+			rec := load(t, heldBy(11))
+			if c.before > 0 {
+				_, err := rec.Fence(&volumeruntimev1alpha1.FenceRequest{UpToEpoch: c.before, Delegation: ownCell})
+				must(t, err)
+			}
+			fenced, err := rec.Unfence(c.req)
+			if eristatus.Reason(err) != c.reason || fenced != c.fenced {
+				t.Errorf("Unfence: %v, %v; want %v, %q", fenced, err, c.fenced, c.reason)
+			}
+			rec = load(t, rec.State())
+			if got := rec.State().FencedUpTo; got != c.fencedUpTo {
+				t.Errorf("fenced up to %d, want %d", got, c.fencedUpTo)
+			}
+			req := &volumeruntimev1alpha1.FenceRequest{UpToEpoch: 11, Delegation: ownCell}
+			if c.fencedUpTo == 20 {
+				req = &volumeruntimev1alpha1.FenceRequest{UpToEpoch: 20, EndsDelegation: central}
+			}
+			if again, err := rec.Fence(req); err != nil || again != c.again {
+				t.Errorf("the Fence again: %v, %v; want %v", again, err, c.again)
+			}
+		})
+	}
+
+	// The next epoch's Fence is another one.
 	rec := load(t, heldBy(11))
-	for _, c := range []struct {
-		ref  *corev1alpha1.DelegationRef
-		want int64
-	}{{ownCell, 10}, {nil, 0}} {
-		if above, err := rec.Unfence(&volumeruntimev1alpha1.UnfenceRequest{Delegation: c.ref}); err != nil || above != c.want {
-			t.Errorf("Unfence of %v: above %d, %v; want %d", c.ref, above, err, c.want)
+	_, err := rec.Unfence(&volumeruntimev1alpha1.UnfenceRequest{Delegation: ownCell, UpToEpoch: 11, Forced: true})
+	must(t, err)
+	must(t, rec.Acquire(publish(12)))
+	if fenced, err := rec.Fence(&volumeruntimev1alpha1.FenceRequest{UpToEpoch: 12, Delegation: ownCell}); err != nil || !fenced {
+		t.Errorf("the Fence of the next epoch: %v, %v", fenced, err)
+	}
+	for what, req := range map[string]*volumeruntimev1alpha1.UnfenceRequest{
+		"without an epoch":           {Delegation: ownCell, Forced: true},
+		"a cell's that ends a range": {Delegation: ownCell, UpToEpoch: 20, EndsDelegation: central, Forced: true},
+	} {
+		if _, err := rec.Unfence(req); status.Code(err) != codes.InvalidArgument {
+			t.Errorf("Unfence %s: %v, want InvalidArgument", what, err)
 		}
 	}
 }
@@ -307,6 +361,8 @@ func TestRecordContext(t *testing.T) {
 func TestLoadRecordRejectsAnInvalidDelegation(t *testing.T) {
 	for what, change := range map[string]func(*subject.SubjectState){
 		"version 1":                     func(st *subject.SubjectState) { st.Version = 1 },
+		"lifted above the watermark":    func(st *subject.SubjectState) { st.Version, st.FencedUpTo, st.LiftedUpTo = 6, 10, 11 },
+		"lifted in version 5":           func(st *subject.SubjectState) { st.Version, st.FencedUpTo, st.LiftedUpTo = 5, 10, 10 },
 		"no assignment":                 func(st *subject.SubjectState) { st.Delegation.AssignmentUID = "" },
 		"no cell":                       func(st *subject.SubjectState) { st.Delegation.CellUID = "" },
 		"no base attachment":            func(st *subject.SubjectState) { st.Delegation.BaseAttachmentID = "" },

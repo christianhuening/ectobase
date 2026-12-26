@@ -48,7 +48,7 @@ func (r records) delegations() []string {
 }
 
 // Held returns the attachments the fake publishes, and its blocks: the excluded
-// clients, and the fenced host addresses that no Unfence ended.
+// clients, and the fenced host addresses that no Unfence lifted.
 func (f *VolumeRuntime) Held() Held {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -60,7 +60,7 @@ func (f *VolumeRuntime) Held() Held {
 	}
 	for volume, fences := range f.fenced.standing {
 		for a := range fences {
-			h.Blocks = append(h.Blocks, fmt.Sprintf("address %s at volume %s up to epoch %d", a.addr, volume, a.upTo))
+			h.Blocks = append(h.Blocks, fmt.Sprintf("address %s at volume %s up to epoch %d", a.addr, volume, a.by.upTo))
 		}
 	}
 	slices.Sort(h.Blocks)

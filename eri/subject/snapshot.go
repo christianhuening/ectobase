@@ -60,9 +60,9 @@ type HolderState struct {
 
 // SubjectStateVersion is the newest SubjectState schema. Restore rejects a
 // higher version: it may carry state this code would drop. Version 2 added
-// Delegation, version 3 Writers, version 4 a holder's Doubt, and version 5 Prepared;
-// a state is written as the lowest version that has what is in it.
-const SubjectStateVersion = 5
+// Delegation, version 3 Writers, version 4 a holder's Doubt, version 5 Prepared, and
+// version 6 LiftedUpTo; a state is written as the lowest version that has what is in it.
+const SubjectStateVersion = 6
 
 // DelegationState is a subject's last delegation (core.Delegation). In a record
 // that only an EndedDelegation made, CellUID, BaseEpoch, BaseAttachmentID and
@@ -107,6 +107,10 @@ type SubjectState struct {
 	TargetID string `json:"targetID,omitempty"`
 	// FencedUpTo is the fence watermark.
 	FencedUpTo int64 `json:"fencedUpTo,omitempty"`
+	// LiftedUpTo is the highest epoch up to which a Fence was lifted (Record.Unfence),
+	// never above FencedUpTo. It says nothing about who may hold the subject, only that
+	// no Fence up to it cuts anybody off any more.
+	LiftedUpTo int64 `json:"liftedUpTo,omitempty"`
 	// Holders are the registered holders by id.
 	Holders map[string]HolderState `json:"holders,omitempty"`
 	// ReleasedIDs are the tombstoned holder ids, sorted.
@@ -167,6 +171,9 @@ func (t *Tracker) Snapshot(subject string) (SubjectState, bool) {
 		p := *s.prepared
 		out.Version, out.Prepared = 5, &p
 	}
+	if s.liftedUpTo > 0 {
+		out.Version, out.LiftedUpTo = 6, s.liftedUpTo
+	}
 	return out, true
 }
 
@@ -200,6 +207,7 @@ func (t *Tracker) restore(subject string, st SubjectState) error {
 		target:          st.Target,
 		targetID:        st.TargetID,
 		fencedUpTo:      st.FencedUpTo,
+		liftedUpTo:      st.LiftedUpTo,
 		holders:         make(map[string]holder, len(st.Holders)),
 		releasedIDs:     make(map[string]struct{}, len(st.ReleasedIDs)),
 		releasedTargets: make(map[int64]struct{}, len(st.ReleasedTargets)),
@@ -239,6 +247,9 @@ func (st SubjectState) validate() error {
 	}
 	if st.Active < 0 || st.Target < 0 || st.FencedUpTo < 0 {
 		return errors.New("negative epoch")
+	}
+	if st.LiftedUpTo < 0 || st.LiftedUpTo > st.FencedUpTo {
+		return fmt.Errorf("a Fence up to epoch %d was lifted, but epochs are fenced up to %d only", st.LiftedUpTo, st.FencedUpTo)
 	}
 	released := make(map[string]bool, len(st.ReleasedIDs))
 	for _, id := range st.ReleasedIDs {
@@ -302,6 +313,9 @@ func (st SubjectState) validate() error {
 }
 
 func (st SubjectState) validateWriters() error {
+	if st.LiftedUpTo > 0 && st.Version < 6 {
+		return fmt.Errorf("a lifted Fence in state version %d", st.Version)
+	}
 	if len(st.Writers) > 0 && st.Version < 3 {
 		return fmt.Errorf("writers in state version %d", st.Version)
 	}

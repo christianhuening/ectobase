@@ -55,7 +55,9 @@ type (
 	}
 	// UnfenceRequest is an Unfence.
 	UnfenceRequest interface {
-		GetDelegation() *corev1alpha1.DelegationRef
+		FenceRequest
+		GetHostLetGo() bool
+		GetForced() bool
 	}
 )
 
@@ -749,8 +751,9 @@ func validEnds(ref *corev1alpha1.DelegationRef, ends *corev1alpha1.EndedDelegati
 // Central's, at or above the end of the active delegation, ends it, and from the
 // base epoch of a prepared one on also that, with the targets under it.
 //
-// If fenced is false, the answer is OK and nothing changes: the backend does
-// nothing with the request's host_addresses either.
+// If fenced is false, the answer is OK and nothing changes: the backend cuts off
+// nobody, and does nothing with the request's host_addresses either. So it is for a
+// late Fence up to an epoch at or below one that Unfence lifted.
 func (r *Record) Fence(req FenceRequest) (fenced bool, err error) {
 	ref, ends, upTo := req.GetDelegation(), req.GetEndsDelegation(), req.GetUpToEpoch()
 	if err := validEnds(ref, ends); err != nil {
@@ -770,6 +773,9 @@ func (r *Record) Fence(req FenceRequest) (fenced bool, err error) {
 		if upTo >= d.UpToEpoch {
 			return false, eristatus.DelegatedRangeExceeded(d.UpToEpoch, "subject %s is delegated up to epoch %d, which only central fences; a Fence up to %d rejected", r.name, d.UpToEpoch, upTo)
 		}
+		if r.lifted(upTo) {
+			return false, nil
+		}
 		return true, r.t.Fence(r.name, upTo)
 	}
 	if ends.GetUpToEpoch() > upTo {
@@ -778,6 +784,9 @@ func (r *Record) Fence(req FenceRequest) (fenced bool, err error) {
 	d := r.delegation()
 	if d.active() && upTo >= d.BaseEpoch && upTo < d.UpToEpoch {
 		return false, eristatus.DelegatedRangeNotCovered(d.UpToEpoch, "subject %s is delegated up to epoch %d; a Fence up to %d ends short of it", r.name, d.UpToEpoch, upTo)
+	}
+	if r.lifted(upTo) {
+		return false, nil
 	}
 	if err := r.t.Fence(r.name, upTo); err != nil {
 		return false, err
@@ -789,21 +798,73 @@ func (r *Record) Fence(req FenceRequest) (fenced bool, err error) {
 	return true, nil
 }
 
-// Unfence answers which address fences req ends: those that Fences above epoch
-// above set. For central that is every one. It lowers no watermark.
-func (r *Record) Unfence(req UnfenceRequest) (above int64, err error) {
-	ref := req.GetDelegation()
+// lifted reports whether a Fence up to upTo is a late one: Unfence lifted one at or
+// above it.
+func (r *Record) lifted(upTo int64) bool {
+	s := r.t.lookup(r.name)
+	return s != nil && upTo <= s.liftedUpTo
+}
+
+// Unfence judges req, and notes in the record that the Fence it is about is lifted, if
+// req has that done (host_let_go, forced): from then on Fence reports a repeat of it as
+// changing nothing, so nothing puts the block back that the backend takes away. The
+// backend stores the record before it takes it away. A forced one fences the epochs
+// first, as Fence does, so that they are over also if the Fence never came.
+//
+// One number is enough for that, for the whole subject: a holder comes only once all
+// before it are released or fenced. So a Fence was OK before one above it could be made,
+// and no Fence at or below the number has anything left to do.
+//
+// A call about an epoch that the caller cannot have fenced, or whose Fence would be
+// refused now, notes nothing: of a cell that has no right to the subject any more, say.
+// It is no error. Which blocks are the caller's is on the backend's record, not on this one.
+//
+// If fenced is false, the caller's Fence did not reach that epoch yet, and nothing
+// changed: the backend answers STANDS.
+func (r *Record) Unfence(req UnfenceRequest) (fenced bool, err error) {
+	upTo := req.GetUpToEpoch()
+	if upTo < 1 {
+		return false, status.Error(codes.InvalidArgument, "Unfence needs an up_to_epoch")
+	}
+	if err := validEnds(req.GetDelegation(), req.GetEndsDelegation()); err != nil {
+		return false, err
+	}
+	if req.GetForced() {
+		// Without a right to the subject the cell has no epoch to end: whoever has it
+		// now, or ended the delegation, did.
+		if _, err := r.Fence(req); err != nil && !overForCell(req, err) {
+			return false, err
+		}
+	}
+	if !r.fences(req) {
+		return true, nil
+	}
+	s := r.t.lookup(r.name)
+	if s == nil || s.fencedUpTo < upTo {
+		return false, nil
+	}
+	if req.GetForced() || req.GetHostLetGo() {
+		s.liftedUpTo = max(s.liftedUpTo, upTo)
+	}
+	return true, nil
+}
+
+// fences reports whether a Fence like req would be the caller's to make: a cell's in the
+// range of its active delegation, central's outside of that or up to its end.
+func (r *Record) fences(req FenceRequest) bool {
+	ref, upTo := req.GetDelegation(), req.GetUpToEpoch()
 	if ref == nil {
-		return 0, nil
+		d := r.delegation()
+		return !d.active() || upTo < d.BaseEpoch || upTo >= d.UpToEpoch
 	}
 	d, err := r.delegated(ref)
-	if err != nil {
-		return 0, err
-	}
-	if r.takesOver(ref) {
-		return 0, r.delegatedToAnother()
-	}
-	return d.BaseEpoch, nil
+	return err == nil && !r.takesOver(ref) && upTo > d.BaseEpoch && upTo < d.UpToEpoch
+}
+
+// overForCell reports whether err refuses a cell's call because its delegation is over.
+func overForCell(req FenceRequest, err error) bool {
+	reason := eristatus.Reason(err)
+	return req.GetDelegation() != nil && (reason == eristatus.ReasonDelegationEnded || reason == eristatus.ReasonDelegatedToAnother)
 }
 
 // Delete checks that the subject may go for good, with its record

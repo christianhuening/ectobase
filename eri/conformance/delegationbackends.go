@@ -93,9 +93,10 @@ func (v delegatedVolume) verbs(c volumeruntimev1alpha1.VolumeRuntimeClient) dele
 				HostExclusionRequired: f.exclusion, Delegation: f.cell, EndsDelegation: f.ends})
 			return err
 		},
-		unfence: func(ctx context.Context, cell *corev1alpha1.DelegationRef) error {
-			_, err := c.Unfence(ctx, &volumeruntimev1alpha1.UnfenceRequest{VolumeId: v.id, Delegation: cell})
-			return err
+		unfence: func(ctx context.Context, u unfenceCall) (volumeruntimev1alpha1.FenceBlock, error) {
+			resp, err := c.Unfence(ctx, &volumeruntimev1alpha1.UnfenceRequest{VolumeId: v.id, UpToEpoch: u.upTo, HostLetGo: u.letGo, Forced: u.forced,
+				Delegation: u.cell, EndsDelegation: u.ends})
+			return resp.GetBlock(), err
 		},
 		assess: func(ctx context.Context, cell string, hosts ...*corev1alpha1.HostTarget) ([]*corev1alpha1.HostReadiness, error) {
 			resp, err := c.AssessHosts(ctx, &volumeruntimev1alpha1.AssessHostsRequest{CellUid: cell, Hosts: hosts})
@@ -254,6 +255,26 @@ func (s volumeDelegation) rows(t *testing.T) {
 				expectOK(t, deleteVolume(t, v.id), "DeleteVolume once the base grant is released (idempotent)")
 			}
 			expectCode(t, sub.tryGive(d), codes.NotFound, "the Delegate delayed past DeleteVolume")
+		})
+
+		t.Run("DeleteVolume ends what stands of the volume's Fences", func(t *testing.T) {
+			sub, v, h := suite.subject(t), volume, testHost()
+			d := sub.give(newDelegation(delegatedBase, delegatedEnd))
+			holder := at(d, 11).on(h)
+			sub.serves(holder, "of the cell")
+			fence := fenceCall{upTo: 11, cell: ref(d), addresses: h.GetAddresses(), exclusion: true}
+			sub.mustFence(fence)
+			sub.mustRelease(holder)
+			sub.mustRelease(baseRelease(d))
+			sub.expectServed(h, s.f.NoAddressFencing, "before DeleteVolume")
+			expectOK(t, deleteVolume(t, v.id), "DeleteVolume with a Fence that is not lifted")
+			sub.expectServed(h, true, "after DeleteVolume")
+			for what, u := range map[string]unfenceCall{"that asks": {}, "after the host let go": {letGo: true}, "that is forced": {forced: true}} {
+				u.upTo, u.cell = fence.upTo, fence.cell
+				sub.expectBlock(u, blockLifted, what+" of a volume that is gone")
+			}
+			expectCode(t, sub.delegable.fence(t.Context(), fence), codes.NotFound, "a late Fence of a volume that is gone")
+			sub.expectServed(h, true, "after a late Fence of a volume that is gone")
 		})
 
 		t.Run("a cell's Publish again with another read_only is CONFLICT, and the first stays", func(t *testing.T) {

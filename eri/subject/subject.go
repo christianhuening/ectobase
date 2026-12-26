@@ -127,7 +127,9 @@ type state struct {
 	active, target     int64
 	activeID, targetID string
 	fencedUpTo         int64
-	holders            map[string]holder
+	// liftedUpTo is SubjectState.LiftedUpTo.
+	liftedUpTo int64
+	holders    map[string]holder
 	// releasedIDs are tombstones of released holders: they can never be
 	// acquired again (ERI spec §7.5).
 	releasedIDs map[string]struct{}

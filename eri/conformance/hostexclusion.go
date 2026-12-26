@@ -4,7 +4,6 @@
 package conformance
 
 import (
-	"context"
 	"testing"
 
 	"github.com/ectobase/ectobase/eri/eristatus"
@@ -32,9 +31,7 @@ func excludable(t *testing.T, s delegationSuite, excludes bool) *delegated {
 	if s.noAddressFences && !excludes {
 		t.Skip("the backend does not fence by address")
 	}
-	sub := s.subject(t)
-	cleanup(t, s.tm, func(ctx context.Context) error { return sub.unfence(ctx, nil) })
-	return sub
+	return s.subject(t)
 }
 
 // exclusionRow checks FenceRequest.host_exclusion_required on the holder lose
@@ -58,7 +55,6 @@ func exclusionRow(t *testing.T, s delegationSuite, excludes bool, which string, 
 				t.Skip("the backend does not fence by address")
 			}
 			sub := s.subject(t)
-			cleanup(t, s.tm, func(ctx context.Context) error { return sub.unfence(ctx, nil) })
 			h := testHost()
 			l := lose(sub, h)
 			lost := l.fence

@@ -164,7 +164,7 @@ func VolumeRuntime(t *testing.T, f VolumeRuntimeFixture) {
 		cleanup(t, tm, func(ctx context.Context) error {
 			return errors.Join(
 				errOf(c.Fence(ctx, &volumeruntimev1alpha1.FenceRequest{VolumeId: id, UpToEpoch: d.GetUpToEpoch(), Reason: "conformance", EndsDelegation: ended(d)})),
-				errOf(c.Unfence(ctx, &volumeruntimev1alpha1.UnfenceRequest{VolumeId: id})),
+				errOf(c.Unfence(ctx, &volumeruntimev1alpha1.UnfenceRequest{VolumeId: id, UpToEpoch: d.GetUpToEpoch(), Forced: true, EndsDelegation: ended(d)})),
 				errOf(c.Unpublish(ctx, &volumeruntimev1alpha1.UnpublishRequest{AttachmentId: d.GetBaseAttachmentId(), VolumeId: id, Epoch: d.GetBaseEpoch(), EndsDelegation: ended(d)})))
 		})
 		_, err = c.Delegate(t.Context(), &volumeruntimev1alpha1.DelegateRequest{VolumeId: id, Delegation: d})
