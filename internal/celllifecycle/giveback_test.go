@@ -143,7 +143,7 @@ func TestARestoredCellGivesNothingBack(t *testing.T) {
 // the give-back. The execution stays, and so does the Machine.
 func TestAPlaceFoundAfterAllIsTaken(t *testing.T) {
 	r := reconciler(assignment(6), base(), unplaced(runtimev1alpha1.ReasonNoFit), executionGrant(6, "base"), host(false))
-	c, once := r.Client.(client.WithWatch), false
+	c, once := r.APIReader.(client.WithWatch), false
 	r.Client = interceptor.NewClient(c, interceptor.Funcs{Delete: func(ctx context.Context, c client.WithWatch, obj client.Object, o ...client.DeleteOption) error {
 		opts := &client.DeleteOptions{}
 		opts.ApplyOptions(o)

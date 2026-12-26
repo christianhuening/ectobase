@@ -109,6 +109,9 @@ func (r *Reconciler) SetupWithManager(mgr ctrl.Manager) error {
 	if r.Connected == nil {
 		r.Connected = r.reachesCentral
 	}
+	if err := addIndexes(mgr.GetFieldIndexer()); err != nil {
+		return err
+	}
 	var rec reconcile.Reconciler = r
 	if r.Tracker != nil {
 		rec = progress.Wrap(r, r.Tracker, time.Now)
@@ -176,15 +179,13 @@ var hostLoss = predicate.Funcs{
 // assignments are all of the cell's.
 func (r *Reconciler) assignments(ctx context.Context, _ client.Object) []reconcile.Request {
 	list := &runtimev1alpha1.MachineInstanceList{}
-	if err := r.List(ctx, list); err != nil {
+	if err := r.List(ctx, list, byRole.Is(string(runtimev1alpha1.RoleAssignment))); err != nil {
 		ctrl.LoggerFrom(ctx).Error(err, "listing the assignments for a host")
 		return nil
 	}
 	var out []reconcile.Request
 	for i := range list.Items {
-		if inst := &list.Items[i]; inst.Spec.Role == runtimev1alpha1.RoleAssignment {
-			out = append(out, reconcile.Request{NamespacedName: client.ObjectKeyFromObject(inst)})
-		}
+		out = append(out, reconcile.Request{NamespacedName: client.ObjectKeyFromObject(&list.Items[i])})
 	}
 	return out
 }

@@ -28,6 +28,7 @@ import (
 	runtimev1alpha1 "github.com/ectobase/ectobase/api/runtime/v1alpha1"
 	storagev1alpha1 "github.com/ectobase/ectobase/api/storage/v1alpha1"
 	"github.com/ectobase/ectobase/internal/controllers/lifecycle"
+	"github.com/ectobase/ectobase/internal/index/indextest"
 )
 
 // The controller's decisions on objects made up here. The admission, and the
@@ -102,7 +103,7 @@ func reconciler(objs ...client.Object) *Reconciler {
 			obj.SetCreationTimestamp(metav1.Now()) // as an API server does
 			return c.Create(ctx, obj, o...)
 		}}).Build()
-	return &Reconciler{Client: c, APIReader: c, Brake: func(context.Context) (string, error) { return "", nil },
+	return &Reconciler{Client: indextest.Client(c, Indexes...), APIReader: c, Brake: func(context.Context) (string, error) { return "", nil },
 		Connected: func(context.Context) (bool, error) { return true, nil }}
 }
 
@@ -546,7 +547,7 @@ func TestAVolumeIsBoundOnlyOnceItsHostHoldsIt(t *testing.T) {
 				tc.x(x)
 			}
 			r := reconciler(assignment(6), base(), x, g, host(false))
-			host := r.Client
+			host := r.APIReader
 			r.Client = interceptor.NewClient(host.(client.WithWatch), interceptor.Funcs{
 				SubResourceUpdate: func(ctx context.Context, c client.Client, sub string, obj client.Object, opts ...client.SubResourceUpdateOption) error {
 					if _, ok := obj.(*runtimev1alpha1.VolumeAttachment); ok && tc.meanwhile != nil {
@@ -762,7 +763,7 @@ func TestAnEndReadsAgainAfterARefusedWrite(t *testing.T) {
 	if err := r.Delete(context.Background(), x); err != nil {
 		t.Fatal(err)
 	}
-	r.Client = interceptor.NewClient(r.Client.(client.WithWatch), interceptor.Funcs{Create: func(_ context.Context, _ client.WithWatch, obj client.Object, _ ...client.CreateOption) error {
+	r.Client = interceptor.NewClient(r.APIReader.(client.WithWatch), interceptor.Funcs{Create: func(_ context.Context, _ client.WithWatch, obj client.Object, _ ...client.CreateOption) error {
 		return apierrors.NewAlreadyExists(schema.GroupResource{}, obj.GetName())
 	}})
 	a, res := pass(t, r)

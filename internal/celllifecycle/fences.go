@@ -22,6 +22,7 @@ import (
 	"github.com/ectobase/ectobase/internal/binding"
 	"github.com/ectobase/ectobase/internal/controllers/lifecycle"
 	"github.com/ectobase/ectobase/internal/hosteligibility"
+	"github.com/ectobase/ectobase/internal/index"
 )
 
 // endFences takes the Fences of the cell to their end (lifecycle.EndFence). The epochs stay
@@ -142,7 +143,7 @@ func (s *state) heldOf(f *runtimev1alpha1.Fence) []string {
 func (r *Reconciler) ofHost(ctx context.Context, host client.Object) []reconcile.Request {
 	out := r.assignments(ctx, host)
 	fences := &runtimev1alpha1.FenceList{}
-	if err := r.List(ctx, fences, client.MatchingLabels{runtimev1alpha1.LabelHost: host.GetName()}); err != nil {
+	if err := r.List(ctx, fences, index.Host.Is(host.GetName())); err != nil {
 		ctrl.LoggerFrom(ctx).Error(err, "listing the fences for a host")
 		return out
 	}
