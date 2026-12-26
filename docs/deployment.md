@@ -632,19 +632,28 @@ central is away. How the old epoch ends depends on its host alone:
 - **The host is alive** (the VM terminated for good, a backend answered with
   another binding or a later epoch, or the host is drained): the cell releases
   the epoch. It deletes the execution and its grants, and the next execution
-  starts once the host let go of all of it. Nothing is cut off, and no time ends
-  the wait. The release is final from the moment `status.execution.release` is
-  set on the copy.
+  starts once the host let go of all of it. The release is final from the moment
+  `status.execution.release` is set on the copy.
+- **The host is alive, and has not let go within `--release-timeout`** (10 minutes
+  unless you set it): the cell cuts that epoch off (a Fence with the reason
+  `ReleaseUnsure`), and the next execution starts once that is `Complete`. The time counts
+  from when the host was told to let go of the last thing, which is after the guest had
+  its time to stop. It counts anew when the cell controller manager starts. A
+  storage backend that can only cut off whole hosts, by their addresses, cannot tell
+  whether this one still writes. The Machine then waits until the host lets go after all,
+  or an operator confirms that it is off.
 - **The host is alive, and let go of a volume without knowing whether every write
   arrived**: the cell cuts that epoch off (a Fence with the reason
   `ReleaseUnsure`), and the VM starts from its volumes. The cell's API accepts that only
   if the storage provider has recorded the host's word on a grant of exactly that epoch,
-  or if the guest of that epoch has left for another cell.
+  if the guest of that epoch has left for another cell, or if the host was told to let go:
+  the execution of that epoch is being deleted, or is gone and every volume of the epoch
+  that is left is being deleted.
 - **The host is alive, the guest left it live, and it says nothing of a volume**: it is cut
   off 5 seconds later, as the guest stands still. Inside a cell the provider does that at the
   target's request, and the cell neither makes a Fence nor waits. If the guest went to
-  another cell, the source's cell makes the Fence (`ReleaseUnsure`). It waits without
-  a limit for an interface.
+  another cell, the source's cell makes the Fence (`ReleaseUnsure`). For an interface the
+  host has `--release-timeout`.
 - **The host is Lost**, also while it still has to let go of a released epoch:
   the storage and network backends cut the old epoch off (the cell's Fence with the
   reason `HostLost`), and the next execution starts then.
@@ -661,7 +670,7 @@ in the condition `LocalRecovery=False`, in the cell and in central:
 | `CentralUnavailable` | the Machine does not run, no healthy host of the cell has room for it, and the cell cannot reach central. The cell starts it as soon as a host has room, or gives it back once central is reached. The message has the cell scheduler's reasons |
 | `NoPlaceInCell` | no other host of the cell takes the Machine, which is to leave a drained host. Its VM runs on, and the cell tries again. The message has the cell scheduler's reasons, or says that most of the cell's hosts are lost |
 | `Stopping` | the guest, on a host that is drained, has not stopped yet |
-| `Releasing` | the host has not let go yet of what the message names |
+| `Releasing` | the host has not let go yet of what the message names. The message says when the cell cuts it off by itself |
 | `InUse` | a backend still has another holder of the volume or interface, which neither let go nor was cut off |
 | `DelegationEnded` | an operator, who orders the Machine's recovery: a backend has ended the cell's right to a volume or interface, and central knows nothing of that |
 | `WaitingForFence` | the enforcers in the message have not cut the old epoch off yet |
@@ -830,6 +839,7 @@ the chart sets `--cell-kubeconfig`):
 | `--leader-election-namespace` | `ectobase-election` | must stay `ectobase-election` |
 | `--progress-stall-bound` | `2m` | how long one reconcile may run before the progress Lease stops being renewed |
 | `--drain-concurrency` | `1` | controller manager only: how many delegated Machines of the cell leave a drained host at once. The drained hosts of a cell share it |
+| `--release-timeout` | `10m` | controller manager only: how long a host that is alive may take to let go of a VM that is over there. Then the cell cuts that VM off by itself, and its last writes may be missing. A storage outage counts too, so set it to more than the outages that you expect. `0`: no limit |
 | `--cell-api-qps`, `--cell-api-burst` | scheduler `100`, `200`; controller manager `50`, `100` | the client-side rate limit of the process's cell-apiserver clients; a placement costs the scheduler about 8 requests |
 | `--metrics-bind-address`, `--health-probe-bind-address` | `:8080`, `:8081` | |
 

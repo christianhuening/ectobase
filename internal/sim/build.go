@@ -38,6 +38,7 @@ import (
 	"github.com/ectobase/ectobase/internal/celljoin"
 	"github.com/ectobase/ectobase/internal/controllers/cell"
 	"github.com/ectobase/ectobase/internal/harness"
+	"github.com/ectobase/ectobase/internal/hostwatch"
 	"github.com/ectobase/ectobase/internal/sim/wire"
 	"github.com/ectobase/ectobase/internal/testenv"
 	"github.com/ectobase/ectobase/internal/testnetwork"
@@ -184,6 +185,8 @@ func (b *builder) startControllers(ctx context.Context) {
 		f.NeedStatements(b.signing.Roots)
 		if b.BlockByAddress {
 			f.BlockByAddress()
+		} else {
+			f.ExcludeWithoutAddresses()
 		}
 	})
 	b.env.providers[wire.VolumePool], b.env.backends[wire.VolumePool] = b.storage, b.storage.Backend
@@ -276,6 +279,7 @@ func (b *builder) startCell(ctx context.Context, name string, index int) *simula
 	link := &testenv.Link{}
 	b.env.links[name], b.env.simulated[name] = link, c
 	bc := broker.Config{Cell: name, Credential: b.join(ctx, cc, link)}
+	releaseTimeout := hostwatch.DefaultReleaseTimeout
 	if b.fast() {
 		spec := testenv.DefaultCellConfiguration()
 		spec.HostGracePeriod.Duration = 2 * time.Second
@@ -283,6 +287,7 @@ func (b *builder) startCell(ctx context.Context, name string, index int) *simula
 		testenv.SetCellConfiguration(ctx, c.client, spec)
 		bc.HeartbeatDuration, bc.ContactDuration, bc.Health = 12*time.Second, 6*time.Second, broker.Cadence{Interval: 2 * time.Second}
 		bc.TrustPatience = 30 * time.Second
+		releaseTimeout = wire.FastReleaseTimeout
 	} else {
 		bc.HeartbeatDuration, bc.ContactDuration = broker.DefaultHeartbeatDuration, broker.DefaultContactDuration
 		bc.Health = broker.Cadence{Interval: broker.DefaultHealthInterval, Jitter: broker.DefaultHealthJitter}
@@ -290,7 +295,7 @@ func (b *builder) startCell(ctx context.Context, name string, index int) *simula
 		bc.TrustInterval = broker.DefaultTrustInterval
 	}
 	harness.DeferCleanup(testenv.StartBroker(c.env, b.scheme, bc))
-	harness.DeferCleanup(testenv.StartCellControllers(c.env, b.scheme))
+	harness.DeferCleanup(testenv.StartCellControllersWith(c.env, b.scheme, testenv.CellProcessOptions{ReleaseTimeout: releaseTimeout}))
 	return c
 }
 

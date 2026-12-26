@@ -101,21 +101,31 @@ func TestOursToFence(t *testing.T) {
 	}
 }
 
-// TestExclusionOpen: one word of an operator is enough, for the Fence or for the cell.
+// TestExclusionOpen: one word of an operator is enough, for the Fence or for the cell. A
+// host that was only slow to let go vouches for itself, by the word about the present Fence.
 func TestExclusionOpen(t *testing.T) {
 	confirmed := map[string]string{runtimev1alpha1.AnnotationHostExclusionConfirmed: "powered off"}
 	for name, tc := range map[string]struct {
 		annotations map[string]string
 		spec        runtimev1alpha1.FenceSpec
+		letGoAt     int64
 		want        bool
 	}{
-		"not required":             {},
-		"required":                 {spec: runtimev1alpha1.FenceSpec{HostExclusionRequired: true}, want: true},
-		"confirmed on the Fence":   {annotations: confirmed, spec: runtimev1alpha1.FenceSpec{HostExclusionRequired: true}},
-		"confirmed without a word": {annotations: map[string]string{runtimev1alpha1.AnnotationHostExclusionConfirmed: " "}, spec: runtimev1alpha1.FenceSpec{HostExclusionRequired: true}, want: true},
-		"confirmed for the cell":   {spec: runtimev1alpha1.FenceSpec{HostExclusionRequired: true, CellLost: true}},
+		"the slow host let go":         {spec: runtimev1alpha1.FenceSpec{Reason: runtimev1alpha1.FenceReasonReleaseUnsure, HostExclusionRequired: true}, letGoAt: 2},
+		"it has not":                   {spec: runtimev1alpha1.FenceSpec{Reason: runtimev1alpha1.FenceReasonReleaseUnsure, HostExclusionRequired: true}, want: true},
+		"it let go of an earlier spec": {spec: runtimev1alpha1.FenceSpec{Reason: runtimev1alpha1.FenceReasonReleaseUnsure, HostExclusionRequired: true}, letGoAt: 1, want: true},
+		"the lost host is back":        {spec: runtimev1alpha1.FenceSpec{Reason: runtimev1alpha1.FenceReasonHostLost, HostExclusionRequired: true}, letGoAt: 2, want: true},
+		"not required":                 {},
+		"required":                     {spec: runtimev1alpha1.FenceSpec{HostExclusionRequired: true}, want: true},
+		"confirmed on the Fence":       {annotations: confirmed, spec: runtimev1alpha1.FenceSpec{HostExclusionRequired: true}},
+		"confirmed without a word":     {annotations: map[string]string{runtimev1alpha1.AnnotationHostExclusionConfirmed: " "}, spec: runtimev1alpha1.FenceSpec{HostExclusionRequired: true}, want: true},
+		"confirmed for the cell":       {spec: runtimev1alpha1.FenceSpec{HostExclusionRequired: true, CellLost: true}},
 	} {
-		if got := cellconn.ExclusionOpen(&runtimev1alpha1.Fence{ObjectMeta: metav1.ObjectMeta{Annotations: tc.annotations}, Spec: tc.spec}); got != tc.want {
+		f := &runtimev1alpha1.Fence{ObjectMeta: metav1.ObjectMeta{Generation: 2, Annotations: tc.annotations}, Spec: tc.spec}
+		if tc.letGoAt > 0 {
+			f.Status.Conditions = []metav1.Condition{{Type: runtimev1alpha1.ConditionHostHealthy, Status: metav1.ConditionTrue, ObservedGeneration: tc.letGoAt}}
+		}
+		if got := cellconn.ExclusionOpen(f); got != tc.want {
 			t.Errorf("%s: open %v, want %v", name, got, tc.want)
 		}
 	}

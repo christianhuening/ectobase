@@ -718,13 +718,13 @@ func (r *Reconciler) complete(ctx context.Context, s *state, x *runtimev1alpha1.
 	}
 	missing := slices.ContainsFunc(entries(s.record()), func(e entry) bool { return s.grantOf(e) == nil && s.baseOf(e) != nil })
 	if left := s.unreleased(); !lost && !missing && !s.lastEpoch() {
-		silent, late := s.silent(left)
-		if s.unsure(left) || late {
+		until := r.patience(s, x, left)
+		if s.unsure(left) || expired(until) {
 			// The Machine goes to another cell or is deleted, and nothing comes after the host's word.
 			next, err = r.freeze(ctx, s, runtimev1alpha1.FenceReasonReleaseUnsure, host, notKnown)
 			return next, poll, err
 		}
-		poll = silent
+		poll = lookAgain(until)
 	}
 	if s.record().Release != nil || !missing {
 		return waits, poll, nil

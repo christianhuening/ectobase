@@ -600,6 +600,7 @@ spec:
             - "--lease-namespace=ectobase-system"
             - "--metrics-bind-address=:8080"
             - "--progress-stall-bound=2m"
+            - "--release-timeout=10m"
           ports:
             - name: probes
               containerPort: 8081

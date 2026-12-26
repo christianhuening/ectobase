@@ -19,6 +19,9 @@ import (
 	"github.com/ectobase/ectobase/internal/progress"
 )
 
+// DefaultReleaseTimeout is the default of the flag for Options.ReleaseTimeout.
+const DefaultReleaseTimeout = 10 * time.Minute
+
 // Options are what Assemble runs the cell controller manager with.
 type Options struct {
 	// LeaseNamespace holds the hosts' Leases.
@@ -37,6 +40,9 @@ type Options struct {
 	// DrainConcurrency is how many delegated Machines leave a drained host at once;
 	// zero means lifecycle.DefaultDrainConcurrency.
 	DrainConcurrency int
+	// ReleaseTimeout is how long a host that is alive may take to let go of an epoch
+	// that is over, before the cell cuts that off; zero means without a limit.
+	ReleaseTimeout time.Duration
 }
 
 // Assemble adds to mgr, the cell controller manager's manager on the cell
@@ -74,7 +80,7 @@ func Assemble(mgr ctrl.Manager, o Options) error {
 		return fmt.Errorf("setting up the hostwatch: %w", err)
 	}
 	if err := (&celllifecycle.Reconciler{Client: mgr.GetClient(), APIReader: o.APIReader, Tracker: renewer.Tracker,
-		Brake: watch.Brake, DrainConcurrency: o.DrainConcurrency}).SetupWithManager(mgr); err != nil {
+		Brake: watch.Brake, DrainConcurrency: o.DrainConcurrency, ReleaseTimeout: o.ReleaseTimeout}).SetupWithManager(mgr); err != nil {
 		return fmt.Errorf("setting up the lifecycle of delegated Machines: %w", err)
 	}
 	if err := (&scheduler.ProviderReconciler{

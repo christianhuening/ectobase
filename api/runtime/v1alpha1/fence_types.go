@@ -21,9 +21,9 @@ const (
 	// FenceReasonManual: an operator asked, by annotation.
 	FenceReasonManual FenceReason = "Manual"
 	// FenceReasonReleaseUnsure: the epoch was given up, and its host let go of a volume
-	// without knowing whether every write arrived. Or a live migration to another cell
-	// was given up, and nobody can say whether its guest left, or it has no target to go on
-	// in. That host is alive: only the epoch is cut off, not the host.
+	// without knowing whether every write arrived, or did not let go in time. Or a live
+	// migration to another cell was given up, and nobody can say whether its guest left, or
+	// it has no target to go on in. That host is alive: only the epoch is cut off, not the host.
 	FenceReasonReleaseUnsure FenceReason = "ReleaseUnsure"
 )
 
@@ -118,7 +118,9 @@ type FenceSpec struct {
 	HostAddresses []string `json:"hostAddresses,omitempty"`
 	// HostExclusionRequired is set when the host the epoch ran on is lost and
 	// nobody vouched for its exclusion (HostLost, and Manual for a lost host),
-	// whether or not an address of it is known. An enforcer that cannot tell
+	// whether or not an address of it is known. It is also set if the host is alive and did
+	// not let go in time (ReleaseUnsure); the wait then ends too once that host lets go
+	// (HostHealthy). An enforcer that cannot tell
 	// that the host is cut off then does not report Enforced, until an operator
 	// confirms the exclusion on the Fence (AnnotationHostExclusionConfirmed) or, with
 	// CellLost, did so for the cell. It is also set, and never taken back, once the

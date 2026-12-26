@@ -513,7 +513,8 @@ func TestFreezeOfAReleasedEpoch(t *testing.T) {
 
 // TestFreezeOfALivingHost: a cell cuts off an epoch whose host is alive only if a volume of
 // just that epoch has its storage provider's word on record that the host did not know
-// whether every write arrived, or if its guest left for another cell.
+// whether every write arrived, if its guest left for another cell, or if the host was told to
+// let go of all that it has.
 func TestFreezeOfALivingHost(t *testing.T) {
 	answer := func(g *runtimeapi.VolumeAttachment, status metav1.ConditionStatus, reason string) {
 		g.Status.Phase, g.Status.Conditions = "", []metav1.Condition{{Type: runtimev1alpha1.ConditionReady, Status: status, Reason: reason}}
@@ -543,6 +544,26 @@ func TestFreezeOfALivingHost(t *testing.T) {
 		"of another delegation": {func(_ *world, g *runtimeapi.VolumeAttachment) { g.Spec.AssignmentRef.UID = "c-old" }, refused},
 		"central's own grant":   {func(_ *world, g *runtimeapi.VolumeAttachment) { g.Spec.AssignmentRef = nil }, refused},
 		"of another Machine":    {func(_ *world, g *runtimeapi.VolumeAttachment) { g.Labels[runtimeapi.LabelMachineUID] = "m-other" }, refused},
+		"its host was told to let go, and has not": {func(w *world, g *runtimeapi.VolumeAttachment) {
+			deleted(w.instances["web.e6"])
+			answer(g, metav1.ConditionFalse, runtimev1alpha1.ReasonReleaseRequired)
+		}, ""},
+		"the same, and the VM is gone": {func(w *world, g *runtimeapi.VolumeAttachment) {
+			delete(w.instances, "web.e6")
+			g.Status.Conditions = nil
+		}, ""},
+		"the same, and only the VM is left": {func(w *world, _ *runtimeapi.VolumeAttachment) {
+			deleted(w.instances["web.e6"])
+			delete(w.volumes, "web.e6.disk")
+		}, ""},
+		"its host was told of the VM with all that it has": {func(w *world, g *runtimeapi.VolumeAttachment) {
+			deleted(w.instances["web.e6"])
+			g.DeletionTimestamp = nil
+		}, ""},
+		"its host was not told of the volume": {func(w *world, g *runtimeapi.VolumeAttachment) {
+			delete(w.instances, "web.e6")
+			g.DeletionTimestamp = nil
+		}, refused},
 	} {
 		w := runningWorld(nil)
 		g := w.volumes["web.e6.disk"]
@@ -579,6 +600,7 @@ func TestFenceOfALivingHost(t *testing.T) {
 		"of a running epoch":    {func(w *world, _ *runtimeapi.Fence) { w.instances["web.e5"].Status.Execution.FenceReason = "" }, "is not frozen"},
 		"frozen for a lost one": {func(w *world, _ *runtimeapi.Fence) { w.instances["web.e5"].Status.Execution = frozen(1) }, "the reason is the frozen one"},
 		"without its volume":    {func(_ *world, f *runtimeapi.Fence) { f.Spec.Volumes = nil }, "spec.volumes"},
+		"its VM may still run":  {func(_ *world, f *runtimeapi.Fence) { f.Spec.HostExclusionRequired = true }, ""},
 	} {
 		e := released(1)
 		e.FenceReason = runtimeapi.FenceReasonReleaseUnsure

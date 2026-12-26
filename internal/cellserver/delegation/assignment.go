@@ -337,18 +337,23 @@ func (p *Plugin) freeze(ctx context.Context, was *runtimeapi.InstanceExecution, 
 		return fmt.Errorf("status.execution.hostRef names the host for release and fenceReason: it must be %s", whose)
 	}
 	if cur.Status.Execution.FenceReason == runtimeapi.FenceReasonReleaseUnsure {
-		return p.unsure(ctx, was, cur)
+		return p.unsure(ctx, was, cur, inst)
 	}
 	return nil
 }
 
-// unsure: the cell cuts off an epoch whose host is alive only on the word that its
-// storage provider has on record: a volume of exactly that epoch was given back, and the
-// host did not know whether every write arrived. The cell cannot write that word itself
-// (see cellcontrollers). Or the guest of that epoch left for another cell, by the word of its
+// unsure: the cell cuts off an epoch whose host is alive in three cases. A volume of
+// exactly that epoch was given back, and the host did not know whether every write arrived:
+// that word is its storage provider's, and the cell cannot write it itself (see
+// cellcontrollers). Or the guest of that epoch left for another cell, by the word of its
 // host (see handover): it writes here no more, and does not go on there before that host let
-// go or is cut off. Validation has checked that the epoch was given up.
-func (p *Plugin) unsure(ctx context.Context, was *runtimeapi.InstanceExecution, asg *runtimeapi.MachineInstance) error {
+// go or is cut off. Or the host was told to let go of the epoch, and did not in time: its
+// execution inst is being deleted, with all that it names, or is gone, and every volume that
+// is left is being deleted. How long the host had is the controller's to say. Validation has
+// checked that the epoch was given up.
+func (p *Plugin) unsure(ctx context.Context, was *runtimeapi.InstanceExecution, asg, inst *runtimeapi.MachineInstance) error {
+	there := p.isExecutionOf(inst, asg)
+	held := there && inst.DeletionTimestamp.IsZero()
 	if h := was.Handover; h != nil && h.State == runtimeapi.HandoverLeft {
 		return nil
 	}
@@ -361,16 +366,26 @@ func (p *Plugin) unsure(ctx context.Context, was *runtimeapi.InstanceExecution, 
 	}
 	for i := range list {
 		g := volumeGrant(&list[i])
-		if g.ref == nil || string(g.ref.UID) != asg.Labels[runtimeapi.LabelCentralUID] || g.GetDeletionTimestamp().IsZero() {
+		if g.ref == nil || string(g.ref.UID) != asg.Labels[runtimeapi.LabelCentralUID] {
 			continue
 		}
 		v, ok := recordedVolume(was.Subjects, volumeUID(g))
+		if !ok || v.UpToEpoch != g.epoch || v.Pool != g.providerOf {
+			continue
+		}
+		if g.GetDeletionTimestamp().IsZero() {
+			held = held || !there
+			continue
+		}
 		c := meta.FindStatusCondition(list[i].Status.Conditions, runtimev1alpha1.ConditionReady)
-		if ok && v.UpToEpoch == g.epoch && v.Pool == g.providerOf && c != nil && c.Status == metav1.ConditionFalse && c.Reason == runtimev1alpha1.ReasonReleaseUnsure {
+		if c != nil && c.Status == metav1.ConditionFalse && c.Reason == runtimev1alpha1.ReasonReleaseUnsure {
 			return nil
 		}
 	}
-	return fmt.Errorf("epoch %d is not frozen for %s: no volume of it was given back by a host that did not know whether every write arrived", was.Epoch, runtimeapi.FenceReasonReleaseUnsure)
+	if !held {
+		return nil
+	}
+	return fmt.Errorf("epoch %d is not frozen for %s: no volume of it was given back by a host that did not know whether every write arrived, and its host was not told to let go of all that it has", was.Epoch, runtimeapi.FenceReasonReleaseUnsure)
 }
 
 // subjects: a subject is recorded only while the copy of the assignment's

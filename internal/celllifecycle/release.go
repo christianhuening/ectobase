@@ -23,8 +23,9 @@ import (
 
 // An epoch whose host is alive ends by its own host (M5 contracts, 13.15): it
 // is released, its execution and grants are deleted, the host lets go of them,
-// and the next epoch begins once nothing is left. Only a lost host is cut off, and an epoch
-// whose host let go of a volume without knowing whether every write arrived (unsure).
+// and the next epoch begins once nothing is left. Only a lost host is cut off, an epoch
+// whose host let go of a volume without knowing whether every write arrived (unsure), and
+// one whose host did not let go in time (overdue).
 
 // leaves is why the current epoch has to be left: reason, "" for nothing. host
 // is the one it had.
@@ -48,7 +49,7 @@ func (r *Reconciler) why(ctx context.Context, s *state, x *runtimev1alpha1.Machi
 		return leaves{reason: runtimev1alpha1.ExecutionHostLost, host: host}, nil
 	case x == nil:
 		return leaves{}, nil // created again first; its grants then are another's
-	case startsAnew(s, x):
+	case r.startsAnew(s, x):
 		return leaves{reason: runtimev1alpha1.ExecutionTerminated, host: host}, nil
 	case meta.IsStatusConditionTrue(x.Status.Conditions, runtimev1alpha1.ConditionRecoveryRequested):
 		switch lifecycle.RequestedReason(x) {
@@ -75,13 +76,29 @@ func terminated(x *runtimev1alpha1.MachineInstance) bool {
 	return meta.IsStatusConditionTrue(x.Status.Conditions, runtimev1alpha1.ConditionRecoveryRequested) && lifecycle.RequestedReason(x) == lifecycle.EndingTerminated
 }
 
-// startsAnew: x was powered off and its machine terminated, and it is to be on:
-// that machine never starts again, so the next epoch's does. The stop was asked
-// for, and is no failure to look at. One that is off
-// for a drain leaves as a migration.
-func startsAnew(s *state, x *runtimev1alpha1.MachineInstance) bool {
-	return s.asg.Spec.Power != runtimev1alpha1.PowerOff && x.Spec.Power == runtimev1alpha1.PowerOff &&
-		x.Status.State == runtimev1alpha1.InstanceStateTerminated && !drains(s, x)
+// startsAnew: x was powered off, and is to be on, but in the next epoch: its machine
+// terminated and never starts again, or a volume that was detached from it is stuck. The stop
+// was asked for, and is no failure to look at. One that is off for a drain leaves as a
+// migration.
+func (r *Reconciler) startsAnew(s *state, x *runtimev1alpha1.MachineInstance) bool {
+	if s.asg.Spec.Power == runtimev1alpha1.PowerOff || x.Spec.Power != runtimev1alpha1.PowerOff || drains(s, x) {
+		return false
+	}
+	return x.Status.State == runtimev1alpha1.InstanceStateTerminated ||
+		x.Status.State == runtimev1alpha1.InstanceStateStopped && r.stuck(s)
+}
+
+// stuck: the Machine gave up a volume or an interface of this epoch, and only the end of the
+// epoch frees it: its host does not know whether every write arrived, or did not let go in
+// time. While the guest runs that costs it nothing, and nobody ends the epoch for it.
+func (r *Reconciler) stuck(s *state) bool {
+	var given []*grant
+	for _, e := range entries(s.record()) {
+		if g := s.grantOf(e); g != nil && !g.released() && g.deleting() && !s.wanted(e) {
+			given = append(given, g)
+		}
+	}
+	return slices.ContainsFunc(given, (*grant).unsure) || expired(r.overdue(s, nil, given))
 }
 
 // leave ends the epoch as l says, or says what it waits for: the return of hosts.
@@ -157,12 +174,11 @@ func (r *Reconciler) crossed(ctx context.Context, s *state) (outcome, error) {
 
 // released goes on with a released epoch: its execution and grants are deleted,
 // and the next epoch begins once nothing is left of them, or the Machine is central's if it
-// left the cell or was given back. Nothing but that ends
-// the wait, and no time does, except for the source of a live migration to another cell,
-// where the guest stands still (see silent). A host that is lost before it let go is cut
+// left the cell or was given back. A host that is lost before it let go is cut
 // off as in a recovery, with the brake (see lose). So is an epoch whose host does not know
 // whether every write arrived (see unsure): it says nothing more, however long somebody
-// waits.
+// waits. And so is one whose host does not let go in time (see patience). Time only starts
+// that Fence: the next epoch begins once it is Complete.
 func (r *Reconciler) released(ctx context.Context, s *state) (outcome, error) {
 	e, x := s.record(), s.current()
 	left := s.unreleased()
@@ -194,8 +210,8 @@ func (r *Reconciler) released(ctx context.Context, s *state) (outcome, error) {
 		}
 		return next, err
 	}
-	silent, late := s.silent(left)
-	if (s.unsure(left) || late) && !s.lastEpoch() {
+	until := r.patience(s, x, left)
+	if (s.unsure(left) || expired(until)) && !s.lastEpoch() {
 		return r.freeze(ctx, s, runtimev1alpha1.FenceReasonReleaseUnsure, host, notKnown)
 	}
 	if x != nil && x.DeletionTimestamp.IsZero() {
@@ -208,31 +224,107 @@ func (r *Reconciler) released(ctx context.Context, s *state) (outcome, error) {
 			return done(r.delete(ctx, g.Object), "deleting the grant "+g.GetName())
 		}
 	}
-	next, err := r.write(ctx, s, s.kept(), waiting(runtimev1alpha1.ReasonReleasing, "epoch %d has ended (%s); %s", e.Epoch, e.Release.Reason, s.waitsFor(x, left)))
+	says := s.waitsFor(x, left)
+	if !until.IsZero() && !s.lastEpoch() {
+		says += fmt.Sprintf(". If nothing changes, the cell cuts it off by itself at %s", until.UTC().Format(time.RFC3339))
+	}
+	next, err := r.write(ctx, s, s.kept(), waiting(runtimev1alpha1.ReasonReleasing, "epoch %d has ended (%s); %s", e.Epoch, e.Release.Reason, says))
 	if next == waits {
-		next.after = silent
+		next.after = lookAgain(until)
 	}
 	return next, err
 }
 
+// patience is until when the host may take to let go of what is left of an epoch that is
+// over, its execution x (nil if it is gone) and the grants left. After that the epoch is cut
+// off (see expired). It is zero if nothing limits the wait.
+func (r *Reconciler) patience(s *state, x *runtimev1alpha1.MachineInstance, left []*grant) time.Time {
+	if until := s.silent(left); !until.IsZero() {
+		return until
+	}
+	return r.overdue(s, x, left)
+}
+
+// expired: until was a limit, and it is over.
+func expired(until time.Time) bool { return !until.IsZero() && !time.Now().Before(until) }
+
+// lookAgain is how long it is until then, 0 without a limit.
+func lookAgain(until time.Time) time.Duration {
+	if until.IsZero() {
+		return 0
+	}
+	return max(time.Until(until), time.Millisecond)
+}
+
 // silent: the guest left for another cell and stands still there, and its old host was told
-// to let go of the volumes left, but did not. It is cut off once it is late, as a source in
-// this cell is (see lifecycle.HandoverDeadline). Until then, rest is the time that it has;
-// 0 if nothing limits the wait.
-func (s *state) silent(left []*grant) (rest time.Duration, late bool) {
+// to let go of the volumes left, but did not. It has until the time returned, as a source in
+// this cell has (see lifecycle.HandoverDeadline). In any other case that is zero.
+func (s *state) silent(left []*grant) time.Time {
 	if s.hands() != runtimev1alpha1.HandoverLeft || s.record().Release == nil || len(left) == 0 {
-		return 0, false
+		return time.Time{}
 	}
 	for _, g := range left {
 		if _, volume := g.Object.(*runtimev1alpha1.VolumeAttachment); !volume {
-			return 0, false
+			return time.Time{}
 		}
 	}
 	if slices.ContainsFunc(s.letGoLast(left), func(g *grant) bool { return !g.deleting() }) {
-		return 0, false
+		return time.Time{}
 	}
-	rest = lifecycle.HandoverDeadline - time.Since(s.record().Release.Since.Time)
-	return max(rest, 0), rest <= 0
+	return s.record().Release.Since.Add(lifecycle.HandoverDeadline)
+}
+
+// overdue: the host was told to let go of all that is left, and has ReleaseTimeout for
+// that. It is zero if there is no limit, if the host was not told of everything yet, or if
+// it let go and the wait is for a provider. The deletions tell the host, that of x of all
+// that x names (an assignment that ends deletes the grants only once x is gone). A guest that
+// is to stop had its time for that before them (see stop and drain). They count, and not
+// status.execution.release, which an assignment that ends may lack. Each process counts anew:
+// the cell's API may have been away before it, and then no host could say anything.
+func (r *Reconciler) overdue(s *state, x *runtimev1alpha1.MachineInstance, left []*grant) time.Time {
+	if r.ReleaseTimeout <= 0 {
+		return time.Time{}
+	}
+	holds := x != nil
+	var told []*metav1.Time
+	if x != nil {
+		told = append(told, x.DeletionTimestamp)
+	}
+	for _, g := range s.letGoLast(left) {
+		if x == nil || g.deleting() {
+			told = append(told, g.GetDeletionTimestamp())
+		}
+		holds = holds || g.waitsForHost()
+	}
+	if !holds {
+		return time.Time{}
+	}
+	since := r.began()
+	for _, at := range told {
+		if at.IsZero() {
+			return time.Time{}
+		}
+		if at.After(since) {
+			since = at.Time
+		}
+	}
+	return since.Add(r.ReleaseTimeout)
+}
+
+// began is when this process first waited for a host.
+func (r *Reconciler) began() time.Time {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.waitsSince.IsZero() {
+		r.waitsSince = time.Now()
+	}
+	return r.waitsSince
+}
+
+// waitsForHost: a host still has g, or its provider's backend has no word of how it let go.
+func (g *grant) waitsForHost() bool {
+	c := meta.FindStatusCondition(g.conditions, runtimev1alpha1.ConditionReady)
+	return g.has(runtimev1alpha1.FinalizerComputelet) || c != nil && c.Status == metav1.ConditionFalse && c.Reason == runtimev1alpha1.ReasonReleaseRequired
 }
 
 // unreleased are the grants of the recorded epoch that their providers did not release yet.

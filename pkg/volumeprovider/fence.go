@@ -67,10 +67,10 @@ type fenceReconciler struct {
 // after the resync interval. In a cell, an answer that the delegation is over
 // is done too (cellconn.Over).
 //
-// A backend that cannot tell that a lost host stopped writing has fenced the
+// A backend that cannot tell that the host stopped writing has fenced the
 // volume and says HOST_ADDRESSES_REQUIRED. The Fence's other volumes are fenced
-// all the same, and the entry is Failed until an operator vouches for the host
-// (cellconn.ExclusionOpen): no later epoch gets the volumes before.
+// all the same, and the entry is Failed until an operator vouches for the host, or a living
+// one let go (cellconn.ExclusionOpen): no later epoch gets the volumes before.
 func (r *fenceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
 	f := &runtimev1alpha1.Fence{}
 	if err := r.Get(ctx, req.NamespacedName, f); err != nil {
@@ -135,8 +135,12 @@ func (r *fenceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl
 		return failed(fmt.Sprintf("%s: %v", what, err))
 	}
 	if len(open) > 0 {
-		return failed(fmt.Sprintf("fenced %d volume(s) of pool %s, but the lost host may still write: %s. %s",
-			len(reqs), r.pool, strings.Join(open, "; "), cellconn.ConfirmExclusion))
+		host := "the lost host"
+		if f.Spec.Reason == runtimev1alpha1.FenceReasonReleaseUnsure {
+			host = "the host, which is alive,"
+		}
+		return failed(fmt.Sprintf("fenced %d volume(s) of pool %s, but %s may still write: %s. %s",
+			len(reqs), r.pool, host, strings.Join(open, "; "), cellconn.ConfirmExclusion(f)))
 	}
 	return ctrl.Result{}, r.report(ctx, f, name, runtimev1alpha1.FenceEnforcerEnforced, "",
 		fmt.Sprintf("fenced %d volume(s) of pool %s", len(reqs), r.pool))

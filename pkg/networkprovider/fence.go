@@ -112,7 +112,7 @@ func (r *fenceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl
 	message := fmt.Sprintf("fenced %d interface(s) of machine %s; %s", len(Interfaces(f, r.plugin)), f.Spec.MachineRef.Name, says)
 	if !cut && cellconn.ExclusionOpen(f) && !runtimev1alpha1.ForceLift(f) {
 		if required := requiresHostFencing(f, r.plugin, grants); len(required) > 0 {
-			message += fmt.Sprintf(". Its interface(s) %s require that (hostFencing). %s", strings.Join(required, ", "), cellconn.ConfirmExclusion)
+			message += fmt.Sprintf(". Its interface(s) %s require that (hostFencing). %s", strings.Join(required, ", "), cellconn.ConfirmExclusion(f))
 			return ctrl.Result{RequeueAfter: r.resync}, r.report(ctx, f, runtimev1alpha1.FenceEnforcerFailed, message)
 		}
 	}
@@ -143,8 +143,10 @@ func hostCut(f *runtimev1alpha1.Fence, plugin string, subjects bool) (cut bool, 
 	switch {
 	case f.Spec.Reason == runtimev1alpha1.FenceReasonCellLost, f.Spec.CellLost:
 		says += "; the operator's confirmation of the cell's exclusion stands for it"
-	case f.Spec.HostExclusionRequired && !cellconn.ExclusionOpen(f):
+	case f.Spec.HostExclusionRequired && !cellconn.ExclusionOpen(f) && runtimev1alpha1.HostExclusionConfirmed(f):
 		says += "; the operator's confirmation that the host is off stands for it"
+	case f.Spec.HostExclusionRequired && !cellconn.ExclusionOpen(f):
+		says += "; the host let go of them since"
 	case f.Spec.HostExclusionRequired && runtimev1alpha1.ForceLift(f):
 		says += "; an operator forced the end of the Fence, so the interfaces may still be in use there"
 	}

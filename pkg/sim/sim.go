@@ -125,8 +125,9 @@ type Options struct {
 	Timings Timings
 
 	// BlockByAddress: the simulated storage of VolumeClass cuts a lost host off by its
-	// addresses, for every volume at once, until somebody says that the block may go.
-	// Without it, it excludes each client by its name.
+	// addresses, for every volume at once, until somebody says that the block may go. It
+	// cannot tell whether a VM still writes on a host that is alive and says nothing.
+	// Without it, it excludes each client by its name, whatever its host does.
 	BlockByAddress bool
 
 	// Networks are network providers that the caller runs, beside the simulated ones.

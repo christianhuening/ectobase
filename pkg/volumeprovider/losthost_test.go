@@ -5,6 +5,7 @@ package volumeprovider
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -96,6 +97,30 @@ func TestTheGrantOfALostHostGoes(t *testing.T) {
 	b.ok(b.Update(t.Context(), va))
 	if err := b.Get(t.Context(), client.ObjectKeyFromObject(va), va); !apierrors.IsNotFound(err) {
 		t.Errorf("the grant is still there after its host let go: %v, %v", va.Finalizers, err)
+	}
+}
+
+// TestASilentHostEndsTheWaitItself: the backend cannot tell whether a living host still
+// writes, and nobody names an address. The Fence waits, and is enforced once the cell says
+// that the host let go after all.
+func TestASilentHostEndsTheWaitItself(t *testing.T) {
+	b := newBetweenCells(t)
+	_, va := b.onHost()
+	enforcer := runtimev1alpha1.VolumePoolEnforcer(testPool)
+	f := &runtimev1alpha1.Fence{ObjectMeta: metav1.ObjectMeta{Namespace: va.Namespace, Name: "web.e1", UID: "f", Generation: 1},
+		Spec: runtimev1alpha1.FenceSpec{MachineRef: runtimev1alpha1.MachineReference{Name: "web", UID: "m-uid"}, Epoch: 7, Reason: runtimev1alpha1.FenceReasonReleaseUnsure,
+			AssignmentRef: &runtimev1alpha1.AssignmentReference{Name: "web", UID: va.Spec.AssignmentRef.UID},
+			Volumes:       []runtimev1alpha1.FenceVolume{{VolumeUID: "v-uid", Pool: testPool, UpToEpoch: va.Spec.Epoch}},
+			Enforcers:     []string{enforcer}, HostExclusionRequired: true}}
+	b.ok(b.Create(t.Context(), f))
+	b.pass(b.inCell(va), f)
+	if e := runtimev1alpha1.EnforcerStatus(f, enforcer); e == nil || e.Phase != runtimev1alpha1.FenceEnforcerFailed || !strings.Contains(e.Message, "The wait ends by itself once the host lets go") {
+		t.Fatalf("entry %+v, want it to wait for the host", e)
+	}
+	b.healthy(f, true, 1)
+	b.pass(b.inCell(va), f)
+	if !runtimev1alpha1.Enforced(f, enforcer) || b.backend.CanWrite("host-a1") {
+		t.Errorf("entry %+v, the host may write: %t; want the Fence enforced", runtimev1alpha1.EnforcerStatus(f, enforcer), b.backend.CanWrite("host-a1"))
 	}
 }
 

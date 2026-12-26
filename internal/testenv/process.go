@@ -203,6 +203,9 @@ type CellProcessOptions struct {
 	// fencing design (§7, Mechanisms) in this test process; the binary's
 	// is cellfaults.EnvSchedulerExitAfter.
 	CrashAfter string
+	// ReleaseTimeout, for a cell controller manager, is --release-timeout; zero means no
+	// limit, so that no spec is surprised by a Fence.
+	ReleaseTimeout time.Duration
 }
 
 // RunCellScheduler runs what cmd/ectobase-cell-scheduler runs
@@ -235,7 +238,8 @@ func RunCellControllerManager(cellEnv *Cell, scheme *runtime.Scheme, o CellProce
 		o.Config = cellEnv.ControllerManagerConfig()
 	}
 	return runCellProcess(scheme, o, policy.LeaseControllerManager, func(_ *Process, mgr manager.Manager, f *cellprocess.Flags, identity string) error {
-		return hostwatch.Assemble(mgr, hostwatch.Options{LeaseNamespace: f.LeaseNamespace, StallBound: f.ProgressStallBound, Holder: identity})
+		return hostwatch.Assemble(mgr, hostwatch.Options{LeaseNamespace: f.LeaseNamespace, StallBound: f.ProgressStallBound, Holder: identity,
+			ReleaseTimeout: o.ReleaseTimeout})
 	})
 }
 
@@ -295,9 +299,14 @@ func runCellProcess(scheme *runtime.Scheme, o CellProcessOptions, electionID str
 // against cellEnv (RunCellScheduler, RunCellControllerManager) until the
 // returned func is called; either stopping by itself fails the spec.
 func StartCellControllers(cellEnv *Cell, scheme *runtime.Scheme) (stop func()) {
+	return StartCellControllersWith(cellEnv, scheme, CellProcessOptions{})
+}
+
+// StartCellControllersWith is StartCellControllers with o for both.
+func StartCellControllersWith(cellEnv *Cell, scheme *runtime.Scheme, o CellProcessOptions) (stop func()) {
 	procs := []*Process{
-		RunCellScheduler(cellEnv, scheme, CellProcessOptions{}),
-		RunCellControllerManager(cellEnv, scheme, CellProcessOptions{}),
+		RunCellScheduler(cellEnv, scheme, o),
+		RunCellControllerManager(cellEnv, scheme, o),
 	}
 	for _, p := range procs {
 		go func() {

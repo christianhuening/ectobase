@@ -25,6 +25,18 @@ func TestParseFlags(t *testing.T) {
 	if _, err := parseFlags([]string{"--cell-kubeconfig=/etc/cell", "--drain-concurrency=0"}); err == nil {
 		t.Error("accepted --drain-concurrency=0")
 	}
+	for value, want := range map[string]time.Duration{"": 10 * time.Minute, "90s": 90 * time.Second, "0": 0} {
+		args := []string{"--cell-kubeconfig=/etc/cell"}
+		if value != "" {
+			args = append(args, "--release-timeout="+value)
+		}
+		if f, err = parseFlags(args); err != nil || f.ReleaseTimeout != want {
+			t.Errorf("--release-timeout=%s: %+v, %v, want %v", value, f, err, want)
+		}
+	}
+	if _, err := parseFlags([]string{"--cell-kubeconfig=/etc/cell", "--release-timeout=-1s"}); err == nil {
+		t.Error("accepted --release-timeout=-1s")
+	}
 	if _, err := parseFlags(nil); err == nil {
 		t.Error("accepted no --cell-kubeconfig")
 	}

@@ -434,10 +434,12 @@ cell, not for the host: if two hosts of a cell are drained at once, they share i
 The others show `Migration=False/Queued`. Each of them takes room twice while it
 moves, so a higher value needs more free room in the cells.
 
-No time ends a move once its VM is told to stop. One that gets stuck there keeps its
+A guest that is told to stop may take its time: no limit ends that. Such a move keeps its
 turn, and at the default of 1 no other Machine leaves a drained host of that cell
 meanwhile. The runtime ends a guest that does not react to the power button after its
-graceful timeout, so what is left are a host or a backend that does not answer.
+graceful timeout. Once the VM is off, its host has 10 minutes to let go of it
+([below](#a-machine-that-waits-for-its-last-host-to-let-go)). What is left is a backend
+that does not answer.
 
 If central goes away while an offline move is `Stopping`, the VM stays off for as long
 as that lasts, although the Machine's `spec.power` says `On`. This holds for a
@@ -491,17 +493,31 @@ until its guest is off, also while that shuts down, which has no time limit. Aft
 the end is final.
 
 Meanwhile the Machine says which host it waits for, and for what:
-`Recovery=False/Releasing`, or the message of `Migration` for a move. No time
-ends this wait:
+`Recovery=False/Releasing`, or the message of `Migration` for a move. The wait ends by
+itself:
 
 - When the host is declared `Lost`, the epoch is fenced by itself, and the Machine goes
   on.
 - When the host let go of everything but
   [does not know whether every write arrived](#a-host-that-is-not-sure-of-the-last-writes),
   the epoch is fenced by itself as well.
-- When the host is alive and does not let go, look at its computelet and at the
-  plugin of the volume or interface. To give up on it, order the recovery of the
-  Machine's current epoch (below), also for a Machine that is being deleted.
+- When the host is alive and has not let go after 10 minutes, the cell fences the epoch
+  by itself, at the storage and at the network, and the Machine goes on, or goes if it is
+  being deleted. As long as the Machine stays in its cell, the message says when. The last
+  writes [may be missing](#a-host-that-is-not-sure-of-the-last-writes), as after the loss
+  of a host. `--release-timeout` of the cell controller manager sets the time
+  ([deployment.md](deployment.md)). The old VM may even still run on that host: it reaches
+  neither its disks nor its network any more. So look at the host's computelet and at
+  the plugin of the volume or interface, or restart the host.
+
+Two things have no limit. A guest that is told to stop may take as long as it needs, and the
+10 minutes begin after that. And a storage that can only cut off whole hosts, by their
+addresses, cannot tell whether a host that is alive still writes: the Machine then says that
+the host "is alive and has not let go". It goes on by itself once the host lets go. If you
+switched the host off, say so on the Fence that the message names.
+
+To give up on a host earlier, order the recovery of the Machine's current epoch (below), also
+for a Machine that is being deleted.
 
 ### A host that is not sure of the last writes
 
@@ -533,9 +549,9 @@ the host. Kubernetes keeps it for an hour by default. Check the guest's data, an
 the host why the flush failed. While the Fence waits for a
 backend, the Machine waits as well, and nothing of the new epoch can write.
 
-A host that says nothing at all although it is alive is different: it may still write, so
-the Machine waits for it, as above. So does a volume that is detached from a VM that runs
-on ([below](#a-volume-that-its-last-host-did-not-let-go-of)).
+A host that says nothing at all although it is alive may still write, so it is given its
+10 minutes first, as above. A volume that is detached from a VM that runs on stays with
+that VM until its next start ([below](#a-volume-that-its-last-host-did-not-let-go-of)).
 
 A live migration does not wait for such a host. Its guest stands still, so the volume
 provider cuts the old host off from the volume after `--handover-deadline`
@@ -544,8 +560,8 @@ it leaves does that after 5 seconds. The Machine goes on as described here: its 
 from its volumes where it moved to, and nobody waits for the old host any more, also not
 when the Machine is deleted. The old grant in the cell says so with
 `Ready=False/ReleaseUnsure`. It stays until its host lets go. Until then a drain of that
-host does not end, so look at its volume plugin, or restart the host. An interface has no
-such deadline: if the host does not let go of that either, the Machine waits.
+host does not end, so look at its volume plugin, or restart the host. For an interface the
+host has the 10 minutes.
 
 A cell cannot cut off the last epoch of its range, the 1000th since central gave it the
 Machine. If the host of that one is not sure, order the recovery of the Machine's epoch in
@@ -668,12 +684,27 @@ one of:
   its computelet and its volume plugin run and the storage answers.
 - **`ReleaseUnsure`**: the host let go, but writes that the guest was told are
   done may be missing in the volume. If the volume's Machine moved, ended or is being
-  deleted, it [goes on by itself](#a-host-that-is-not-sure-of-the-last-writes). A volume that
-  was detached from a running VM stays.
+  deleted, it [goes on by itself](#a-host-that-is-not-sure-of-the-last-writes).
 
-No time ends this wait. If the host does not come back, or you accept
-`ReleaseUnsure`, order the recovery of the current epoch (`status.epoch`) of the
-Machine that has the volume, or had it:
+If the Machine moved, ended or is being deleted, the wait ends by itself, after 10 minutes
+at the latest ([above](#a-machine-that-waits-for-its-last-host-to-let-go)).
+
+**A volume that was detached from a VM that runs is still in use:** the VM runs on, and
+nobody is cut off for that volume. Power the VM off and on, or order a new place for it
+([`compute.ectobase.dev/reschedule`](#a-new-place-for-machines)). For the new start the
+cell cuts the old one off from the volume, and another Machine can use it. The last writes
+to it may be missing. Note:
+
+- If the host has said nothing at all (`ReleaseRequired`), power the VM off and on no
+  earlier than 10 minutes after you detached the volume. Before that the VM goes on as it
+  was, and the volume stays in use. A new place works at any time. The VM moves offline for
+  that, also if it could move live, and is off until the host let go or its 10 minutes are
+  over.
+- A restart from inside the guest does not count.
+- A disk of the class `local-ephemeral` begins empty after this, as after a move.
+
+To wait for nothing, order the recovery of the current epoch (`status.epoch`) of the Machine
+that has the volume, or had it:
 
 ```sh
 kubectl -n <namespace> annotate machine <machine> compute.ectobase.dev/recover=<epoch>
@@ -686,12 +717,10 @@ It fences the whole Machine, at the storage and at the network: every grant of t
 epoch and of those before it, a grant that is being deleted too. The Machine then
 starts again on its next epoch, or goes if it is being deleted.
 
-There is no smaller order: to cut off a volume that was detached from a running
-Machine and that the host does not let go of, the running Machine is recovered
-too, so its guest restarts.
+There is no smaller order: a volume that was detached from a running Machine is cut off
+only together with that Machine's present start.
 
-Two cases never end by themselves, and need the order although the host is
-healthy:
+In two cases the host never lets go although it is healthy, so that its time runs out:
 
 - The backend refuses the statement because the plugin's certificate expired
   before the backend read it. A host writes its statement once and cannot repeat

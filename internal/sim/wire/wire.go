@@ -83,6 +83,10 @@ const (
 	DefaultTimings = "default"
 )
 
+// FastReleaseTimeout is how long a host that is alive may take to let go of a VM that is
+// over, with FastTimings (see --release-timeout of the cell controller manager).
+const FastReleaseTimeout = 15 * time.Second
+
 // Config is the environment to start.
 type Config struct {
 	Dir string

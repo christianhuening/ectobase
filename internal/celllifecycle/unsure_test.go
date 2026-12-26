@@ -207,8 +207,8 @@ func TestASilentSourceHasUntilTheDeadline(t *testing.T) {
 	leftLongAgo(a)
 	nic := &grant{Object: &runtimev1alpha1.NetworkAttachment{}}
 	s := &state{asg: a}
-	if rest, late := s.silent([]*grant{nic}); rest != 0 || late {
-		t.Errorf("an interface has %v left, late: %t; want no limit", rest, late)
+	if until := s.silent([]*grant{nic}); !until.IsZero() {
+		t.Errorf("an interface has until %v, want no such limit", until)
 	}
 }
 

@@ -114,16 +114,10 @@ func validateFence(f *Fence) field.ErrorList {
 	// The exclusion of a lost cell's host is not required: a CellLost Fence exists
 	// only once an operator confirmed it for the cell.
 	if f.Spec.HostExclusionRequired && f.Spec.Reason == FenceReasonCellLost {
-		errs = append(errs, field.Forbidden(spec.Child("hostExclusionRequired"), "only a HostLost or Manual Fence requires the exclusion of its host, not a "+string(f.Spec.Reason)+" one"))
+		errs = append(errs, field.Forbidden(spec.Child("hostExclusionRequired"), "only a HostLost, Manual or ReleaseUnsure Fence requires the exclusion of its host, not a "+string(f.Spec.Reason)+" one"))
 	}
-	if f.Spec.Reason == FenceReasonReleaseUnsure {
-		alive := "of a " + string(f.Spec.Reason) + " Fence: its host is alive, and only the epoch is cut off"
-		if f.Spec.HostExclusionRequired {
-			errs = append(errs, field.Forbidden(spec.Child("hostExclusionRequired"), alive))
-		}
-		if len(f.Spec.HostAddresses) > 0 {
-			errs = append(errs, field.Forbidden(spec.Child("hostAddresses"), alive))
-		}
+	if f.Spec.Reason == FenceReasonReleaseUnsure && len(f.Spec.HostAddresses) > 0 {
+		errs = append(errs, field.Forbidden(spec.Child("hostAddresses"), "of a "+string(f.Spec.Reason)+" Fence: its host is alive, and only the epoch is cut off"))
 	}
 	if v, ok := f.Annotations[fenceAnnotationExclusion]; ok && strings.TrimSpace(v) == "" {
 		errs = append(errs, field.Required(field.NewPath("metadata", "annotations").Key(fenceAnnotationExclusion), "say on what evidence the host is off, or was restarted since"))

@@ -128,17 +128,26 @@ func FenceRefusal(f *runtimev1alpha1.Fence, what string, err error) string {
 	return ""
 }
 
-// ExclusionOpen reports whether f waits for the exclusion of its lost host: f
+// ExclusionOpen reports whether f waits for the exclusion of its host: f
 // requires it, and no operator confirmed it yet, on f or for the whole cell
 // (cellLost). Without evidence as its value the annotation confirms nothing (M5
-// contracts, 12.3 and 12.4).
+// contracts, 12.3 and 12.4). A host that was only slow to let go (ReleaseUnsure) ends the
+// wait by itself: once it let go of everything, nothing writes there any more.
 func ExclusionOpen(f *runtimev1alpha1.Fence) bool {
-	return f.Spec.HostExclusionRequired && !f.Spec.CellLost && !runtimev1alpha1.HostExclusionConfirmed(f)
+	return f.Spec.HostExclusionRequired && !f.Spec.CellLost && !runtimev1alpha1.HostExclusionConfirmed(f) &&
+		(f.Spec.Reason != runtimev1alpha1.FenceReasonReleaseUnsure || !runtimev1alpha1.HostLetGo(f))
 }
 
-// ConfirmExclusion is the way out for the operator while ExclusionOpen.
-const ConfirmExclusion = "The VM may still run there. Make sure that the host is off, or was restarted since (to be disconnected is not enough: switch it off), then annotate this Fence " +
-	runtimev1alpha1.AnnotationHostExclusionConfirmed + "=<your evidence>"
+// ConfirmExclusion is what ends the wait of f while ExclusionOpen: the way out for the
+// operator, and that a living host may do it by itself.
+func ConfirmExclusion(f *runtimev1alpha1.Fence) string {
+	const operator = "ake sure that the host is off, or was restarted since (to be disconnected is not enough: switch it off), then annotate this Fence " +
+		runtimev1alpha1.AnnotationHostExclusionConfirmed + "=<your evidence>"
+	if f.Spec.Reason == runtimev1alpha1.FenceReasonReleaseUnsure {
+		return "The VM may still run there. The wait ends by itself once the host lets go. Otherwise m" + operator
+	}
+	return "The VM may still run there. M" + operator
+}
 
 // OursToFence reports whether f is for the side of a library that serves a
 // cell (inCell), or central. In a cell those are the Fences of its executions.

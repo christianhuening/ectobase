@@ -9,6 +9,7 @@ import (
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	metav1ac "k8s.io/client-go/applyconfigurations/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -266,6 +267,26 @@ var _ = Describe("fences", func() {
 		f := fenceOf(ns, 3, runtimev1alpha1.FenceReasonManual, b.plugin)
 		f.Spec.HostExclusionRequired = true
 		failed(create(f), b.plugin, "its interfaces were not cut off from the network on the host", "interface(s) eth0 require", "The VM may still run there")
+		stillFenced(b)
+	})
+
+	It("waits for the cut of a living host too if that did not let go in time, until it does", func() {
+		b := newBackend()
+		delete(b.network.Capabilities, capability.SubjectFencing)
+		ns := newNamespace()
+		b.start()
+		b.newGrants(ns, "web", 3, false, required)
+		f := fenceOf(ns, 3, runtimev1alpha1.FenceReasonReleaseUnsure, b.plugin)
+		f.Spec.HostExclusionRequired = true
+		failed(create(f), b.plugin, "not cut off from the network on the host", "The wait ends by itself once the host lets go")
+		Eventually(func(g Gomega) {
+			g.Expect(central.Get(ctx, client.ObjectKeyFromObject(f), f)).To(Succeed())
+			meta.SetStatusCondition(&f.Status.Conditions, metav1.Condition{Type: runtimev1alpha1.ConditionHostHealthy, Status: metav1.ConditionTrue,
+				Reason: runtimev1alpha1.ReasonHostLetGo, ObservedGeneration: f.Generation})
+			g.Expect(central.Status().Update(ctx, f)).To(Succeed())
+		}).Should(Succeed())
+		enforced(f, b.plugin)
+		Expect(runtimev1alpha1.EnforcerStatus(f, b.plugin).Message).To(ContainSubstring("the host let go of them since"))
 		stillFenced(b)
 	})
 

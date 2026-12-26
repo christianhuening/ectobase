@@ -80,6 +80,9 @@ type Reconciler struct {
 	// lifecycle's defaults.
 	DrainConcurrency         int
 	NoFitTimeout, RetryDelay time.Duration
+	// ReleaseTimeout is how long a host that is alive may take to let go of an epoch that
+	// is over, before that is cut off (see overdue). Zero means that nothing limits it.
+	ReleaseTimeout time.Duration
 
 	// mu guards what follows and the start of a move (see reserve). asking are the
 	// Machines that are to leave a drained host and have no place, by the assignment's
@@ -92,6 +95,8 @@ type Reconciler struct {
 	// lives is what became of the live attempts of a Machine, by the assignment's UID.
 	// If that is lost, a Machine tries once more to move live before it stops.
 	lives map[types.UID]lives
+	// waitsSince is when this process first waited for a host (see overdue).
+	waitsSince time.Time
 	// central times the renewals of the broker's Lease by the local clock.
 	central liveness.Observer
 }

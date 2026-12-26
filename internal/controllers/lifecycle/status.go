@@ -4,6 +4,7 @@
 package lifecycle
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strings"
@@ -77,6 +78,15 @@ func WaitsForExclusion(f *runtimev1alpha1.Fence, host string) string {
 		return fmt.Sprintf("; the Fence %s/%s names no address of a lost host, and the VM may still run on %s.%s Nothing goes on until somebody has ended the VM there: power that host off or reboot it. "+
 			"Nothing checks that, so make sure of it, and only then annotate that Fence %s=<evidence>. (A VM on a host that works moves with %s, without any of this)",
 			f.Namespace, f.Name, on, cut, confirmed, computev1alpha1.AnnotationReschedule)
+	}
+	if f.Spec.Reason == runtimev1alpha1.FenceReasonReleaseUnsure {
+		on := "its host"
+		if host = cmp.Or(host, f.Labels[runtimev1alpha1.LabelHost]); host != "" {
+			on = "host " + host
+		}
+		return fmt.Sprintf("; %s is alive and has not let go, so the VM may still run there, and that backend cannot tell.%s It goes on by itself once the host lets go. "+
+			"Look at its computelet and its plugins, or restart the host. If it is off, annotate the Fence %s/%s %s=<evidence>",
+			on, cut, f.Namespace, f.Name, confirmed)
 	}
 	named := "no address of that host"
 	if len(f.Spec.HostAddresses) > 0 {

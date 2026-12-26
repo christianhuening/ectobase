@@ -390,7 +390,7 @@ const (
 	// reported Enforced. The message names them.
 	ReasonWaitingForFence = "WaitingForFence"
 	// ReasonStopping (False): the Machine is to leave a host that is drained, or its
-	// assignment ends, and its guest has not stopped yet. No time ends that wait.
+	// assignment ends, and its guest has not stopped yet. The guest may take its time.
 	ReasonStopping = "Stopping"
 	// ReasonNoPlaceInCell (False): the Machine is to leave a host that is drained,
 	// and no other host of the cell takes it, for what the message says. Its guest

@@ -6,10 +6,12 @@ package main
 import (
 	"errors"
 	"flag"
+	"time"
 
 	"github.com/ectobase/ectobase/internal/cellprocess"
 	"github.com/ectobase/ectobase/internal/clientrate"
 	"github.com/ectobase/ectobase/internal/controllers/lifecycle"
+	"github.com/ectobase/ectobase/internal/hostwatch"
 )
 
 // name is the binary's name.
@@ -20,14 +22,21 @@ const name = "ectobase-cell-controller-manager"
 type options struct {
 	// DrainConcurrency is --drain-concurrency.
 	DrainConcurrency int
+	// ReleaseTimeout is --release-timeout.
+	ReleaseTimeout time.Duration
 }
 
 func (o *options) register(fs *flag.FlagSet) func() error {
 	fs.IntVar(&o.DrainConcurrency, "drain-concurrency", lifecycle.DefaultDrainConcurrency,
 		"How many delegated Machines of the cell leave a draining host at once; the draining hosts of the cell share it.")
+	fs.DurationVar(&o.ReleaseTimeout, "release-timeout", hostwatch.DefaultReleaseTimeout,
+		"How long a host that is alive may take to let go of a VM that is over there. Then the cell cuts that VM off at the storage and the network by itself, and the Machine goes on; the last writes may be missing. 0 waits without a limit.")
 	return func() error {
 		if o.DrainConcurrency <= 0 {
 			return errors.New("--drain-concurrency must be positive")
+		}
+		if o.ReleaseTimeout < 0 {
+			return errors.New("--release-timeout must not be negative")
 		}
 		return nil
 	}

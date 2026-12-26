@@ -133,7 +133,8 @@ func (s *state) grantFor(e entry, base *grant, x *runtimev1alpha1.MachineInstanc
 
 // fenceFor is the Fence of the frozen epoch, made of the record alone, with the storage
 // addresses of its host if that is still Lost. A lost host's exclusion is required
-// whether or not an address is known (M5 contracts, 12.3). What a host has let go of is
+// whether or not an address is known (M5 contracts, 12.3), and so is that of a living one
+// whose VM may still write (see mayWrite). What a host has let go of is
 // named too: its backend has that on record, and changes nothing about it. It starts held,
 // so that it stays until it has ended (endFences). For that its label and annotation say
 // which host the epoch was on, as those of a grant do.
@@ -149,7 +150,7 @@ func (s *state) fenceFor(addresses []string) *runtimev1alpha1.Fence {
 			AssignmentRef: &runtimev1alpha1.AssignmentReference{Name: s.asg.Name, UID: s.uid()},
 			HostAddresses: addresses,
 
-			HostExclusionRequired: e.FenceReason == runtimev1alpha1.FenceReasonHostLost, // any other host is alive
+			HostExclusionRequired: e.FenceReason == runtimev1alpha1.FenceReasonHostLost || s.mayWrite(),
 		},
 	}
 	if e.HostRef != nil {
@@ -174,6 +175,13 @@ func (s *state) fenceFor(addresses []string) *runtimev1alpha1.Fence {
 	}
 	f.Spec.Enforcers = sets.List(enforcers)
 	return f
+}
+
+// mayWrite: nobody said that the VM of the recorded epoch writes no more. Its host says so
+// when it lets go of the volumes, also if it does not know whether every write arrived
+// (unsure), and when the guest left for another cell.
+func (s *state) mayWrite() bool {
+	return s.hands() != runtimev1alpha1.HandoverLeft && !s.unsure(s.unreleased())
 }
 
 // fences: f cuts the recorded e off.
