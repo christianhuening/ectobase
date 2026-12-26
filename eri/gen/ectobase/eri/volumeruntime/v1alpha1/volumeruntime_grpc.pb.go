@@ -311,7 +311,9 @@ type VolumeRuntimeClient interface {
 	// It is about one Fence, the one of the caller up to up_to_epoch, and lifts nothing of
 	// any other: a host's address that two Fences block is free with the last of them.
 	// Central's with ends_delegation is about those of the cell too, under that
-	// assignment.
+	// assignment and up to ends_delegation's up_to_epoch. A volume that was taken off a
+	// Machine and added again has a second range under the same assignment, whose Fences
+	// are above that.
 	//
 	// It never lowers the volume's fence watermark: an epoch once fenced stays fenced,
 	// and nobody gets access at it again. And no block comes back: a Fence up to an epoch
@@ -332,6 +334,12 @@ type VolumeRuntimeClient interface {
 	// A cell's is no question of who has the delegation: it is OK for the cell's own
 	// Fences also once its delegation has ended or another cell has the volume, and
 	// LIFTED if the backend has none. So is one about a volume that is gone (DeleteVolume).
+	//
+	// A backend may find a block that is not its own to end: it cannot tell whose it is, as
+	// its record was lost, or its operator took the ending of blocks into their own hands. It
+	// answers STANDS, and says in the message how the operator ends the block at the
+	// backend. It does so for a forced call too if it cannot tell whose the block is. Such a
+	// block may outlast the volume, on the backend's own record.
 	Unfence(ctx context.Context, in *UnfenceRequest, opts ...grpc.CallOption) (*UnfenceResponse, error)
 	// AssessHosts reports the provider's readiness and fence integrity for
 	// each host incarnation (core.HostReadiness; added for provider
@@ -734,7 +742,9 @@ type VolumeRuntimeServer interface {
 	// It is about one Fence, the one of the caller up to up_to_epoch, and lifts nothing of
 	// any other: a host's address that two Fences block is free with the last of them.
 	// Central's with ends_delegation is about those of the cell too, under that
-	// assignment.
+	// assignment and up to ends_delegation's up_to_epoch. A volume that was taken off a
+	// Machine and added again has a second range under the same assignment, whose Fences
+	// are above that.
 	//
 	// It never lowers the volume's fence watermark: an epoch once fenced stays fenced,
 	// and nobody gets access at it again. And no block comes back: a Fence up to an epoch
@@ -755,6 +765,12 @@ type VolumeRuntimeServer interface {
 	// A cell's is no question of who has the delegation: it is OK for the cell's own
 	// Fences also once its delegation has ended or another cell has the volume, and
 	// LIFTED if the backend has none. So is one about a volume that is gone (DeleteVolume).
+	//
+	// A backend may find a block that is not its own to end: it cannot tell whose it is, as
+	// its record was lost, or its operator took the ending of blocks into their own hands. It
+	// answers STANDS, and says in the message how the operator ends the block at the
+	// backend. It does so for a forced call too if it cannot tell whose the block is. Such a
+	// block may outlast the volume, on the backend's own record.
 	Unfence(context.Context, *UnfenceRequest) (*UnfenceResponse, error)
 	// AssessHosts reports the provider's readiness and fence integrity for
 	// each host incarnation (core.HostReadiness; added for provider

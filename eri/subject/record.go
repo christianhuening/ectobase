@@ -817,7 +817,8 @@ func (r *Record) lifted(upTo int64) bool {
 //
 // A call about an epoch that the caller cannot have fenced, or whose Fence would be
 // refused now, notes nothing: of a cell that has no right to the subject any more, say.
-// It is no error. Which blocks are the caller's is on the backend's record, not on this one.
+// It is no error. Which blocks are the caller's is on the backend's record, not on this one:
+// with ends_delegation those of the cell too, up to its up_to_epoch.
 //
 // If fenced is false, the caller's Fence did not reach that epoch yet, and nothing
 // changed: the backend answers STANDS.
@@ -828,6 +829,9 @@ func (r *Record) Unfence(req UnfenceRequest) (fenced bool, err error) {
 	}
 	if err := validEnds(req.GetDelegation(), req.GetEndsDelegation()); err != nil {
 		return false, err
+	}
+	if end := req.GetEndsDelegation().GetUpToEpoch(); end > upTo {
+		return false, status.Errorf(codes.InvalidArgument, "an Unfence up to epoch %d is not about a delegation up to %d", upTo, end)
 	}
 	if req.GetForced() {
 		// Without a right to the subject the cell has no epoch to end: whoever has it

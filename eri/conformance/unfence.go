@@ -157,6 +157,7 @@ func unfenceRows(t *testing.T, s delegationSuite) {
 			"without an epoch":                {cell: ref(d), forced: true},
 			"of a cell that ends the range":   {upTo: 11, cell: ref(d), ends: ended(d), forced: true},
 			"that ends more than it is about": {upTo: 11, ends: ended(d), forced: true},
+			"that asks for more than that":    {upTo: 11, ends: ended(d)},
 		} {
 			_, err := sub.unfence(t.Context(), u)
 			expectCode(t, err, codes.InvalidArgument, "Unfence "+what)
@@ -222,6 +223,29 @@ func unfenceRows(t *testing.T, s delegationSuite) {
 		sub.unfences(unfenceCall{upTo: 5, letGo: true}, "of central's Fence")
 		sub.expectServed(before, true, "after central's Unfence")
 		sub.expectServed(own, false, "after central's Unfence")
+	})
+
+	t.Run("central's late Unfence of a range lifts nothing of the next range under the same assignment", func(t *testing.T) {
+		needsAddressFences(t)
+		for what, late := range map[string]unfenceCall{"after the host let go": {letGo: true}, "that is forced": {forced: true}} {
+			sub, d, first := fenced(t)
+			sub.mustFence(fenceCall{upTo: delegatedEnd, ends: ended(d)})
+			again := newDelegation(delegatedEnd+1, 30)
+			again.AssignmentUid, again.CellUid = d.GetAssignmentUid(), d.GetCellUid()
+			sub.give(again)
+			second := testHost()
+			sub.serves(at(again, delegatedEnd+2).on(second), "of the cell in the next range")
+			sub.mustFence(fenceCall{upTo: delegatedEnd + 2, cell: ref(again), addresses: second.GetAddresses(), exclusion: true})
+
+			late.upTo, late.ends = delegatedEnd, ended(d)
+			sub.unfences(late, "of the first range, "+what)
+			sub.expectServed(first, true, "after the first range's Unfence "+what)
+			sub.expectServed(second, false, "after the first range's Unfence "+what)
+			sub.serves(at(again, delegatedEnd+3), "of the cell after the first range's Unfence "+what)
+			sub.mustFence(fenceCall{upTo: 30, ends: ended(again)})
+			sub.unfences(unfenceCall{upTo: 30, ends: ended(again), letGo: true}, "of the next range")
+			sub.expectServed(second, true, "after the next range's Unfence")
+		}
 	})
 
 	t.Run("after its delegation ended a cell lifts its own Fence, and so does central for the range", func(t *testing.T) {

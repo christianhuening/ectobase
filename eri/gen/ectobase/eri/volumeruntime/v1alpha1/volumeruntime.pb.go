@@ -90,7 +90,7 @@ type FenceBlock int32
 const (
 	FenceBlock_FENCE_BLOCK_UNSPECIFIED FenceBlock = 0
 	// STANDS: something stands, and the backend cannot tell when to lift it: it has to be
-	// told (host_let_go, forced).
+	// told (host_let_go, forced), or its operator ends it at the backend (Unfence).
 	FenceBlock_FENCE_BLOCK_STANDS FenceBlock = 1
 	// ENDS_BY_ITSELF: something stands, the backend has it on its own record, and lifts it
 	// once it knows by itself that no client is left. Nobody has to call for that.
@@ -1503,8 +1503,10 @@ type UnfenceRequest struct {
 	// that is left, whether or not a client can write then. If the Fence is not in effect
 	// yet, or never reached the backend, it first records the epoch as Fence does (the
 	// watermark, and the end of the delegation), with the same refusals, and sets no block.
-	// The clients that nothing has cut off yet stay as they are, and hold up no later
-	// holder. The answer is LIFTED.
+	// The clients that nothing has cut off yet are not blocked, and hold up no later
+	// holder; the backend may take their right to log in anew. Whatever the answer, OK says
+	// that the epoch is on record. It is LIFTED, but for a block whose Fence the backend
+	// cannot tell (Unfence).
 	Forced bool `protobuf:"varint,5,opt,name=forced,proto3" json:"forced,omitempty"`
 	// ends_delegation is set on central's call only, as on its Fence of the delegated
 	// range, and only if host_let_go is true of every host that the assignment ran on, or

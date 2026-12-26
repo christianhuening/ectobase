@@ -736,7 +736,8 @@ func (f *VolumeRuntime) unfence(req *volumeruntimev1alpha1.UnfenceRequest) (*vol
 	defer f.mu.Unlock()
 	id, own := req.GetVolumeId(), fenceOf(req.GetDelegation(), req.GetUpToEpoch())
 	ends := func(by fenceID) bool {
-		return by == own || by.assignment != "" && by.assignment == req.GetEndsDelegation().GetAssignmentUid()
+		over := req.GetEndsDelegation()
+		return by == own || by.assignment != "" && by.assignment == over.GetAssignmentUid() && by.upTo <= over.GetUpToEpoch()
 	}
 	if _, ok := f.volumes[id]; !ok {
 		return &volumeruntimev1alpha1.UnfenceResponse{Block: lifted}, nil
