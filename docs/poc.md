@@ -112,7 +112,8 @@ starts it on the target, in the same cell or in another one. A local disk, a Vol
 the class `local-ephemeral`, begins empty there. An explicit `Live` request is `Blocked`,
 and `Auto` moves offline.
 
-Live migration is an experiment that an operator turns on in Cloud Hypervisor and in Ceph
+Live migration is part of the product, but experimental and not stable. An operator turns
+it on in Cloud Hypervisor and in Ceph
 ([Live migration capabilities](deployment.md#live-migration-capabilities)). A VM
 with a Ceph volume and an evpn network then moves with its memory and its address, between
 two hosts of a cell or between two cells. `make e2e-live-migration` shows both with real

@@ -1478,9 +1478,8 @@ sends `UpdatePower` to a received target; the runtime refuses it with
 migration that failed: see
 [A Machine that is Paused](operations.md#a-machine-that-is-paused).
 
-The Cloud Hypervisor provider does not advertise paused receive yet: it
-is part of its live-migration qualification, and live migration is off in
-its default configuration.
+The Cloud Hypervisor provider advertises all three only with live migration switched
+on (`flags.disable-live-migration: false`). By default it is off.
 
 The hosts at both ends check each other's certificate against the CAs of all cells, which
 the broker copies into the ConfigMap `ectobase-central-trust`. The machine runtime names
@@ -1557,12 +1556,14 @@ When a term fails:
   attempt rolls back with that message; an explicit `Live` never turns
   into `Offline`.
 
-**No provider combination is qualified for live migration yet.** The Ceph
-volume provider does not advertise the writer handoff (its mechanism is
-being qualified), and the Cloud Hypervisor provider does not advertise
-paused receive, and keeps live migration disabled by default. With them,
-every live migration is refused and offline migration is the only move:
-an explicit `Live` is `Blocked`, and `Auto` goes Offline.
+**Live migration is part of the product, but experimental: do not count on it as
+stable.** No provider combination is qualified yet ([Known
+limitations](poc.md#known-limitations)). It is off by default: the Ceph volume
+provider advertises the writer handoff only with
+`--experimental-volume-writer-handoff`, and the Cloud Hypervisor provider none of its
+capabilities until live migration is switched on. While one of the two is off, every live
+migration is refused and offline migration is the only move: an explicit `Live` is
+`Blocked`, and `Auto` goes Offline.
 
 ## Provider identities
 

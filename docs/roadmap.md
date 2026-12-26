@@ -36,8 +36,8 @@ stay as orphaned until someone decides
 
 ## Live-migration qualification, in parallel
 
-Live migration within a cell and between cells works as an experimental opt-in, and the
-end-to-end suite shows both. It stays off by default until a provider combination is
-qualified. Left for that: the Cloud Hypervisor device_tree deadlock fixed
+Live migration within a cell and between cells is part of the product, but experimental:
+it works as an opt-in, the end-to-end suite shows both, and it is not stable. It stays off
+by default until a provider combination is qualified. Left for that: the Cloud Hypervisor device_tree deadlock fixed
 upstream or patched, a migration watchdog, and a failure and a cancellation during a move
 with real VMs.
