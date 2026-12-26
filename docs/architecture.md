@@ -17,7 +17,7 @@ describes what the chart runs now.
 
 Ectobase is a standalone IaaS project. Keep its `Machine`, `Volume`, runtime grants and Ectobase Runtime Interface (ERI) as the foundation. **Make each compute cell own its host changes.** Today a cell places a delivered instance on a host, but central controllers still decide recovery and migration. A second API endpoint alone does not close that gap.
 
-The central control plane owns tenant intent, quota, initial placement and which cell may run a Machine. The cell owns exact allocations, host choice and explicitly delegated moves within that assignment. Providers own network and storage semantics and enforce access. Hypervisors run the **computelet** without requiring Kubernetes worker membership.
+The central control plane owns intent, initial placement and which cell may run a Machine. The cell owns exact allocations, host choice and explicitly delegated moves within that assignment. Providers own network and storage semantics and enforce access. Hypervisors run the **computelet** without requiring Kubernetes worker membership.
 
 **Direct cell placement.** `ComputeCell` is the unit of central compute placement, execution ownership and failure handling. Central selects a cell based on its advertised capabilities, available capacity, topology and policy. The cell independently selects a host and manages local resource allocation. Internal host groupings are implementation details of the cell unless explicitly exposed through a future capability contract. Storage and network providers retain independent identities, capabilities and failure domains.
 
@@ -149,7 +149,15 @@ Arrows are logical interfaces, not required bidirectional transport connections.
 
 ## Central management
 
-The central control plane owns tenant and organization records, the product catalog, policy, quotas, public resource intent and placement across cells. It integrates with the installation’s identity provider. A Kubernetes management cluster hosts the aggregated IaaS API and controllers. The installer provisions the dedicated IaaS etcd. Aggregation and delegated authorization can depend on the management kube-apiserver, so computelets connect to their cell API.
+The central control plane owns the product catalog, policy, resource intent and placement across cells. A Kubernetes management cluster hosts the aggregated IaaS API and controllers. The installer provisions the dedicated IaaS etcd. Aggregation and delegated authorization can depend on the management kube-apiserver, so computelets connect to their cell API.
+
+### Customers are in front of ectobase
+
+Ectobase is an internal IaaS API without a user interface. Customers do not log in to it. A layer in front of it, such as an API gateway, a product's own API or a system like kcp, knows the customers and their organizations, decides what each may see, do and use up, and calls central for them. No customer reaches a cell or a host.
+
+- **A namespace is not a customer.** It bounds names and references: a Machine uses Volumes and networks of its own namespace. How customers map to namespaces is up to the layer in front.
+- **VMs are kept apart without it.** A network provider separates its networks, and a volume is attached for one Machine and epoch.
+- **"Tenant"** in these documents is whoever has a role for Machines, Volumes and networks in central, usually that layer.
 
 ### Cell registration and trust
 
@@ -281,7 +289,7 @@ The installation selects its deployment profile; no in-place profile transition,
 ```mermaid
 flowchart TB
   r["Central IaaS API"]:::central
-  rd["IaaS etcd<br/>VM specs · quotas · owner cell"]:::neutral
+  rd["IaaS etcd<br/>VM specs · owner cell"]:::neutral
   c["Cell API"]:::cell
   cd["Cell DB<br/>Host/device inventory · allocations<br/>Migration / recovery journal"]:::neutral
   h["Computelet"]:::host
@@ -324,7 +332,7 @@ Deciding to terminate a VM and confirming that its resources are safe to reuse a
 
 | State | Authoritative store | Central projection |
 |---|---|---|
-| Organizations, tenants, policy and quota | Central control plane | Authoritative records |
+| Customers, organizations and quota | The layer in front of ectobase | None |
 | VM spec, stable identity, desired generation | Central IaaS etcd | Native public object |
 | VM-to-cell mapping, cell ownership epoch and placement decision | Central IaaS etcd | Native status/routing record |
 | Machine-to-host mapping, host ownership epoch, reservations, topology, migration & recovery journal | Cell DB | Minimal status where necessary |
@@ -387,11 +395,11 @@ flowchart TB
 | CNI / CSI | Existing network / storage gRPC plugins |
 | Device plugins / DRA | Device inventory, claims and preparation |
 
-Keep the current groups in Section 4.2. Central already registers cells and commits each instance to one (Section 7.3); add quotas and cross-cell migrations. Add local reservations, device claims, migration and recovery records in the cell. Host binding requires a committed allocation in the target design.
+Keep the current groups in Section 4.2. Central already registers cells and commits each instance to one (Section 7.3); add cross-cell migrations. Add local reservations, device claims, migration and recovery records in the cell. Host binding requires a committed allocation in the target design.
 
 ```mermaid
 flowchart TB
-  r["iaas-apiserver<br/>Machines · Classes · Cells<br/>Quotas · CrossCellMigrations"]:::central
+  r["iaas-apiserver<br/>Machines · Classes · Cells<br/>CrossCellMigrations"]:::central
   rc["Central controllers<br/>Cell assignment (instance cellRef)"]:::central
   c["cell-apiserver<br/>MachineInstances · Hosts · Leases<br/>Claims · Reservations · Migrations"]:::cell
   cc["Cell scheduler / controllers"]:::cell
@@ -668,7 +676,7 @@ flowchart TB
 
 *Figure 9. Capacity is a hint, not a reservation. The central scheduler persists attempts before RPCs; the cell owns exact allocation.*
 
-1. Persist the placement operation ID, VM UID, desired generation and quota reservation in the central authority before external side effects. Quota reservations are idempotent and recoverable; use a transaction where the backend permits, or compensating reconciliation.
+1. Persist the placement operation ID, VM UID and desired generation in the central authority before external side effects.
 2. Select a cell from fresh summaries and persist the intended attempt/cell before issuing Reserve.
 3. Cell atomically reserves exact local resources, records request ID and returns a token with a limited lifetime.
 4. Persist the placement decision and reservation reference before sending Commit. Commit validates identity, generation, token and expiration; persists the committed allocation and an assignment/outbox in the same local transaction or equivalent recoverable protocol.
@@ -889,7 +897,7 @@ Existing forwarding/security policy, storage sessions, metadata and DHCP renewal
 
 ## 7.1. Autonomy and operation authority
 
-Cells are not merely placement shards: each is an independent migration, HA and resource ownership domain. The central control plane owns VM intent, quota, placement policy and cell ownership; the cell owns the concrete host assignment and local execution decisions. A customer request may enter through the central API, but an accepted intra-cell operation must not require synchronous central participation to complete.
+Cells are not merely placement shards: each is an independent migration, HA and resource ownership domain. The central control plane owns VM intent, placement policy and cell ownership; the cell owns the concrete host assignment and local execution decisions. A request may enter through the central API, but an accepted intra-cell operation must not require synchronous central participation to complete.
 
 | Operation | Authority | Central API required? |
 |---|---|---|
@@ -1422,7 +1430,7 @@ Each part has its own identity and can do no more than its row says. What it is 
 | **Cell**, with its broker | its own hosts and VMs, and what it reports of them | it sees only what central assigned to it. It writes only the status fields that are its own, its hold on central's grants, what its hosts stated when they let go of a volume, and the renewals of its heartbeat Lease. An admission policy of the chart keeps it from the marks that central makes on that Lease. None of its writes may make an object of central's larger than 512 KiB, so that central always has room for what it writes there itself. For a delegated Machine, providers accept its calls only within the range of epochs that central lent it |
 | **Host**, with its computelet, plugins and VM processes | the VMs that run on it: their memory, their disks, their traffic, and the credentials for these. It also reports its own size and state, so it can attract more VMs | it sees only the instances and grants bound to it, and writes only its own reports. No other host's binding can be used with its identity |
 | **Provider** | its backend, and the answer whether something may be used again | in central it writes only the status of its own registration, Volumes and grants, its part of the reports and Fences, and the labels of its VolumePool, never a spec. Within the status of its own objects it can write any field ([Provider identities](deployment.md#provider-identities)). But it can read every grant of its kind there, with the short-lived credentials that other providers issued. Its certificate for the cells is [taken back](deployment.md#taking-back-a-providers-certificate) in each cell |
-| **Tenant** | the Machines, Volumes and networks of its namespaces | RBAC and admission in central. Its role must not contain `runtime.ectobase.dev`: a grant there shows the credential of its volume. It must also leave out `machines/status` and `volumes/status`: the controllers trust what is there, such as the epoch of a Machine. A status that is sent with a create is dropped. It reaches no cell and no host |
+| **Tenant**, the layer in front that acts for the customers | the Machines, Volumes and networks that its role covers, whichever customer they are for. Telling customers apart is its own task | RBAC and admission in central. Its role must not contain `runtime.ectobase.dev`: a grant there shows the credential of its volume. It must also leave out `machines/status` and `volumes/status`: the controllers trust what is there, such as the epoch of a Machine. A status that is sent with a create is dropped. It reaches no cell and no host |
 | **Guest** | nothing | the machine runtime and the network of its host |
 
 What follows from it:
@@ -1477,7 +1485,7 @@ Start with a connected, single-cell deployment. Preserve the existing Machine AP
 - GPU modes and device catalog; custom shapes versus fixed flavors; MIG/vGPU layout management.
 - Fencing mechanism, single-writer storage guarantees, network authority and supported live migration modes.
 - HA cell database implementation, consensus/failover deployment, backup and recovery ownership.
-- Central quota enforcement, revocation of delegated cell permissions during outages and safeguards for operator approvals.
+- Revocation of delegated cell permissions during outages and safeguards for operator approvals.
 - Public API compatibility requirements for cross-shard LIST/WATCH and future re-sharding.
 
 # References and architecture precedents
