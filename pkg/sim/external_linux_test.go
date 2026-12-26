@@ -5,6 +5,7 @@ package sim_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -14,12 +15,14 @@ import (
 	rbacv1 "k8s.io/api/rbac/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	apimeta "k8s.io/apimachinery/pkg/api/meta"
+	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	computev1alpha1 "github.com/ectobase/ectobase/api/compute/v1alpha1"
 	networkingv1alpha1 "github.com/ectobase/ectobase/api/networking/v1alpha1"
 	runtimev1alpha1 "github.com/ectobase/ectobase/api/runtime/v1alpha1"
+	storagev1alpha1 "github.com/ectobase/ectobase/api/storage/v1alpha1"
 	"github.com/ectobase/ectobase/eri/capability"
 	"github.com/ectobase/ectobase/eri/fake"
 	"github.com/ectobase/ectobase/internal/sim/logs"
@@ -27,6 +30,7 @@ import (
 	"github.com/ectobase/ectobase/pkg/networkprovider"
 	"github.com/ectobase/ectobase/pkg/providercell"
 	"github.com/ectobase/ectobase/pkg/sim"
+	"github.com/ectobase/ectobase/pkg/volumeprovider"
 )
 
 // anyGrant is a network provider that takes every interface.
@@ -161,4 +165,105 @@ func TestNetworks(t *testing.T) {
 	becomes(t, central, m, "run", func() bool {
 		return m.Status.State == computev1alpha1.MachineStateRunning && m.Status.ExecutionEpoch > m.Status.Epoch
 	})
+}
+
+// TestStorages: a volume provider that the test runs has the rights of its chart and no
+// others, serves the cells, and provisions a Volume. A host
+// says when it boots and when it is off, as a plugin of the test needs it.
+func TestStorages(t *testing.T) {
+	const pool, identity, provisioner = "own-pool", "own-storage", "own.example"
+	env, err := sim.Start(t.Context(), sim.Options{Cells: 1, Storages: []sim.Storage{{Pool: pool, ServiceAccount: identity}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := env.Stop(); err != nil {
+			t.Error(err)
+		}
+	})
+	logs.KeepOfFailed(t, env.Dir())
+	ctx, central, cell := t.Context(), newClient(t, env.Central().Config()), env.Cells()[0]
+	cfg, err := env.Provider(pool).Config()
+	if err != nil {
+		t.Fatal(err)
+	}
+	own := newClient(t, cfg)
+	if err := own.List(ctx, &runtimev1alpha1.VolumeAttachmentList{}); !apierrors.IsForbidden(err) {
+		t.Errorf("the provider without its chart lists grants: %v, want Forbidden", err)
+	}
+	if err := env.Provider(pool).Stop(ctx); !errors.Is(err, sim.ErrExternal) {
+		t.Errorf("stopping the test's provider: %v, want ErrExternal", err)
+	}
+
+	subjects := []rbacv1.Subject{{Kind: rbacv1.ServiceAccountKind, Namespace: runtimev1alpha1.ProviderNamespace, Name: identity}}
+	meta := metav1.ObjectMeta{Namespace: runtimev1alpha1.DefaultProviderLeaseNamespace, Name: identity}
+	group := []string{coordinationv1.GroupName}
+	for _, o := range []client.Object{
+		&rbacv1.ClusterRoleBinding{ObjectMeta: metav1.ObjectMeta{Name: identity}, Subjects: subjects,
+			RoleRef: rbacv1.RoleRef{APIGroup: rbacv1.GroupName, Kind: "ClusterRole", Name: "ectobase-volume-provider"}},
+		&rbacv1.Role{ObjectMeta: meta, Rules: []rbacv1.PolicyRule{
+			{APIGroups: group, Resources: []string{"leases"}, Verbs: []string{"get", "update", "patch"}, ResourceNames: []string{runtimev1alpha1.VolumeProviderLeaseName(pool)}},
+			{APIGroups: group, Resources: []string{"leases"}, Verbs: []string{"create"}},
+		}},
+		&rbacv1.RoleBinding{ObjectMeta: meta, Subjects: subjects, RoleRef: rbacv1.RoleRef{APIGroup: rbacv1.GroupName, Kind: "Role", Name: identity}},
+		&storagev1alpha1.VolumeClass{ObjectMeta: metav1.ObjectMeta{Name: "own"}, Spec: storagev1alpha1.VolumeClassSpec{Provisioner: provisioner}},
+	} {
+		if err := central.Create(ctx, o); err != nil {
+			t.Fatal(err)
+		}
+	}
+	p, err := volumeprovider.New(volumeprovider.Options{Pool: pool, Provisioner: provisioner, Capacity: resource.MustParse("1Ti"), Config: cfg, Cells: providercell.New(env.Provider(pool).Cells()),
+		VolumeRuntime: fake.Serve(t, fake.NewVolumeRuntime().Register), ResyncInterval: time.Second, DisableLeaderElection: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	runCtx, cancel := context.WithCancel(ctx)
+	done := make(chan error, 1)
+	go func() { done <- p.Start(runCtx) }()
+	t.Cleanup(func() {
+		cancel()
+		if err := <-done; err != nil {
+			t.Errorf("the provider: %v", err)
+		}
+	})
+	volume := &storagev1alpha1.Volume{ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: "own"}, Spec: storagev1alpha1.VolumeSpec{
+		VolumeClassRef: storagev1alpha1.LocalObjectReference{Name: "own"}, Size: resource.MustParse("1Gi")}}
+	if err := central.Create(ctx, volume); err != nil {
+		t.Fatal(err)
+	}
+	host := cell.Hosts()[0]
+	eventually(t, func() string {
+		if err := central.Get(ctx, client.ObjectKeyFromObject(volume), volume); err != nil {
+			return err.Error()
+		}
+		if !apimeta.IsStatusConditionTrue(volume.Status.Conditions, storagev1alpha1.ConditionReady) {
+			return fmt.Sprintf("the Volume of the provider is not there: %+v", volume.Status)
+		}
+		return ""
+	})
+
+	boot := func() string {
+		id, err := host.BootID()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	first := boot()
+	if err := host.PowerOff(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if off := boot(); first == "" || off != "" {
+		t.Errorf("the host had the boot id %q, and has %q while it is off", first, off)
+	}
+	if err := errors.Join(host.PowerOff(ctx), host.Start(ctx)); err != nil {
+		t.Fatal(err)
+	}
+	second := boot()
+	if err := host.Reboot(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if third := boot(); second == "" || second == first || third == "" || third == second {
+		t.Errorf("three boots of the host have the ids %q, %q and %q", first, second, third)
+	}
 }

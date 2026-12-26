@@ -5,6 +5,7 @@ package sim
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"net"
@@ -64,6 +65,8 @@ type host struct {
 	run         *computeletRun
 	// link has the computelet's connections to the cell.
 	link *testenv.Link
+	// bootIDFile is wire.BootIDFile.
+	bootIDFile string
 }
 
 func (b *builder) startHost(c *simulatedCell, name, address string) *host {
@@ -79,7 +82,7 @@ func (b *builder) startHost(c *simulatedCell, name, address string) *host {
 
 	link := &testenv.Link{}
 	config.Dial = link.Dial
-	h := &host{name: name, link: link, cell: c.client, socketDir: b.SocketDir, migrations: b.migrations,
+	h := &host{name: name, bootIDFile: wire.BootIDFile(b.Dir, name), link: link, cell: c.client, socketDir: b.SocketDir, migrations: b.migrations,
 		trust:   &hostTrust{cell: c.env.TrustBundle, ca: c.env.CA.PEM, all: b.prepared},
 		network: fake.NewNetworkPlugin(), volumes: fake.NewVolumePlugin(), ephemeral: fake.NewLocalEphemeralPlugin(),
 		options: computelet.Options{
@@ -116,6 +119,7 @@ func (b *builder) startHost(c *simulatedCell, name, address string) *host {
 // boot starts the host's runtime, without a machine, and serves its plugins.
 func (h *host) boot() {
 	h.options.BootID = string(uuid.NewUUID())
+	succeed(os.WriteFile(h.bootIDFile, []byte(h.options.BootID), 0o600))
 	h.machines, h.runs, h.delayed = fake.NewMachineRuntime(), &runs{}, delayedCalls{}
 	h.machines.Link(h.migrations)
 	h.machines.MigrationHook = func(*machinev1alpha1.MachineRef, string) fake.MigrationOutcome {
@@ -228,13 +232,15 @@ func (h *host) shutDown() {
 func (h *host) powerOff() {
 	h.kill()
 	h.shutDown()
+	if err := os.Remove(h.bootIDFile); !errors.Is(err, os.ErrNotExist) {
+		succeed(err)
+	}
 	h.network.Reboot()
 	for _, n := range h.more {
 		n.Reboot()
 	}
 	h.volumes.SetBoot("")
 	h.ephemeral.SetBoot("")
-	h.machines, h.runs = fake.NewMachineRuntime(), &runs{}
 }
 
 // reboot is powerOff and start.

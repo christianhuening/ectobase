@@ -325,13 +325,14 @@ type Provider struct {
 // methods fail if there is none.
 func (e *Env) Provider(name string) *Provider { return &Provider{env: e, name: name} }
 
-// Config reaches central as the identity of a provider of Options.Networks.
+// Config reaches central as the identity of a provider of Options.Networks or
+// Options.Storages.
 func (p *Provider) Config() (*rest.Config, error) {
 	return load(wire.ProviderKubeconfig(p.env.dir, p.name))
 }
 
-// Cells is what a provider of Options.Networks finds and serves the cells with, by its
-// certificate for them: networkprovider.Options.Cells is providercell.New of it. The
+// Cells is what such a provider finds and serves the cells with, by its certificate for
+// them: Options.Cells of networkprovider and of volumeprovider is providercell.New of it. The
 // environment made the ConfigMap in it, lets the provider use it, and keeps KnownCells as it
 // is.
 func (p *Provider) Cells() providercell.Config {

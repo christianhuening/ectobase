@@ -181,6 +181,11 @@ func (b *builder) startControllers(ctx context.Context) {
 		succeed(writeKubeconfig(config, n.Plugin, wire.ProviderKubeconfig(b.Dir, n.Plugin)))
 		b.env.external[n.Plugin] = true
 	}
+	for _, s := range b.Storages {
+		config := testenv.RegisterVolumePool(ctx, b.central, b.config, s.Pool, s.ServiceAccount)
+		succeed(writeKubeconfig(config, s.Pool, wire.ProviderKubeconfig(b.Dir, s.Pool)))
+		b.env.external[s.Pool] = true
+	}
 	b.storage = teststorage.StartProvider(ctx, b.central, b.config, wire.VolumePool, func(f *fake.VolumeRuntime) {
 		f.NeedStatements(b.signing.Roots)
 		if b.BlockByAddress {
@@ -196,7 +201,10 @@ func (b *builder) startControllers(ctx context.Context) {
 	b.chartRights(ctx)
 	b.withdrawRights(ctx)
 	for _, n := range b.Networks {
-		b.showCells(ctx, n)
+		b.showCells(ctx, n.Plugin, n.ServiceAccount, n.Plugin)
+	}
+	for _, s := range b.Storages {
+		b.showCells(ctx, s.Pool, s.ServiceAccount, runtimev1alpha1.VolumePoolEnforcer(s.Pool))
 	}
 	succeed(b.central.Create(ctx, &computev1alpha1.MachineClass{
 		ObjectMeta: metav1.ObjectMeta{Name: wire.MachineClass},
@@ -205,17 +213,17 @@ func (b *builder) startControllers(ctx context.Context) {
 	}))
 }
 
-// showCells gives the caller's provider of n what it needs to find the cells and serve them:
+// showCells gives the caller's provider name what it needs to find the cells and serve them:
 // its certificate, and the ConfigMap of the cells that it knows.
-func (b *builder) showCells(ctx context.Context, n wire.Network) {
-	dir := wire.ProviderCells(b.Dir, n.Plugin)
+func (b *builder) showCells(ctx context.Context, name, account, enforcer string) {
+	dir := wire.ProviderCells(b.Dir, name)
 	succeed(os.Mkdir(dir, 0o700))
-	testenv.ProviderCellsIn(ctx, b.central, n.Plugin, n.Plugin, dir)
-	meta := metav1.ObjectMeta{Namespace: runtimev1alpha1.ProviderNamespace, Name: wire.ProviderKnownCells(n.Plugin)}
+	testenv.ProviderCellsIn(ctx, b.central, name, enforcer, dir)
+	meta := metav1.ObjectMeta{Namespace: runtimev1alpha1.ProviderNamespace, Name: wire.ProviderKnownCells(name)}
 	succeed(b.central.Create(ctx, &rbacv1.Role{ObjectMeta: meta, Rules: []rbacv1.PolicyRule{
 		{APIGroups: []string{""}, Resources: []string{"configmaps"}, ResourceNames: []string{meta.Name}, Verbs: []string{"get", "update"}}}}))
 	succeed(b.central.Create(ctx, &rbacv1.RoleBinding{ObjectMeta: meta, RoleRef: rbacv1.RoleRef{APIGroup: rbacv1.GroupName, Kind: "Role", Name: meta.Name},
-		Subjects: []rbacv1.Subject{{Kind: rbacv1.ServiceAccountKind, Namespace: runtimev1alpha1.ProviderNamespace, Name: n.ServiceAccount}}}))
+		Subjects: []rbacv1.Subject{{Kind: rbacv1.ServiceAccountKind, Namespace: runtimev1alpha1.ProviderNamespace, Name: account}}}))
 }
 
 // chartRights installs central's side of the providers as the chart does: the ClusterRoles
@@ -251,7 +259,8 @@ func (b *builder) withdrawRights(ctx context.Context) {
 	succeed(b.central.Get(ctx, client.ObjectKey{Name: testenv.ProviderRoleBinding}, binding))
 	binding.Subjects = nil
 	for _, a := range accounts.Items {
-		if !slices.ContainsFunc(b.Networks, func(n wire.Network) bool { return n.ServiceAccount == a.Name }) {
+		if !slices.ContainsFunc(b.Networks, func(n wire.Network) bool { return n.ServiceAccount == a.Name }) &&
+			!slices.ContainsFunc(b.Storages, func(s wire.Storage) bool { return s.ServiceAccount == a.Name }) {
 			binding.Subjects = append(binding.Subjects, rbacv1.Subject{Kind: rbacv1.ServiceAccountKind, Namespace: a.Namespace, Name: a.Name})
 		}
 	}

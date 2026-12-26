@@ -130,8 +130,10 @@ type Options struct {
 	// Without it, it excludes each client by its name, whatever its host does.
 	BlockByAddress bool
 
-	// Networks are network providers that the caller runs, beside the simulated ones.
+	// Networks are network providers that the caller runs, beside the simulated ones, and
+	// Storages volume providers.
 	Networks []Network
+	Storages []Storage
 
 	// StartTimeout limits the start; zero means 3 minutes.
 	StartTimeout time.Duration
@@ -157,6 +159,20 @@ type Network struct {
 	// Capabilities are what the simulated host plugin says of itself beside what every one
 	// says, as the provider's own would: the attributes by which it chooses among hosts.
 	Capabilities map[string]string
+}
+
+// Storage is a volume provider that the caller runs against the environment, as Network is a
+// network provider: with an identity, rights and a certificate for the cells of its own. The
+// caller makes the VolumeClass.
+//
+// Every host needs the provider's volume plugin, which the caller serves in Host.PluginDir.
+// What the plugin asks of its host is there: the host's certificate for release statements is
+// that of Host.Config, and Host.BootID says when it reboots or is off.
+type Storage struct {
+	// Pool is the name of its VolumePool.
+	Pool string
+	// ServiceAccount is the name of its identity; empty means that of Pool.
+	ServiceAccount string
 }
 
 // Env is a running environment.
@@ -248,7 +264,7 @@ func (o *Options) complete(ctx context.Context) error {
 	case o.Timings != FastTimings && o.Timings != DefaultTimings:
 		return fmt.Errorf("unknown timings %q", o.Timings)
 	}
-	names := map[string]bool{FlatNetworkPlugin: true, wire.NetworkPlugin: true}
+	names := map[string]bool{FlatNetworkPlugin: true, wire.NetworkPlugin: true, wire.VolumePool: true, wire.LocalEphemeralVolumePool: true}
 	o.Networks = slices.Clone(o.Networks)
 	for i := range o.Networks {
 		n := &o.Networks[i]
@@ -265,6 +281,24 @@ func (o *Options) complete(ctx context.Context) error {
 			return fmt.Errorf("the network provider %q: the ServiceAccount %q is a simulated provider's", n.Plugin, n.ServiceAccount)
 		}
 		names[n.Plugin] = true
+	}
+	o.Storages = slices.Clone(o.Storages)
+	for i := range o.Storages {
+		s := &o.Storages[i]
+		s.ServiceAccount = cmp.Or(s.ServiceAccount, s.Pool)
+		for _, name := range []string{s.Pool, s.ServiceAccount} {
+			if wrong := validation.IsDNS1123Subdomain(name); len(wrong) > 0 {
+				return fmt.Errorf("the volume provider %q: %q: %s", s.Pool, name, strings.Join(wrong, "; "))
+			}
+		}
+		// Of a network provider too: the files of both have the provider's name.
+		if names[s.Pool] {
+			return fmt.Errorf("there are two providers %q", s.Pool)
+		}
+		if slices.Contains([]string{wire.NetworkPlugin, FlatNetworkPlugin, wire.VolumePool, wire.LocalEphemeralVolumePool}, s.ServiceAccount) {
+			return fmt.Errorf("the volume provider %q: the ServiceAccount %q is a simulated provider's", s.Pool, s.ServiceAccount)
+		}
+		names[s.Pool] = true
 	}
 
 	if o.KubernetesBinaries == "" {
@@ -324,6 +358,10 @@ func (e *Env) launch(o Options) error {
 	for _, n := range o.Networks {
 		networks = append(networks, wire.Network(n))
 	}
+	var storages []wire.Storage
+	for _, s := range o.Storages {
+		storages = append(storages, wire.Storage(s))
+	}
 	config, err := json.Marshal(wire.Config{
 		Dir:                e.dir,
 		SocketDir:          sockets,
@@ -335,6 +373,7 @@ func (e *Env) launch(o Options) error {
 		Timings:            string(o.Timings),
 		BlockByAddress:     o.BlockByAddress,
 		Networks:           networks,
+		Storages:           storages,
 	})
 	if err != nil {
 		return err
@@ -651,6 +690,17 @@ func (c *Cell) Principal() (*rest.Config, error) {
 // PluginDir is the directory in which the host's computelet looks for the sockets of its
 // plugins, at every heartbeat.
 func (h *Host) PluginDir() string { return wire.PluginDir(h.env.sockets, h.name) }
+
+// BootID is the host's boot, as /proc/sys/kernel/random/boot_id of a real one: another one
+// after each reboot. It is empty while the host is off (PowerOff, and for a moment in Reboot):
+// nothing of the host runs then, so a plugin of the caller's has to be gone with it.
+func (h *Host) BootID() (string, error) {
+	b, err := os.ReadFile(wire.BootIDFile(h.env.dir, h.name))
+	if errors.Is(err, os.ErrNotExist) {
+		return "", nil
+	}
+	return string(b), err
+}
 
 // Hosts are the cell's hosts.
 func (c *Cell) Hosts() []*Host { return slices.Clone(c.hosts) }

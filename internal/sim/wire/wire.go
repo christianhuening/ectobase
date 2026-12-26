@@ -104,7 +104,11 @@ type Config struct {
 	// BlockByAddress is Options.BlockByAddress of pkg/sim.
 	BlockByAddress bool
 	Networks       []Network
+	Storages       []Storage
 }
+
+// Storage is a volume provider that the caller runs (pkg/sim, Storage).
+type Storage struct{ Pool, ServiceAccount string }
 
 // Network is a network provider that the caller runs (pkg/sim, Network).
 type Network struct {
@@ -183,18 +187,22 @@ func PrincipalKubeconfig(dir, cell string) string {
 func HostKubeconfig(dir, host string) string { return filepath.Join(dir, host+kubeconfigSuffix) }
 
 // ProviderKubeconfig is the kubeconfig in dir with which the caller's provider of the
-// NetworkPlugin plugin reaches central.
-func ProviderKubeconfig(dir, plugin string) string {
-	return filepath.Join(dir, "provider-"+plugin+kubeconfigSuffix)
+// NetworkPlugin or VolumePool name reaches central.
+func ProviderKubeconfig(dir, name string) string {
+	return filepath.Join(dir, "provider-"+name+kubeconfigSuffix)
 }
 
 // ProviderCells is the directory in dir with what the caller's provider of the NetworkPlugin
-// plugin needs to serve the cells: in certificate its certificate for them, and in known the
-// cells it knows, as they are in the ConfigMap ProviderKnownCells of the providers' namespace.
-func ProviderCells(dir, plugin string) string { return filepath.Join(dir, "provider-"+plugin+"-cells") }
+// or VolumePool name needs to serve the cells: in certificate its certificate for them, and in
+// known the cells it knows, as they are in the ConfigMap ProviderKnownCells of the providers'
+// namespace.
+func ProviderCells(dir, name string) string { return filepath.Join(dir, "provider-"+name+"-cells") }
 
 // ProviderKnownCells is the name of that ConfigMap.
-func ProviderKnownCells(plugin string) string { return plugin + "-known-cells" }
+func ProviderKnownCells(name string) string { return name + "-known-cells" }
+
+// BootIDFile has the boot id of host while it is on.
+func BootIDFile(dir, host string) string { return filepath.Join(dir, Hosts, host, "boot_id") }
 
 // CellName is the name of the i-th cell, from 1.
 func CellName(i int) string { return "cell-" + strconv.Itoa(i) }

@@ -93,7 +93,7 @@ The simulator registers the NetworkPlugin with that ServiceAccount, and `cfg` re
 
 With `SimulatedHostPlugin`, each host has a plugin for it that makes no device, so your controller can be tested without root. `Capabilities` are what your own plugin would say of its host, if your controller chooses hosts by it. Otherwise serve your own plugin on a socket in each `Host.PluginDir()`.
 
-On the command line this is `up --external network/net.example.com,service-account=net-controller,simulated-host-plugin,capability=net.example.com/uplink=eth1`, and the kubeconfig is `provider-net.example.com.kubeconfig` in the environment's directory. A storage provider cannot be replaced yet.
+On the command line this is `up --external network/net.example.com,service-account=net-controller,simulated-host-plugin,capability=net.example.com/uplink=eth1`, and the kubeconfig is `provider-net.example.com.kubeconfig` in the environment's directory. A storage provider can only come from Go.
 
 A cell runs each Machine, so your provider has to [serve the cells](deployment.md#a-provider-that-serves-cells-directly) as well, and finds them in central. The simulator gives it a certificate for them and the ConfigMap of the cells that it knows:
 
@@ -108,7 +108,21 @@ If something is missing, a Machine with an interface of your network does not st
 - Without the capability `eri.ectobase.dev/delegation` of your backend, your NetworkPlugin is not Ready. The Machine shows `DelegationReady=False` with the reason `ProviderUnavailable`, and its message names the interface, the plugin and the capability.
 - If your provider serves no cell, the Machine stays `Pending` with `HostScheduled=False/Unschedulable`, and the message names a cell and the plugin.
 
-`ectobase-sim run` has no such flag, because the scenarios must know how a Machine uses your network. Run them from Go, with `simtest.Run` and a `scenarios.Fixture`: its `Network` makes your network in the scenario's namespace and returns the attachment of an interface. In a program, use `scenarios.Run`.
+### With your own storage provider
+
+`sim.Options.Storages` does the same for a volume provider, by the name of its VolumePool:
+
+```go
+env := simtest.Start(t, sim.Options{Storages: []sim.Storage{{Pool: "store", ServiceAccount: "store-provider"}}})
+cfg, err := env.Provider("store").Config()
+opts.Cells = providercell.New(env.Provider("store").Cells())
+```
+
+The simulator registers the VolumePool. You give the ServiceAccount the rights of your chart, make the VolumeClass, and serve your volume plugin on a socket in each `Host.PluginDir()`. A `Fixture` with your `Volume` has the scenarios use it.
+
+Your plugin runs in your test and has to share the fate of its host. `Host.BootID` is another one after each reboot, and empty while the host is off: then everything ends that your plugin keeps in the kernel. `Host.Config` has the certificate that the host signs its release statements with.
+
+`ectobase-sim run` has no flag for either, because the scenarios must know how a Machine uses your network or storage. Run them from Go, with `simtest.Run` and a `scenarios.Fixture`: its `Network` makes your network in the scenario's namespace and returns the attachment of an interface. In a program, use `scenarios.Run`.
 
 ## Breaking things
 
