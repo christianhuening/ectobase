@@ -87,7 +87,9 @@ func (p *Plugin) Validate(ctx context.Context, a admission.Attributes, _ admissi
 			if err = notCentrals(cur); err == nil && old == nil {
 				err = p.executionCreate(ctx, cur)
 			} else if err == nil {
-				err = p.executionUpdate(ctx, old, cur)
+				if err = sameMachine(old, cur); err == nil {
+					err = p.executionUpdate(ctx, old, cur)
+				}
 			}
 		}
 	case *runtimeapi.NetworkAttachment:
@@ -109,7 +111,9 @@ func (p *Plugin) Validate(ctx context.Context, a admission.Attributes, _ admissi
 		if err = notCentrals(cur); err == nil && old == nil {
 			err = p.fenceCreate(ctx, cur)
 		} else if err == nil {
-			err = fenceUpdate(old, cur)
+			if err = sameMachine(old, cur); err == nil {
+				err = fenceUpdate(old, cur)
+			}
 		}
 	}
 	return refusal.Answer(a, err)
@@ -133,6 +137,17 @@ func labelled(obj metav1.Object, m runtimeapi.MachineReference, epoch int64) err
 		runtimev1alpha1.LabelEpoch: strconv.FormatInt(epoch, 10)} {
 		if got := obj.GetLabels()[k]; got != want {
 			return fmt.Errorf("the label %s is %q: it must be %q", k, got, want)
+		}
+	}
+	return nil
+}
+
+// sameMachine: the labels that labelled asked for at the create stay. The broker finds by them
+// what the cell has left of an epoch, before it says in central that nothing is.
+func sameMachine(old, cur metav1.Object) error {
+	for _, k := range []string{runtimev1alpha1.LabelMachine, runtimeapi.LabelMachineUID, runtimev1alpha1.LabelEpoch} {
+		if was, is := old.GetLabels()[k], cur.GetLabels()[k]; is != was {
+			return fmt.Errorf("the label %s is immutable: it is %q, not %q", k, was, is)
 		}
 	}
 	return nil

@@ -106,6 +106,9 @@ func (p *Plugin) grant(ctx context.Context, old, cur *grant) error {
 	if old == nil {
 		return p.grantCreate(ctx, cur)
 	}
+	if err := sameMachine(old, cur); err != nil {
+		return err
+	}
 	if old.has(runtimeapi.FinalizerDelegation) && !cur.has(runtimeapi.FinalizerDelegation) && old.has(old.finalizer) {
 		return fmt.Errorf("%s stays until the provider released the grant and dropped %s: its absence says that the backend holds nothing",
 			runtimeapi.FinalizerDelegation, old.finalizer)

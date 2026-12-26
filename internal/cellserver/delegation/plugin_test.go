@@ -18,6 +18,7 @@ import (
 	"k8s.io/apiserver/pkg/admission"
 	"k8s.io/apiserver/pkg/authentication/user"
 	"k8s.io/utils/ptr"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	runtimeapi "github.com/ectobase/ectobase/api/runtime"
 	runtimev1alpha1 "github.com/ectobase/ectobase/api/runtime/v1alpha1"
@@ -776,6 +777,21 @@ func TestGrantFinalizers(t *testing.T) {
 	released.Finalizers = []string{runtimeapi.FinalizerDelegation}
 	expect(t, "the provider's goes", judge(w, held, released), "")
 	expect(t, "then the record's", judge(w, released, both), "")
+}
+
+// The labels by which the broker finds what is left of an epoch cannot be changed or taken off.
+func TestMachineLabelsStay(t *testing.T) {
+	w := runningWorld(at(1))
+	for kind, held := range map[string]client.Object{"an execution": execution(), "a volume grant": volume(), "a network grant": network(), "a fence": fence()} {
+		expect(t, kind+" as it is", judge(w, held, held), "")
+		for _, label := range []string{runtimev1alpha1.LabelMachine, runtimeapi.LabelMachineUID, runtimev1alpha1.LabelEpoch} {
+			other, without := held.DeepCopyObject().(client.Object), held.DeepCopyObject().(client.Object)
+			other.GetLabels()[label] = "another"
+			expect(t, kind+" with another "+label, judge(w, held, other), "is immutable")
+			delete(without.GetLabels(), label)
+			expect(t, kind+" without "+label, judge(w, held, without), "is immutable")
+		}
+	}
 }
 
 func TestHostBinding(t *testing.T) {
