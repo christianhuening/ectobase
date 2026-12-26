@@ -86,7 +86,29 @@ func (r *Reconciler) delegatedLiveRefusal(ctx context.Context, m *computev1alpha
 	if _, err := runtimev1alpha1.DelegatedRangeEnd(NextEpoch(m)+1, runtimev1alpha1.MaxDelegatedMachineEpoch); err != nil {
 		return "there are not enough epochs left: " + err.Error(), nil
 	}
+	grants, err := r.records().BaseGrants(ctx, a)
+	if err != nil {
+		return "", err
+	}
+	if g := stuckGrant(grants, time.Now()); g != nil {
+		return fmt.Sprintf("the Machine gave up %s, and its host has not let go of it: only a new start frees that", g.GetName()), nil
+	}
 	return r.liveRefusal(ctx, m, a)
+}
+
+// detachTime is within what a host lets go of a volume or an interface that a VM gave up.
+const detachTime = 10 * time.Second
+
+// stuckGrant is one of an assignment's base grants that its Machine gave up more than
+// detachTime before now, and that is still there; nil if there is none. A live move carries
+// only what both cells know the Machine to have, so it would wait for that one in vain.
+func stuckGrant(grants []client.Object, now time.Time) client.Object {
+	for _, g := range grants {
+		if at := g.GetDeletionTimestamp(); !at.IsZero() && now.Sub(at.Time) > detachTime {
+			return g
+		}
+	}
+	return nil
 }
 
 // moveLive drives the live attempt of the delegated Machine m, whose assignment is a.
