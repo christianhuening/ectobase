@@ -299,10 +299,15 @@ var _ = Describe("fence enforcement", func() {
 				WithReason(runtimev1alpha1.ReasonEnforced).WithMessage("enforced").WithLastTransitionTime(metav1.Now())))
 		Expect(central.Status().Apply(ctx, done, client.FieldOwner("test-lifecycle"), client.ForceOwnership)).To(Succeed())
 		Expect(central.Delete(ctx, f)).To(Succeed())
-		Consistently(func(g Gomega) {
-			g.Expect(entryOf(g, f, mine).ObservedGeneration).To(BeNumerically("<", f.Generation))
-			g.Expect(b.calls.count(fenceCall)).To(Equal(calls))
-		}).WithTimeout(3 * time.Second).Should(Succeed())
+		// The answer is about the Fence before or after its deletion, whichever the provider
+		// read. That nothing stands holds for both.
+		Eventually(func(g Gomega) {
+			entryOf(g, f, mine)
+			g.Expect(f.DeletionTimestamp).NotTo(BeNil())
+			g.Expect(runtimev1alpha1.BlockOf(f, mine)).To(Equal(runtimev1alpha1.FenceBlockLifted))
+		}).Should(Succeed())
+		Expect(b.calls.count(volumeruntimev1alpha1.VolumeRuntime_Unfence_FullMethodName)).To(BeNumerically(">=", 1), "the backend says that nothing stands")
+		Consistently(func() int { return b.calls.count(fenceCall) }).WithTimeout(3*time.Second).Should(Equal(calls), "a Complete Fence is not enforced again")
 	})
 
 	It("counts a volume its backend does not have as fenced", func() {
