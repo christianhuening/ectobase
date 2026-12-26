@@ -131,6 +131,46 @@ var _ = Describe("recovery fields", func() {
 		Expect(stored().Annotations).NotTo(HaveKey(computev1alpha1.AnnotationRecover))
 	})
 
+	It("takes the word that a whole cell is off, and its readmission, from who may confirm it, not from whoever may edit the ComputeCell", func() {
+		as := func(name string, verbs ...string) client.Client {
+			name = ns.Name + "-" + name
+			role := &rbacv1.ClusterRole{ObjectMeta: metav1.ObjectMeta{Name: name}, Rules: []rbacv1.PolicyRule{{
+				APIGroups: []string{computev1alpha1.GroupName}, Resources: []string{"computecells"},
+				Verbs: append(verbs, "get", "list", "watch", "create", "update", "patch", "delete")}}}
+			binding := &rbacv1.ClusterRoleBinding{ObjectMeta: metav1.ObjectMeta{Name: name},
+				Subjects: []rbacv1.Subject{{Kind: rbacv1.UserKind, APIGroup: rbacv1.GroupName, Name: name}},
+				RoleRef:  rbacv1.RoleRef{APIGroup: rbacv1.GroupName, Kind: "ClusterRole", Name: name}}
+			for _, o := range []client.Object{role, binding} {
+				Expect(k8sClient.Create(ctx, o)).To(Succeed())
+				DeferCleanup(k8sClient.Delete, ctx, o)
+			}
+			cfg := rest.CopyConfig(testEnv.GetRESTConfig())
+			cfg.Impersonate = rest.ImpersonationConfig{UserName: name}
+			c, err := client.New(cfg, client.Options{Scheme: k8sClient.Scheme()})
+			Expect(err).NotTo(HaveOccurred())
+			return c
+		}
+		editor, operator := as("editor"), as("operator", "confirm-exclusion")
+		cell := &computev1alpha1.ComputeCell{ObjectMeta: metav1.ObjectMeta{GenerateName: "cell-"}}
+		Eventually(func() error { return editor.Create(ctx, cell) }).Should(Succeed(), "an editor makes cells")
+		DeferCleanup(k8sClient.Delete, ctx, cell)
+		patch := func(c client.Client, metadata string) error {
+			return c.Patch(ctx, &computev1alpha1.ComputeCell{ObjectMeta: metav1.ObjectMeta{Name: cell.Name}},
+				client.RawPatch(types.MergePatchType, []byte(`{"metadata":`+metadata+`}`)))
+		}
+
+		for _, word := range []string{computev1alpha1.AnnotationExclusionConfirmed, computev1alpha1.AnnotationReadmit} {
+			says := `{"annotations":{"` + word + `":"loss-1"}}`
+			Expect(patch(editor, says)).To(And(Satisfy(apierrors.IsForbidden), MatchError(ContainSubstring("it takes the verb confirm-exclusion on computecells"))))
+			Eventually(func() error { return patch(operator, says) }).Should(Succeed())
+			Expect(patch(editor, `{"labels":{"zone":"`+word[len("compute.ectobase.dev/"):]+`"}}`)).To(Succeed(), "an edit that leaves the word")
+			Expect(patch(editor, `{"annotations":{"`+word+`":null}}`)).To(Satisfy(apierrors.IsForbidden), "taking it back")
+		}
+		got := &computev1alpha1.ComputeCell{}
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(cell), got)).To(Succeed())
+		Expect(got.Annotations).To(And(HaveKeyWithValue(computev1alpha1.AnnotationExclusionConfirmed, "loss-1"), HaveKeyWithValue(computev1alpha1.AnnotationReadmit, "loss-1")))
+	})
+
 	It("keeps a ComputeCell's Lost condition through a whole-status update of its classes", func() {
 		pool := &computev1alpha1.ComputeCell{ObjectMeta: metav1.ObjectMeta{GenerateName: "cell-"}}
 		Expect(k8sClient.Create(ctx, pool)).To(Succeed())

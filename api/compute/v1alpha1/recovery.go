@@ -72,13 +72,14 @@ const (
 	// confirmation that nothing executes in the cell any more, for the loss
 	// it names: the loss ID of the cell's current Lost. Until it names the
 	// current loss, the lifecycle controller fences and recovers nothing
-	// placed on the cell. Only operators write a ComputeCell's metadata.
+	// placed on the cell. Setting, changing or removing it takes the RBAC verb
+	// confirm-exclusion on the ComputeCell, an operator's.
 	AnnotationExclusionConfirmed = "compute.ectobase.dev/exclusion-confirmed"
 	// AnnotationReadmit, on a ComputeCell, is the operator's readmission of
 	// the cell from the loss it names: the CellReconciler then removes the
 	// Lease's loss marker and clears Lost, once no Machine whose current
 	// epoch is on the cell has a Fence in progress. An ID of an earlier
-	// loss does nothing.
+	// loss does nothing. It takes the same verb as AnnotationExclusionConfirmed.
 	AnnotationReadmit = "compute.ectobase.dev/readmit"
 
 	// AnnotationRecover on a Machine asks the lifecycle controller to recover

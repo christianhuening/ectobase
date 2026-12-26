@@ -1283,9 +1283,9 @@ placed on it, whatever the Machine's
 `compute.ectobase.dev/recover` annotation: its `Recovery` is
 `False/AwaitingExclusion`. A Fence created before the loss completes as it
 would. Host losses inside a cell that is not Lost recover as before. The
-operator's two ComputeCell annotations, which only operators may write
-(a cell writes only its ComputeCell's status), go on from
-there; see [A Lost cell](operations.md#a-lost-cell-confirming-exclusion-and-readmitting):
+operator's two ComputeCell annotations go on from there. They take the verb
+`confirm-exclusion` on ComputeCells ([RBAC](#rbac)), and a cell never has it; see
+[A Lost cell](operations.md#a-lost-cell-confirming-exclusion-and-readmitting):
 
 - `compute.ectobase.dev/exclusion-confirmed: <loss ID>`: nothing of the
   cell executes any more, for that loss. Recovery then fences
@@ -2017,8 +2017,8 @@ delegation* in its `docs/operations.md`).
 ## RBAC
 
 In central, the controller manager gets the four ectobase API groups (all
-verbs but an operator's `confirm-exclusion` and `recover` on Fences,
-[Cells](#cells), and `recover` on Machines), Leases, events (create, patch) and namespaces (get, list, watch);
+verbs but an operator's: `confirm-exclusion` on Fences and ComputeCells,
+`recover` on Fences and Machines), Leases, events (create, patch) and namespaces (get, list, watch);
 it creates no namespaces. In `ectobase-cells`
 it gets the rights to make each cell's objects ([Cells](#cells)). It approves
 requests for certificates of `kubernetes.io/kube-apiserver-client`, for the cells only.
@@ -2031,20 +2031,17 @@ rules equal `centralcell.ClusterRoleRules()`. `<release>-cell-certificates` lets
 the cells and the bootstrap tokens of `cell-join.sh` make and read requests for
 certificates.
 
-Four annotations are an operator's word and take a verb of their own, beside the
+Six annotations are an operator's word and take a verb of their own, beside the
 right to edit the object. The chart gives the verbs to nobody; a cluster admin has
 both:
 
 | Verb | On | For |
 |---|---|---|
 | `confirm-exclusion` | `fences` in `runtime.ectobase.dev` | `runtime.ectobase.dev/host-exclusion-confirmed` ([Cells](#cells)) |
+| `confirm-exclusion` | `computecells` in `compute.ectobase.dev` | `compute.ectobase.dev/exclusion-confirmed` and `compute.ectobase.dev/readmit`, set, changed or removed: nothing runs in this [lost cell](operations.md#a-lost-cell-confirming-exclusion-and-readmitting) any more, or it takes Machines again |
 | `recover` | `fences` in `runtime.ectobase.dev` | `runtime.ectobase.dev/force-lift`, set, changed or removed: with it the deletion of a Fence lifts what stands, whatever the host does |
 | `recover` | `machines` in `compute.ectobase.dev` | `compute.ectobase.dev/recover`, set or changed: it cuts a Machine's epoch off and starts the next one, whatever holds the recovery back |
 | `recover` | `machines` in `compute.ectobase.dev` | `compute.ectobase.dev/reschedule`, set or changed: it gives a Machine [a new place](operations.md#a-new-place-for-machines), and cuts its host off if [too many hosts are lost](operations.md#many-hosts-lost-at-once) |
-
-The same word for a whole cell, `compute.ectobase.dev/exclusion-confirmed` on its
-ComputeCell, has no verb of its own: whoever may edit ComputeCells may give it, and
-`readmit` as well. Give that right to operators only.
 
 A tenant's role must list its verbs: `verbs: ["*"]` contains `recover` too. A
 tenant may leave the annotations as they are, or remove them. Give a tenant nothing in

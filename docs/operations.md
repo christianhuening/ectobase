@@ -96,7 +96,10 @@ Central declares a cell lost when its heartbeat stayed expired for
 loss](deployment.md#a-cells-loss)). Nothing
 recovers on its own across a cell's loss: an operator decides, for that
 loss, with two annotations on the `ComputeCell`. Both name the **loss
-ID**, a UUID; an annotation naming an earlier loss does nothing.
+ID**, a UUID; an annotation naming an earlier loss does nothing. To edit the
+`ComputeCell` is not enough for them: they take the verb `confirm-exclusion` on
+`computecells` in `compute.ectobase.dev`, which a cluster admin has
+([RBAC](deployment.md#rbac)).
 
 Keep the duration of the Lease and its grace period together above 60 seconds, for a cell
 (`--heartbeat-duration` and `--cell-grace`) as for a host (`--lease-duration` and

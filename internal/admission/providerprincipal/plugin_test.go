@@ -5,6 +5,7 @@ package providerprincipal_test
 
 import (
 	"context"
+	"slices"
 	"testing"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -17,6 +18,7 @@ import (
 	"k8s.io/apiserver/pkg/authorization/authorizer"
 
 	"github.com/ectobase/ectobase/api/compute"
+	computev1alpha1 "github.com/ectobase/ectobase/api/compute/v1alpha1"
 	"github.com/ectobase/ectobase/api/networking"
 	runtimeapi "github.com/ectobase/ectobase/api/runtime"
 	runtimev1alpha1 "github.com/ectobase/ectobase/api/runtime/v1alpha1"
@@ -84,6 +86,12 @@ func plugin(l *lookup) *providerprincipal.Plugin {
 		if a.GetVerb() == providerprincipal.VerbConfirmExclusion && a.GetResource() == "fences" && a.GetNamespace() == "t" && a.GetUser().GetName() != manager.Name {
 			return authorizer.DecisionAllow, "", nil
 		}
+		if a.GetVerb() == providerprincipal.VerbConfirmExclusion && a.GetResource() == "computecells" && a.GetName() == "cell-a" {
+			if slices.Contains([]string{admin.Name, broker.Name, cephA.Name}, a.GetUser().GetName()) {
+				return authorizer.DecisionAllow, "", nil
+			}
+			return authorizer.DecisionNoOpinion, "", nil
+		}
 		if a.GetVerb() == providerprincipal.VerbRecover && (a.GetResource() == "machines" || a.GetResource() == "fences" && a.GetUser().GetName() == admin.Name) && a.GetNamespace() == "t" && a.GetUser().GetName() != manager.Name {
 			return authorizer.DecisionAllow, "", nil
 		}
@@ -100,6 +108,8 @@ func plugin(l *lookup) *providerprincipal.Plugin {
 
 func resourceOf(obj runtime.Object) schema.GroupVersionResource {
 	switch obj.(type) {
+	case *compute.ComputeCell:
+		return compute.SchemeGroupVersion.WithResource("computecells")
 	case *compute.Machine:
 		return compute.SchemeGroupVersion.WithResource("machines")
 	case *runtimeapi.HostProviderStatus:
@@ -401,6 +411,41 @@ func TestForcedEnd(t *testing.T) {
 		{"a provider orders it", cephA, admission.Update, "", forced, bare, false},
 		{"a broker orders it", broker, admission.Update, "", forced, bare, false},
 	})
+}
+
+// TestCellWord: only an operator with the right to confirm on ComputeCells says that
+// nothing runs in a lost cell any more, or readmits it. Whoever may edit a ComputeCell
+// keeps these words through other edits.
+func TestCellWord(t *testing.T) {
+	for _, word := range []string{computev1alpha1.AnnotationExclusionConfirmed, computev1alpha1.AnnotationReadmit} {
+		t.Run(word, func(t *testing.T) {
+			bare := &compute.ComputeCell{ObjectMeta: metav1.ObjectMeta{Name: "cell-a"}}
+			says := func(loss string) *compute.ComputeCell {
+				c := bare.DeepCopy()
+				c.Annotations = map[string]string{word: loss}
+				return c
+			}
+			labelled, edited := bare.DeepCopy(), says("loss-1")
+			labelled.Labels, edited.Labels = map[string]string{"zone": "a"}, map[string]string{"zone": "a"}
+			check(t, plugin(newLookup()), []row{
+				{"an operator says it", admin, admission.Update, "", says("loss-1"), bare, true},
+				{"an operator says it of another loss", admin, admission.Update, "", says("loss-2"), says("loss-1"), true},
+				{"an operator takes it back", admin, admission.Update, "", bare, says("loss-1"), true},
+				{"an operator creates a cell with it", admin, admission.Create, "", says("loss-1"), nil, true},
+				{"another says it", manager, admission.Update, "", says("loss-1"), bare, false},
+				{"another says it in a status write", manager, admission.Update, "status", says("loss-1"), bare, false},
+				{"another says it of another loss", manager, admission.Update, "", says("loss-2"), says("loss-1"), false},
+				{"another takes it back", manager, admission.Update, "", bare, says("loss-1"), false},
+				{"another creates a cell with it", manager, admission.Create, "", says("loss-1"), nil, false},
+				{"another creates a cell without", manager, admission.Create, "", bare, nil, true},
+				{"another edits a cell without", manager, admission.Update, "", labelled, bare, true},
+				{"another edits a cell with it", manager, admission.Update, "", edited, says("loss-1"), true},
+				{"one who may only recover", &user.DefaultInfo{Name: "recovers"}, admission.Update, "", says("loss-1"), bare, false},
+				{"a provider says it", cephA, admission.Update, "", says("loss-1"), bare, false},
+				{"a broker says it", broker, admission.Update, "", says("loss-1"), bare, false},
+			})
+		})
+	}
 }
 
 // TestRecoveryOrder: only an operator orders the recovery of a Machine, or a new place

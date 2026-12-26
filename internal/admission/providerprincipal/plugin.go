@@ -65,6 +65,11 @@
 // verb, central's controllers' included. The order to lift a Fence whatever its host does
 // (runtimev1alpha1.AnnotationForceLift) is guarded alike, by VerbRecover on the Fence.
 //
+// The same word for a whole cell, on its ComputeCell
+// (computev1alpha1.AnnotationExclusionConfirmed), and the readmission of the cell
+// (computev1alpha1.AnnotationReadmit) take VerbConfirmExclusion on the ComputeCell. The
+// right to edit or create it is not enough.
+//
 // The order to recover a Machine (compute.AnnotationRecover) or to give it a new
 // place (compute.AnnotationReschedule) is an operator's too, as it passes whatever
 // holds a recovery back: setting or changing it takes VerbRecover on the Machine.
@@ -92,6 +97,7 @@ import (
 	"sigs.k8s.io/structured-merge-diff/v6/fieldpath"
 
 	"github.com/ectobase/ectobase/api/compute"
+	computev1alpha1 "github.com/ectobase/ectobase/api/compute/v1alpha1"
 	"github.com/ectobase/ectobase/api/networking"
 	runtimeapi "github.com/ectobase/ectobase/api/runtime"
 	runtimev1alpha1 "github.com/ectobase/ectobase/api/runtime/v1alpha1"
@@ -108,7 +114,9 @@ const PluginName = "ProviderWrites"
 const principalPrefix = "system:serviceaccount:" + runtimev1alpha1.ProviderNamespace + ":"
 
 // VerbConfirmExclusion is the RBAC verb on fences (runtime.ectobase.dev) that
-// lets an operator confirm a lost host's exclusion. A cluster admin has it.
+// lets an operator confirm a lost host's exclusion. On computecells
+// (compute.ectobase.dev) it lets them confirm a lost cell's, or readmit the cell. A
+// cluster admin has it.
 const VerbConfirmExclusion = "confirm-exclusion"
 
 // VerbRecover is the RBAC verb on machines (compute.ectobase.dev) that lets an
@@ -239,11 +247,17 @@ func (p *Plugin) Validate(ctx context.Context, a admission.Attributes, _ admissi
 				err = p.mayRegister(ctx, a)
 			}
 			if err == nil {
+				err = w.cellWord(a)
+			}
+			if err == nil {
 				err = w.recovery(a)
 			}
 		case admission.Update:
 			if err = w.update(sub, a.GetObject(), a.GetOldObject()); err == nil && sub == "" {
 				err = w.confirmation(a)
+			}
+			if err == nil {
+				err = w.cellWord(a)
 			}
 			if err == nil {
 				err = w.recovery(a)
@@ -298,18 +312,44 @@ func (w write) confirmation(a admission.Attributes) error {
 		runtimev1alpha1.AnnotationHostExclusionConfirmed: VerbConfirmExclusion,
 		runtimev1alpha1.AnnotationForceLift:              VerbRecover,
 	} {
-		was, had := old.Annotations[annotation]
-		if is, has := cur.Annotations[annotation]; is == was && has == had {
-			continue
-		}
-		if w.provider || w.cell {
-			return fmt.Errorf("%s is an operator's word, never a provider's or a cell's", annotation)
-		}
-		if err := w.operator(a, verb, annotation); err != nil {
+		if err := w.word(a, verb, annotation, old.Annotations, cur.Annotations); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// cellWord admits a change of what an operator says of a whole cell, that nothing runs
+// in it any more or that it takes Machines again, its removal included, only from an
+// operator. A ComputeCell that is created with one is judged as if it was added.
+func (w write) cellWord(a admission.Attributes) error {
+	cur, ok := a.GetObject().(*compute.ComputeCell)
+	if !ok {
+		return nil
+	}
+	var was map[string]string
+	if old, ok := a.GetOldObject().(*compute.ComputeCell); ok {
+		was = old.Annotations
+	}
+	for _, annotation := range []string{computev1alpha1.AnnotationExclusionConfirmed, computev1alpha1.AnnotationReadmit} {
+		if err := w.word(a, VerbConfirmExclusion, annotation, was, cur.Annotations); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// word admits that annotation, an operator's word, is another in now than in old, its
+// removal included, only from an operator with verb.
+func (w write) word(a admission.Attributes, verb, annotation string, old, now map[string]string) error {
+	was, had := old[annotation]
+	if is, has := now[annotation]; is == was && has == had {
+		return nil
+	}
+	if w.provider || w.cell {
+		return fmt.Errorf("%s is an operator's word, never a provider's or a cell's", annotation)
+	}
+	return w.operator(a, verb, annotation)
 }
 
 // recovery admits a new or changed order to recover or reschedule a Machine only from
