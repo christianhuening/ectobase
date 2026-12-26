@@ -21,7 +21,8 @@ import (
 // fakeKeyVersion is the only key version the fake KeyManagement wraps with.
 const fakeKeyVersion = "v1"
 
-// KeyManagement is a fake KeyManagement. It "wraps" a key by XOR with the
+// KeyManagement is a fake KeyManagement. The service is a draft that
+// nobody uses yet (see its proto). It "wraps" a key by XOR with the
 // key_id bytes, which is reversible and not secure. UnwrapKey's subject is
 // the volume_id and its holders are attachment ids.
 type KeyManagement struct {

@@ -35,6 +35,8 @@ type wrappedKey struct {
 // KeyManagement checks a KeyManagement endpoint against ERI spec §3, as
 // revised by §7. It is backend tier: UnwrapKey acquires, Promote promotes,
 // ReleaseKey cleans up, and Fence fences.
+//
+// The service is a draft that nobody uses yet (see its proto).
 func KeyManagement(t *testing.T, f KeyManagementFixture) {
 	required(t, "KeyManagementFixture", "Dial", f.Dial == nil)
 	required(t, "KeyManagementFixture", "NewKeyID", f.NewKeyID == nil)

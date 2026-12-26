@@ -38,6 +38,10 @@ const (
 // it can fence an epoch independently of the storage backend. Its subject is
 // the volume_id, its epochs are volume epochs, and its holders are
 // attachment ids.
+//
+// DRAFT: it is kept for encrypted volumes, which have no design yet. Neither core nor
+// any provider uses it; only the fake and the conformance suite do. It may change
+// without notice when they are built.
 type KeyManagementClient interface {
 	WrapKey(ctx context.Context, in *WrapKeyRequest, opts ...grpc.CallOption) (*WrapKeyResponse, error)
 	// UnwrapKey returns a volume's key to an attachment, under the ERI epoch
@@ -133,6 +137,10 @@ func (c *keyManagementClient) Unfence(ctx context.Context, in *UnfenceRequest, o
 // it can fence an epoch independently of the storage backend. Its subject is
 // the volume_id, its epochs are volume epochs, and its holders are
 // attachment ids.
+//
+// DRAFT: it is kept for encrypted volumes, which have no design yet. Neither core nor
+// any provider uses it; only the fake and the conformance suite do. It may change
+// without notice when they are built.
 type KeyManagementServer interface {
 	WrapKey(context.Context, *WrapKeyRequest) (*WrapKeyResponse, error)
 	// UnwrapKey returns a volume's key to an attachment, under the ERI epoch

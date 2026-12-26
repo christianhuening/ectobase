@@ -1116,6 +1116,8 @@ func (x *VolumeConnection) GetCredential() []byte {
 }
 
 // AtRestKey identifies a volume's wrapped data-encryption key.
+//
+// DRAFT, like the KeyManagement service: core never sets it.
 type AtRestKey struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	KmsClass      string                 `protobuf:"bytes,1,opt,name=kms_class,json=kmsClass,proto3" json:"kms_class,omitempty"`

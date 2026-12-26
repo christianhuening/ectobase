@@ -11,6 +11,10 @@ import "ectobase/eri/core/v1alpha1/core.proto";
 // it can fence an epoch independently of the storage backend. Its subject is
 // the volume_id, its epochs are volume epochs, and its holders are
 // attachment ids.
+//
+// DRAFT: it is kept for encrypted volumes, which have no design yet. Neither core nor
+// any provider uses it; only the fake and the conformance suite do. It may change
+// without notice when they are built.
 service KeyManagement {
   rpc WrapKey(WrapKeyRequest) returns (WrapKeyResponse);
   // UnwrapKey returns a volume's key to an attachment, under the ERI epoch

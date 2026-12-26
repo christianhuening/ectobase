@@ -293,6 +293,8 @@ message VolumeConnection {
 }
 
 // AtRestKey identifies a volume's wrapped data-encryption key.
+//
+// DRAFT, like the KeyManagement service: core never sets it.
 message AtRestKey {
   string kms_class = 1;
   string key_id = 2;
