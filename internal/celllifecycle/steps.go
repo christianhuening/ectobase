@@ -238,7 +238,7 @@ func (r *Reconciler) lose(ctx context.Context, s *state, host *runtimev1alpha1.H
 	case len(uncut) > 0:
 		// The host's return is an event. A provider that says something new is none.
 		return outcome{after: brakePoll}, waiting(runtimev1alpha1.ReasonHostFencingUnavailable, "%s",
-			lifecycle.AwaitingReturn(s.asg.Spec.Epoch, uncut, s.asg.Name)), nil
+			lifecycle.AwaitingReturn(s.asg.Spec.Epoch, uncut, runtimev1alpha1.FenceName(s.asg.Spec.MachineRef, s.asg.Spec.Epoch))), nil
 	}
 	h, err := r.host(ctx, host)
 	if err != nil {

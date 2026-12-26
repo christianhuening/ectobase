@@ -55,7 +55,7 @@ func TooManyAddresses(e *tooManyAddresses) metav1.Condition {
 func WaitsForExclusion(f *runtimev1alpha1.Fence, host string) string {
 	const confirmed = runtimev1alpha1.AnnotationHostExclusionConfirmed
 	_, failed := Unenforced(f)
-	if !f.Spec.HostExclusionRequired || f.Spec.CellLost || strings.TrimSpace(f.Annotations[confirmed]) != "" ||
+	if !f.Spec.HostExclusionRequired || f.Spec.CellLost || runtimev1alpha1.HostExclusionConfirmed(f) ||
 		!slices.ContainsFunc(failed, func(e runtimev1alpha1.FenceEnforcerStatus) bool { return strings.Contains(e.Message, confirmed) }) {
 		return ""
 	}
@@ -82,7 +82,7 @@ func WaitsForExclusion(f *runtimev1alpha1.Fence, host string) string {
 	if len(f.Spec.HostAddresses) > 0 {
 		named = "only its addresses " + strings.Join(f.Spec.HostAddresses, ", ")
 	}
-	return fmt.Sprintf("; the Fence %s/%s waits for the exclusion of the lost host, where the VM may still run, and names %s: once the host is off, rebooted or disconnected, annotate that Fence %s=<evidence>.%s",
+	return fmt.Sprintf("; the Fence %s/%s waits for the exclusion of the lost host, where the VM may still run, and names %s: once the host is off, or was restarted since, annotate that Fence %s=<evidence>.%s",
 		f.Namespace, f.Name, named, confirmed, cut)
 }
 

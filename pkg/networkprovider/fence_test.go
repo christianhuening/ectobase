@@ -33,7 +33,7 @@ var _ = Describe("fences", func() {
 	// web's epoch, of eth0 and eth1 up to it.
 	fenceOf := func(ns string, epoch int64, reason runtimev1alpha1.FenceReason, enforcers ...string) *runtimev1alpha1.Fence {
 		return &runtimev1alpha1.Fence{
-			ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: fmt.Sprintf("web.e%d", epoch), Labels: map[string]string{
+			ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: runtimev1alpha1.FenceName(runtimev1alpha1.MachineReference{Name: "web", UID: "m-web"}, epoch), Labels: map[string]string{
 				runtimev1alpha1.LabelMachineUID: "m-web", runtimev1alpha1.LabelMachine: "web", runtimev1alpha1.LabelEpoch: fmt.Sprint(epoch),
 			}},
 			Spec: runtimev1alpha1.FenceSpec{

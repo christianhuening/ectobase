@@ -136,7 +136,7 @@ var hostReturn = withLoss("host-return",
 			return err
 		}
 		if err := w.await(ctx, "in "+c.Name()+", the third run, on the lost host "+h.Name()+", is cut off", func() error {
-			return c.api.Get(ctx, w.key(w.run(m, 3)), &runtimev1alpha1.Fence{})
+			return c.api.Get(ctx, w.key(fenceName(m, w.nth(m, 3))), &runtimev1alpha1.Fence{})
 		}, w.in(c, "get machineinstances,fences -o yaml")); err != nil {
 			return err
 		}

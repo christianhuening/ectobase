@@ -59,10 +59,11 @@
 //
 // What stands in for a provider's own proof is guarded the other way: the
 // annotation runtimev1alpha1.AnnotationHostExclusionConfirmed on a Fence, the
-// word that a lost host cannot write any more, comes only from an operator
+// word that a lost host is off or was restarted, comes only from an operator
 // (M5 contracts, 12.4). That is a caller authorized for VerbConfirmExclusion on
 // the Fence, and neither a provider nor a cell. No role of the chart has the
-// verb, central's controllers' included.
+// verb, central's controllers' included. The order to lift a Fence whatever its host does
+// (runtimev1alpha1.AnnotationForceLift) is guarded alike, by VerbRecover on the Fence.
 //
 // The order to recover a Machine (compute.AnnotationRecover) or to give it a new
 // place (compute.AnnotationReschedule) is an operator's too, as it passes whatever
@@ -111,7 +112,8 @@ const principalPrefix = "system:serviceaccount:" + runtimev1alpha1.ProviderNames
 const VerbConfirmExclusion = "confirm-exclusion"
 
 // VerbRecover is the RBAC verb on machines (compute.ectobase.dev) that lets an
-// operator order the recovery of a Machine, or a new place for it. A cluster admin has it.
+// operator order the recovery of a Machine, or a new place for it. On fences
+// (runtime.ectobase.dev) it lets them force the end of one. A cluster admin has it.
 const VerbRecover = "recover"
 
 // PrincipalGroup is the group of the providers' ServiceAccounts.
@@ -280,9 +282,9 @@ func (p *Plugin) mayRegister(ctx context.Context, a admission.Attributes) error 
 	return fmt.Errorf("only a caller that may update %s %s registers it", gvr.Resource, a.GetName())
 }
 
-// confirmation admits a change of a Fence's confirmation annotation, its removal
-// included, only from an operator. A status write cannot change it: that keeps
-// the stored metadata.
+// confirmation admits a change of a Fence's confirmation annotation, or of the order to
+// lift it by force, its removal included, only from an operator. A status write cannot
+// change them: that keeps the stored metadata.
 func (w write) confirmation(a admission.Attributes) error {
 	cur, ok := a.GetObject().(*runtimeapi.Fence)
 	if !ok {
@@ -292,15 +294,22 @@ func (w write) confirmation(a admission.Attributes) error {
 	if !ok {
 		return errors.New("the stored object is no Fence")
 	}
-	const annotation = runtimev1alpha1.AnnotationHostExclusionConfirmed
-	was, had := old.Annotations[annotation]
-	if is, has := cur.Annotations[annotation]; is == was && has == had {
-		return nil
+	for annotation, verb := range map[string]string{
+		runtimev1alpha1.AnnotationHostExclusionConfirmed: VerbConfirmExclusion,
+		runtimev1alpha1.AnnotationForceLift:              VerbRecover,
+	} {
+		was, had := old.Annotations[annotation]
+		if is, has := cur.Annotations[annotation]; is == was && has == had {
+			continue
+		}
+		if w.provider || w.cell {
+			return fmt.Errorf("%s is an operator's word, never a provider's or a cell's", annotation)
+		}
+		if err := w.operator(a, verb, annotation); err != nil {
+			return err
+		}
 	}
-	if w.provider || w.cell {
-		return fmt.Errorf("%s is an operator's word, never a provider's or a cell's", annotation)
-	}
-	return w.operator(a, VerbConfirmExclusion, annotation)
+	return nil
 }
 
 // recovery admits a new or changed order to recover or reschedule a Machine only from
@@ -513,7 +522,7 @@ func createdBare(cur runtime.Object) error {
 			return errors.New("a Fence is created without enforcer entries: each enforcer writes its own")
 		}
 		if metav1.HasAnnotation(c.ObjectMeta, runtimev1alpha1.AnnotationHostExclusionConfirmed) {
-			return fmt.Errorf("a Fence is created without %s: an operator sets it, once the host is excluded", runtimev1alpha1.AnnotationHostExclusionConfirmed)
+			return fmt.Errorf("a Fence is created without %s: an operator sets it, once the host is off or restarted", runtimev1alpha1.AnnotationHostExclusionConfirmed)
 		}
 	}
 	return nil

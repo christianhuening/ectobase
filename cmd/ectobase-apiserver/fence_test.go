@@ -4,6 +4,8 @@
 package main_test
 
 import (
+	"fmt"
+
 	corev1 "k8s.io/api/core/v1"
 	rbacv1 "k8s.io/api/rbac/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -36,7 +38,7 @@ var _ = Describe("fences", func() {
 		Expect(k8sClient.Create(ctx, ns)).To(Succeed())
 		DeferCleanup(k8sClient.Delete, ctx, ns)
 		fence = &runtimev1alpha1.Fence{
-			ObjectMeta: metav1.ObjectMeta{Namespace: ns.Name, Name: "web.e1"},
+			ObjectMeta: metav1.ObjectMeta{Namespace: ns.Name, Name: runtimev1alpha1.FenceName(runtimev1alpha1.MachineReference{Name: "web", UID: "m-uid"}, 1)},
 			Spec: runtimev1alpha1.FenceSpec{
 				MachineRef: runtimev1alpha1.MachineReference{Name: "web", UID: "m-uid"},
 				Epoch:      1,
@@ -98,8 +100,30 @@ var _ = Describe("fences", func() {
 		Expect(manager.Get(ctx, client.ObjectKeyFromObject(fence), got)).To(Succeed())
 		Expect(got.Annotations).To(HaveKeyWithValue(runtimev1alpha1.AnnotationHostExclusionConfirmed, "powered off, ticket 7"))
 
+		By("the order to lift it by force, which says who gave it")
+		order := func(c client.Client, epoch string) error {
+			return c.Patch(ctx, &runtimev1alpha1.Fence{ObjectMeta: metav1.ObjectMeta{Namespace: ns.Name, Name: fence.Name}}, client.RawPatch(types.MergePatchType,
+				fmt.Appendf(nil, `{"metadata":{"annotations":{%q:%s,%q:"somebody else"}}}`, runtimev1alpha1.AnnotationForceLift, epoch, runtimev1alpha1.AnnotationForceLiftBy)))
+		}
+		Expect(order(manager, `"1"`)).To(beForbidden)
+		Expect(order(provider, `"1"`)).To(beForbidden)
+		Expect(apierrors.IsInvalid(order(k8sClient, `"2"`))).To(BeTrue(), "of another epoch")
+		Expect(order(k8sClient, `"1"`)).To(Succeed())
+		forced := &runtimev1alpha1.Fence{}
+		Expect(manager.Get(ctx, client.ObjectKeyFromObject(fence), forced)).To(Succeed())
+		Expect(forced.Annotations[runtimev1alpha1.AnnotationForceLiftBy]).NotTo(Or(BeEmpty(), Equal("somebody else")))
+		by := forced.Annotations[runtimev1alpha1.AnnotationForceLiftBy]
+		controllerutil.AddFinalizer(forced, "test.ectobase.dev/held")
+		Expect(manager.Update(ctx, forced)).To(Succeed(), "the controllers leave the order")
+		Expect(forced.Annotations).To(HaveKeyWithValue(runtimev1alpha1.AnnotationForceLiftBy, by))
+		controllerutil.RemoveFinalizer(forced, "test.ectobase.dev/held")
+		Expect(manager.Update(ctx, forced)).To(Succeed())
+		Expect(order(k8sClient, `null`)).To(Succeed())
+		Expect(manager.Get(ctx, client.ObjectKeyFromObject(fence), forced)).To(Succeed())
+		Expect(forced.Annotations).NotTo(HaveKey(runtimev1alpha1.AnnotationForceLiftBy))
+
 		By("a Fence created with it")
-		confirmed := &runtimev1alpha1.Fence{ObjectMeta: metav1.ObjectMeta{Namespace: ns.Name, Name: "web.e2", Annotations: got.Annotations}, Spec: *fence.Spec.DeepCopy()}
+		confirmed := &runtimev1alpha1.Fence{ObjectMeta: metav1.ObjectMeta{Namespace: ns.Name, Name: runtimev1alpha1.FenceName(runtimev1alpha1.MachineReference{Name: "web", UID: "m-uid"}, 2), Annotations: got.Annotations}, Spec: *fence.Spec.DeepCopy()}
 		confirmed.Spec.Epoch, confirmed.Spec.Network.UpToEpoch = 2, 2
 		Expect(manager.Create(ctx, confirmed)).To(beForbidden)
 	})
@@ -228,7 +252,7 @@ var _ = Describe("fences", func() {
 
 	It("refuses a Fence not named after the epoch it fences", func() {
 		other := fence.DeepCopy()
-		other.ObjectMeta = metav1.ObjectMeta{Namespace: ns.Name, Name: "web.e2"}
+		other.ObjectMeta = metav1.ObjectMeta{Namespace: ns.Name, Name: runtimev1alpha1.FenceName(fence.Spec.MachineRef, 2)}
 		err := k8sClient.Create(ctx, other)
 		Expect(apierrors.IsInvalid(err)).To(BeTrue(), "expected Invalid, got %v", err)
 	})

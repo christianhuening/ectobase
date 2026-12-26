@@ -345,7 +345,7 @@ var _ = Describe("Volume handover", func() {
 			ready := bReady()
 			if !fenced {
 				f := &runtimev1alpha1.Fence{}
-				fenced = golden.Get(ctx, runKey(a, 1), f) == nil && f.Spec.Reason == runtimev1alpha1.FenceReasonHostLost && lifecycle.Complete(f)
+				fenced = fenceAt(golden, runKey(a, 1), f) == nil && f.Spec.Reason == runtimev1alpha1.FenceReasonHostLost && lifecycle.Complete(f)
 			}
 			if ready && !fenced {
 				return errors.New("b's attachment is Ready before the Fence of a's lost host is Complete")

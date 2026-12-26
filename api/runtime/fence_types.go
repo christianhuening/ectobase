@@ -4,6 +4,9 @@
 package runtime
 
 import (
+	"fmt"
+	"strings"
+
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 )
@@ -27,6 +30,24 @@ const (
 	FenceEnforcerEnforced FenceEnforcerPhase = "Enforced"
 	FenceEnforcerFailed   FenceEnforcerPhase = "Failed"
 )
+
+// FenceBlock is what an enforcer's backend still keeps against the clients that a Fence
+// cut off, beside the highest fenced epoch, which it never forgets.
+type FenceBlock string
+
+const (
+	FenceBlockStands       FenceBlock = "Stands"
+	FenceBlockEndsByItself FenceBlock = "EndsByItself"
+	FenceBlockLifted       FenceBlock = "Lifted"
+)
+
+// FenceName is the name of the Fence of an epoch of m: the name of the instance it
+// fences, and the beginning of the Machine's UID. A Fence may outlive its Machine, and
+// must not have the name that a later Machine of the same name needs.
+func FenceName(m MachineReference, epoch int64) string {
+	uid := string(m.UID)
+	return fmt.Sprintf("%s.e%d.%s", m.Name, epoch, strings.Trim(uid[:min(len(uid), 8)], "-."))
+}
 
 // FenceSpec lists what to cut off at the shared backends for one epoch of
 // one Machine. It is immutable, but that HostExclusionRequired and CellLost may be
@@ -109,8 +130,20 @@ type FenceVolume struct {
 type FenceStatus struct {
 	// Enforcers holds one entry per enforcer, each applied by that enforcer.
 	Enforcers []FenceEnforcerStatus
-	// Conditions holds Complete, written by the lifecycle controller.
+	// Conditions holds Complete and HostHealthy, written by whoever made the Fence.
 	Conditions []metav1.Condition
+	// Cells holds, on central's Fence, one entry for each cell that has nothing left of
+	// what the Fence is about, written by that cell's broker.
+	Cells []FenceCellStatus
+}
+
+// FenceCellStatus is a cell's word that no host there has anything left of what central's
+// Fence is about.
+type FenceCellStatus struct {
+	Name string
+	UID  types.UID
+	// ObservedGeneration is the metadata.generation of the Fence it is about.
+	ObservedGeneration int64
 }
 
 // FenceEnforcerStatus is one enforcer's report.
@@ -118,6 +151,8 @@ type FenceEnforcerStatus struct {
 	Name    string
 	Phase   FenceEnforcerPhase
 	Message string
+	// Block says what still stands at the backend once the Fence is enforced.
+	Block FenceBlock
 	// ObservedGeneration is the metadata.generation of the Fence that the enforcer
 	// read and acted on: the number of the Fence's spec, not a host's generation.
 	ObservedGeneration int64

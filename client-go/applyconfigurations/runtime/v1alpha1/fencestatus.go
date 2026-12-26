@@ -17,9 +17,16 @@ type FenceStatusApplyConfiguration struct {
 	// Enforcers holds one entry per enforcer; each enforcer applies only its
 	// own, under its own field manager (FenceEnforcerFieldManager).
 	Enforcers []FenceEnforcerStatusApplyConfiguration `json:"enforcers,omitempty"`
-	// Conditions holds Complete, written by the lifecycle controller once
-	// every enforcer in spec.enforcers reported Enforced.
+	// Conditions holds Complete, once every enforcer in spec.enforcers reported
+	// Enforced, and HostHealthy. Whoever made the Fence writes them: central's
+	// lifecycle controller, or the cell's.
 	Conditions []v1.ConditionApplyConfiguration `json:"conditions,omitempty"`
+	// Cells holds, on central's Fence, one entry for each cell that has nothing left of
+	// what the Fence is about: no execution, no grant, and nothing that a host has not
+	// let go of. That cell's broker writes it, and no other writes there. There is none
+	// from a cell in which the Host object of such a host was deleted: nobody can say
+	// then that it let go.
+	Cells []FenceCellStatusApplyConfiguration `json:"cells,omitempty"`
 }
 
 // FenceStatusApplyConfiguration constructs a declarative configuration of the FenceStatus type for use with
@@ -50,6 +57,19 @@ func (b *FenceStatusApplyConfiguration) WithConditions(values ...*v1.ConditionAp
 			panic("nil value passed to WithConditions")
 		}
 		b.Conditions = append(b.Conditions, *values[i])
+	}
+	return b
+}
+
+// WithCells adds the given value to the Cells field in the declarative configuration
+// and returns the receiver, so that objects can be build by chaining "With" function invocations.
+// If called multiple times, values provided by each call will be appended to the Cells field.
+func (b *FenceStatusApplyConfiguration) WithCells(values ...*FenceCellStatusApplyConfiguration) *FenceStatusApplyConfiguration {
+	for i := range values {
+		if values[i] == nil {
+			panic("nil value passed to WithCells")
+		}
+		b.Cells = append(b.Cells, *values[i])
 	}
 	return b
 }

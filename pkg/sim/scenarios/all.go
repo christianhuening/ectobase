@@ -632,7 +632,7 @@ var cellLoss = withLoss("cell-loss",
 			for _, m := range []*computev1alpha1.Machine{moves, stays} {
 				err := w.central.Get(ctx, w.key(m.Name), m)
 				if err == nil {
-					err = isGone(ctx, w.central, w.key(copyName(m.Name, 1)), &runtimev1alpha1.Fence{})
+					err = isGone(ctx, w.central, w.key(fenceName(m, 1)), &runtimev1alpha1.Fence{})
 				}
 				if err != nil || m.Status.Epoch != 1 || m.Status.ExecutionEpoch != w.nth(m, 1) {
 					return w.unexpected("nothing is recovered before the operator confirms that nothing of the lost cell runs", errors.Join(err, errors.New(machineLine(m))), 0,

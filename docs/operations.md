@@ -928,7 +928,7 @@ class may not require it, or you confirmed the exclusion. The message of the
 network provider's entry in the Fence's status says whether they were:
 
 ```sh
-kubectl -n <namespace> get fence <machine>.e<epoch> -o yaml
+kubectl -n <namespace> get fence <machine>.e<epoch>.<beginning of the Machine's UID> -o yaml
 ```
 
 A provider may fence the host as a whole. Such a host takes no new Machine that
@@ -980,17 +980,20 @@ needs it has excluded the host. If one cannot, it waits for your word. The
 Machine's `Recovery` names the host on which the VM may still run, as far as
 central knows it, and what is cut off already.
 
-1. Make sure that the host is off, was rebooted since, or is disconnected
-   from the storage and the network. Nothing checks this. If a machine still
-   runs there, two write to the same volume, or use the same MAC and IP
-   address.
+1. Make sure that the host is off, or was restarted since: nothing that ran on
+   it may run any more. Nothing checks this. If a VM still runs there, two
+   write to the same volume, or use the same MAC and IP address. A host that is
+   only disconnected may come back with its VMs, so switch it off first.
 2. Annotate the Fence with your evidence. Without a value the annotation
    confirms nothing:
 
    ```sh
-   kubectl -n <namespace> annotate fence <machine>.e<epoch> \
+   kubectl -n <namespace> annotate fence <fence> \
      runtime.ectobase.dev/host-exclusion-confirmed="powered off, ticket 4711"
    ```
+
+The Machine's `Recovery` names the Fence. It is called
+`<machine>.e<epoch>.<beginning of the Machine's UID>`.
 
 The providers then enforce the Fence, and the Machine recovers. What they cut
 off already stays cut off. A cell's own Fence has the same annotation, in the

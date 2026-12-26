@@ -234,7 +234,7 @@ func (p *Plugin) advance(ctx context.Context, was *runtimeapi.InstanceExecution,
 	if was.FenceReason == "" && was.Release != nil {
 		return p.letGo(ctx, was, cur)
 	}
-	name := fmt.Sprintf("%s.e%d", cur.Spec.MachineRef.Name, was.Epoch)
+	name := runtimeapi.FenceName(cur.Spec.MachineRef, was.Epoch)
 	f, err := read(ctx, p.o.Fence, "fence", cur.Namespace, name)
 	if err != nil {
 		return err

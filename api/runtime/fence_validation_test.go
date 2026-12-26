@@ -5,15 +5,19 @@ package runtime
 
 import (
 	"context"
+	"maps"
 	"testing"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	kruntime "k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/util/validation/field"
+	"k8s.io/apiserver/pkg/authentication/user"
+	"k8s.io/apiserver/pkg/endpoints/request"
 )
 
 func validFence() *Fence {
 	return &Fence{
-		ObjectMeta: metav1.ObjectMeta{Namespace: "tenant-a", Name: "web.e1", Generation: 1},
+		ObjectMeta: metav1.ObjectMeta{Namespace: "tenant-a", Name: "web.e1.m-uid", Generation: 1},
 		Spec: FenceSpec{
 			MachineRef: MachineReference{Name: "web", UID: "m-uid"},
 			Epoch:      1,
@@ -67,6 +71,24 @@ func TestValidateFence(t *testing.T) {
 			mutate:  func(f *Fence) { f.Annotations = map[string]string{fenceAnnotationExclusion: " "} },
 			wantErr: "metadata.annotations[runtime.ectobase.dev/host-exclusion-confirmed]: Required",
 		},
+		{
+			name: "what stands, of an enforcer that failed",
+			mutate: func(f *Fence) {
+				f.Status.Enforcers[1].Block = FenceBlockLifted
+			},
+			wantErr: "status.enforcers[1].block: Forbidden",
+		},
+		{name: "what stands", mutate: func(f *Fence) { f.Status.Enforcers[0].Block = FenceBlockStands }},
+		{name: "what ends by itself", mutate: func(f *Fence) { f.Status.Enforcers[0].Block = FenceBlockEndsByItself }},
+		{name: "what is lifted", mutate: func(f *Fence) { f.Status.Enforcers[0].Block = FenceBlockLifted }},
+		{name: "what nobody knows", mutate: func(f *Fence) { f.Status.Enforcers[0].Block = "Maybe" }, wantErr: "status.enforcers[0].block: Unsupported"},
+		{name: "a cell's word", mutate: func(f *Fence) { f.Status.Cells = []FenceCellStatus{{Name: "a", UID: "a-uid", ObservedGeneration: 1}} }},
+		{
+			name:    "a cell's word about a spec that is not there",
+			mutate:  func(f *Fence) { f.Status.Cells = []FenceCellStatus{{Name: "a", UID: "a-uid", ObservedGeneration: 2}} },
+			wantErr: "status.cells[0].observedGeneration: Invalid",
+		},
+		{name: "a cell's word without its uid", mutate: func(f *Fence) { f.Status.Cells = []FenceCellStatus{{Name: "a", ObservedGeneration: 1}} }, wantErr: "status.cells[0]: Required"},
 		{
 			name: "interfaces by plugin",
 			mutate: func(f *Fence) {
@@ -159,7 +181,7 @@ func TestValidateFence(t *testing.T) {
 		},
 		{
 			name:    "network fenced below the epoch",
-			mutate:  func(f *Fence) { f.Spec.Epoch = 2; f.Name = "web.e2" },
+			mutate:  func(f *Fence) { f.Spec.Epoch = 2; f.Name = "web.e2.m-uid" },
 			wantErr: "spec.network.upToEpoch: Invalid value",
 		},
 		{
@@ -187,12 +209,12 @@ func TestValidateFence(t *testing.T) {
 		},
 		{
 			name:    "named after another machine",
-			mutate:  func(f *Fence) { f.Name = "db.e1" },
+			mutate:  func(f *Fence) { f.Name = "db.e1.m-uid" },
 			wantErr: "metadata.name: Invalid value",
 		},
 		{
 			name:    "named after another epoch",
-			mutate:  func(f *Fence) { f.Name = "web.e2" },
+			mutate:  func(f *Fence) { f.Name = "web.e2.m-uid" },
 			wantErr: "metadata.name: Invalid value",
 		},
 		{
@@ -431,6 +453,11 @@ func TestValidateFenceKeepsWhatWasSaid(t *testing.T) {
 		}
 		return f
 	}
+	block := func(b FenceBlock, observed int64) FenceEnforcerStatus {
+		e := entry(enforced, observed)
+		e.Block = b
+		return e
+	}
 	grown := func(f *Fence) *Fence {
 		f.Spec.HostExclusionRequired = true
 		return f
@@ -450,6 +477,11 @@ func TestValidateFenceKeepsWhatWasSaid(t *testing.T) {
 		"complete by an older number":                  {old: at(2, false, entry(enforced, 1)), cur: at(2, true, entry(enforced, 1)), wantErr: "status.conditions: Invalid"},
 		"complete, and its deletion raised the number": {old: at(2, true, entry(enforced, 1)), cur: at(2, true, entry(enforced, 1))},
 		"complete no more":                             {old: at(1, true, entry(enforced, 1)), cur: at(1, false, entry(enforced, 1)), wantErr: "status.conditions: Forbidden"},
+		"lifted":                                       {old: at(1, true, block(FenceBlockStands, 1)), cur: at(1, true, block(FenceBlockLifted, 1))},
+		"it ends by itself, and is lifted":             {old: at(1, true, block(FenceBlockEndsByItself, 1)), cur: at(1, true, block(FenceBlockLifted, 1))},
+		"it stands again":                              {old: at(1, true, block(FenceBlockLifted, 1)), cur: at(1, true, block(FenceBlockStands, 1)), wantErr: "status.enforcers[0].block: Forbidden"},
+		"it stands again after the deletion":           {old: at(2, true, block(FenceBlockLifted, 1)), cur: at(2, true, block(FenceBlockStands, 2)), wantErr: "status.enforcers[0].block: Forbidden"},
+		"lifted of the older spec, by a force":         {old: at(2, false, block(FenceBlockLifted, 1)), cur: at(2, false, block(FenceBlockStands, 2))},
 		"complete, and it grows":                       {old: at(1, true, entry(enforced, 1)), cur: grown(at(2, true, entry(enforced, 1))), wantErr: "spec: Forbidden"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -457,6 +489,66 @@ func TestValidateFenceKeepsWhatWasSaid(t *testing.T) {
 			checkValidation(t, errs, errs, tc.wantErr)
 		})
 	}
+}
+
+// TestFenceName: two Machines of one name never want the same Fence, a cut UID makes no
+// name that the API refuses, and the name says nothing else than the spec.
+func TestFenceName(t *testing.T) {
+	const uid = "0b7c9d1e-1111-4222-8333-444455556666"
+	if got, want := FenceName(MachineReference{Name: "web", UID: uid}, 12), "web.e12.0b7c9d1e"; got != want {
+		t.Errorf("FenceName = %s, want %s", got, want)
+	}
+	if got, want := FenceName(MachineReference{Name: "web", UID: "machine-1"}, 1), "web.e1.machine"; got != want {
+		t.Errorf("FenceName = %s, want %s", got, want)
+	}
+	other := validFence()
+	other.Spec.MachineRef.UID, other.Spec.Network.MachineUID = "n-uid", "n-uid"
+	if errs := other.Validate(t.Context()); len(errs) != 1 || errs[0].Field != "metadata.name" {
+		t.Errorf("another Machine's name: %v", errs)
+	}
+}
+
+// TestForceLift: the order names the epoch of its Fence, is never there from the start,
+// and the apiserver says who gave it, whatever the writer claims.
+func TestForceLift(t *testing.T) {
+	ordered := func(annotations map[string]string) *Fence {
+		f := validFence()
+		f.Annotations = annotations
+		return f
+	}
+	order := map[string]string{fenceAnnotationForce: "1"}
+	if errs := ordered(order).Validate(t.Context()); len(errs) != 1 || errs[0].Type != field.ErrorTypeForbidden {
+		t.Errorf("created with it: %v", errs)
+	}
+	for value, ok := range map[string]bool{"1": true, "2": false, "": false, "true": false} {
+		errs := ordered(map[string]string{fenceAnnotationForce: value}).ValidateUpdate(t.Context(), validFence())
+		if ok != (len(errs) == 0) {
+			t.Errorf("force-lift=%q: %v", value, errs)
+		}
+	}
+
+	as := func(name string) context.Context {
+		return request.WithUser(t.Context(), &user.DefaultInfo{Name: name})
+	}
+	update := func(ctx context.Context, old *Fence, annotations map[string]string) *Fence {
+		f := old.DeepCopy()
+		f.Annotations = maps.Clone(annotations)
+		f.PrepareForUpdate(ctx, old)
+		return f
+	}
+	by := func(what string, f *Fence, want string) {
+		t.Helper()
+		if got, ok := f.Annotations[AnnotationForceLiftBy]; got != want || ok != (want != "") {
+			t.Errorf("%s: forced by %q (%v), want %q", what, got, ok, want)
+		}
+	}
+	f := update(as("ops"), validFence(), map[string]string{fenceAnnotationForce: "1", AnnotationForceLiftBy: "somebody"})
+	by("ordered", f, "ops")
+	by("another writer leaves it", update(as("controllers"), f, f.Annotations), "ops")
+	by("another writer claims it", update(as("controllers"), f, map[string]string{fenceAnnotationForce: "1", AnnotationForceLiftBy: "x"}), "ops")
+	by("another writer drops who it was", update(as("controllers"), f, order), "ops")
+	by("taken back", update(as("ops"), f, nil), "")
+	by("claimed without an order", update(as("ops"), validFence(), map[string]string{AnnotationForceLiftBy: "x"}), "")
 }
 
 // TestFenceSpecChanged: an enforcer's entry counts only for the spec it was made for,

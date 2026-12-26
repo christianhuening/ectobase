@@ -84,7 +84,7 @@ func plugin(l *lookup) *providerprincipal.Plugin {
 		if a.GetVerb() == providerprincipal.VerbConfirmExclusion && a.GetResource() == "fences" && a.GetNamespace() == "t" && a.GetUser().GetName() != manager.Name {
 			return authorizer.DecisionAllow, "", nil
 		}
-		if a.GetVerb() == providerprincipal.VerbRecover && a.GetResource() == "machines" && a.GetNamespace() == "t" && a.GetUser().GetName() != manager.Name {
+		if a.GetVerb() == providerprincipal.VerbRecover && (a.GetResource() == "machines" || a.GetResource() == "fences" && a.GetUser().GetName() == admin.Name) && a.GetNamespace() == "t" && a.GetUser().GetName() != manager.Name {
 			return authorizer.DecisionAllow, "", nil
 		}
 		if a.GetVerb() == "update" && a.IsResourceRequest() && (a.GetUser().GetName() == admin.Name || a.GetName() == "installed" || a.GetResource() == "fences") {
@@ -335,7 +335,7 @@ func TestFirstApply(t *testing.T) {
 // provider's; the lifecycle controller writes the conditions, no entry.
 func TestFenceEntries(t *testing.T) {
 	p := plugin(newLookup())
-	f := &runtimeapi.Fence{ObjectMeta: metav1.ObjectMeta{Namespace: "t", Name: "web.e3"},
+	f := &runtimeapi.Fence{ObjectMeta: metav1.ObjectMeta{Namespace: "t", Name: "web.e3.m"},
 		Spec: runtimeapi.FenceSpec{Enforcers: []string{"volumepool/ceph-a", "evpn"}}}
 	entry := func(name string) *runtimeapi.Fence {
 		c := f.DeepCopy()
@@ -362,7 +362,7 @@ func TestFenceEntries(t *testing.T) {
 // excluded, or takes it back (M5 contracts, 12.4); a provider and a cell never
 // do, whatever RBAC gives them, and nobody does at the Fence's creation.
 func TestExclusionConfirmation(t *testing.T) {
-	bare := &runtimeapi.Fence{ObjectMeta: metav1.ObjectMeta{Namespace: "t", Name: "web.e3"}, Spec: runtimeapi.FenceSpec{HostExclusionRequired: true}}
+	bare := &runtimeapi.Fence{ObjectMeta: metav1.ObjectMeta{Namespace: "t", Name: "web.e3.m"}, Spec: runtimeapi.FenceSpec{HostExclusionRequired: true}}
 	says := func(evidence string) *runtimeapi.Fence {
 		f := bare.DeepCopy()
 		f.Annotations = map[string]string{runtimev1alpha1.AnnotationHostExclusionConfirmed: evidence}
@@ -381,6 +381,25 @@ func TestExclusionConfirmation(t *testing.T) {
 		{"a broker confirms", broker, admission.Update, "", says("off"), bare, false},
 		{"it is created confirmed", admin, admission.Create, "", says("off"), nil, false},
 		{"it is created without", manager, admission.Create, "", bare, nil, true},
+	})
+}
+
+// TestForcedEnd: only an operator with the verb recover on fences orders the end of a
+// Fence whatever its host does. That they may confirm that a host is off does not do.
+func TestForcedEnd(t *testing.T) {
+	bare := &runtimeapi.Fence{ObjectMeta: metav1.ObjectMeta{Namespace: "t", Name: "web.e3.m"}}
+	forced := bare.DeepCopy()
+	forced.Annotations = map[string]string{runtimev1alpha1.AnnotationForceLift: "3"}
+	held := forced.DeepCopy()
+	held.Finalizers = []string{"x/y"}
+	check(t, plugin(newLookup()), []row{
+		{"an operator orders it", admin, admission.Update, "", forced, bare, true},
+		{"an operator takes it back", admin, admission.Update, "", bare, forced, true},
+		{"one who may only confirm", &user.DefaultInfo{Name: "confirms"}, admission.Update, "", forced, bare, false},
+		{"the controllers order it", manager, admission.Update, "", forced, bare, false},
+		{"the controllers leave it", manager, admission.Update, "", held, forced, true},
+		{"a provider orders it", cephA, admission.Update, "", forced, bare, false},
+		{"a broker orders it", broker, admission.Update, "", forced, bare, false},
 	})
 }
 

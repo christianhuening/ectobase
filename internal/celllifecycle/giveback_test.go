@@ -220,7 +220,7 @@ func TestAGivenBackMachineWhoseHostIsLost(t *testing.T) {
 	pass(t, r)
 	passToFreeze(t, r)
 	f := &runtimev1alpha1.Fence{}
-	if err := r.Get(ctx, client.ObjectKey{Namespace: "ns", Name: "web.e6"}, f); err != nil {
+	if err := r.Get(ctx, client.ObjectKey{Namespace: "ns", Name: runtimev1alpha1.FenceName(execution(6).Spec.MachineRef, 6)}, f); err != nil {
 		t.Fatal(err)
 	}
 	if f.Spec.Reason != runtimev1alpha1.FenceReasonHostLost || !f.Spec.HostExclusionRequired {

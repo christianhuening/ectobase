@@ -67,8 +67,8 @@ func TestDelegationFenceFor(t *testing.T) {
 				Volumes: []runtimev1alpha1.FenceVolume{{VolumeUID: "v-data", UpToEpoch: 1003, Pool: "vpool-a"}, {VolumeUID: "v-root", UpToEpoch: 1007, Pool: "vpool-b"}},
 			}}}}
 	got := DelegationFenceFor(m, a, HostCut{Addresses: []string{"10.0.0.1", "fd00::1"}, Required: true})
-	if got.Namespace != "tenant-a" || got.Name != "web.e2" || !slices.Equal(got.Finalizers, []string{FinalizerRelease}) {
-		t.Fatalf("named %s/%s, held by %v; want tenant-a/web.e2, held from its create", got.Namespace, got.Name, got.Finalizers)
+	if got.Namespace != "tenant-a" || got.Name != "web.e2.m-uid" || !slices.Equal(got.Finalizers, []string{FinalizerRelease}) {
+		t.Fatalf("named %s/%s, held by %v; want tenant-a/web.e2.m-uid, held from its create", got.Namespace, got.Name, got.Finalizers)
 	}
 	wantLabels := map[string]string{
 		runtimev1alpha1.LabelMachineUID:          "m-uid",
@@ -387,7 +387,7 @@ func TestCellFenceNamesEveryAddress(t *testing.T) {
 	if err != nil || end.many == nil {
 		t.Fatalf("with one more: %+v, %v; want the Fence held back", end, err)
 	}
-	if err := r.Get(t.Context(), client.ObjectKeyFromObject(a), &runtimev1alpha1.Fence{}); !apierrors.IsNotFound(err) {
+	if err := r.Get(t.Context(), client.ObjectKey{Namespace: a.Namespace, Name: FenceName(testMachine(), a.Spec.Epoch)}, &runtimev1alpha1.Fence{}); !apierrors.IsNotFound(err) {
 		t.Errorf("a Fence that leaves an address out: %v", err)
 	}
 	c := TooManyAddresses(end.many)

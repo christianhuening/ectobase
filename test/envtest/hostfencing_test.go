@@ -63,7 +63,7 @@ var _ = Describe("host fencing", func() {
 	}
 	networkEntry := func(g Gomega, c client.Client, fence client.ObjectKey) *runtimev1alpha1.FenceEnforcerStatus {
 		f := &runtimev1alpha1.Fence{}
-		g.Expect(c.Get(ctx, fence, f)).To(Succeed())
+		g.Expect(fenceAt(c, fence, f)).To(Succeed())
 		e := runtimev1alpha1.EnforcerStatus(f, network.Plugin)
 		g.Expect(e).NotTo(BeNil())
 		return e
@@ -77,7 +77,7 @@ var _ = Describe("host fencing", func() {
 		back = away(lostHost)
 		held := func(g Gomega) {
 			for at, c := range map[client.ObjectKey]client.Client{assignmentKey(m): central, runKey(m, 1): golden} {
-				err := c.Get(ctx, at, &runtimev1alpha1.Fence{})
+				err := fenceAt(c, at, &runtimev1alpha1.Fence{})
 				g.Expect(apierrors.IsNotFound(err)).To(BeTrue(), "Fence %s: %v", at, err)
 			}
 			c := condition(g, m, computev1alpha1.ConditionRecovery)
@@ -166,7 +166,7 @@ var _ = Describe("host fencing", func() {
 		By("the operator's word on the Fence, which requires the exclusion of a lost host too")
 		Eventually(func(g Gomega) {
 			f := &runtimev1alpha1.Fence{}
-			g.Expect(central.Get(ctx, assignmentKey(m), f)).To(Succeed())
+			g.Expect(fenceAt(central, assignmentKey(m), f)).To(Succeed())
 			g.Expect(f.Spec.Reason).To(Equal(runtimev1alpha1.FenceReasonManual))
 			g.Expect(f.Spec.HostExclusionRequired).To(BeTrue())
 			metav1.SetMetaDataAnnotation(&f.ObjectMeta, runtimev1alpha1.AnnotationHostExclusionConfirmed, "powered off")

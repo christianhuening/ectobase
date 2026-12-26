@@ -157,7 +157,7 @@ func (c *assigned) kept(reason string) func(g Gomega) {
 // whole is the Fence of c's whole range, up to these epochs.
 func (c *assigned) whole(machine, volume int64) *runtimev1alpha1.Fence {
 	GinkgoHelper()
-	f := &runtimev1alpha1.Fence{ObjectMeta: metav1.ObjectMeta{Namespace: c.ns, Name: "web.e5"},
+	f := &runtimev1alpha1.Fence{ObjectMeta: metav1.ObjectMeta{Namespace: c.ns, Name: runtimev1alpha1.FenceName(c.asg.Spec.MachineRef, machGen)},
 		Spec: runtimev1alpha1.FenceSpec{MachineRef: c.asg.Spec.MachineRef, Epoch: machGen, Reason: runtimev1alpha1.FenceReasonManual,
 			AssignmentRef: &runtimev1alpha1.AssignmentReference{Name: c.asg.Name, UID: c.asg.UID}, DelegatedUpToEpoch: machine,
 			Network: &runtimev1alpha1.FenceNetwork{MachineUID: types.UID(c.machine), UpToEpoch: machine, Interfaces: []string{"eth0"},
@@ -387,7 +387,7 @@ var _ = Describe("central's base grants and full-range Fences", func() {
 		By("an active delegation that reaches further")
 		further := newCentral(b)
 		further.delegated()
-		plain := &runtimev1alpha1.Fence{ObjectMeta: metav1.ObjectMeta{Namespace: further.ns, Name: "web.e6"}, Spec: *f.Spec.DeepCopy()}
+		plain := &runtimev1alpha1.Fence{ObjectMeta: metav1.ObjectMeta{Namespace: further.ns, Name: runtimev1alpha1.FenceName(further.asg.Spec.MachineRef, machGen+1)}, Spec: *f.Spec.DeepCopy()}
 		plain.Spec.MachineRef, plain.Spec.Epoch, plain.Spec.AssignmentRef, plain.Spec.DelegatedUpToEpoch = further.asg.Spec.MachineRef, machGen+1, nil, 0
 		plain.Spec.Volumes[0].VolumeUID, plain.Spec.Volumes[0].UpToEpoch = types.UID(further.volume), diskGen+1
 		plain.Spec.Network.MachineUID, plain.Spec.Network.UpToEpoch = types.UID(further.machine), machGen+1

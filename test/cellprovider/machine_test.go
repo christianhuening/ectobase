@@ -418,7 +418,7 @@ func (e *execution) fence() *runtimev1alpha1.Fence {
 		a.Status.Execution.FenceReason, a.Status.Execution.HostRef = runtimev1alpha1.FenceReasonHostLost, &ref
 	})
 	r := e.record(e.k)
-	f := &runtimev1alpha1.Fence{ObjectMeta: metav1.ObjectMeta{Namespace: e.ns, Name: e.inst.Name, Labels: e.labels(machGen + e.k), OwnerReferences: ownedBy(e.asg),
+	f := &runtimev1alpha1.Fence{ObjectMeta: metav1.ObjectMeta{Namespace: e.ns, Name: runtimev1alpha1.FenceName(e.asg.Spec.MachineRef, machGen+e.k), Labels: e.labels(machGen + e.k), OwnerReferences: ownedBy(e.asg),
 		Finalizers: []string{lifecycle.FinalizerRelease}},
 		Spec: runtimev1alpha1.FenceSpec{MachineRef: e.asg.Spec.MachineRef, Epoch: machGen + e.k, Reason: runtimev1alpha1.FenceReasonHostLost, HostAddresses: h.Status.Addresses,
 			AssignmentRef: &runtimev1alpha1.AssignmentReference{Name: "web.e5", UID: types.UID(e.assignment)},

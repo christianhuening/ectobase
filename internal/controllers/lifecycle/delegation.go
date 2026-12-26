@@ -612,7 +612,7 @@ func DelegationFenceFor(m *computev1alpha1.Machine, a *runtimev1alpha1.MachineIn
 		owner = metav1.OwnerReference{APIVersion: runtimev1alpha1.SchemeGroupVersion.String(), Kind: "MachineInstance", Name: a.Name, UID: a.UID}
 	}
 	f := &runtimev1alpha1.Fence{
-		ObjectMeta: metav1.ObjectMeta{Namespace: a.Namespace, Name: a.Name, Labels: labels, OwnerReferences: []metav1.OwnerReference{owner},
+		ObjectMeta: metav1.ObjectMeta{Namespace: a.Namespace, Name: FenceName(m, a.Spec.Epoch), Labels: labels, OwnerReferences: []metav1.OwnerReference{owner},
 			// It must outlast its own deletion, a namespace's say: gone before
 			// it is Complete, its enforcers would take it back.
 			Finalizers: []string{FinalizerRelease}},

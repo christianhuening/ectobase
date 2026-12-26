@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
 	apiequality "k8s.io/apimachinery/pkg/api/equality"
@@ -30,9 +31,20 @@ const fenceConditionComplete = "Complete"
 // exclusion (v1alpha1.AnnotationHostExclusionConfirmed).
 const fenceAnnotationExclusion = "runtime.ectobase.dev/host-exclusion-confirmed"
 
+// fenceAnnotationForce is an operator's order to lift a Fence whatever its host does
+// (v1alpha1.AnnotationForceLift).
+const fenceAnnotationForce = "runtime.ectobase.dev/force-lift"
+
+// AnnotationForceLiftBy is v1alpha1.AnnotationForceLiftBy.
+const AnnotationForceLiftBy = "runtime.ectobase.dev/force-lift-by"
+
 // Validate implements apiserver-kit's Validater (create).
 func (o *Fence) Validate(_ context.Context) field.ErrorList {
-	return append(validateFence(o), validateFenceComplete(o)...)
+	errs := append(validateFence(o), validateFenceComplete(o)...)
+	if _, ok := o.Annotations[fenceAnnotationForce]; ok {
+		errs = append(errs, field.Forbidden(field.NewPath("metadata", "annotations").Key(fenceAnnotationForce), "an operator orders it on a Fence that is there"))
+	}
+	return errs
 }
 
 // ValidateUpdate implements apiserver-kit's ValidateUpdater (update and
@@ -90,8 +102,8 @@ func validateFence(f *Fence) field.ErrorList {
 	errs = append(errs, validateFenceDelegation(f)...)
 	// One Fence per epoch of a Machine: its name says which, so a second
 	// Fence for the same epoch can never be created.
-	if want := fmt.Sprintf("%s.e%d", f.Spec.MachineRef.Name, f.Spec.Epoch); f.Name != want {
-		errs = append(errs, field.Invalid(field.NewPath("metadata", "name"), f.Name, "must be <spec.machineRef.name>.e<spec.epoch>, "+want))
+	if want := FenceName(f.Spec.MachineRef, f.Spec.Epoch); f.Name != want {
+		errs = append(errs, field.Invalid(field.NewPath("metadata", "name"), f.Name, "must be <spec.machineRef.name>.e<spec.epoch>.<the first 8 characters of spec.machineRef.uid>, "+want))
 	}
 	if reasons := []FenceReason{FenceReasonHostLost, FenceReasonCellLost, FenceReasonManual, FenceReasonReleaseUnsure}; !slices.Contains(reasons, f.Spec.Reason) {
 		errs = append(errs, field.NotSupported(spec.Child("reason"), f.Spec.Reason, reasons))
@@ -114,7 +126,10 @@ func validateFence(f *Fence) field.ErrorList {
 		}
 	}
 	if v, ok := f.Annotations[fenceAnnotationExclusion]; ok && strings.TrimSpace(v) == "" {
-		errs = append(errs, field.Required(field.NewPath("metadata", "annotations").Key(fenceAnnotationExclusion), "say on what evidence the host cannot write any more"))
+		errs = append(errs, field.Required(field.NewPath("metadata", "annotations").Key(fenceAnnotationExclusion), "say on what evidence the host is off, or was restarted since"))
+	}
+	if v, ok := f.Annotations[fenceAnnotationForce]; ok && v != strconv.FormatInt(f.Spec.Epoch, 10) {
+		errs = append(errs, field.Invalid(field.NewPath("metadata", "annotations").Key(fenceAnnotationForce), v, fmt.Sprintf("must be the epoch of this Fence, %d", f.Spec.Epoch)))
 	}
 	errs = append(errs, validateHostAddresses(f.Spec.HostAddresses, spec.Child("hostAddresses"))...)
 	if f.Spec.CellLost && f.Spec.AssignmentRef != nil && f.Spec.DelegatedUpToEpoch == 0 {
@@ -219,8 +234,31 @@ func validateFence(f *Fence) field.ErrorList {
 			errs = append(errs, field.NotSupported(p.Child("phase"), e.Phase,
 				[]FenceEnforcerPhase{FenceEnforcerEnforced, FenceEnforcerFailed}))
 		}
+		switch e.Block {
+		case "":
+		case FenceBlockStands, FenceBlockEndsByItself, FenceBlockLifted:
+			if e.Phase != FenceEnforcerEnforced {
+				errs = append(errs, field.Forbidden(p.Child("block"), "only an enforcer that reports Enforced says what stands"))
+			}
+		default:
+			errs = append(errs, field.NotSupported(p.Child("block"), e.Block, []FenceBlock{FenceBlockStands, FenceBlockEndsByItself, FenceBlockLifted}))
+		}
 		if e.ObservedGeneration < 0 || e.ObservedGeneration > f.Generation {
 			errs = append(errs, field.Invalid(p.Child("observedGeneration"), e.ObservedGeneration, fmt.Sprintf("must be a metadata.generation that the Fence had, at most %d", f.Generation)))
+		}
+	}
+	cells := sets.New[string]()
+	for i, c := range f.Status.Cells {
+		p := field.NewPath("status", "cells").Index(i)
+		switch {
+		case c.Name == "" || c.UID == "":
+			errs = append(errs, field.Required(p, "a cell's entry has the name and the uid of its ComputeCell"))
+		case cells.Has(c.Name):
+			errs = append(errs, field.Duplicate(p.Child("name"), c.Name))
+		}
+		cells.Insert(c.Name)
+		if c.ObservedGeneration < 1 || c.ObservedGeneration > f.Generation {
+			errs = append(errs, field.Invalid(p.Child("observedGeneration"), c.ObservedGeneration, fmt.Sprintf("must be a metadata.generation that the Fence had, at most %d", f.Generation)))
 		}
 	}
 	return errs
@@ -254,7 +292,8 @@ func validateFenceComplete(f *Fence) field.ErrorList {
 
 // validateFenceEntries: of two overlapping passes of an enforcer, also in two
 // processes, the one that read the older spec says nothing after the other did, and
-// what was enforced for a spec stays so.
+// what was enforced for a spec stays so. So does what is lifted, and for good once the
+// Fence is Complete, as nobody enforces it again.
 func validateFenceEntries(f, old *Fence) field.ErrorList {
 	var errs field.ErrorList
 	p := field.NewPath("status", "enforcers")
@@ -267,6 +306,9 @@ func validateFenceEntries(f, old *Fence) field.ErrorList {
 			errs = append(errs, field.Forbidden(p.Index(i), fmt.Sprintf("%s reported for metadata.generation %d already", was.Name, was.ObservedGeneration)))
 		case f.Status.Enforcers[i].ObservedGeneration == was.ObservedGeneration && was.Phase == FenceEnforcerEnforced && f.Status.Enforcers[i].Phase != FenceEnforcerEnforced:
 			errs = append(errs, field.Forbidden(p.Index(i), fmt.Sprintf("%s reported Enforced for metadata.generation %d: that stays", was.Name, was.ObservedGeneration)))
+		case was.Block == FenceBlockLifted && f.Status.Enforcers[i].Block != FenceBlockLifted &&
+			(f.Status.Enforcers[i].ObservedGeneration == was.ObservedGeneration || fenceComplete(old)):
+			errs = append(errs, field.Forbidden(p.Index(i).Child("block"), fmt.Sprintf("%s reported Lifted: that stays", was.Name)))
 		}
 	}
 	return errs

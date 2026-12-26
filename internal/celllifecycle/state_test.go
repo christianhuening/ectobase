@@ -988,7 +988,7 @@ func TestANetworkThatCannotCutOffAHostWaitsForIt(t *testing.T) {
 			if c == nil || c.Reason != runtimev1alpha1.ReasonHostFencingUnavailable {
 				t.Fatalf("LocalRecovery %+v, want HostFencingUnavailable", c)
 			}
-			for _, want := range []string{tc.says, "epoch 5", "recover=5", "the Fence web.e5 with runtime.ectobase.dev/host-exclusion-confirmed"} {
+			for _, want := range []string{tc.says, "epoch 5", "recover=5", "the Fence web.e5.m with runtime.ectobase.dev/host-exclusion-confirmed"} {
 				if !strings.Contains(c.Message, want) {
 					t.Errorf("message %q does not name %q", c.Message, want)
 				}

@@ -37,6 +37,22 @@ const (
 	FenceEnforcerFailed FenceEnforcerPhase = "Failed"
 )
 
+// FenceBlock is what an enforcer's backend still keeps against the clients that a Fence
+// cut off (ERI FenceBlock). The highest fenced epoch is no part of it: the backend never
+// forgets that, and an old run stays refused.
+type FenceBlock string
+
+const (
+	// FenceBlockStands: something stands, a block of the host's addresses, say, and the
+	// enforcer needs the Fence to know when to lift it.
+	FenceBlockStands FenceBlock = "Stands"
+	// FenceBlockEndsByItself: something stands, and the backend, which has it on its own
+	// record, lifts it by itself once no client is left.
+	FenceBlockEndsByItself FenceBlock = "EndsByItself"
+	// FenceBlockLifted: nothing stands.
+	FenceBlockLifted FenceBlock = "Lifted"
+)
+
 // FenceSpec lists what to cut off at the shared backends for one epoch of
 // one Machine: one Fence per instance epoch, each entry mapping onto an ERI
 // fence verb (subject, up_to_epoch). It never fences beyond what the epoch's own
@@ -161,12 +177,31 @@ type FenceStatus struct {
 	// +listType=map
 	// +listMapKey=name
 	Enforcers []FenceEnforcerStatus `json:"enforcers,omitempty"`
-	// Conditions holds Complete, written by the lifecycle controller once
-	// every enforcer in spec.enforcers reported Enforced.
+	// Conditions holds Complete, once every enforcer in spec.enforcers reported
+	// Enforced, and HostHealthy. Whoever made the Fence writes them: central's
+	// lifecycle controller, or the cell's.
 	// +optional
 	// +listType=map
 	// +listMapKey=type
 	Conditions []metav1.Condition `json:"conditions,omitempty"`
+	// Cells holds, on central's Fence, one entry for each cell that has nothing left of
+	// what the Fence is about: no execution, no grant, and nothing that a host has not
+	// let go of. That cell's broker writes it, and no other writes there. There is none
+	// from a cell in which the Host object of such a host was deleted: nobody can say
+	// then that it let go.
+	// +optional
+	// +listType=map
+	// +listMapKey=name
+	Cells []FenceCellStatus `json:"cells,omitempty"`
+}
+
+// FenceCellStatus is a cell's word that nothing of what a Fence is about is left there.
+type FenceCellStatus struct {
+	// Name and UID are the ComputeCell's.
+	Name string    `json:"name"`
+	UID  types.UID `json:"uid"`
+	// ObservedGeneration is the metadata.generation of the Fence that the broker read.
+	ObservedGeneration int64 `json:"observedGeneration"`
 }
 
 // FenceEnforcerStatus is one enforcer's report.
@@ -175,6 +210,12 @@ type FenceEnforcerStatus struct {
 	Phase FenceEnforcerPhase `json:"phase"`
 	// +optional
 	Message string `json:"message,omitempty"`
+	// Block says what still stands at the backend once the Fence is Enforced. The Fence
+	// goes once that is Lifted for every enforcer, or, after its Machine is gone,
+	// EndsByItself. Lifted is for good: no enforcer blocks anybody for the Fence again.
+	// Empty: the enforcer did not say yet.
+	// +optional
+	Block FenceBlock `json:"block,omitempty"`
 	// ObservedGeneration is the metadata.generation of the Fence that the enforcer
 	// read and made its calls from: the number of the Fence's spec, not the
 	// generation of a host. A Fence that takes a further lost host gets another
@@ -188,9 +229,16 @@ type FenceEnforcerStatus struct {
 // +k8s:deepcopy-gen:interfaces=k8s.io/apimachinery/pkg/runtime.Object
 
 // Fence cuts one epoch of one Machine off at the shared backends. It is named
-// <machine>.e<epoch>. Central's is owned by the Machine; a cell makes its own for
-// an execution of a delegated Machine, owned by the assignment's copy. Neither is
+// <machine>.e<epoch>.<beginning of the Machine's UID> (FenceName). Central makes one for
+// an assignment, and a cell its own for an execution of a delegated Machine. Neither is
 // copied to the other side.
+//
+// It goes once its epoch is over and no enforcer needs it any more (FenceBlock), and may
+// outlive its Machine until then. Whoever made it deletes it, never a provider. An
+// operator may delete it before: the enforcers then lift what stands if HostHealthy is
+// True, or if the operator confirmed that the host is off
+// (AnnotationHostExclusionConfirmed), or ordered it whatever the host does
+// (AnnotationForceLift). Else it waits.
 type Fence struct {
 	metav1.TypeMeta   `json:",inline"`
 	metav1.ObjectMeta `json:"metadata,omitempty"`

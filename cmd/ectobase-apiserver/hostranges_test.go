@@ -42,7 +42,7 @@ var _ = Describe("the host ranges of a ComputeCell", func() {
 	It("hold no address of a Fence that stands for another cell, which the registration decides", func(ctx SpecContext) {
 		late := cell("10.80.0.0/24")
 		create(ctx, late)
-		f := &runtimev1alpha1.Fence{ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: "ranges.e1", Labels: map[string]string{runtimev1alpha1.FenceCellLabel("cell-gone"): ""}},
+		f := &runtimev1alpha1.Fence{ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: runtimev1alpha1.FenceName(runtimev1alpha1.MachineReference{Name: "ranges", UID: "m-ranges"}, 1), Labels: map[string]string{runtimev1alpha1.FenceCellLabel("cell-gone"): ""}},
 			Spec: runtimev1alpha1.FenceSpec{MachineRef: runtimev1alpha1.MachineReference{Name: "ranges", UID: "m-ranges"}, Epoch: 1,
 				Reason: runtimev1alpha1.FenceReasonHostLost, HostAddresses: []string{"10.80.0.7"}, HostExclusionRequired: true}}
 		Expect(k8sClient.Create(ctx, f)).To(Succeed())

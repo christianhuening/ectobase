@@ -189,13 +189,14 @@ func (w *world) grants(ctx context.Context, first bool) []client.Object {
 
 func (w *world) fence(ctx context.Context) *runtimev1alpha1.Fence {
 	GinkgoHelper()
-	f := &runtimev1alpha1.Fence{}
-	err := unlimited.Get(ctx, w.key("web.e1"), f)
-	if apierrors.IsNotFound(err) {
-		return nil
+	l := &runtimev1alpha1.FenceList{}
+	Expect(unlimited.List(ctx, l, client.InNamespace(w.ns))).To(Succeed())
+	for i := range l.Items {
+		if f := &l.Items[i]; f.Spec.MachineRef.Name == "web" && f.Spec.Epoch == 1 {
+			return f
+		}
 	}
-	Expect(err).NotTo(HaveOccurred())
-	return f
+	return nil
 }
 
 // report writes the status of inst as the broker does: an assignment's first execution, or

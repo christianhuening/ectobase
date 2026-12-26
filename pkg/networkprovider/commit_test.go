@@ -436,7 +436,7 @@ func TestAnOutageAndARestartChangeNothing(t *testing.T) {
 func (s *cellSide) fence(epoch int64) *runtimev1alpha1.Fence {
 	s.t.Helper()
 	f := &runtimev1alpha1.Fence{
-		ObjectMeta: metav1.ObjectMeta{Namespace: "cell-a", Name: fmt.Sprintf("web.e%d", epoch), Labels: map[string]string{runtimev1alpha1.LabelMachineUID: "m-web"}},
+		ObjectMeta: metav1.ObjectMeta{Namespace: "cell-a", Name: runtimev1alpha1.FenceName(runtimev1alpha1.MachineReference{Name: "web", UID: "m-web"}, epoch), Labels: map[string]string{runtimev1alpha1.LabelMachineUID: "m-web"}},
 		Spec: runtimev1alpha1.FenceSpec{MachineRef: runtimev1alpha1.MachineReference{Name: "web", UID: "m-web"}, Epoch: epoch, Reason: runtimev1alpha1.FenceReasonHostLost,
 			Network: &runtimev1alpha1.FenceNetwork{MachineUID: "m-web", UpToEpoch: epoch, Interfaces: []string{"eth0"}}, Enforcers: []string{"net"}}}
 	s.ok(s.Create(s.t.Context(), f))

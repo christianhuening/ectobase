@@ -140,7 +140,7 @@ var _ = Describe("recovery", func() {
 		}).WithTimeout(time.Minute).Should(Succeed())
 		f := &runtimev1alpha1.Fence{}
 		waits := func(g Gomega) {
-			g.Expect(golden.Get(ctx, runKey(m, 1), f)).To(Succeed())
+			g.Expect(fenceAt(golden, runKey(m, 1), f)).To(Succeed())
 			g.Expect(f.Spec.Reason).To(Equal(runtimev1alpha1.FenceReasonHostLost))
 			g.Expect(f.Spec.HostAddresses).To(BeEmpty())
 			g.Expect(lifecycle.Complete(f)).To(BeFalse())

@@ -50,6 +50,21 @@ func assignmentKey(m *computev1alpha1.Machine) client.ObjectKey {
 	return client.ObjectKey{Namespace: m.Namespace, Name: m.Name + ".e1"}
 }
 
+// fenceAt reads the Fence of the instance at, a run or an assignment, from c into f.
+func fenceAt(c client.Client, at client.ObjectKey, f *runtimev1alpha1.Fence) error {
+	l := &runtimev1alpha1.FenceList{}
+	if err := c.List(context.Background(), l, client.InNamespace(at.Namespace)); err != nil {
+		return err
+	}
+	for _, x := range l.Items {
+		if fmt.Sprintf("%s.e%d", x.Spec.MachineRef.Name, x.Spec.Epoch) == at.Name {
+			x.DeepCopyInto(f)
+			return nil
+		}
+	}
+	return apierrors.NewNotFound(runtimev1alpha1.SchemeGroupVersion.WithResource("fences").GroupResource(), at.Name)
+}
+
 // recoveredEpoch is the epoch of m's next assignment once its first was cut off: above the
 // range that this delegated. Its first run is at the epoch after it, so everything here that
 // takes the number of a run takes this for it as well.
@@ -486,7 +501,7 @@ func deleteVolume(vol *storagev1alpha1.Volume) {
 	Eventually(central.Get).WithArguments(ctx, client.ObjectKeyFromObject(vol), &storagev1alpha1.Volume{}).Should(Satisfy(apierrors.IsNotFound))
 }
 
-// expectFenced checks that the Fence at key, in c, is Complete, for reason, every
+// expectFenced checks that the Fence of the instance at key, in c, is Complete, for reason, every
 // enforcer it names having reported Enforced, and that it fences exactly
 // hostAddresses: a lost host's storage addresses, and none for a Fence of a
 // live host (Manual). A lost host's Fence is its cell's, of one run, and an operator's
@@ -494,7 +509,7 @@ func deleteVolume(vol *storagev1alpha1.Volume) {
 func expectFenced(c client.Client, key client.ObjectKey, reason runtimev1alpha1.FenceReason, hostAddresses []string, enforcers ...string) {
 	GinkgoHelper()
 	f := &runtimev1alpha1.Fence{}
-	Expect(c.Get(context.Background(), key, f)).To(Succeed())
+	Expect(fenceAt(c, key, f)).To(Succeed())
 	Expect(f.Spec.Reason).To(Equal(reason))
 	if len(hostAddresses) == 0 {
 		Expect(f.Spec.HostAddresses).To(BeEmpty(), "a Fence of a live host fences none of its addresses")

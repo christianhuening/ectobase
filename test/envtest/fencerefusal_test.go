@@ -63,7 +63,7 @@ var _ = Describe("a Fence the volume backend refuses", func() {
 		GinkgoHelper()
 		Eventually(func(g Gomega) {
 			f := &runtimev1alpha1.Fence{}
-			g.Expect(c.Get(ctx, at, f)).To(Succeed())
+			g.Expect(fenceAt(c, at, f)).To(Succeed())
 			g.Expect(f.Spec.Reason).To(Equal(reason))
 			e := runtimev1alpha1.EnforcerStatus(f, enforcer())
 			g.Expect(e).NotTo(BeNil())
@@ -73,7 +73,7 @@ var _ = Describe("a Fence the volume backend refuses", func() {
 
 		stays := func(g Gomega) {
 			f := &runtimev1alpha1.Fence{}
-			g.Expect(c.Get(ctx, at, f)).To(Succeed())
+			g.Expect(fenceAt(c, at, f)).To(Succeed())
 			g.Expect(lifecycle.Complete(f)).To(BeFalse(), "a Fence an enforcer failed never turns Complete")
 			got := &computev1alpha1.Machine{}
 			g.Expect(central.Get(ctx, client.ObjectKeyFromObject(m), got)).To(Succeed())

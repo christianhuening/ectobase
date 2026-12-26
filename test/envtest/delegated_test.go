@@ -180,7 +180,7 @@ var _ = Describe("a delegated Machine, on central", Ordered, func() {
 			g.Expect(c).NotTo(BeNil())
 			g.Expect(c.Reason).To(Equal(computev1alpha1.ReasonAwaitingExclusion))
 		}).Should(Succeed())
-		Expect(central.Get(ctx, key("far.e1"), &runtimev1alpha1.Fence{})).To(Satisfy(apierrors.IsNotFound))
+		Expect(fenceAt(central, key("far.e1"), &runtimev1alpha1.Fence{})).To(Satisfy(apierrors.IsNotFound))
 
 		By("confirming its exclusion")
 		cc := &computev1alpha1.ComputeCell{}
@@ -229,7 +229,7 @@ var _ = Describe("a delegated Machine, on central", Ordered, func() {
 			g.Expect(central.Get(ctx, key(a.Name+".data"), &runtimev1alpha1.VolumeAttachment{})).To(Satisfy(apierrors.IsNotFound))
 			g.Expect(central.Get(ctx, key(a.Name+".eth0"), &runtimev1alpha1.NetworkAttachment{})).To(Satisfy(apierrors.IsNotFound))
 		}).Should(Succeed())
-		Expect(central.Get(ctx, key(a.Name), &runtimev1alpha1.Fence{})).To(Satisfy(apierrors.IsNotFound))
+		Expect(fenceAt(central, key(a.Name), &runtimev1alpha1.Fence{})).To(Satisfy(apierrors.IsNotFound))
 	})
 
 	DescribeTable("goes to a cell once all its providers serve it, and says which one stopped before it ran", func(address, enforcer, what, provider, missing string) {

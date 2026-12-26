@@ -210,8 +210,8 @@ func (n *Network) Fenced() []*networkruntimev1alpha1.FenceRequest {
 	return out
 }
 
-// fenceName parses a Fence's name: <machine>.e<epoch>.
-var fenceName = regexp.MustCompile(`^(.+)\.e[0-9]+$`)
+// fenceName parses a Fence's name (runtimev1alpha1.FenceName).
+var fenceName = regexp.MustCompile(`^(.+)\.e[0-9]+\.[^.]+$`)
 
 // holdFor returns the channel a Fence call for machine waits on, or nil
 // when no held Fence names that Machine.

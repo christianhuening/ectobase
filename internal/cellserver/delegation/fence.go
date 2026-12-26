@@ -34,7 +34,9 @@ func (p *Plugin) fenceCreate(ctx context.Context, cur *runtimeapi.Fence) error {
 	case !apiequality.Semantic.DeepEqual(cur.Status, runtimeapi.FenceStatus{}):
 		return errors.New("a Fence is created without a status: each enforcer reports its own")
 	case metav1.HasAnnotation(cur.ObjectMeta, runtimev1alpha1.AnnotationHostExclusionConfirmed):
-		return fmt.Errorf("a Fence is created without %s: an administrator of the cell sets it, once the host is excluded", runtimev1alpha1.AnnotationHostExclusionConfirmed)
+		return fmt.Errorf("a Fence is created without %s: an administrator of the cell sets it, once the host is off or restarted", runtimev1alpha1.AnnotationHostExclusionConfirmed)
+	case metav1.HasAnnotation(cur.ObjectMeta, runtimev1alpha1.AnnotationForceLift):
+		return fmt.Errorf("a Fence is created without %s: an administrator of the cell sets it", runtimev1alpha1.AnnotationForceLift)
 	}
 	asg, err := p.assignmentOf(ctx, cur.Namespace, *cur.Spec.AssignmentRef)
 	if err != nil {

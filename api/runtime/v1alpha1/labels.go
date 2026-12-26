@@ -54,11 +54,25 @@ const FinalizerBroker = "runtime.ectobase.dev/broker"
 const AnnotationReleaseStatement = "runtime.ectobase.dev/release-statement."
 
 // AnnotationHostExclusionConfirmed, on a Fence with hostExclusionRequired, is
-// an operator's word that the lost host cannot write or send any more (it is
-// off, was rebooted, or is disconnected); its value says on what evidence. Of
-// central's operators on central's Fence, of the cell's admins on a cell's. No
-// controller, broker or provider sets it.
+// an operator's word that the lost host is off, or was restarted since: nothing that
+// ran there runs any more. Its value says on what evidence. A host that is only
+// disconnected may come back with its VM, so that is not enough: switch it off, or force
+// the end (AnnotationForceLift). It completes the Fence, and what stands of that is lifted once
+// somebody deletes it. Of central's operators on central's Fence, of the cell's admins
+// on a cell's. No controller, broker or provider sets it.
 const AnnotationHostExclusionConfirmed = "runtime.ectobase.dev/host-exclusion-confirmed"
+
+// AnnotationForceLift, on a Fence that is being deleted, is an operator's order to lift
+// everything that stands of it, whatever the host does. Its value is the Fence's
+// spec.epoch, so that it hits no other by mistake. It confirms nothing about the host:
+// if the old VM still runs, it can write to a disk that another host uses, which destroys
+// the data. It is for disaster recovery. A Fence that is not Complete is so then: every
+// backend records the epoch as fenced, and blocks nobody. Central's operators need
+// the verb recover on fences for it.
+const AnnotationForceLift = "runtime.ectobase.dev/force-lift"
+
+// AnnotationForceLiftBy names who set AnnotationForceLift. The apiserver writes it.
+const AnnotationForceLiftBy = runtimeapi.AnnotationForceLiftBy
 
 // FinalizerComputelet holds an instance copy, the network grant copies its
 // computelet attached, and the volume grant copies its machine uses, until the

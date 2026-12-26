@@ -972,11 +972,12 @@ The Fence of a lost host therefore says `hostExclusionRequired`. A provider
 that cannot establish from the addresses that the host is cut off reports
 `Failed`, and the recovery waits: the Machine's `Recovery` condition (in the
 cell, the assignment's `LocalRecovery`) names the Fence, what is missing and
-the way out. Once the host is off, rebooted or disconnected, an operator
-annotates that Fence with the evidence:
+the way out. Once the host is off, or was restarted since, an operator
+annotates that Fence with the evidence. That the host is only disconnected is
+not enough:
 
 ```sh
-kubectl -n <namespace> annotate fence <machine>.e<epoch> \
+kubectl -n <namespace> annotate fence <fence> \
   runtime.ectobase.dev/host-exclusion-confirmed="powered off, ticket 4711"
 ```
 
@@ -2002,8 +2003,8 @@ delegation* in its `docs/operations.md`).
 ## RBAC
 
 In central, the controller manager gets the four ectobase API groups (all
-verbs but an operator's `confirm-exclusion` on Fences, [Cells](#cells), and
-`recover` on Machines), Leases, events (create, patch) and namespaces (get, list, watch);
+verbs but an operator's `confirm-exclusion` and `recover` on Fences,
+[Cells](#cells), and `recover` on Machines), Leases, events (create, patch) and namespaces (get, list, watch);
 it creates no namespaces. In `ectobase-cells`
 it gets the rights to make each cell's objects ([Cells](#cells)). It approves
 requests for certificates of `kubernetes.io/kube-apiserver-client`, for the cells only.
@@ -2016,13 +2017,14 @@ rules equal `centralcell.ClusterRoleRules()`. `<release>-cell-certificates` lets
 the cells and the bootstrap tokens of `cell-join.sh` make and read requests for
 certificates.
 
-Three annotations are an operator's word and take a verb of their own, beside the
+Four annotations are an operator's word and take a verb of their own, beside the
 right to edit the object. The chart gives the verbs to nobody; a cluster admin has
 both:
 
 | Verb | On | For |
 |---|---|---|
 | `confirm-exclusion` | `fences` in `runtime.ectobase.dev` | `runtime.ectobase.dev/host-exclusion-confirmed` ([Cells](#cells)) |
+| `recover` | `fences` in `runtime.ectobase.dev` | `runtime.ectobase.dev/force-lift`, set, changed or removed: with it the deletion of a Fence lifts what stands, whatever the host does |
 | `recover` | `machines` in `compute.ectobase.dev` | `compute.ectobase.dev/recover`, set or changed: it cuts a Machine's epoch off and starts the next one, whatever holds the recovery back |
 | `recover` | `machines` in `compute.ectobase.dev` | `compute.ectobase.dev/reschedule`, set or changed: it gives a Machine [a new place](operations.md#a-new-place-for-machines), and cuts its host off if [too many hosts are lost](operations.md#many-hosts-lost-at-once) |
 

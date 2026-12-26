@@ -6,6 +6,7 @@ package namespaceending_test
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -61,10 +62,10 @@ func TestAdmit(t *testing.T) {
 		t.Fatal("initialized without a lookup")
 	}
 	p.SetInstance(func(_ context.Context, _, name string) (grantassignment.Instance, bool, error) {
-		if name == "broken" {
+		if name == "broken.e1" {
 			return grantassignment.Instance{}, false, broken
 		}
-		i, ok := instances[name]
+		i, ok := instances[strings.TrimSuffix(name, ".e1")]
 		return i, ok, nil
 	})
 	if err := p.ValidateInitialization(); err != nil {
@@ -74,9 +75,10 @@ func TestAdmit(t *testing.T) {
 	factory.WaitForCacheSync(ctx.Done())
 
 	fence := func(name string, machine types.UID, epoch int64, assignment types.UID) *runtime.Fence {
-		f := &runtime.Fence{ObjectMeta: metav1.ObjectMeta{Name: name}, Spec: runtime.FenceSpec{MachineRef: runtime.MachineReference{Name: "web", UID: machine}, Epoch: epoch}}
+		ref := runtime.MachineReference{Name: name, UID: machine}
+		f := &runtime.Fence{ObjectMeta: metav1.ObjectMeta{Name: runtime.FenceName(ref, epoch)}, Spec: runtime.FenceSpec{MachineRef: ref, Epoch: epoch}}
 		if assignment != "" {
-			f.Spec.AssignmentRef = &runtime.AssignmentReference{Name: name, UID: assignment}
+			f.Spec.AssignmentRef = &runtime.AssignmentReference{Name: name + ".e1", UID: assignment}
 		}
 		return f
 	}

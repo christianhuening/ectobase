@@ -19,10 +19,9 @@ import (
 	"github.com/ectobase/ectobase/internal/hostrange"
 )
 
-// FenceName is the name of the Fence of m's epoch: "<machine>.e<epoch>", the
-// name of the instance it fences.
+// FenceName is the name of the Fence of m's epoch.
 func FenceName(m *computev1alpha1.Machine, epoch int64) string {
-	return fmt.Sprintf("%s.e%d", m.Name, epoch)
+	return runtimev1alpha1.FenceName(runtimev1alpha1.MachineReference{Name: m.Name, UID: m.UID}, epoch)
 }
 
 // HostCut is what the Fence of a lost host says of that host.

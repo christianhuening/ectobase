@@ -297,7 +297,7 @@ var _ = Describe("a live migration inside the cell", func() {
 				// The source says nothing. If the cell comes to what it still has before the
 				// provider does, it cuts that off, for this reason and no other.
 				f := &runtimev1alpha1.Fence{}
-				if err := golden.Get(ctx, runKey(m, 2), f); !apierrors.IsNotFound(err) {
+				if err := fenceAt(golden, runKey(m, 2), f); !apierrors.IsNotFound(err) {
 					Expect(err).NotTo(HaveOccurred())
 					Expect(f.Spec.Reason).To(Equal(runtimev1alpha1.FenceReasonReleaseUnsure))
 				}
@@ -344,7 +344,7 @@ var _ = Describe("a live migration inside the cell", func() {
 
 		By("one Fence in central, up to the end of the range, that both are behind")
 		f, end := &runtimev1alpha1.Fence{}, recoveredEpoch-1
-		Expect(central.Get(ctx, assignmentKey(m), f)).To(Succeed())
+		Expect(fenceAt(central, assignmentKey(m), f)).To(Succeed())
 		Expect(f.Spec.Reason).To(Equal(runtimev1alpha1.FenceReasonManual))
 		Expect(lifecycle.Complete(f)).To(BeTrue())
 		Expect(f.Spec.Network).NotTo(BeNil())

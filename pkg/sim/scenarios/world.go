@@ -497,8 +497,13 @@ func (w *world) cellOf(ctx context.Context, m *computev1alpha1.Machine) (*cell, 
 		fmt.Errorf("its host is %q, and its cell %+v", m.Status.Host, inst.Spec.CellRef), 0, w.inCentral("get machineinstances -o yaml"))
 }
 
-// copyName is the name of the MachineInstance and the Fence of an epoch.
+// copyName is the name of the MachineInstance of an epoch.
 func copyName(machine string, epoch int64) string { return fmt.Sprintf("%s.e%d", machine, epoch) }
+
+// fenceName is the name of the Fence of an epoch of m.
+func fenceName(m *computev1alpha1.Machine, epoch int64) string {
+	return runtimev1alpha1.FenceName(runtimev1alpha1.MachineReference{Name: m.Name, UID: m.UID}, epoch)
+}
 
 // letGo: the provider of the grant g released it, so its backend holds nothing of it any
 // more. That is what a cell waits for before the next epoch begins. The object itself stays

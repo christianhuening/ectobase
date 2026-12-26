@@ -15,9 +15,16 @@ import (
 // with apply.
 //
 // Fence cuts one epoch of one Machine off at the shared backends. It is named
-// <machine>.e<epoch>. Central's is owned by the Machine; a cell makes its own for
-// an execution of a delegated Machine, owned by the assignment's copy. Neither is
+// <machine>.e<epoch>.<beginning of the Machine's UID> (FenceName). Central makes one for
+// an assignment, and a cell its own for an execution of a delegated Machine. Neither is
 // copied to the other side.
+//
+// It goes once its epoch is over and no enforcer needs it any more (FenceBlock), and may
+// outlive its Machine until then. Whoever made it deletes it, never a provider. An
+// operator may delete it before: the enforcers then lift what stands if HostHealthy is
+// True, or if the operator confirmed that the host is off
+// (AnnotationHostExclusionConfirmed), or ordered it whatever the host does
+// (AnnotationForceLift). Else it waits.
 type FenceApplyConfiguration struct {
 	v1.TypeMetaApplyConfiguration    `json:""`
 	*v1.ObjectMetaApplyConfiguration `json:"metadata,omitempty"`

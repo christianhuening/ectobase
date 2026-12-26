@@ -41,7 +41,7 @@ var _ = Describe("fence enforcement", func() {
 	// Machine web's epoch 1 with volumes and enforcers.
 	newFence := func(ns string, volumes []runtimev1alpha1.FenceVolume, enforcers ...string) *runtimev1alpha1.Fence {
 		f := &runtimev1alpha1.Fence{
-			ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: "web.e1"},
+			ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: runtimev1alpha1.FenceName(runtimev1alpha1.MachineReference{Name: "web", UID: "m-web"}, 1)},
 			Spec: runtimev1alpha1.FenceSpec{
 				MachineRef: runtimev1alpha1.MachineReference{Name: "web", UID: "m-web"},
 				Epoch:      1,
@@ -97,7 +97,7 @@ var _ = Describe("fence enforcement", func() {
 
 		mine := runtimev1alpha1.VolumePoolEnforcer(b.pool)
 		f := &runtimev1alpha1.Fence{
-			ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: "web.e1"},
+			ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: runtimev1alpha1.FenceName(runtimev1alpha1.MachineReference{Name: "web", UID: "m-web"}, 1)},
 			Spec: runtimev1alpha1.FenceSpec{
 				MachineRef:    runtimev1alpha1.MachineReference{Name: "web", UID: "m-web"},
 				Epoch:         1,
@@ -132,7 +132,7 @@ var _ = Describe("fence enforcement", func() {
 			volumes = append(volumes, runtimev1alpha1.FenceVolume{VolumeUID: vol.UID, UpToEpoch: 2, Pool: b.pool})
 		}
 		f := &runtimev1alpha1.Fence{
-			ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: "web.e1"},
+			ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: runtimev1alpha1.FenceName(runtimev1alpha1.MachineReference{Name: "web", UID: "m-web"}, 1)},
 			Spec: runtimev1alpha1.FenceSpec{
 				MachineRef: runtimev1alpha1.MachineReference{Name: "web", UID: "m-web"},
 				Epoch:      1,

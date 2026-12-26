@@ -17,6 +17,11 @@ type FenceEnforcerStatusApplyConfiguration struct {
 	Name    *string                             `json:"name,omitempty"`
 	Phase   *runtimev1alpha1.FenceEnforcerPhase `json:"phase,omitempty"`
 	Message *string                             `json:"message,omitempty"`
+	// Block says what still stands at the backend once the Fence is Enforced. The Fence
+	// goes once that is Lifted for every enforcer, or, after its Machine is gone,
+	// EndsByItself. Lifted is for good: no enforcer blocks anybody for the Fence again.
+	// Empty: the enforcer did not say yet.
+	Block *runtimev1alpha1.FenceBlock `json:"block,omitempty"`
 	// ObservedGeneration is the metadata.generation of the Fence that the enforcer
 	// read and made its calls from: the number of the Fence's spec, not the
 	// generation of a host. A Fence that takes a further lost host gets another
@@ -52,6 +57,14 @@ func (b *FenceEnforcerStatusApplyConfiguration) WithPhase(value runtimev1alpha1.
 // If called multiple times, the Message field is set to the value of the last call.
 func (b *FenceEnforcerStatusApplyConfiguration) WithMessage(value string) *FenceEnforcerStatusApplyConfiguration {
 	b.Message = &value
+	return b
+}
+
+// WithBlock sets the Block field in the declarative configuration to the given value
+// and returns the receiver, so that objects can be built by chaining "With" function invocations.
+// If called multiple times, the Block field is set to the value of the last call.
+func (b *FenceEnforcerStatusApplyConfiguration) WithBlock(value runtimev1alpha1.FenceBlock) *FenceEnforcerStatusApplyConfiguration {
+	b.Block = &value
 	return b
 }
 

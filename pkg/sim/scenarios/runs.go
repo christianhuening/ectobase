@@ -161,13 +161,13 @@ type lossOfRun struct {
 // hostLost is the end of m's first run by the loss of its host: its cell c fences the
 // execution, and makes the next one.
 func (w *world) hostLost(c *cell, m *computev1alpha1.Machine) lossOfRun {
-	return lossOfRun{in: c, fence: w.run(m, 1), next: w.run(m, 2), reason: runtimev1alpha1.FenceReasonHostLost}
+	return lossOfRun{in: c, fence: fenceName(m, w.nth(m, 1)), next: w.run(m, 2), reason: runtimev1alpha1.FenceReasonHostLost}
 }
 
 // cellLost is the end of m's first range by the loss of its cell: central fences all of the
 // range, and makes the next assignment.
 func (w *world) cellLost(m *computev1alpha1.Machine) lossOfRun {
-	return lossOfRun{fence: copyName(m.Name, 1), next: copyName(m.Name, w.afterRange(m, false)), reason: runtimev1alpha1.FenceReasonCellLost}
+	return lossOfRun{fence: fenceName(m, 1), next: copyName(m.Name, w.afterRange(m, false)), reason: runtimev1alpha1.FenceReasonCellLost}
 }
 
 // fencedIn is where the Fence of l is, and look makes a command for whoever looks into it.

@@ -54,7 +54,7 @@ func (w atRest) objects(more ...client.Object) []client.Object {
 }
 
 func (w atRest) fence() *runtimev1alpha1.Fence {
-	return &runtimev1alpha1.Fence{ObjectMeta: metav1.ObjectMeta{Namespace: "ns", Name: "web.e1", UID: "f1",
+	return &runtimev1alpha1.Fence{ObjectMeta: metav1.ObjectMeta{Namespace: "ns", Name: runtimev1alpha1.FenceName(runtimev1alpha1.MachineReference{Name: "web", UID: "m1"}, 1), UID: "f1",
 		Labels: map[string]string{runtimev1alpha1.LabelMachineUID: "m1", runtimev1alpha1.LabelMachine: "web"}},
 		Spec: runtimev1alpha1.FenceSpec{MachineRef: runtimev1alpha1.MachineReference{Name: "web", UID: "m1"}, Epoch: 1,
 			DelegatedUpToEpoch: w.m.Status.DelegatedUpToEpoch, Reason: runtimev1alpha1.FenceReasonManual}}

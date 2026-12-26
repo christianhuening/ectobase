@@ -223,7 +223,7 @@ var _ = Describe("lifecycle controller", func() {
 			g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(grant), grant)).To(Succeed())
 			g.Expect(grant.Finalizers).To(ConsistOf(runtimev1alpha1.FinalizerDelegation))
 		}).Should(Succeed())
-		gone("web.e1", &runtimev1alpha1.Fence{})
+		fenceGone("web.e1")
 
 		then(m)
 		gone("web.e1.eth0", &runtimev1alpha1.NetworkAttachment{})
@@ -245,7 +245,7 @@ var _ = Describe("lifecycle controller", func() {
 			Expect(k8sClient.Delete(ctx, obj)).To(Succeed())
 		}
 		gone("web.e1.eth0", &runtimev1alpha1.NetworkAttachment{})
-		gone("web.e1", &runtimev1alpha1.Fence{})
+		fenceGone("web.e1")
 		gone("web", &computev1alpha1.Machine{})
 	})
 
@@ -253,7 +253,7 @@ var _ = Describe("lifecycle controller", func() {
 		fencedAndWaiting(false)
 		Expect(fenceOf(Default, "web.e1").Finalizers).To(ConsistOf(lifecycle.FinalizerRelease), "a Complete Fence is held")
 		Expect(k8sClient.Delete(ctx, fenceOf(Default, "web.e1"))).To(Succeed())
-		gone("web.e1", &runtimev1alpha1.Fence{})
+		fenceGone("web.e1")
 	})
 
 	It("holds the Fence of a Machine that stays until what it covers is gone after the advance, then keeps it unheld", func() {

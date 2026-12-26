@@ -200,7 +200,7 @@ func TestAnUnsureEpochEndsWithItsFence(t *testing.T) {
 	}
 	alone("no enforcer answered")
 	f := &runtimev1alpha1.Fence{}
-	if err := r.Get(ctx, client.ObjectKey{Namespace: "ns", Name: "web.e6"}, f); err != nil {
+	if err := r.Get(ctx, client.ObjectKey{Namespace: "ns", Name: runtimev1alpha1.FenceName(execution(6).Spec.MachineRef, 6)}, f); err != nil {
 		t.Fatal(err)
 	}
 	f.UID, f.Generation = "fence", 1 // as an API server does

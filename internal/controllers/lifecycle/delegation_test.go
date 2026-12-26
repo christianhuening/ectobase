@@ -330,7 +330,7 @@ var _ = Describe("a delegated Machine", func() {
 		a := active(1)
 		byHand := func(assignment runtimev1alpha1.AssignmentReference) *runtimev1alpha1.Fence {
 			return &runtimev1alpha1.Fence{
-				ObjectMeta: metav1.ObjectMeta{Namespace: ns.Name, Name: "web.e1", Labels: map[string]string{
+				ObjectMeta: metav1.ObjectMeta{Namespace: ns.Name, Name: runtimev1alpha1.FenceName(runtimev1alpha1.MachineReference{Name: "web", UID: m.UID}, 1), Labels: map[string]string{
 					runtimev1alpha1.LabelMachine: "web", runtimev1alpha1.LabelMachineUID: string(m.UID), runtimev1alpha1.LabelEpoch: "1"}},
 				Spec: runtimev1alpha1.FenceSpec{
 					MachineRef: runtimev1alpha1.MachineReference{Name: "web", UID: m.UID}, Epoch: 1, Reason: runtimev1alpha1.FenceReasonManual,

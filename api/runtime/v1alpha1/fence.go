@@ -3,7 +3,15 @@
 
 package v1alpha1
 
-import runtimeapi "github.com/ectobase/ectobase/api/runtime"
+import (
+	"strconv"
+	"strings"
+
+	"k8s.io/apimachinery/pkg/api/meta"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+
+	runtimeapi "github.com/ectobase/ectobase/api/runtime"
+)
 
 const (
 	// ConditionComplete reports, on a Fence, that every enforcer it names
@@ -12,9 +20,64 @@ const (
 	// ReasonEnforced: every enforcer enforced the Fence.
 	ReasonEnforced = "Enforced"
 
+	// ConditionHostHealthy reports, on a Fence, whether the host that the fenced epoch
+	// ran on is there and has nothing left of that epoch. The providers' own readiness for
+	// that host has no part in it: they may be waiting for this. It counts for the Fence's
+	// present generation only (HostLetGo), as the host may be lost later. A Host object
+	// that was deleted is not healthy.
+	ConditionHostHealthy = "HostHealthy"
+	// ReasonHostLetGo (True, and its only reason): the host has ended the VM and let go of
+	// its volumes and interfaces. Of central's Fence this holds for every host that the
+	// assignment ran on.
+	ReasonHostLetGo = "HostLetGo"
+	// ReasonHostStillLost (False): the host is lost.
+	ReasonHostStillLost = "HostStillLost"
+	// ReasonHostHolds (False): the host is there, back or never lost, and has not let go
+	// of everything yet.
+	ReasonHostHolds = "HostHolds"
+	// ReasonHostDeleted (False): the Host object is gone. Nobody will ever say that the
+	// host let go.
+	ReasonHostDeleted = "HostDeleted"
+	// ReasonCellSilent (Unknown): the cell has not said that nothing is left there.
+	ReasonCellSilent = "CellSilent"
+
 	// VolumePoolEnforcerPrefix starts the enforcer name of a volumeprovider.
 	VolumePoolEnforcerPrefix = "volumepool/"
 )
+
+// FenceName is the name of the Fence of an epoch of m.
+func FenceName(m MachineReference, epoch int64) string {
+	return runtimeapi.FenceName(runtimeapi.MachineReference(m), epoch)
+}
+
+// HostLetGo reports whether f says, as it is now, that its host is there and has nothing
+// left of what f is about.
+func HostLetGo(f *Fence) bool {
+	c := meta.FindStatusCondition(f.Status.Conditions, ConditionHostHealthy)
+	return c != nil && c.Status == metav1.ConditionTrue && c.ObservedGeneration == f.Generation
+}
+
+// HostExclusionConfirmed reports whether an operator confirmed that the host of f is off,
+// or was restarted since. Without evidence the annotation confirms nothing.
+func HostExclusionConfirmed(f *Fence) bool {
+	return strings.TrimSpace(f.Annotations[AnnotationHostExclusionConfirmed]) != ""
+}
+
+// ForceLift reports whether an operator orders that everything that stands of f is lifted,
+// whatever the host does: they deleted it, and named its epoch (AnnotationForceLift).
+func ForceLift(f *Fence) bool {
+	return !f.DeletionTimestamp.IsZero() && f.Annotations[AnnotationForceLift] == strconv.FormatInt(f.Spec.Epoch, 10)
+}
+
+// BlockOf is what f's enforcer name says stands, "" as long as it does not say. What it
+// said of an earlier spec counts once f is Complete, as nothing enforces it again.
+func BlockOf(f *Fence, name string) FenceBlock {
+	e := EnforcerStatus(f, name)
+	if e == nil || e.ObservedGeneration != f.Generation && !meta.IsStatusConditionTrue(f.Status.Conditions, ConditionComplete) {
+		return ""
+	}
+	return e.Block
+}
 
 // VolumePoolEnforcer is the enforcer name of the volumeprovider of pool.
 func VolumePoolEnforcer(pool string) string { return VolumePoolEnforcerPrefix + pool }

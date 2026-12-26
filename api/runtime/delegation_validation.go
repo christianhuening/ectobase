@@ -811,10 +811,11 @@ func validateFenceDelegation(f *Fence) field.ErrorList {
 		return nil
 	}
 	errs := validateAssignmentRef(ref, spec.Child("assignmentRef"))
+	inst := fmt.Sprintf("%s.e%d", f.Spec.MachineRef.Name, f.Spec.Epoch) // the instance that f fences
 	switch {
 	case upTo != 0:
-		if ref != nil && ref.Name != f.Name {
-			errs = append(errs, field.Invalid(spec.Child("assignmentRef", "name"), ref.Name, "must be the assignment of the fenced epoch, "+f.Name))
+		if ref != nil && ref.Name != inst {
+			errs = append(errs, field.Invalid(spec.Child("assignmentRef", "name"), ref.Name, "must be the assignment of the fenced epoch, "+inst))
 		}
 		p := spec.Child("delegatedUpToEpoch")
 		if want, err := DelegatedRangeEnd(f.Spec.Epoch, MaxDelegatedMachineEpoch); err != nil {
@@ -832,7 +833,7 @@ func validateFenceDelegation(f *Fence) field.ErrorList {
 			}
 		}
 	default:
-		if ref.Name == f.Name {
+		if ref.Name == inst {
 			errs = append(errs, field.Invalid(spec.Child("assignmentRef", "name"), ref.Name, "a cell fences an execution: only central fences the assignment, with spec.delegatedUpToEpoch"))
 		}
 		if !slices.Contains(cellFenceReasons, f.Spec.Reason) {

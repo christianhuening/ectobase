@@ -4,7 +4,6 @@
 package networkprovider_test
 
 import (
-	"fmt"
 	"time"
 
 	"google.golang.org/grpc/codes"
@@ -46,7 +45,7 @@ var _ = Describe("a grant's registration", func() {
 	fenceOf := func(na *runtimev1alpha1.NetworkAttachment, plugin string) *runtimev1alpha1.Fence {
 		uid := na.Labels[runtimev1alpha1.LabelMachineUID]
 		f := &runtimev1alpha1.Fence{
-			ObjectMeta: metav1.ObjectMeta{Namespace: na.Namespace, Name: fmt.Sprintf("%s.e%d", na.Labels[runtimev1alpha1.LabelMachine], na.Spec.Epoch), Labels: map[string]string{
+			ObjectMeta: metav1.ObjectMeta{Namespace: na.Namespace, Name: runtimev1alpha1.FenceName(runtimev1alpha1.MachineReference{Name: na.Labels[runtimev1alpha1.LabelMachine], UID: machineUID(na)}, na.Spec.Epoch), Labels: map[string]string{
 				runtimev1alpha1.LabelMachineUID: uid}},
 			Spec: runtimev1alpha1.FenceSpec{
 				MachineRef: runtimev1alpha1.MachineReference{Name: na.Labels[runtimev1alpha1.LabelMachine], UID: machineUID(na)},

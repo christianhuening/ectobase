@@ -11,6 +11,7 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/types"
 	metav1ac "k8s.io/client-go/applyconfigurations/meta/v1"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -174,11 +175,13 @@ var _ = Describe("lifecycle controller under a stale cache", func() {
 
 	It("trusts no Fence of an earlier incarnation under the epoch's name", func() {
 		// The apiserver names a Fence after its own Machine and epoch, so
-		// what can hold the name is a Fence of an earlier incarnation.
+		// what can hold the name is a Fence of an earlier incarnation whose UID
+		// begins like this one's.
+		earlier := types.UID(string(live().UID)[:8] + "-earlier-incarnation")
 		f := &runtimev1alpha1.Fence{
-			ObjectMeta: metav1.ObjectMeta{Namespace: w.ns, Name: "web.e1", Labels: map[string]string{
-				runtimev1alpha1.LabelMachineUID: "earlier-incarnation", runtimev1alpha1.LabelMachine: "web", runtimev1alpha1.LabelEpoch: "1"}},
-			Spec: runtimev1alpha1.FenceSpec{MachineRef: runtimev1alpha1.MachineReference{Name: "web", UID: "earlier-incarnation"},
+			ObjectMeta: metav1.ObjectMeta{Namespace: w.ns, Name: runtimev1alpha1.FenceName(runtimev1alpha1.MachineReference{Name: "web", UID: earlier}, 1), Labels: map[string]string{
+				runtimev1alpha1.LabelMachineUID: string(earlier), runtimev1alpha1.LabelMachine: "web", runtimev1alpha1.LabelEpoch: "1"}},
+			Spec: runtimev1alpha1.FenceSpec{MachineRef: runtimev1alpha1.MachineReference{Name: "web", UID: earlier},
 				Epoch: 1, Reason: runtimev1alpha1.FenceReasonHostLost},
 		}
 		Expect(unlimited.Create(ctx, f)).To(Succeed())

@@ -96,6 +96,7 @@ func GetOpenAPIDefinitions(ref common.ReferenceCallback) map[string]common.OpenA
 		runtimev1alpha1.ExecutionMigrationStatus{}.OpenAPIModelName():      schema_ectobase_api_runtime_v1alpha1_ExecutionMigrationStatus(ref),
 		runtimev1alpha1.ExecutionRelease{}.OpenAPIModelName():              schema_ectobase_api_runtime_v1alpha1_ExecutionRelease(ref),
 		runtimev1alpha1.Fence{}.OpenAPIModelName():                         schema_ectobase_api_runtime_v1alpha1_Fence(ref),
+		runtimev1alpha1.FenceCellStatus{}.OpenAPIModelName():               schema_ectobase_api_runtime_v1alpha1_FenceCellStatus(ref),
 		runtimev1alpha1.FenceEnforcerStatus{}.OpenAPIModelName():           schema_ectobase_api_runtime_v1alpha1_FenceEnforcerStatus(ref),
 		runtimev1alpha1.FenceList{}.OpenAPIModelName():                     schema_ectobase_api_runtime_v1alpha1_FenceList(ref),
 		runtimev1alpha1.FenceNetwork{}.OpenAPIModelName():                  schema_ectobase_api_runtime_v1alpha1_FenceNetwork(ref),
@@ -3656,7 +3657,7 @@ func schema_ectobase_api_runtime_v1alpha1_Fence(ref common.ReferenceCallback) co
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "Fence cuts one epoch of one Machine off at the shared backends. It is named <machine>.e<epoch>. Central's is owned by the Machine; a cell makes its own for an execution of a delegated Machine, owned by the assignment's copy. Neither is copied to the other side.",
+				Description: "Fence cuts one epoch of one Machine off at the shared backends. It is named <machine>.e<epoch>.<beginning of the Machine's UID> (FenceName). Central makes one for an assignment, and a cell its own for an execution of a delegated Machine. Neither is copied to the other side.\n\nIt goes once its epoch is over and no enforcer needs it any more (FenceBlock), and may outlive its Machine until then. Whoever made it deletes it, never a provider. An operator may delete it before: the enforcers then lift what stands if HostHealthy is True, or if the operator confirmed that the host is off (AnnotationHostExclusionConfirmed), or ordered it whatever the host does (AnnotationForceLift). Else it waits.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"kind": {
@@ -3699,6 +3700,43 @@ func schema_ectobase_api_runtime_v1alpha1_Fence(ref common.ReferenceCallback) co
 	}
 }
 
+func schema_ectobase_api_runtime_v1alpha1_FenceCellStatus(ref common.ReferenceCallback) common.OpenAPIDefinition {
+	return common.OpenAPIDefinition{
+		Schema: spec.Schema{
+			SchemaProps: spec.SchemaProps{
+				Description: "FenceCellStatus is a cell's word that nothing of what a Fence is about is left there.",
+				Type:        []string{"object"},
+				Properties: map[string]spec.Schema{
+					"name": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Name and UID are the ComputeCell's.",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
+					"uid": {
+						SchemaProps: spec.SchemaProps{
+							Default: "",
+							Type:    []string{"string"},
+							Format:  "",
+						},
+					},
+					"observedGeneration": {
+						SchemaProps: spec.SchemaProps{
+							Description: "ObservedGeneration is the metadata.generation of the Fence that the broker read.",
+							Default:     0,
+							Type:        []string{"integer"},
+							Format:      "int64",
+						},
+					},
+				},
+				Required: []string{"name", "uid", "observedGeneration"},
+			},
+		},
+	}
+}
+
 func schema_ectobase_api_runtime_v1alpha1_FenceEnforcerStatus(ref common.ReferenceCallback) common.OpenAPIDefinition {
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
@@ -3724,6 +3762,13 @@ func schema_ectobase_api_runtime_v1alpha1_FenceEnforcerStatus(ref common.Referen
 						SchemaProps: spec.SchemaProps{
 							Type:   []string{"string"},
 							Format: "",
+						},
+					},
+					"block": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Block says what still stands at the backend once the Fence is Enforced. The Fence goes once that is Lifted for every enforcer, or, after its Machine is gone, EndsByItself. Lifted is for good: no enforcer blocks anybody for the Fence again. Empty: the enforcer did not say yet.",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 					"observedGeneration": {
@@ -4067,7 +4112,7 @@ func schema_ectobase_api_runtime_v1alpha1_FenceStatus(ref common.ReferenceCallba
 							},
 						},
 						SchemaProps: spec.SchemaProps{
-							Description: "Conditions holds Complete, written by the lifecycle controller once every enforcer in spec.enforcers reported Enforced.",
+							Description: "Conditions holds Complete, once every enforcer in spec.enforcers reported Enforced, and HostHealthy. Whoever made the Fence writes them: central's lifecycle controller, or the cell's.",
 							Type:        []string{"array"},
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
@@ -4078,11 +4123,32 @@ func schema_ectobase_api_runtime_v1alpha1_FenceStatus(ref common.ReferenceCallba
 							},
 						},
 					},
+					"cells": {
+						VendorExtensible: spec.VendorExtensible{
+							Extensions: spec.Extensions{
+								"x-kubernetes-list-map-keys": []interface{}{
+									"name",
+								},
+								"x-kubernetes-list-type": "map",
+							},
+						},
+						SchemaProps: spec.SchemaProps{
+							Description: "Cells holds, on central's Fence, one entry for each cell that has nothing left of what the Fence is about: no execution, no grant, and nothing that a host has not let go of. That cell's broker writes it, and no other writes there. There is none from a cell in which the Host object of such a host was deleted: nobody can say then that it let go.",
+							Type:        []string{"array"},
+							Items: &spec.SchemaOrArray{
+								Schema: &spec.Schema{
+									SchemaProps: spec.SchemaProps{
+										Ref: ref(runtimev1alpha1.FenceCellStatus{}.OpenAPIModelName()),
+									},
+								},
+							},
+						},
+					},
 				},
 			},
 		},
 		Dependencies: []string{
-			runtimev1alpha1.FenceEnforcerStatus{}.OpenAPIModelName(), metav1.Condition{}.OpenAPIModelName()},
+			runtimev1alpha1.FenceCellStatus{}.OpenAPIModelName(), runtimev1alpha1.FenceEnforcerStatus{}.OpenAPIModelName(), metav1.Condition{}.OpenAPIModelName()},
 	}
 }
 

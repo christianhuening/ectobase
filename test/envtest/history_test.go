@@ -199,7 +199,7 @@ func (h *history) expectEndedBefore(m *computev1alpha1.Machine, from, next int64
 // expectNoFence checks that the epoch of m never had a Fence.
 func (h *history) expectNoFence(m *computev1alpha1.Machine, epoch int64) {
 	GinkgoHelper()
-	at := client.ObjectKey{Namespace: m.Namespace, Name: fmt.Sprintf("%s.e%d", m.Name, epoch)}
+	at := client.ObjectKey{Namespace: m.Namespace, Name: runtimev1alpha1.FenceName(runtimev1alpha1.MachineReference{Name: m.Name, UID: m.UID}, epoch)}
 	// The history may not show the latest one yet, so the cluster is read too.
 	Expect(h.c.Get(context.Background(), at, &runtimev1alpha1.Fence{})).To(Satisfy(apierrors.IsNotFound), "epoch %d is fenced", epoch)
 	Expect(h.of(Default, &runtimev1alpha1.Fence{}, at).created).To(BeZero(), "epoch %d was fenced", epoch)

@@ -151,7 +151,7 @@ var _ = Describe("provider identities", func() {
 		Expect(k8sClient.Create(ctx, ns)).To(Succeed())
 		DeferCleanup(k8sClient.Delete, context.Background(), ns)
 		fence := &runtimev1alpha1.Fence{
-			ObjectMeta: metav1.ObjectMeta{Namespace: ns.Name, Name: "web.e1"},
+			ObjectMeta: metav1.ObjectMeta{Namespace: ns.Name, Name: runtimev1alpha1.FenceName(runtimev1alpha1.MachineReference{Name: "web", UID: "m-uid"}, 1)},
 			Spec: runtimev1alpha1.FenceSpec{
 				MachineRef: runtimev1alpha1.MachineReference{Name: "web", UID: "m-uid"}, Epoch: 1, Reason: runtimev1alpha1.FenceReasonManual,
 				Volumes:   []runtimev1alpha1.FenceVolume{{VolumeUID: "v-uid", UpToEpoch: 1, Pool: poolA}},

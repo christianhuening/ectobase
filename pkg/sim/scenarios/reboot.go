@@ -465,7 +465,7 @@ func (w *world) decidedOnce(ctx context.Context, m *computev1alpha1.Machine, pre
 	if err := w.central.Get(ctx, w.key(m.Spec.Volumes[0].VolumeRef.Name), disk); err != nil {
 		return err
 	}
-	name := copyName(m.Name, prepared)
+	name := fenceName(m, prepared)
 	want, look := "central had the backend of the disk "+disk.Name+" decide who has the Machine "+m.Name+", by the Fence "+name+" of that disk alone", w.inCentral("get fences -o yaml")
 	if err := w.central.Get(ctx, w.key(name), f); err != nil {
 		return w.unexpected(want, err, 0, look)

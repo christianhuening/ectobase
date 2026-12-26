@@ -176,7 +176,7 @@ var _ = Describe("a delegated Machine while central is connected", func() {
 		}
 		Eventually(waits).WithTimeout(recoveryTimeout).Should(Succeed())
 		Consistently(waits).WithTimeout(settle).Should(Succeed())
-		watch.means("Fence %s.e2 is Complete, and the storage backend has volume %s fenced up to 0, not 2", name, m.volume)
+		watch.means("Fence %s is Complete, and the storage backend has volume %s fenced up to 0, not 2", runtimev1alpha1.FenceName(runtimev1alpha1.MachineReference{Name: name, UID: m.UID}, 2), m.volume)
 		return m, old
 	}
 

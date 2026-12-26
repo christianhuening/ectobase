@@ -208,8 +208,8 @@ func TestLeaks(t *testing.T) {
 		}
 	})
 	t.Run("a Fence that came and went", func(t *testing.T) {
-		fails(t, []string{"cleaning up after the scenario", "1 Fences: central: Fence vm.e1: Manual"}, func(ctx context.Context, w *world) error {
-			f := &runtimev1alpha1.Fence{ObjectMeta: metav1.ObjectMeta{Namespace: w.ns, Name: "vm.e1"},
+		fails(t, []string{"cleaning up after the scenario", "1 Fences: central: Fence vm.e1.vm: Manual"}, func(ctx context.Context, w *world) error {
+			f := &runtimev1alpha1.Fence{ObjectMeta: metav1.ObjectMeta{Namespace: w.ns, Name: "vm.e1.vm"},
 				Spec: runtimev1alpha1.FenceSpec{MachineRef: runtimev1alpha1.MachineReference{Name: "vm", UID: "vm"}, Epoch: 1, Reason: runtimev1alpha1.FenceReasonManual}}
 			if err := w.central.Create(ctx, f); err != nil {
 				return err
@@ -218,7 +218,7 @@ func TestLeaks(t *testing.T) {
 		})
 	})
 	t.Run("a Fence after central was away", func(t *testing.T) {
-		fails(t, []string{"cleaning up after the scenario", "1 Fences: central: Fence vm.e1: Manual"}, func(ctx context.Context, w *world) error {
+		fails(t, []string{"cleaning up after the scenario", "1 Fences: central: Fence vm.e1.vm: Manual"}, func(ctx context.Context, w *world) error {
 			sees := func(expected string, sees bool) error {
 				return w.await(ctx, expected, func() error {
 					w.books.mu.Lock()
@@ -237,7 +237,7 @@ func TestLeaks(t *testing.T) {
 					return err
 				}
 			}
-			f := &runtimev1alpha1.Fence{ObjectMeta: metav1.ObjectMeta{Namespace: w.ns, Name: "vm.e1"},
+			f := &runtimev1alpha1.Fence{ObjectMeta: metav1.ObjectMeta{Namespace: w.ns, Name: "vm.e1.vm"},
 				Spec: runtimev1alpha1.FenceSpec{MachineRef: runtimev1alpha1.MachineReference{Name: "vm", UID: "vm"}, Epoch: 1, Reason: runtimev1alpha1.FenceReasonManual}}
 			if err := w.central.Create(ctx, f); err != nil {
 				return err
@@ -344,7 +344,7 @@ func TestLeaks(t *testing.T) {
 		}
 	})
 	t.Run("a lost host, with its Fence and its block", func(t *testing.T) {
-		fails(t, []string{"cleaning up after the scenario", "1 Fences: cell-1: Fence vm.e2: HostLost", "the providers made 2 blocks", "the backend of simulated: address", "the backend of simulated: client"},
+		fails(t, []string{"cleaning up after the scenario", "1 Fences: cell-1: Fence vm.e2.", ": HostLost, enforced by", "the providers made 2 blocks", "the backend of simulated: address", "the backend of simulated: client"},
 			func(ctx context.Context, w *world) error {
 				m := w.machine("vm", w.cells)
 				if err := w.create(ctx, m); err != nil {

@@ -207,7 +207,7 @@ var _ = Describe("a namespace being deleted", func() {
 		na.ObjectMeta = metav1.ObjectMeta{Namespace: ns.Name, Name: "web.e1.again", Labels: na.Labels}
 		refused(na)
 		f := lifecycle.DelegationFenceFor(&computev1alpha1.Machine{ObjectMeta: metav1.ObjectMeta{Namespace: ns.Name, Name: "web", UID: a.Spec.MachineRef.UID}}, a, lifecycle.HostCut{})
-		f.Name, f.Spec.Reason = "web.e7", runtimev1alpha1.FenceReasonManual
+		f.Name, f.Spec.Epoch, f.Spec.Reason = runtimev1alpha1.FenceName(f.Spec.MachineRef, 7), 7, runtimev1alpha1.FenceReasonManual
 		refused(f)
 	})
 })

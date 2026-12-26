@@ -218,7 +218,7 @@ func (d *delegated) bind(ctx context.Context, x *runtimev1alpha1.MachineInstance
 func (d *delegated) fence(ctx context.Context, k int64, addresses ...string) *runtimev1alpha1.Fence {
 	GinkgoHelper()
 	r := record(k)
-	return &runtimev1alpha1.Fence{ObjectMeta: metav1.ObjectMeta{Namespace: d.ns, Name: fmt.Sprintf("web.e%d", 5+k), Labels: d.labels(5 + k), OwnerReferences: controllerRef(d.asg)},
+	return &runtimev1alpha1.Fence{ObjectMeta: metav1.ObjectMeta{Namespace: d.ns, Name: runtimev1alpha1.FenceName(d.asg.Spec.MachineRef, 5+k), Labels: d.labels(5 + k), OwnerReferences: controllerRef(d.asg)},
 		Spec: runtimev1alpha1.FenceSpec{MachineRef: d.asg.Spec.MachineRef, Epoch: 5 + k, Reason: runtimev1alpha1.FenceReasonHostLost, HostAddresses: addresses,
 			AssignmentRef: &runtimev1alpha1.AssignmentReference{Name: "web.e5", UID: types.UID(d.central)},
 			Network:       &runtimev1alpha1.FenceNetwork{MachineUID: types.UID(d.machineUID), UpToEpoch: 5 + k, Interfaces: []string{"eth0"}, Plugins: r.Subjects.Plugins},
@@ -423,6 +423,29 @@ var _ = Describe("a delegated Machine in its cell (M5 contracts, sections 5 to 7
 			notAllowed(confirm(c), who+" confirms the exclusion")
 		}
 		Expect(confirm(admin)).To(Succeed())
+
+		By("the order to end the Fence by force, which is an administrator's alone too: to give, to change and to take back")
+		order := func(c client.Client, epoch string) error {
+			return c.Patch(ctx, f.DeepCopy(), client.RawPatch(types.MergePatchType, []byte(`{"metadata":{"annotations":{"`+runtimev1alpha1.AnnotationForceLift+`":`+epoch+`}}}`)))
+		}
+		others := map[string]client.Client{"the manager": d.manager, "the broker": d.broker, "the scheduler": d.scheduler, "the volume provider": d.pool, "the network provider": d.evpn,
+			"the host": clientFor(cell.HostConfig(h)), "another host": clientFor(cell.HostConfig(other))}
+		for who, c := range others {
+			notAllowed(order(c, `"6"`), who+" orders the end by force")
+		}
+		Expect(apierrors.IsInvalid(order(admin, `"7"`))).To(BeTrue(), "of another epoch")
+		Expect(order(admin, `"6"`)).To(Succeed())
+		Expect(admin.Get(ctx, client.ObjectKeyFromObject(f), f)).To(Succeed())
+		by := f.Annotations[runtimev1alpha1.AnnotationForceLiftBy]
+		Expect(by).NotTo(BeEmpty())
+		for who, c := range others {
+			notAllowed(order(c, `null`), who+" takes the order back")
+			Expect(order(c, `"7"`)).NotTo(Succeed(), "%s changes the order", who)
+		}
+		Expect(admin.Get(ctx, client.ObjectKeyFromObject(f), f)).To(Succeed())
+		Expect(f.Annotations).To(HaveKeyWithValue(runtimev1alpha1.AnnotationForceLift, "6"))
+		Expect(f.Annotations).To(HaveKeyWithValue(runtimev1alpha1.AnnotationForceLiftBy, by))
+		Expect(order(admin, `null`)).To(Succeed())
 	})
 
 	It("lets each identity write its own part alone", func(ctx SpecContext) {
@@ -665,7 +688,7 @@ var _ = Describe("a provider's identity in a cell (M5 contracts, sections 5 to 7
 			{verb: "delete", resource: own, ns: ns, name: "x"},
 			{verb: "get", resource: foreign, ns: ns, name: "x"},
 			{verb: "patch", resource: foreign, sub: "status", ns: ns, name: "x"},
-			{verb: "create", resource: "fences", ns: ns, body: fenceBody(ns, "web.e2")},
+			{verb: "create", resource: "fences", ns: ns, body: fenceBody(ns, "web.e2.m1")},
 			{verb: "patch", resource: "fences", ns: ns, name: "x"},
 			{verb: "delete", resource: "fences", ns: ns, name: "x"},
 			{verb: "create", resource: "hostproviderstatuses", body: obj(runtimeGroup.String(), "HostProviderStatus", "", "x", nil)},

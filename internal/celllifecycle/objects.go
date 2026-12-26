@@ -139,7 +139,7 @@ func (s *state) grantFor(e entry, base *grant, x *runtimev1alpha1.MachineInstanc
 func (s *state) fenceFor(addresses []string) *runtimev1alpha1.Fence {
 	e := s.record()
 	f := &runtimev1alpha1.Fence{
-		ObjectMeta: metav1.ObjectMeta{Namespace: s.asg.Namespace, Name: s.name(e.Epoch), Labels: s.labels(e.Epoch), OwnerReferences: owner(s.asg),
+		ObjectMeta: metav1.ObjectMeta{Namespace: s.asg.Namespace, Name: runtimev1alpha1.FenceName(s.asg.Spec.MachineRef, e.Epoch), Labels: s.labels(e.Epoch), OwnerReferences: owner(s.asg),
 			Finalizers: []string{lifecycle.FinalizerRelease}},
 		Spec: runtimev1alpha1.FenceSpec{
 			MachineRef:    s.asg.Spec.MachineRef,

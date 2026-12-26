@@ -10,6 +10,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	kruntime "k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apiserver/pkg/endpoints/request"
 
 	"go.opendefense.cloud/kit/apiserver/resource"
 	"go.opendefense.cloud/kit/apiserver/rest"
@@ -122,6 +123,25 @@ func (o *NetworkAttachment) SpecChanged(old kruntime.Object) bool {
 func (o *Fence) SpecChanged(old kruntime.Object) bool {
 	p, ok := old.(*Fence)
 	return !ok || !apiequality.Semantic.DeepEqual(o.Spec, p.Spec)
+}
+
+// PrepareForUpdate names who ordered the forced end of the Fence, for the event about
+// it (apiserver-kit's PrepareForUpdater). What a client says of that is overwritten.
+func (o *Fence) PrepareForUpdate(ctx context.Context, old kruntime.Object) {
+	order, ordered := o.Annotations[fenceAnnotationForce]
+	delete(o.Annotations, AnnotationForceLiftBy)
+	prev, ok := old.(*Fence)
+	if !ok || !ordered {
+		return
+	}
+	who := prev.Annotations[AnnotationForceLiftBy]
+	if was, had := prev.Annotations[fenceAnnotationForce]; !had || was != order {
+		who = "" // unknown, rather than somebody else
+		if u, ok := request.UserFrom(ctx); ok {
+			who = u.GetName()
+		}
+	}
+	o.Annotations[AnnotationForceLiftBy] = who
 }
 
 func (o *Fence) GetObjectMeta() *metav1.ObjectMeta { return &o.ObjectMeta }

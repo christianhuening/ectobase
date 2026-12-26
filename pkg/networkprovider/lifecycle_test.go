@@ -61,7 +61,7 @@ var _ = Describe("the release of a base grant", func() {
 		delegated(na)
 
 		f := &runtimev1alpha1.Fence{
-			ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: "web.e1", Labels: map[string]string{runtimev1alpha1.LabelMachineUID: "m-web"}},
+			ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: runtimev1alpha1.FenceName(runtimev1alpha1.MachineReference{Name: "web", UID: "m-web"}, 1), Labels: map[string]string{runtimev1alpha1.LabelMachineUID: "m-web"}},
 			Spec: runtimev1alpha1.FenceSpec{
 				MachineRef: runtimev1alpha1.MachineReference{Name: "web", UID: "m-web"},
 				Epoch:      1, Reason: runtimev1alpha1.FenceReasonManual,

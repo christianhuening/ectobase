@@ -5,7 +5,6 @@ package runtime
 
 import (
 	"context"
-	"fmt"
 	"math"
 	"strings"
 	"testing"
@@ -571,7 +570,7 @@ func TestSubjectRecordUpdate(t *testing.T) {
 func TestFenceOfARecord(t *testing.T) {
 	fence := func(epoch int64, s *DelegatedSubjects, reason FenceReason) *Fence {
 		f := validFence()
-		f.Name, f.Spec.Epoch, f.Spec.Reason, f.Spec.Volumes = fmt.Sprintf("web.e%d", epoch), epoch, reason, s.Volumes
+		f.Name, f.Spec.Epoch, f.Spec.Reason, f.Spec.Volumes = FenceName(f.Spec.MachineRef, epoch), epoch, reason, s.Volumes
 		f.Spec.Network.UpToEpoch, f.Spec.Network.Plugins, f.Spec.Network.Interfaces = epoch, s.Plugins, s.Plugins[0].Interfaces
 		f.Spec.Enforcers = []string{s.Plugins[0].Plugin, volumePoolEnforcerPrefix + s.Volumes[0].Pool}
 		f.Spec.AssignmentRef = &AssignmentReference{Name: "web.e7", UID: "a-uid"}
@@ -703,7 +702,7 @@ func TestFenceDelegation(t *testing.T) {
 	// a cell's of the execution web.e10
 	cell := func() *Fence {
 		f := validFence()
-		f.Name, f.Spec.Epoch, f.Spec.Network.UpToEpoch, f.Spec.Volumes[0].UpToEpoch = "web.e10", 10, 10, 8
+		f.Name, f.Spec.Epoch, f.Spec.Network.UpToEpoch, f.Spec.Volumes[0].UpToEpoch = "web.e10.m-uid", 10, 10, 8
 		f.Spec.AssignmentRef = &AssignmentReference{Name: "web.e7", UID: "a-uid"}
 		return f
 	}

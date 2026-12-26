@@ -438,11 +438,20 @@ func recoveryOf(g Gomega, m *computev1alpha1.Machine) *metav1.Condition {
 	return c
 }
 
-// fenceOf returns the Fence name; it fails g while there is none.
+// fencesOf returns the Fences of the instance name, "<machine>.e<epoch>".
+func fencesOf(g Gomega, name string) []runtimev1alpha1.Fence {
+	l := &runtimev1alpha1.FenceList{}
+	g.Expect(k8sClient.List(ctx, l, client.InNamespace(key(name).Namespace))).To(Succeed())
+	return slices.DeleteFunc(l.Items, func(f runtimev1alpha1.Fence) bool {
+		return fmt.Sprintf("%s.e%d", f.Spec.MachineRef.Name, f.Spec.Epoch) != name
+	})
+}
+
+// fenceOf returns the Fence of the instance name; it fails g while there is none.
 func fenceOf(g Gomega, name string) *runtimev1alpha1.Fence {
-	f := &runtimev1alpha1.Fence{}
-	g.Expect(k8sClient.Get(ctx, key(name), f)).To(Succeed())
-	return f
+	l := fencesOf(g, name)
+	g.Expect(l).To(HaveLen(1), "Fences of %s", name)
+	return &l[0]
 }
 
 // holdGrant has the broker hold the central grant name, whose host therefore
@@ -473,8 +482,13 @@ func gone(name string, obj client.Object) {
 	}).Should(Succeed())
 }
 
-// noFence checks that there is no Fence name.
+// noFence checks that the instance name has no Fence.
 func noFence(g Gomega, name string) {
-	err := k8sClient.Get(ctx, key(name), &runtimev1alpha1.Fence{})
-	g.Expect(apierrors.IsNotFound(err)).To(BeTrue(), "Fence %s: %v", name, err)
+	g.Expect(fencesOf(g, name)).To(BeEmpty(), "Fences of %s", name)
+}
+
+// fenceGone waits until the instance name has no Fence any more.
+func fenceGone(name string) {
+	GinkgoHelper()
+	Eventually(func(g Gomega) { noFence(g, name) }).Should(Succeed())
 }

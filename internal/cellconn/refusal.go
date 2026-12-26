@@ -6,7 +6,6 @@ package cellconn
 import (
 	"errors"
 	"fmt"
-	"strings"
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -134,11 +133,11 @@ func FenceRefusal(f *runtimev1alpha1.Fence, what string, err error) string {
 // (cellLost). Without evidence as its value the annotation confirms nothing (M5
 // contracts, 12.3 and 12.4).
 func ExclusionOpen(f *runtimev1alpha1.Fence) bool {
-	return f.Spec.HostExclusionRequired && !f.Spec.CellLost && strings.TrimSpace(f.Annotations[runtimev1alpha1.AnnotationHostExclusionConfirmed]) == ""
+	return f.Spec.HostExclusionRequired && !f.Spec.CellLost && !runtimev1alpha1.HostExclusionConfirmed(f)
 }
 
 // ConfirmExclusion is the way out for the operator while ExclusionOpen.
-const ConfirmExclusion = "The VM may still run there. Make sure that the host is off, was rebooted or is disconnected, then annotate this Fence " +
+const ConfirmExclusion = "The VM may still run there. Make sure that the host is off, or was restarted since (to be disconnected is not enough: switch it off), then annotate this Fence " +
 	runtimev1alpha1.AnnotationHostExclusionConfirmed + "=<your evidence>"
 
 // OursToFence reports whether f is for the side of a library that serves a

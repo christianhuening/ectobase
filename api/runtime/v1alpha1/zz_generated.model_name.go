@@ -144,6 +144,11 @@ func (in Fence) OpenAPIModelName() string {
 }
 
 // OpenAPIModelName returns the OpenAPI model name for this type.
+func (in FenceCellStatus) OpenAPIModelName() string {
+	return "dev.ectobase.runtime.v1alpha1.FenceCellStatus"
+}
+
+// OpenAPIModelName returns the OpenAPI model name for this type.
 func (in FenceEnforcerStatus) OpenAPIModelName() string {
 	return "dev.ectobase.runtime.v1alpha1.FenceEnforcerStatus"
 }

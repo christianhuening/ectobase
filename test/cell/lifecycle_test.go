@@ -111,7 +111,7 @@ var _ = Describe("the cell lifecycle controller (M5 contracts, sections 2 to 6)"
 		Expect(m.executions(ctx)).To(HaveLen(1))
 		Expect(m.volumeGrants(ctx)).To(HaveLen(1))
 		Expect(m.networkGrants(ctx)).To(HaveLen(1))
-		Expect(m.lifted).To(Equal([]string{"web.e6"}))
+		Expect(m.lifted).To(Equal([]string{runtimev1alpha1.FenceName(m.asg.Spec.MachineRef, 6)}))
 		Expect(m.answers).To(BeEmpty(), "every step was in order: no backend had to refuse one")
 
 		By("another loss: exactly that host's addresses")
@@ -684,6 +684,9 @@ var _ = Describe("the cell lifecycle controller (M5 contracts, sections 2 to 6)"
 			before(ctx, l, m)
 			if l.leader == nil {
 				l.elect(ctx)
+			}
+			if held == "fences/web.e6" {
+				held = "fences/" + runtimev1alpha1.FenceName(m.asg.Spec.MachineRef, 6)
 			}
 			pause := cc.ArmPause(held)
 			old := l.leader

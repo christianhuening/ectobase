@@ -79,7 +79,8 @@ func (p *Plugin) Admit(ctx context.Context, a admission.Attributes, o admission.
 	var ends func(grantassignment.Instance) bool
 	switch obj := a.GetObject().(type) {
 	case *runtimeapi.Fence:
-		name, ends = obj.Name, func(i grantassignment.Instance) bool { return fences(obj, i) }
+		name = fmt.Sprintf("%s.e%d", obj.Spec.MachineRef.Name, obj.Spec.Epoch)
+		ends = func(i grantassignment.Instance) bool { return fences(obj, name, i) }
 	case *runtimeapi.NetworkAttachment:
 		name, ends = obj.Spec.InstanceName, func(i grantassignment.Instance) bool { return releases(obj, obj.Spec.InstanceUID == i.UID, i) }
 	case *runtimeapi.VolumeAttachment:
@@ -97,12 +98,12 @@ func (p *Plugin) Admit(ctx context.Context, a admission.Attributes, o admission.
 	return nil
 }
 
-// fences reports whether f is the Fence of the instance i, whose name it has:
-// of its Machine and epoch, and of that very assignment.
-func fences(f *runtimeapi.Fence, i grantassignment.Instance) bool {
+// fences reports whether f is the Fence of the instance i, called name: of its Machine and
+// epoch, and of that very assignment.
+func fences(f *runtimeapi.Fence, name string, i grantassignment.Instance) bool {
 	ref := f.Spec.AssignmentRef
 	return i.Delegation != nil && f.Spec.MachineRef.UID == i.MachineUID && f.Spec.Epoch == i.Epoch &&
-		ref != nil && ref.Name == f.Name && ref.UID == i.UID
+		ref != nil && ref.Name == name && ref.UID == i.UID
 }
 
 // releases reports whether grant, which names i's UID (own), is a base grant

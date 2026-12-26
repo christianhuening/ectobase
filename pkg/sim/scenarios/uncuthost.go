@@ -286,7 +286,7 @@ func (w *world) byHand(ctx context.Context, u *uncut) error {
 		}
 	}
 	for _, m := range u.machines {
-		f := &runtimev1alpha1.Fence{ObjectMeta: metav1.ObjectMeta{Namespace: w.ns, Name: copyName(m.Name, 1)}}
+		f := &runtimev1alpha1.Fence{ObjectMeta: metav1.ObjectMeta{Namespace: w.ns, Name: fenceName(m, 1)}}
 		if err := w.annotate(ctx, w.central, f, runtimev1alpha1.AnnotationHostExclusionConfirmed, "powered off"); err != nil {
 			return err
 		}
@@ -300,9 +300,9 @@ func (w *world) byHand(ctx context.Context, u *uncut) error {
 // made before central knew of the loss: then the disk waits for the same word.
 func (w *world) waitsForTheWord(ctx context.Context, u *uncut) error {
 	for _, m := range u.machines {
-		f, look := &runtimev1alpha1.Fence{}, w.inCentral("get fence "+copyName(m.Name, 1)+" -o yaml")
+		f, look := &runtimev1alpha1.Fence{}, w.inCentral("get fence "+fenceName(m, 1)+" -o yaml")
 		if err := w.await(ctx, "the disk of "+m.Name+" is cut off, and its network says that it cannot do that", func() error {
-			if err := w.central.Get(ctx, w.key(copyName(m.Name, 1)), f); err != nil {
+			if err := w.central.Get(ctx, w.key(fenceName(m, 1)), f); err != nil {
 				return err
 			}
 			for _, e := range f.Spec.Enforcers {
