@@ -46,9 +46,9 @@ func (r *Reconciler) endFence(ctx context.Context, s *state, f *runtimev1alpha1.
 	// this host never said that it let go, which central must not take for the opposite
 	// (broker.FenceReporter).
 	over := !s.mine(f.Spec.AssignmentRef.UID) && healthy.Reason != runtimev1alpha1.ReasonHostDeleted
-	changed, ended := lifecycle.EndFence(f, healthy, over)
+	changed, ended := lifecycle.EndFence(f, healthy, over, s.needs(f))
 	switch {
-	case !ended || s.needs(f):
+	case !ended:
 		if !changed {
 			return waits, nil
 		}
@@ -65,14 +65,28 @@ func (r *Reconciler) endFence(ctx context.Context, s *state, f *runtimev1alpha1.
 	return waits, nil
 }
 
-// needs: something in the cell still goes by f. A grant that it covers is left, which
-// its provider lets go on that word, or the Machine did not get past its epoch.
-func (s *state) needs(f *runtimev1alpha1.Fence) bool {
+// needs says until when something in the cell still goes by f, "" for nothing. A grant that
+// it covers is left, which its provider lets go on that word, and hostwatch in the place of a
+// host whose Host is gone; or the Machine did not get past its epoch.
+func (s *state) needs(f *runtimev1alpha1.Fence) string {
 	of := f.Spec.AssignmentRef.UID
-	if slices.ContainsFunc(s.grants, func(g *grant) bool { return g.ref.UID == of && lifecycle.Covers(f, g.Object) }) {
-		return true
+	var held []string
+	for _, g := range s.grants {
+		switch {
+		case g.ref.UID != of || !lifecycle.Covers(f, g.Object):
+		case g.has(runtimev1alpha1.FinalizerComputelet):
+			held = append(held, fmt.Sprintf("host %s let go of the %s. If that host never comes back, delete its Host", g.GetLabels()[runtimev1alpha1.LabelHost], g.what()))
+		default:
+			held = append(held, "the provider let go of the "+g.what())
+		}
 	}
-	return s.mine(of) && (s.record() == nil || f.Spec.Epoch >= s.record().Epoch || s.current() == nil)
+	if len(held) > 0 {
+		return slices.Min(held) // the same one in each pass
+	}
+	if s.mine(of) && (s.record() == nil || f.Spec.Epoch >= s.record().Epoch || s.current() == nil) {
+		return "the Machine runs at a later epoch"
+	}
+	return ""
 }
 
 // hostHealthy is the condition HostHealthy of f. The host lets go of the execution of that

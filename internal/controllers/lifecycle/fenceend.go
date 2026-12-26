@@ -28,8 +28,8 @@ import (
 // lifted is the condition Lifted of f, and says whether f may go as far as its enforcers are
 // concerned: nothing of it stands. Once its Machine is gone (over), it is enough that what
 // stands ends by itself, as nobody has to call for that: no deletion waits for a
-// backend's clean-up.
-func lifted(f *runtimev1alpha1.Fence, over bool) (c metav1.Condition, done bool) {
+// backend's clean-up. needed says until when something else goes by f, if anything does.
+func lifted(f *runtimev1alpha1.Fence, over bool, needed string) (c metav1.Condition, done bool) {
 	c = metav1.Condition{Type: runtimev1alpha1.ConditionLifted, Status: metav1.ConditionFalse, ObservedGeneration: f.Generation}
 	if !Complete(f) {
 		waits, failed := Unenforced(f)
@@ -62,7 +62,11 @@ func lifted(f *runtimev1alpha1.Fence, over bool) (c metav1.Condition, done bool)
 	default:
 		c.Status, c.Reason, c.Message = metav1.ConditionTrue, runtimev1alpha1.ReasonLifted, "nothing stands at any backend but the highest fenced epoch"
 	}
-	return c, len(stand) == 0 && (over || len(itself) == 0)
+	if done = len(stand) == 0 && (over || len(itself) == 0); done && needed != "" {
+		c.Message += ". The Fence stays on record until " + needed
+		done = false
+	}
+	return c, done
 }
 
 // wayOut is what ends a block that stands, and what an operator can do.
@@ -151,12 +155,12 @@ func SetComplete(f *runtimev1alpha1.Fence) {
 
 // EndFence puts on f the conditions that its maker writes: Complete, healthy (HostHealthy) and
 // Lifted. It reports whether that changed f, and whether f may go (Lifted; over says
-// that its Machine is gone).
-func EndFence(f *runtimev1alpha1.Fence, healthy metav1.Condition, over bool) (changed, done bool) {
+// that its Machine is gone, and needed until when its maker needs f, "" if not at all).
+func EndFence(f *runtimev1alpha1.Fence, healthy metav1.Condition, over bool, needed string) (changed, done bool) {
 	before := f.DeepCopy().Status.Conditions
 	SetComplete(f)
 	meta.SetStatusCondition(&f.Status.Conditions, healthy)
-	c, done := lifted(f, over)
+	c, done := lifted(f, over, needed)
 	meta.SetStatusCondition(&f.Status.Conditions, c)
 	return !apiequality.Semantic.DeepEqual(before, f.Status.Conditions), done
 }

@@ -108,23 +108,30 @@ func TestWhenAFenceEnds(t *testing.T) {
 	earlier.Status.Execution = nil
 	covered := executionGrant(6, "base")
 	covered.Finalizers = append(covered.Finalizers, runtimev1alpha1.FinalizerComputelet)
+	let := executionGrant(6, "base")
+	let.Finalizers = append(let.Finalizers, runtimev1alpha1.FinalizerNetworkProvider)
 	old := executionGrant(6, "base")
 	old.Name, old.UID, old.Spec.Epoch = "web.e5x.disk", "uid-old", 7
 	old.Labels[runtimev1alpha1.LabelEpoch] = "5"
 	old.Finalizers = append(old.Finalizers, runtimev1alpha1.FinalizerComputelet)
+	for _, g := range []*runtimev1alpha1.VolumeAttachment{covered, let, old} {
+		g.Spec.VolumeRef.Name, g.Labels[runtimev1alpha1.LabelHost] = "disk", "h"
+	}
 	for name, tc := range map[string]struct {
 		objs   []client.Object
 		block  runtimev1alpha1.FenceBlock
 		ends   bool
 		lifted metav1.ConditionStatus
 		reason string
+		says   string
 	}{
 		"lifted":                                   {objs: past, block: lifted, ends: true},
 		"it ends by itself":                        {objs: past, block: itself, lifted: metav1.ConditionFalse, reason: runtimev1alpha1.ReasonEndsByItself},
 		"it stands":                                {objs: past, block: stands, lifted: metav1.ConditionFalse, reason: runtimev1alpha1.ReasonStands},
 		"nobody enforced it":                       {objs: past, lifted: metav1.ConditionFalse, reason: runtimev1alpha1.ReasonNotEnforced},
-		"a host has a grant of it":                 {objs: append(slices.Clone(past), covered), block: lifted, lifted: metav1.ConditionTrue, reason: runtimev1alpha1.ReasonLifted},
-		"a host has an earlier grant it covers":    {objs: append(slices.Clone(past), old), block: lifted, lifted: metav1.ConditionTrue, reason: runtimev1alpha1.ReasonLifted},
+		"a host has a grant of it":                 {objs: append(slices.Clone(past), covered), block: lifted, lifted: metav1.ConditionTrue, reason: runtimev1alpha1.ReasonLifted, says: "until host h let go of the volume disk. If that host never comes back, delete its Host"},
+		"a host has an earlier grant it covers":    {objs: append(slices.Clone(past), old), block: lifted, lifted: metav1.ConditionTrue, reason: runtimev1alpha1.ReasonLifted, says: "until host h let go"},
+		"its provider has a grant of it":           {objs: append(slices.Clone(past), let), block: lifted, lifted: metav1.ConditionTrue, reason: runtimev1alpha1.ReasonLifted, says: "until the provider let go of the volume disk"},
 		"lifted, and the assignment is gone":       {objs: over, block: lifted, ends: true},
 		"it ends by itself, the assignment gone":   {objs: over, block: itself, ends: true},
 		"it ends by itself, its Host deleted too":  {block: itself, lifted: metav1.ConditionFalse, reason: runtimev1alpha1.ReasonEndsByItself},
@@ -148,8 +155,8 @@ func TestWhenAFenceEnds(t *testing.T) {
 				return
 			}
 			c := meta.FindStatusCondition(got.Status.Conditions, runtimev1alpha1.ConditionLifted)
-			if c == nil || c.Status != tc.lifted || c.Reason != tc.reason {
-				t.Fatalf("Lifted %+v, want %s %s", c, tc.lifted, tc.reason)
+			if c == nil || c.Status != tc.lifted || c.Reason != tc.reason || !strings.Contains(c.Message, tc.says) {
+				t.Fatalf("Lifted %+v, want %s %s with %q", c, tc.lifted, tc.reason, tc.says)
 			}
 			if complete := meta.IsStatusConditionTrue(got.Status.Conditions, runtimev1alpha1.ConditionComplete); complete != (tc.block != "") {
 				t.Errorf("Complete %v", complete)
@@ -166,10 +173,10 @@ func TestAFenceStaysUntilTheNextExecutionIsThere(t *testing.T) {
 	f := fenceOf6(runtimev1alpha1.FenceBlockLifted)
 	for epoch, want := range map[int64]bool{6: true, 7: false} {
 		s := &state{asg: assignment(epoch), executions: []*runtimev1alpha1.MachineInstance{execution(epoch)}}
-		if got := s.needs(f); got != want {
+		if got := s.needs(f) != ""; got != want {
 			t.Errorf("at epoch %d: needed %v, want %v", epoch, got, want)
 		}
-		if s.executions = nil; !s.needs(f) {
+		if s.executions = nil; s.needs(f) == "" {
 			t.Errorf("at epoch %d without its execution: not needed", epoch)
 		}
 	}

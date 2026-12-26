@@ -591,7 +591,7 @@ func (r *Reconciler) releaseFence(ctx context.Context, m *computev1alpha1.Machin
 		return true, err
 	}
 	f = f.DeepCopy()
-	changed, ended := EndFence(f, healthy, m.ResourceVersion == "")
+	changed, ended := EndFence(f, healthy, m.ResourceVersion == "", "")
 	if changed {
 		if err := r.applyConditions(ctx, f); err != nil {
 			return true, err
