@@ -329,6 +329,7 @@ metadata:
   name: $1.e1
   namespace: smoke
   labels: {runtime.ectobase.dev/cell: $2}
+  finalizers: [runtime.ectobase.dev/delegation]
 spec:
   machineRef: {name: $1, uid: m-$1}
   epoch: 1
