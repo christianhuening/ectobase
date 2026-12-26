@@ -76,7 +76,7 @@ var _ = Describe("a status that is sent with a create", func() {
 				Spec: runtimev1alpha1.VolumeAttachmentSpec{VolumeRef: runtimev1alpha1.LocalObjectReference{Name: "root"}, InstanceName: inst.Name, InstanceUID: inst.UID,
 					Volume: "root", Epoch: 1, Mode: runtimev1alpha1.GrantModeActive, Delegation: inst.Spec.Delegation},
 				Status: runtimev1alpha1.VolumeAttachmentStatus{Phase: runtimev1alpha1.GrantPhaseReady, Conditions: said}},
-			"Fence": &runtimev1alpha1.Fence{ObjectMeta: meta("web.e1"),
+			"Fence": &runtimev1alpha1.Fence{ObjectMeta: meta(runtimev1alpha1.FenceName(runtimev1alpha1.MachineReference{Name: "web", UID: "m-uid"}, 1)),
 				Spec: runtimev1alpha1.FenceSpec{MachineRef: runtimev1alpha1.MachineReference{Name: "web", UID: "m-uid"}, Epoch: 1, Reason: runtimev1alpha1.FenceReasonHostLost,
 					Network:   &runtimev1alpha1.FenceNetwork{MachineUID: "m-uid", UpToEpoch: 1, Interfaces: []string{"eth0"}},
 					Enforcers: []string{"evpn"}},
