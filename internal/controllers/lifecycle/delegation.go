@@ -935,7 +935,8 @@ func (r *Reconciler) releaseEnded(ctx context.Context, m *computev1alpha1.Machin
 // releaseStrays ends, under the Machine name, what no Machine of that name
 // answers for: assignments of a Machine that is gone (uid is empty), or of an
 // earlier incarnation, and base grants whose assignment is gone, created late
-// by a pass that had read it. It reports whether an assignment is left.
+// by a pass that had read it. A Machine that was made under the name since the pass read it
+// keeps what it has (isThere). It reports whether an assignment is left.
 func (r *Reconciler) releaseStrays(ctx context.Context, machine types.NamespacedName, uid types.UID) (bool, error) {
 	ofName := index.Machine.Is(machine.Name)
 	insts := &runtimev1alpha1.MachineInstanceList{}
@@ -952,9 +953,14 @@ func (r *Reconciler) releaseStrays(ctx context.Context, machine types.Namespaced
 			continue
 		}
 		done.Insert(a.Spec.MachineRef.UID)
-		none, _, err := r.endAssignments(ctx, &computev1alpha1.Machine{ObjectMeta: metav1.ObjectMeta{
-			Namespace: a.Namespace, Name: a.Spec.MachineRef.Name, UID: a.Spec.MachineRef.UID,
-		}})
+		gone, there, err := r.isThere(ctx, a.Namespace, a.Spec.MachineRef)
+		if err != nil {
+			return true, err
+		}
+		if there {
+			continue
+		}
+		none, _, err := r.endAssignments(ctx, gone)
 		if err != nil {
 			return true, err
 		}

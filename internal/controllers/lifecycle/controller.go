@@ -534,8 +534,9 @@ func (r *Reconciler) releaseFenced(ctx context.Context, m *computev1alpha1.Machi
 
 // releaseOrphans takes the Fences under the Machine name to their end that belong to no
 // Machine of that name any more: the Machine is gone (uid is empty), or it is a later
-// incarnation with uid. A Machine waits for the grants that its Fences cover, and not for
-// the Fences. What brings one of them further makes an event.
+// incarnation with uid. One made since the pass read it keeps its Fences (isThere). A Machine
+// waits for the grants that its Fences cover, and not for the Fences. What brings one of them
+// further makes an event.
 func (r *Reconciler) releaseOrphans(ctx context.Context, machine types.NamespacedName, uid types.UID) error {
 	fences := &runtimev1alpha1.FenceList{}
 	if err := r.List(ctx, fences, client.InNamespace(machine.Namespace), index.Machine.Is(machine.Name)); err != nil {
@@ -546,14 +547,27 @@ func (r *Reconciler) releaseOrphans(ctx context.Context, machine types.Namespace
 		if f.Spec.MachineRef.UID == uid {
 			continue
 		}
-		gone := &computev1alpha1.Machine{ObjectMeta: metav1.ObjectMeta{
-			Namespace: f.Namespace, Name: f.Spec.MachineRef.Name, UID: f.Spec.MachineRef.UID,
-		}}
+		gone, there, err := r.isThere(ctx, f.Namespace, f.Spec.MachineRef)
+		if err != nil {
+			return err
+		}
+		if there {
+			continue
+		}
 		if _, err := r.releaseFence(ctx, gone, f, true); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// isThere reports whether the apiserver has the Machine of ref, which the pass did not
+// read: it was made under the name since. Its own event brings the next pass. m is what ref
+// says of it.
+func (r *Reconciler) isThere(ctx context.Context, namespace string, ref runtimev1alpha1.MachineReference) (m *computev1alpha1.Machine, there bool, err error) {
+	m = &computev1alpha1.Machine{ObjectMeta: metav1.ObjectMeta{Namespace: namespace, Name: ref.Name, UID: ref.UID}}
+	live, err := r.machinePastCache(ctx, m)
+	return m, live != nil, err
 }
 
 // releaseFence releases what the Fence f of m covers, takes f to its end (EndFence), and holds
