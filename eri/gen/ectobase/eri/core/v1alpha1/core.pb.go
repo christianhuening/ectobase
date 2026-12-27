@@ -28,6 +28,7 @@ const (
 type GrantMode int32
 
 const (
+	// GRANT_MODE_UNSPECIFIED is refused (InvalidArgument).
 	GrantMode_GRANT_MODE_UNSPECIFIED GrantMode = 0
 	// GRANT_MODE_ACTIVE: the holder runs the subject.
 	GrantMode_GRANT_MODE_ACTIVE GrantMode = 1
@@ -77,16 +78,26 @@ func (GrantMode) EnumDescriptor() ([]byte, []int) {
 	return file_ectobase_eri_core_v1alpha1_core_proto_rawDescGZIP(), []int{0}
 }
 
-// DeviceKind is a kind of network device a node agent can hand a hypervisor.
+// DeviceKind is a kind of network device that a NetworkPlugin makes and a
+// MachineRuntime gives to a VM.
 type DeviceKind int32
 
 const (
+	// DEVICE_KIND_UNSPECIFIED is no kind.
 	DeviceKind_DEVICE_KIND_UNSPECIFIED DeviceKind = 0
-	DeviceKind_DEVICE_KIND_TAP         DeviceKind = 1
-	DeviceKind_DEVICE_KIND_VHOST_USER  DeviceKind = 2
-	DeviceKind_DEVICE_KIND_VF          DeviceKind = 3
-	DeviceKind_DEVICE_KIND_VDPA        DeviceKind = 4
-	DeviceKind_DEVICE_KIND_MACVTAP     DeviceKind = 5
+	// DEVICE_KIND_TAP: a TAP device of the host's kernel.
+	DeviceKind_DEVICE_KIND_TAP DeviceKind = 1
+	// DEVICE_KIND_VHOST_USER: a vhost-user socket, behind which a process on the
+	// host moves the packets.
+	DeviceKind_DEVICE_KIND_VHOST_USER DeviceKind = 2
+	// DEVICE_KIND_VF: a virtual function of an SR-IOV network card.
+	DeviceKind_DEVICE_KIND_VF DeviceKind = 3
+	// DEVICE_KIND_VDPA: a VDPA device. The card moves the packets, and the guest
+	// sees an ordinary virtio device.
+	DeviceKind_DEVICE_KIND_VDPA DeviceKind = 4
+	// DEVICE_KIND_MACVTAP: a macvtap device on top of a network device of the
+	// host.
+	DeviceKind_DEVICE_KIND_MACVTAP DeviceKind = 5
 )
 
 // Enum value maps for DeviceKind.
@@ -304,7 +315,7 @@ func (UnsureReason) EnumDescriptor() ([]byte, []int) {
 //     interface joins, and the cell could send any.
 //
 // Unpublish and Withdraw of an attachment that is the ended delegation's own
-// succeed. Then the rules of every call apply (ERI spec §3), with one more
+// succeed. Then the epoch rules at the top of this file apply, with one more
 // after FENCED and STALE_EPOCH: Publish, AuthorizeHost and Commit are IN_USE,
 // and change nothing, while a holder of the subject at a lower epoch is
 // neither released nor fenced. A cell's higher epoch never supersedes a holder:
@@ -524,8 +535,10 @@ func (x *Delegation) GetHandoverFromAssignmentUid() string {
 // one of the same assignment: a volume removed and added again has a new
 // range, which a delayed release of the old one must not end.
 type EndedDelegation struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	AssignmentUid string                 `protobuf:"bytes,1,opt,name=assignment_uid,json=assignmentUid,proto3" json:"assignment_uid,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// assignment_uid is the UID of the assignment that the delegation was given
+	// to.
+	AssignmentUid string `protobuf:"bytes,1,opt,name=assignment_uid,json=assignmentUid,proto3" json:"assignment_uid,omitempty"`
 	// up_to_epoch is the delegation's last epoch. On a Fence it is at most the
 	// Fence's; above it: InvalidArgument.
 	UpToEpoch int64 `protobuf:"varint,2,opt,name=up_to_epoch,json=upToEpoch,proto3" json:"up_to_epoch,omitempty"`
@@ -592,9 +605,11 @@ func (x *EndedDelegation) GetOnlyPrepared() bool {
 // DelegationRef says that a call is a cell's, and under which delegation
 // (Delegation).
 type DelegationRef struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	AssignmentUid string                 `protobuf:"bytes,1,opt,name=assignment_uid,json=assignmentUid,proto3" json:"assignment_uid,omitempty"`
-	CellUid       string                 `protobuf:"bytes,2,opt,name=cell_uid,json=cellUid,proto3" json:"cell_uid,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// assignment_uid is the UID of the assignment in central.
+	AssignmentUid string `protobuf:"bytes,1,opt,name=assignment_uid,json=assignmentUid,proto3" json:"assignment_uid,omitempty"`
+	// cell_uid is the UID of the ComputeCell that the assignment is on.
+	CellUid       string `protobuf:"bytes,2,opt,name=cell_uid,json=cellUid,proto3" json:"cell_uid,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -643,11 +658,14 @@ func (x *DelegationRef) GetCellUid() string {
 	return ""
 }
 
-// NetworkSubject is what network grants realize across epochs: one interface of one Machine.
+// NetworkSubject is one interface of one Machine. It stays the same over all
+// epochs.
 type NetworkSubject struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	MachineId     string                 `protobuf:"bytes,1,opt,name=machine_id,json=machineId,proto3" json:"machine_id,omitempty"`
-	Interface     string                 `protobuf:"bytes,2,opt,name=interface,proto3" json:"interface,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// machine_id is the UID of the Machine.
+	MachineId string `protobuf:"bytes,1,opt,name=machine_id,json=machineId,proto3" json:"machine_id,omitempty"`
+	// interface is the name of the interface in the Machine.
+	Interface     string `protobuf:"bytes,2,opt,name=interface,proto3" json:"interface,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -696,7 +714,7 @@ func (x *NetworkSubject) GetInterface() string {
 	return ""
 }
 
-// NetworkDevice is a concrete host device backing a VM interface.
+// NetworkDevice is a device on the host that a VM's interface is made of.
 type NetworkDevice struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Types that are valid to be assigned to Kind:
@@ -798,22 +816,27 @@ type isNetworkDevice_Kind interface {
 }
 
 type NetworkDevice_Tap struct {
+	// tap is a DEVICE_KIND_TAP.
 	Tap *TapDevice `protobuf:"bytes,1,opt,name=tap,proto3,oneof"`
 }
 
 type NetworkDevice_VhostUser struct {
+	// vhost_user is a DEVICE_KIND_VHOST_USER.
 	VhostUser *VhostUserDevice `protobuf:"bytes,2,opt,name=vhost_user,json=vhostUser,proto3,oneof"`
 }
 
 type NetworkDevice_Vf struct {
+	// vf is a DEVICE_KIND_VF.
 	Vf *PCIDevice `protobuf:"bytes,3,opt,name=vf,proto3,oneof"`
 }
 
 type NetworkDevice_Vdpa struct {
+	// vdpa is a DEVICE_KIND_VDPA.
 	Vdpa *VDPADevice `protobuf:"bytes,4,opt,name=vdpa,proto3,oneof"`
 }
 
 type NetworkDevice_Macvtap struct {
+	// macvtap is a DEVICE_KIND_MACVTAP.
 	Macvtap *MacvtapDevice `protobuf:"bytes,5,opt,name=macvtap,proto3,oneof"`
 }
 
@@ -827,10 +850,13 @@ func (*NetworkDevice_Vdpa) isNetworkDevice_Kind() {}
 
 func (*NetworkDevice_Macvtap) isNetworkDevice_Kind() {}
 
+// TapDevice is a TAP device.
 type TapDevice struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
-	Queues        uint32                 `protobuf:"varint,2,opt,name=queues,proto3" json:"queues,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// name is its name in the host's kernel.
+	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	// queues is how many queues it was made with. 0 if the plugin does not say.
+	Queues        uint32 `protobuf:"varint,2,opt,name=queues,proto3" json:"queues,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -879,9 +905,11 @@ func (x *TapDevice) GetQueues() uint32 {
 	return 0
 }
 
+// VhostUserDevice is a vhost-user socket.
 type VhostUserDevice struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	SocketPath    string                 `protobuf:"bytes,1,opt,name=socket_path,json=socketPath,proto3" json:"socket_path,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// socket_path is the path of the UNIX socket on the host.
+	SocketPath    string `protobuf:"bytes,1,opt,name=socket_path,json=socketPath,proto3" json:"socket_path,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -923,6 +951,7 @@ func (x *VhostUserDevice) GetSocketPath() string {
 	return ""
 }
 
+// PCIDevice is a device on the host's PCI bus.
 type PCIDevice struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// address is a PCI address, e.g. "0000:3b:00.2".
@@ -968,9 +997,11 @@ func (x *PCIDevice) GetAddress() string {
 	return ""
 }
 
+// VDPADevice is a VDPA device.
 type VDPADevice struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Path          string                 `protobuf:"bytes,1,opt,name=path,proto3" json:"path,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// path is its device file on the host, such as /dev/vhost-vdpa-0.
+	Path          string `protobuf:"bytes,1,opt,name=path,proto3" json:"path,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1012,9 +1043,11 @@ func (x *VDPADevice) GetPath() string {
 	return ""
 }
 
+// MacvtapDevice is a macvtap device.
 type MacvtapDevice struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// name is its name in the host's kernel.
+	Name          string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1062,7 +1095,10 @@ type VolumeConnection struct {
 	// driver names the access method, e.g. "ceph-rbd" or "nvme-of".
 	Driver string `protobuf:"bytes,1,opt,name=driver,proto3" json:"driver,omitempty"`
 	// handle identifies the volume to the driver.
-	Handle     string            `protobuf:"bytes,2,opt,name=handle,proto3" json:"handle,omitempty"`
+	Handle string `protobuf:"bytes,2,opt,name=handle,proto3" json:"handle,omitempty"`
+	// attributes are what the driver needs besides, such as the addresses of the
+	// backend. Only the provider's VolumeRuntime and VolumePlugin understand
+	// them.
 	Attributes map[string]string `protobuf:"bytes,3,rep,name=attributes,proto3" json:"attributes,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	// credential is the attachment's credential for one host binding, as
 	// VolumeRuntime.AuthorizeHost answered it: set where a host's plugin gets
@@ -1133,15 +1169,19 @@ func (x *VolumeConnection) GetCredential() []byte {
 	return nil
 }
 
-// AtRestKey identifies a volume's wrapped data-encryption key.
+// AtRestKey names the key that a volume is encrypted with, itself encrypted.
 //
-// DRAFT, like the KeyManagement service: core never sets it.
+// It is a draft, like the KeyManagement service: ectobase never sets it.
 type AtRestKey struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	KmsClass      string                 `protobuf:"bytes,1,opt,name=kms_class,json=kmsClass,proto3" json:"kms_class,omitempty"`
-	KeyId         string                 `protobuf:"bytes,2,opt,name=key_id,json=keyId,proto3" json:"key_id,omitempty"`
-	KeyVersion    string                 `protobuf:"bytes,3,opt,name=key_version,json=keyVersion,proto3" json:"key_version,omitempty"`
-	WrappedKey    []byte                 `protobuf:"bytes,4,opt,name=wrapped_key,json=wrappedKey,proto3" json:"wrapped_key,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// kms_class says which KeyManagement service has the key.
+	KmsClass string `protobuf:"bytes,1,opt,name=kms_class,json=kmsClass,proto3" json:"kms_class,omitempty"`
+	// key_id names the key that wrapped_key was encrypted with.
+	KeyId string `protobuf:"bytes,2,opt,name=key_id,json=keyId,proto3" json:"key_id,omitempty"`
+	// key_version is the version of that key.
+	KeyVersion string `protobuf:"bytes,3,opt,name=key_version,json=keyVersion,proto3" json:"key_version,omitempty"`
+	// wrapped_key is the volume's own key, encrypted.
+	WrappedKey    []byte `protobuf:"bytes,4,opt,name=wrapped_key,json=wrappedKey,proto3" json:"wrapped_key,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1204,7 +1244,7 @@ func (x *AtRestKey) GetWrappedKey() []byte {
 	return nil
 }
 
-// VolumeDevice is a concrete way for a hypervisor to reach a volume.
+// VolumeDevice is how a hypervisor gets at a volume.
 type VolumeDevice struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Types that are valid to be assigned to Kind:
@@ -1286,17 +1326,20 @@ type isVolumeDevice_Kind interface {
 }
 
 type VolumeDevice_BlockPath struct {
+	// block_path is a block device on the host, such as /dev/rbd0.
 	BlockPath string `protobuf:"bytes,1,opt,name=block_path,json=blockPath,proto3,oneof"`
 }
 
 type VolumeDevice_VhostUserBlkSocket struct {
+	// vhost_user_blk_socket is the path of a UNIX socket on the host that
+	// speaks vhost-user-blk.
 	VhostUserBlkSocket string `protobuf:"bytes,2,opt,name=vhost_user_blk_socket,json=vhostUserBlkSocket,proto3,oneof"`
 }
 
 type VolumeDevice_Connection struct {
-	// connection is for a hypervisor that opens the volume itself. Core's
-	// computelet sends none: every volume is staged by a VolumePlugin, and
-	// the machine gets the staged device.
+	// connection is for a hypervisor that opens the volume itself. ectobase
+	// never sends one: a VolumePlugin stages every volume, and the machine gets
+	// the staged device.
 	Connection *VolumeConnection `protobuf:"bytes,3,opt,name=connection,proto3,oneof"`
 }
 
@@ -1306,54 +1349,59 @@ func (*VolumeDevice_VhostUserBlkSocket) isVolumeDevice_Kind() {}
 
 func (*VolumeDevice_Connection) isVolumeDevice_Kind() {}
 
-// HostIncarnation names one incarnation of a host: the Host's name in its
-// cell and the UID that Host object has. A host recreated under its name is
-// another incarnation.
+// HostIncarnation names one incarnation of a host: the name of the Host in its
+// cell, and the UID of that object. A host that is created again under its name
+// is another incarnation.
 //
-// Host-scoped enforcement (cell allocation and fencing design §4.26 item 5;
-// added for provider readiness, additive). Every host-specific request of
-// the node tier (VolumePlugin.Stage and Promote, NetworkPlugin.Attach and
-// Promote) carries the incarnation it is made on, in its host field. The
-// field is no evidence: a receiver that enforces host scope verifies it
-// against the attachment's committed binding as its provider knows it,
-// never as the caller states it, and refuses, with FailedPrecondition and
-// one of these ErrorInfo reasons (eristatus):
-//   - HOST_NOT_AUTHORIZED: the attachment's committed binding names another
-//     host, or none;
-//   - STALE_HOST_INCARNATION: it names this host's name with another UID
-//     (the host was replaced between the binding and the request), or with
-//     another generation; or the generation is of another boot of the host than
-//     the present one (VolumePlugin.Stage);
-//   - PROVIDER_NOT_READY: the provider is not Ready for this incarnation;
-//   - INTEGRITY_INCIDENT: an open integrity incident of the provider covers
-//     the attachment's volume, this host with the provider, or the provider.
+// Host-scoped refusals. Every request to a plugin that sets something up on a
+// host (VolumePlugin.Stage and Promote, NetworkPlugin.Attach and Promote) says
+// in its host field for which incarnation it is made. The field proves nothing.
+// A receiver that enforces it compares it with the attachment's binding as its
+// own provider knows it, and refuses with FailedPrecondition and one of these
+// reasons:
 //
-// Such a refusal is definitive for the request: the caller retries nothing
-// and reports it; cleanup (Unstage, Detach) is never refused for these
-// reasons. A request without a host, or a host without a name or UID, is
-// InvalidArgument at a receiver that enforces host scope.
+//   - HOST_NOT_AUTHORIZED: the attachment is bound to another host, or to none.
+//   - STALE_HOST_INCARNATION: the attachment is bound to a host of this name
+//     with another UID, as the host was replaced since, or with another
+//     generation. Or the generation belongs to another boot of the host than
+//     the present one (VolumePlugin.Stage).
+//   - PROVIDER_NOT_READY: the provider is not ready for this host.
+//   - INTEGRITY_INCIDENT: an open integrity incident of the provider covers the
+//     volume, this host or the whole provider.
+//
+// Such a refusal is final for the request: the caller does not repeat it, and
+// reports it. Cleaning up (Unstage, Detach) is never refused for these reasons.
+// A request without a host, or with a host without a name or UID, is
+// InvalidArgument at a receiver that enforces the field.
 type HostIncarnation struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	Name  string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
-	Uid   string                 `protobuf:"bytes,2,opt,name=uid,proto3" json:"uid,omitempty"`
-	// generation names one stretch of the host's work: a name, used once, that the
-	// host took before it did anything under it. It is a label value of 1 to 63
-	// characters: the id of the boot in which the host took it, as the host's kernel
-	// gives it (Linux: /proc/sys/kernel/random/boot_id), a dot, and a random part
-	// without a dot, as a host may take several in one boot. A request carries the
-	// generation of the binding it is about, never simply the host's present one. Core
-	// always names one, so every runtime may refuse a host without (InvalidArgument).
-	// After a restart a host takes another generation, and nothing starts under the
-	// old one again: it is over.
+	// name is the name of the Host.
+	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	// uid is the UID of the Host.
+	Uid string `protobuf:"bytes,2,opt,name=uid,proto3" json:"uid,omitempty"`
+	// generation names one stretch of the host's work, for example the time since
+	// it booted. The host takes a name for it, used only once, before it does
+	// anything under it. After a restart it takes another one, and nothing starts
+	// under the old one again.
 	//
-	// To a runtime the name is opaque. A plugin sees by it alone whether a binding is
-	// of the host's present boot: what stands before the last dot equals the boot id
-	// that it reads itself. A name of another form, or none, is of another boot.
+	// It is a label value of 1 to 63 characters: the ID of the boot in which the
+	// host took it, as the kernel gives it (Linux:
+	// /proc/sys/kernel/random/boot_id), a dot, and a random part without a dot. A
+	// host may take several in one boot.
 	//
-	// A runtime ends no generation, and refuses nothing for one: a host that is lost is
-	// cut off attachment by attachment (Fence). It may keep the generation with the
-	// binding, and then takes only a statement of its host that names the same one
-	// (ReleaseStatement).
+	// A request carries the generation of the binding that it is about, which
+	// need not be the host's present one. ectobase always sends one, so a runtime
+	// may refuse a host without it (InvalidArgument).
+	//
+	// To a runtime the name means nothing. A plugin sees by it whether a binding
+	// is of the host's present boot: what stands before the last dot is then the
+	// boot ID that it reads itself. A name of another form, or none, is of
+	// another boot.
+	//
+	// A runtime ends no generation and refuses nothing for one: a lost host is
+	// cut off one attachment at a time (Fence). It may keep the generation with
+	// the binding. It then accepts only a statement of its host that names the
+	// same one (ReleaseStatement).
 	Generation    string `protobuf:"bytes,3,opt,name=generation,proto3" json:"generation,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1410,13 +1458,15 @@ func (x *HostIncarnation) GetGeneration() string {
 	return ""
 }
 
-// HostTarget is a host incarnation a provider is asked to assess, with the
-// storage-network addresses it reports: a VolumeRuntime judges a host-wide fence
-// against them, a NetworkRuntime a Commit's binding.
+// HostTarget is a host that a provider is asked about, with its addresses. A
+// VolumeRuntime looks by them whether it has the host cut off. A NetworkRuntime
+// checks the binding of a Commit against them.
 type HostTarget struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Host          *HostIncarnation       `protobuf:"bytes,1,opt,name=host,proto3" json:"host,omitempty"`
-	Addresses     []string               `protobuf:"bytes,2,rep,name=addresses,proto3" json:"addresses,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// host is the host.
+	Host *HostIncarnation `protobuf:"bytes,1,opt,name=host,proto3" json:"host,omitempty"`
+	// addresses are the storage addresses of the host.
+	Addresses     []string `protobuf:"bytes,2,rep,name=addresses,proto3" json:"addresses,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1465,13 +1515,16 @@ func (x *HostTarget) GetAddresses() []string {
 	return nil
 }
 
-// ProviderIncident is an open integrity incident of a provider, by its
-// immutable id, with its scope: "Volume", "Host" or "Provider" (design
-// §4.26, FI2).
+// ProviderIncident is an open integrity incident of a provider: it found that
+// something it had cut off may still have access.
 type ProviderIncident struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	Scope         string                 `protobuf:"bytes,2,opt,name=scope,proto3" json:"scope,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// id names the incident. It never changes.
+	Id string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	// scope is what it blocks: "Volume" (this volume gets no new holder), "Host"
+	// (nothing new on this host needs the provider) or "Provider" (the same for
+	// every host that has the incident).
+	Scope         string `protobuf:"bytes,2,opt,name=scope,proto3" json:"scope,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1520,29 +1573,30 @@ func (x *ProviderIncident) GetScope() string {
 	return ""
 }
 
-// HostReadiness is a provider's assessment of one host incarnation (design
-// §4.26; added for provider readiness, additive). Core writes it on the
-// host's report as given and computes none of it.
+// HostReadiness is what a provider says of one host. ectobase copies it into
+// the host's report (HostProviderStatus) and adds nothing.
 type HostReadiness struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	Host  *HostIncarnation       `protobuf:"bytes,1,opt,name=host,proto3" json:"host,omitempty"`
-	// ready: the provider can service the host now; ready_reason says why
-	// not (OutstandingHostFence, ProviderUnavailable, ...).
-	Ready       bool   `protobuf:"varint,2,opt,name=ready,proto3" json:"ready,omitempty"`
+	// host is the host.
+	Host *HostIncarnation `protobuf:"bytes,1,opt,name=host,proto3" json:"host,omitempty"`
+	// ready: the provider can serve the host now.
+	Ready bool `protobuf:"varint,2,opt,name=ready,proto3" json:"ready,omitempty"`
+	// ready_reason says why not, such as OutstandingHostFence or
+	// ProviderUnavailable. It becomes the reason of the condition Ready.
 	ReadyReason string `protobuf:"bytes,3,opt,name=ready_reason,json=readyReason,proto3" json:"ready_reason,omitempty"`
-	Message     string `protobuf:"bytes,4,opt,name=message,proto3" json:"message,omitempty"`
-	// exclusion_guarantee: the provider gives an exclusion guarantee, so
-	// fence_integrity_healthy applies; false declares none.
-	// It is a capability, not readiness: a provider answers the same whether
-	// or not it is ready.
+	// message says more, for an operator.
+	Message string `protobuf:"bytes,4,opt,name=message,proto3" json:"message,omitempty"`
+	// exclusion_guarantee: the provider can cut a host off, so that
+	// fence_integrity_healthy counts. This is a capability, not readiness: a
+	// provider answers the same whether or not it is ready.
 	ExclusionGuarantee bool `protobuf:"varint,5,opt,name=exclusion_guarantee,json=exclusionGuarantee,proto3" json:"exclusion_guarantee,omitempty"`
-	// fence_integrity_healthy: the provider has confidence in its exclusion
-	// guarantees for the host; incidents are its open incidents covering
-	// the host.
-	FenceIntegrityHealthy bool                `protobuf:"varint,6,opt,name=fence_integrity_healthy,json=fenceIntegrityHealthy,proto3" json:"fence_integrity_healthy,omitempty"`
-	Incidents             []*ProviderIncident `protobuf:"bytes,7,rep,name=incidents,proto3" json:"incidents,omitempty"`
-	unknownFields         protoimpl.UnknownFields
-	sizeCache             protoimpl.SizeCache
+	// fence_integrity_healthy: the provider is sure that it can keep this host
+	// out once it is fenced.
+	FenceIntegrityHealthy bool `protobuf:"varint,6,opt,name=fence_integrity_healthy,json=fenceIntegrityHealthy,proto3" json:"fence_integrity_healthy,omitempty"`
+	// incidents are its open integrity incidents that cover the host.
+	Incidents     []*ProviderIncident `protobuf:"bytes,7,rep,name=incidents,proto3" json:"incidents,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *HostReadiness) Reset() {
@@ -1628,17 +1682,22 @@ func (x *HostReadiness) GetIncidents() []*ProviderIncident {
 // attachment and never stages it again. It has no time in it: nobody decides
 // by one.
 type ReleaseStatement struct {
-	state        protoimpl.MessageState `protogen:"open.v1"`
-	VolumeId     string                 `protobuf:"bytes,1,opt,name=volume_id,json=volumeId,proto3" json:"volume_id,omitempty"`
-	AttachmentId string                 `protobuf:"bytes,2,opt,name=attachment_id,json=attachmentId,proto3" json:"attachment_id,omitempty"`
-	// epoch is the volume epoch (ERI spec §7.2).
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// volume_id is the UID of the Volume.
+	VolumeId string `protobuf:"bytes,1,opt,name=volume_id,json=volumeId,proto3" json:"volume_id,omitempty"`
+	// attachment_id is the attachment that the host let go of.
+	AttachmentId string `protobuf:"bytes,2,opt,name=attachment_id,json=attachmentId,proto3" json:"attachment_id,omitempty"`
+	// epoch is the volume's epoch of that attachment.
 	Epoch int64 `protobuf:"varint,3,opt,name=epoch,proto3" json:"epoch,omitempty"`
 	// binding_revision is the host binding the attachment was staged under
 	// (AuthorizeHostRequest).
-	BindingRevision int64            `protobuf:"varint,4,opt,name=binding_revision,json=bindingRevision,proto3" json:"binding_revision,omitempty"`
-	Host            *HostIncarnation `protobuf:"bytes,5,opt,name=host,proto3" json:"host,omitempty"`
+	BindingRevision int64 `protobuf:"varint,4,opt,name=binding_revision,json=bindingRevision,proto3" json:"binding_revision,omitempty"`
+	// host is the host, with the generation under which the attachment was
+	// staged.
+	Host *HostIncarnation `protobuf:"bytes,5,opt,name=host,proto3" json:"host,omitempty"`
 	// boot_id is the host's boot the statement was made in, for the operator.
-	BootId  string         `protobuf:"bytes,6,opt,name=boot_id,json=bootId,proto3" json:"boot_id,omitempty"`
+	BootId string `protobuf:"bytes,6,opt,name=boot_id,json=bootId,proto3" json:"boot_id,omitempty"`
+	// outcome says what became of the writes.
 	Outcome ReleaseOutcome `protobuf:"varint,7,opt,name=outcome,proto3,enum=ectobase.eri.core.v1alpha1.ReleaseOutcome" json:"outcome,omitempty"`
 	// clients are the backend's own names of the clients that are gone, opaque
 	// to everybody but the backend and its plugin. Empty with NEVER_STAGED.
@@ -1671,13 +1730,16 @@ type ReleaseStatement struct {
 	// other word: names say nothing of a client that nobody saw.
 	NoClientLeft bool `protobuf:"varint,10,opt,name=no_client_left,json=noClientLeft,proto3" json:"no_client_left,omitempty"`
 	// unsure_reason goes with UNSURE only: a statement with it and another outcome
-	// is invalid. The plugin gives CUT_OFF only if no flush of the attachment had
+	// is invalid.
+	//
+	// The plugin gives CUT_OFF only if no flush of the attachment had
 	// failed before, so that nothing but the last seconds before the cut can be
 	// missing. A flush that failed because the client was cut off does not count. In
 	// the same boot a flush without a known end counts as failed, as the kernel may
 	// have told somebody of an error, which it does only once. After a restart of the
 	// host the plugin knows of no flush any more, and all of it is a crash:
 	// GENERATION_OVER.
+	//
 	// The outcome stays UNSURE with every reason. One with CUT_OFF may be settled: a
 	// backend answers the open requests of a client it cut off with errors. One with
 	// GENERATION_OVER is not. VolumeRuntime.Unpublish says what the backend makes of it.

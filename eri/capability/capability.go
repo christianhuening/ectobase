@@ -49,8 +49,8 @@ const (
 	MigrationPausedReceive = "eri.ectobase.dev/migration-paused-receive"
 	// VolumeWriterHandoff is "true" when a VolumeRuntime, its VolumePlugins
 	// and MachineRuntime.Promote together implement a live migration's
-	// writer handoff (design §4.24): at most one holder with effective
-	// write authority per volume, and a previous holder never regains it.
+	// writer handoff: at most one holder of a volume can write, and an
+	// earlier one never can again.
 	// Any other value, or none, is false: its volumes never migrate live.
 	VolumeWriterHandoff = "eri.ectobase.dev/volume-writer-handoff"
 	// Delegation is a duty of every VolumeRuntime and NetworkRuntime: "true"
@@ -62,7 +62,7 @@ const (
 	// exclusion guarantee for the holders it serves (a MachineRuntime with
 	// execution fencing): its per-host report then declares Provided and
 	// needs FenceIntegrityHealthy. Any other value, or none, declares
-	// NotProvided (design §4.26; additive).
+	// NotProvided.
 	ExclusionGuarantee = "eri.ectobase.dev/exclusion-guarantee"
 	// SafeRetry lists, comma-separated, the operations of an endpoint whose
 	// repeat may resolve an earlier call of the same identity left without

@@ -9,42 +9,54 @@ description: "Makes a network attachment a device of a host"
 
 Package `ectobase.eri.networkplugin.v1alpha1`, in [`networkplugin.proto`](https://github.com/ectobase/ectobase/blob/main/eri/proto/ectobase/eri/networkplugin/v1alpha1/networkplugin.proto).
 
-NetworkPlugin plumbs a network grant into a host device. Node tier: it never fences.
+NetworkPlugin makes a device on a host for an interface of a machine. It never fences.
 
-OK to a Detach means that nothing of the attachment is left on the host, also if the plugin lost its durable records. A plugin that needs them to know that serves nothing while they are missing or unreadable: it answers every call but Identity's with `FailedPrecondition` and is not ready, or does not start. One that can see on the host what is left may go on without them. In a new boot of the host any may begin with empty records, as no device of an earlier one is left.
+OK to a Detach means that nothing of the attachment is left on the host, also if the plugin has lost its records. A plugin that needs them to know that serves nothing while they are missing or unreadable: it answers every call but those of Identity with `FailedPrecondition` and is not ready, or does not start. One that can see on the host what is left may go on without them. After a restart of the host each may begin with empty records, since no device of the time before is left.
 
 ## Attach { #attach }
 
-Attach plumbs a device of one of the accepted kinds. If it can plumb none of them, it fails with reason `UNSUPPORTED` (`FailedPrecondition`).
+Attach makes a device of one of the accepted kinds. If it can make none of them, it fails with reason `UNSUPPORTED` (`FailedPrecondition`).
 
-Core sends no Attach under a generation of an earlier boot of the host, and the plugin need not check it. host.generation is there for a provider that uses it, as one that gives every generation an identity of its own.
+ectobase sends no Attach under a generation of an earlier boot of the host, and the plugin need not check that. host.generation is there for a provider that uses it, for example to give each generation an identity of its own.
 
 **Request:** `AttachRequest`{ #attachrequest }
 
-`attachment_id`{ #attachrequest-attachment_id } string<br>
-`subject`{ #attachrequest-subject } [NetworkSubject](core.md#networksubject)<br>
-`epoch`{ #attachrequest-epoch } int64<br>
+`attachment_id`{ #attachrequest-attachment_id } string
+:   `attachment_id` names the attachment.
+
+`subject`{ #attachrequest-subject } [NetworkSubject](core.md#networksubject)
+:   `subject` is the interface.
+
+`epoch`{ #attachrequest-epoch } int64
+:   `epoch` is the Machine's epoch.
+
 `mode`{ #attachrequest-mode } [GrantMode](core.md#grantmode)
+:   `mode` is how the attachment holds the interface.
 
 `context`{ #attachrequest-context } bytes
-:   `context` is the provider's opaque grant context.
+:   `context` is what the provider's part in central prepared for the interface, unchanged.
 
 `accepted_device_kinds`{ #attachrequest-accepted_device_kinds } list of [DeviceKind](core.md#devicekind)
+:   `accepted_device_kinds` are the kinds of device that the machine runtime of the host can give to the VM and that the NetworkAttachmentClass allows.
 
 `host`{ #attachrequest-host } [HostIncarnation](core.md#hostincarnation)
-:   `host` is the incarnation the request is made on ([`core.HostIncarnation`](core.md#hostincarnation): host-scoped enforcement).
+:   `host` is the host that the request is made on ([`core.HostIncarnation`](core.md#hostincarnation)).
 
 **Response:** `AttachResponse`{ #attachresponse }
 
 `device`{ #attachresponse-device } [NetworkDevice](core.md#networkdevice)
+:   `device` is what the machine gets.
 
 `mac`{ #attachresponse-mac } string
-:   `mac` and mtu are properties of the guest's device, both optional: empty and 0 leave them to the MachineRuntime. They identify nothing: the attachment is its `attachment_id`.
+:   `mac` is the address that the guest should have. Empty leaves it to the MachineRuntime.
 
 `mtu`{ #attachresponse-mtu } uint32
+:   `mtu` that the guest should have. 0 leaves it to the MachineRuntime.
 
 `binding`{ #attachresponse-binding } bytes
-:   `binding` is what the provider's NetworkRuntime needs to know of how the attachment is plumbed on this host, opaque to every caller: core checks its size (at most 4096 bytes) and hands it to [`NetworkRuntime.Commit`](network-runtime.md#commit) as it is. Empty is valid: the provider needs nothing. It belongs to the attachment: every Attach of an `attachment_id` on a host answers the same bytes within one generation of the host ([`core.HostIncarnation`](core.md#hostincarnation)), across restarts of its agents. Under another generation they may differ, as a provider may give each its own identity. Equivalent bindings are therefore serialized identically (a protobuf message only with deterministic marshalling and no map), as core compares the bytes and takes a difference for a changed binding.
+:   `binding` is what the provider's NetworkRuntime needs to know of where the interface is on this host. ectobase does not look into it. It takes at most 4096 bytes, and hands them unchanged to [`NetworkRuntime.Commit`](network-runtime.md#commit). Empty is allowed.
+
+    Within one generation of the host ([`core.HostIncarnation`](core.md#hostincarnation)), every Attach of an `attachment_id` returns the same bytes, also after a restart of the plugin. ectobase compares them, and takes any difference for a changed binding. So equal bindings have to be encoded in the same way: a protobuf message only with deterministic marshalling, and without a map. Under another generation they may differ.
 
 ## Promote { #promote }
 
@@ -52,12 +64,17 @@ Promote switches a `MIGRATION_TARGET` attachment to active.
 
 **Request:** `PromoteRequest`{ #promoterequest }
 
-`attachment_id`{ #promoterequest-attachment_id } string<br>
-`subject`{ #promoterequest-subject } [NetworkSubject](core.md#networksubject)<br>
+`attachment_id`{ #promoterequest-attachment_id } string
+:   `attachment_id` names the attachment.
+
+`subject`{ #promoterequest-subject } [NetworkSubject](core.md#networksubject)
+:   `subject` is the interface.
+
 `epoch`{ #promoterequest-epoch } int64
+:   `epoch` is the Machine's epoch.
 
 `host`{ #promoterequest-host } [HostIncarnation](core.md#hostincarnation)
-:   `host` is the incarnation the request is made on ([`core.HostIncarnation`](core.md#hostincarnation): host-scoped enforcement).
+:   `host` is the host that the request is made on ([`core.HostIncarnation`](core.md#hostincarnation)).
 
 **Response:** `PromoteResponse`{ #promoteresponse }, without fields
 
@@ -67,8 +84,13 @@ Detach lets go of an attachment. OK means that nothing of it is left on the host
 
 **Request:** `DetachRequest`{ #detachrequest }
 
-`attachment_id`{ #detachrequest-attachment_id } string<br>
-`subject`{ #detachrequest-subject } [NetworkSubject](core.md#networksubject)<br>
+`attachment_id`{ #detachrequest-attachment_id } string
+:   `attachment_id` names the attachment.
+
+`subject`{ #detachrequest-subject } [NetworkSubject](core.md#networksubject)
+:   `subject` is the interface.
+
 `epoch`{ #detachrequest-epoch } int64
+:   `epoch` is the Machine's epoch.
 
 **Response:** `DetachResponse`{ #detachresponse }, without fields

@@ -26,9 +26,11 @@ const (
 )
 
 type DelegateRequest struct {
-	state         protoimpl.MessageState   `protogen:"open.v1"`
-	Subject       *v1alpha1.NetworkSubject `protobuf:"bytes,1,opt,name=subject,proto3" json:"subject,omitempty"`
-	Delegation    *v1alpha1.Delegation     `protobuf:"bytes,2,opt,name=delegation,proto3" json:"delegation,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// subject is the interface.
+	Subject *v1alpha1.NetworkSubject `protobuf:"bytes,1,opt,name=subject,proto3" json:"subject,omitempty"`
+	// delegation is the range, in epochs of the Machine.
+	Delegation    *v1alpha1.Delegation `protobuf:"bytes,2,opt,name=delegation,proto3" json:"delegation,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -114,20 +116,24 @@ func (*DelegateResponse) Descriptor() ([]byte, []int) {
 }
 
 type CommitRequest struct {
-	state        protoimpl.MessageState   `protogen:"open.v1"`
-	AttachmentId string                   `protobuf:"bytes,1,opt,name=attachment_id,json=attachmentId,proto3" json:"attachment_id,omitempty"`
-	Subject      *v1alpha1.NetworkSubject `protobuf:"bytes,2,opt,name=subject,proto3" json:"subject,omitempty"`
-	Epoch        int64                    `protobuf:"varint,3,opt,name=epoch,proto3" json:"epoch,omitempty"`
-	Mode         v1alpha1.GrantMode       `protobuf:"varint,4,opt,name=mode,proto3,enum=ectobase.eri.core.v1alpha1.GrantMode" json:"mode,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// attachment_id names the attachment.
+	AttachmentId string `protobuf:"bytes,1,opt,name=attachment_id,json=attachmentId,proto3" json:"attachment_id,omitempty"`
+	// subject is the interface.
+	Subject *v1alpha1.NetworkSubject `protobuf:"bytes,2,opt,name=subject,proto3" json:"subject,omitempty"`
+	// epoch is the Machine's epoch.
+	Epoch int64 `protobuf:"varint,3,opt,name=epoch,proto3" json:"epoch,omitempty"`
+	// mode is how the attachment holds the interface.
+	Mode v1alpha1.GrantMode `protobuf:"varint,4,opt,name=mode,proto3,enum=ectobase.eri.core.v1alpha1.GrantMode" json:"mode,omitempty"`
 	// context is what the provider prepared for the subject: the one the
 	// delegation was given with (core.Delegation).
 	Context []byte `protobuf:"bytes,5,opt,name=context,proto3" json:"context,omitempty"`
-	// binding is NetworkPlugin.AttachResponse.binding, unchanged; empty when
-	// Attach answered none. Commit follows the host-side Attach.
+	// binding is AttachResponse.binding of the NetworkPlugin, unchanged. It is
+	// empty if Attach returned none. Commit always follows the Attach on the
+	// host.
 	Binding []byte `protobuf:"bytes,8,opt,name=binding,proto3" json:"binding,omitempty"`
-	// host is the host incarnation the attachment is bound to
-	// (status.hostBinding of the grant), never as the host states it. A provider
-	// may check binding against it.
+	// host is the host that the attachment is bound to, as the cell has it on
+	// record. A provider may compare binding with it.
 	Host *v1alpha1.HostIncarnation `protobuf:"bytes,9,opt,name=host,proto3" json:"host,omitempty"`
 	// delegation is required: only a cell holds a subject (core.Delegation).
 	Delegation    *v1alpha1.DelegationRef `protobuf:"bytes,10,opt,name=delegation,proto3" json:"delegation,omitempty"`
@@ -258,10 +264,13 @@ func (*CommitResponse) Descriptor() ([]byte, []int) {
 }
 
 type WithdrawRequest struct {
-	state        protoimpl.MessageState   `protogen:"open.v1"`
-	AttachmentId string                   `protobuf:"bytes,1,opt,name=attachment_id,json=attachmentId,proto3" json:"attachment_id,omitempty"`
-	Subject      *v1alpha1.NetworkSubject `protobuf:"bytes,2,opt,name=subject,proto3" json:"subject,omitempty"`
-	Epoch        int64                    `protobuf:"varint,3,opt,name=epoch,proto3" json:"epoch,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// attachment_id names the attachment.
+	AttachmentId string `protobuf:"bytes,1,opt,name=attachment_id,json=attachmentId,proto3" json:"attachment_id,omitempty"`
+	// subject is the interface.
+	Subject *v1alpha1.NetworkSubject `protobuf:"bytes,2,opt,name=subject,proto3" json:"subject,omitempty"`
+	// epoch is the Machine's epoch.
+	Epoch int64 `protobuf:"varint,3,opt,name=epoch,proto3" json:"epoch,omitempty"`
 	// delegation is set on a cell's call only (core.Delegation).
 	Delegation *v1alpha1.DelegationRef `protobuf:"bytes,4,opt,name=delegation,proto3" json:"delegation,omitempty"`
 	// ends_delegation is set on central's release of a grant that was delegated,
@@ -377,10 +386,13 @@ func (*WithdrawResponse) Descriptor() ([]byte, []int) {
 }
 
 type PromoteRequest struct {
-	state        protoimpl.MessageState   `protogen:"open.v1"`
-	AttachmentId string                   `protobuf:"bytes,1,opt,name=attachment_id,json=attachmentId,proto3" json:"attachment_id,omitempty"`
-	Subject      *v1alpha1.NetworkSubject `protobuf:"bytes,2,opt,name=subject,proto3" json:"subject,omitempty"`
-	Epoch        int64                    `protobuf:"varint,3,opt,name=epoch,proto3" json:"epoch,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// attachment_id names the attachment.
+	AttachmentId string `protobuf:"bytes,1,opt,name=attachment_id,json=attachmentId,proto3" json:"attachment_id,omitempty"`
+	// subject is the interface.
+	Subject *v1alpha1.NetworkSubject `protobuf:"bytes,2,opt,name=subject,proto3" json:"subject,omitempty"`
+	// epoch is the Machine's epoch.
+	Epoch int64 `protobuf:"varint,3,opt,name=epoch,proto3" json:"epoch,omitempty"`
 	// delegation is required: only a cell holds a subject (core.Delegation).
 	Delegation    *v1alpha1.DelegationRef `protobuf:"bytes,4,opt,name=delegation,proto3" json:"delegation,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -482,10 +494,14 @@ func (*PromoteResponse) Descriptor() ([]byte, []int) {
 }
 
 type FenceRequest struct {
-	state     protoimpl.MessageState   `protogen:"open.v1"`
-	Subject   *v1alpha1.NetworkSubject `protobuf:"bytes,1,opt,name=subject,proto3" json:"subject,omitempty"`
-	UpToEpoch int64                    `protobuf:"varint,2,opt,name=up_to_epoch,json=upToEpoch,proto3" json:"up_to_epoch,omitempty"`
-	Reason    string                   `protobuf:"bytes,3,opt,name=reason,proto3" json:"reason,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// subject is the interface.
+	Subject *v1alpha1.NetworkSubject `protobuf:"bytes,1,opt,name=subject,proto3" json:"subject,omitempty"`
+	// up_to_epoch is the last epoch of the Machine that is cut off.
+	UpToEpoch int64 `protobuf:"varint,2,opt,name=up_to_epoch,json=upToEpoch,proto3" json:"up_to_epoch,omitempty"`
+	// reason is that of the Fence (HostLost, CellLost, Manual or ReleaseUnsure),
+	// for people to read.
+	Reason string `protobuf:"bytes,3,opt,name=reason,proto3" json:"reason,omitempty"`
 	// delegation is set on a cell's call only (core.Delegation).
 	Delegation *v1alpha1.DelegationRef `protobuf:"bytes,5,opt,name=delegation,proto3" json:"delegation,omitempty"`
 	// ends_delegation is set on central's Fence of a whole delegated range, and
@@ -560,11 +576,13 @@ func (x *FenceRequest) GetEndsDelegation() *v1alpha1.EndedDelegation {
 	return nil
 }
 
-// A Fence that is not durable, or that the backend has not put into effect at its own
-// authority, fails the call. OK does not say that every host has applied it: a host that
-// follows the backend drops the fenced attachments' traffic as soon as it has, and one
-// that is cut off from the backend keeps its last state until it is back. A provider
-// documents this.
+// FenceResponse says that the Fence is stored durably, and in effect at the
+// backend. If it is not, the call fails.
+//
+// It does not say that every host has applied it. A host that follows the
+// backend drops the traffic of the fenced attachments as soon as it hears of
+// the Fence. One that has lost contact to the backend keeps its last state
+// until it is back. A provider has to document this.
 type FenceResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -603,12 +621,15 @@ func (*FenceResponse) Descriptor() ([]byte, []int) {
 
 type AssessHostsRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
+	// hosts are the hosts in question.
 	Hosts []*v1alpha1.HostTarget `protobuf:"bytes,1,rep,name=hosts,proto3" json:"hosts,omitempty"`
-	// cell_uid is the UID of the ComputeCell whose hosts these are when the
-	// provider reads them from that cell itself; empty when central lists them.
-	// What a backend keeps of hosts it was asked about, it keeps apart per
-	// cell_uid: one caller's hosts never replace or stand for another's, and a
-	// cell's call (core.DelegationRef) is judged by that cell's hosts only.
+	// cell_uid is the UID of the ComputeCell that the hosts belong to, if the
+	// provider reads them from that cell itself. It is empty if central lists
+	// them.
+	//
+	// What a backend remembers of the hosts, it keeps apart for each cell_uid.
+	// The hosts of one caller never stand for those of another, and a call of a
+	// cell (core.DelegationRef) is judged by the hosts of that cell only.
 	CellUid       string `protobuf:"bytes,2,opt,name=cell_uid,json=cellUid,proto3" json:"cell_uid,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

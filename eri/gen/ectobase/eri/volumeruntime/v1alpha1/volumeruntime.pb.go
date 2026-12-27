@@ -29,6 +29,7 @@ const (
 type VolumeState int32
 
 const (
+	// VOLUME_STATE_UNSPECIFIED counts as VOLUME_STATE_READY.
 	VolumeState_VOLUME_STATE_UNSPECIFIED VolumeState = 0
 	// VOLUME_STATE_PROVISIONING: the volume is being created or populated
 	// from its source.
@@ -88,6 +89,7 @@ func (VolumeState) EnumDescriptor() ([]byte, []int) {
 type FenceBlock int32
 
 const (
+	// FENCE_BLOCK_UNSPECIFIED: the backend does not say.
 	FenceBlock_FENCE_BLOCK_UNSPECIFIED FenceBlock = 0
 	// STANDS: something stands, and the backend cannot tell when to lift it: it has to be
 	// told (host_let_go, forced), or its operator ends it at the backend (Unfence).
@@ -142,12 +144,15 @@ func (FenceBlock) EnumDescriptor() ([]byte, []int) {
 	return file_ectobase_eri_volumeruntime_v1alpha1_volumeruntime_proto_rawDescGZIP(), []int{1}
 }
 
+// VolumeInfo is a volume as the backend has it.
 type VolumeInfo struct {
-	state     protoimpl.MessageState `protogen:"open.v1"`
-	VolumeId  string                 `protobuf:"bytes,1,opt,name=volume_id,json=volumeId,proto3" json:"volume_id,omitempty"`
-	SizeBytes int64                  `protobuf:"varint,2,opt,name=size_bytes,json=sizeBytes,proto3" json:"size_bytes,omitempty"`
-	// state is the volume's state. A backend that reports none
-	// (VOLUME_STATE_UNSPECIFIED) is taken to mean VOLUME_STATE_READY.
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// volume_id is the UID of the Volume.
+	VolumeId string `protobuf:"bytes,1,opt,name=volume_id,json=volumeId,proto3" json:"volume_id,omitempty"`
+	// size_bytes is its size now.
+	SizeBytes int64 `protobuf:"varint,2,opt,name=size_bytes,json=sizeBytes,proto3" json:"size_bytes,omitempty"`
+	// state is what can be done with the volume. A backend that reports none
+	// (VOLUME_STATE_UNSPECIFIED) means VOLUME_STATE_READY.
 	State VolumeState `protobuf:"varint,3,opt,name=state,proto3,enum=ectobase.eri.volumeruntime.v1alpha1.VolumeState" json:"state,omitempty"`
 	// message explains the state, e.g. how an import failed.
 	Message string `protobuf:"bytes,4,opt,name=message,proto3" json:"message,omitempty"`
@@ -228,12 +233,19 @@ func (x *VolumeInfo) GetReason() string {
 	return ""
 }
 
+// CreateVolumeRequest says which volume to create.
 type CreateVolumeRequest struct {
-	state      protoimpl.MessageState `protogen:"open.v1"`
-	VolumeId   string                 `protobuf:"bytes,1,opt,name=volume_id,json=volumeId,proto3" json:"volume_id,omitempty"`
-	SizeBytes  int64                  `protobuf:"varint,2,opt,name=size_bytes,json=sizeBytes,proto3" json:"size_bytes,omitempty"`
-	Parameters map[string]string      `protobuf:"bytes,3,rep,name=parameters,proto3" json:"parameters,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Encryption *v1alpha1.AtRestKey    `protobuf:"bytes,4,opt,name=encryption,proto3" json:"encryption,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// volume_id is the UID of the Volume. The backend finds the volume by it from
+	// then on.
+	VolumeId string `protobuf:"bytes,1,opt,name=volume_id,json=volumeId,proto3" json:"volume_id,omitempty"`
+	// size_bytes is the size that it should have.
+	SizeBytes int64 `protobuf:"varint,2,opt,name=size_bytes,json=sizeBytes,proto3" json:"size_bytes,omitempty"`
+	// parameters are those of the VolumeClass, unchanged.
+	Parameters map[string]string `protobuf:"bytes,3,rep,name=parameters,proto3" json:"parameters,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	// encryption is for encrypted volumes, which are a draft. ectobase never sets
+	// it.
+	Encryption *v1alpha1.AtRestKey `protobuf:"bytes,4,opt,name=encryption,proto3" json:"encryption,omitempty"`
 	// source, when set, populates the volume. A backend advertises the kinds
 	// it imports in the Identity capability eri.ectobase.dev/volume-sources.
 	Source        *VolumeSource `protobuf:"bytes,5,opt,name=source,proto3" json:"source,omitempty"`
@@ -307,8 +319,9 @@ func (x *CreateVolumeRequest) GetSource() *VolumeSource {
 }
 
 type CreateVolumeResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Volume        *VolumeInfo            `protobuf:"bytes,1,opt,name=volume,proto3" json:"volume,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// volume is the volume as it is now.
+	Volume        *VolumeInfo `protobuf:"bytes,1,opt,name=volume,proto3" json:"volume,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -351,9 +364,11 @@ func (x *CreateVolumeResponse) GetVolume() *VolumeInfo {
 }
 
 type ExpandVolumeRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	VolumeId      string                 `protobuf:"bytes,1,opt,name=volume_id,json=volumeId,proto3" json:"volume_id,omitempty"`
-	SizeBytes     int64                  `protobuf:"varint,2,opt,name=size_bytes,json=sizeBytes,proto3" json:"size_bytes,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// volume_id is the UID of the Volume.
+	VolumeId string `protobuf:"bytes,1,opt,name=volume_id,json=volumeId,proto3" json:"volume_id,omitempty"`
+	// size_bytes is the new size.
+	SizeBytes     int64 `protobuf:"varint,2,opt,name=size_bytes,json=sizeBytes,proto3" json:"size_bytes,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -403,8 +418,9 @@ func (x *ExpandVolumeRequest) GetSizeBytes() int64 {
 }
 
 type ExpandVolumeResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Volume        *VolumeInfo            `protobuf:"bytes,1,opt,name=volume,proto3" json:"volume,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// volume is the volume as it is now.
+	Volume        *VolumeInfo `protobuf:"bytes,1,opt,name=volume,proto3" json:"volume,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -447,8 +463,9 @@ func (x *ExpandVolumeResponse) GetVolume() *VolumeInfo {
 }
 
 type DeleteVolumeRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	VolumeId      string                 `protobuf:"bytes,1,opt,name=volume_id,json=volumeId,proto3" json:"volume_id,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// volume_id is the UID of the Volume.
+	VolumeId      string `protobuf:"bytes,1,opt,name=volume_id,json=volumeId,proto3" json:"volume_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -527,9 +544,10 @@ func (*DeleteVolumeResponse) Descriptor() ([]byte, []int) {
 }
 
 type DelegateRequest struct {
-	state    protoimpl.MessageState `protogen:"open.v1"`
-	VolumeId string                 `protobuf:"bytes,1,opt,name=volume_id,json=volumeId,proto3" json:"volume_id,omitempty"`
-	// delegation is in volume epochs (ERI spec §7.2).
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// volume_id is the UID of the Volume.
+	VolumeId string `protobuf:"bytes,1,opt,name=volume_id,json=volumeId,proto3" json:"volume_id,omitempty"`
+	// delegation is the range, in epochs of the volume.
 	Delegation    *v1alpha1.Delegation `protobuf:"bytes,2,opt,name=delegation,proto3" json:"delegation,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -616,13 +634,17 @@ func (*DelegateResponse) Descriptor() ([]byte, []int) {
 }
 
 type PublishRequest struct {
-	state        protoimpl.MessageState `protogen:"open.v1"`
-	AttachmentId string                 `protobuf:"bytes,1,opt,name=attachment_id,json=attachmentId,proto3" json:"attachment_id,omitempty"`
-	VolumeId     string                 `protobuf:"bytes,2,opt,name=volume_id,json=volumeId,proto3" json:"volume_id,omitempty"`
-	// epoch is the volume epoch (ERI spec §7.2).
-	Epoch    int64              `protobuf:"varint,3,opt,name=epoch,proto3" json:"epoch,omitempty"`
-	Mode     v1alpha1.GrantMode `protobuf:"varint,4,opt,name=mode,proto3,enum=ectobase.eri.core.v1alpha1.GrantMode" json:"mode,omitempty"`
-	ReadOnly bool               `protobuf:"varint,5,opt,name=read_only,json=readOnly,proto3" json:"read_only,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// attachment_id names the attachment.
+	AttachmentId string `protobuf:"bytes,1,opt,name=attachment_id,json=attachmentId,proto3" json:"attachment_id,omitempty"`
+	// volume_id is the UID of the Volume.
+	VolumeId string `protobuf:"bytes,2,opt,name=volume_id,json=volumeId,proto3" json:"volume_id,omitempty"`
+	// epoch is the volume's epoch of the attachment.
+	Epoch int64 `protobuf:"varint,3,opt,name=epoch,proto3" json:"epoch,omitempty"`
+	// mode is how the attachment holds the volume.
+	Mode v1alpha1.GrantMode `protobuf:"varint,4,opt,name=mode,proto3,enum=ectobase.eri.core.v1alpha1.GrantMode" json:"mode,omitempty"`
+	// read_only: the guest only reads the volume.
+	ReadOnly bool `protobuf:"varint,5,opt,name=read_only,json=readOnly,proto3" json:"read_only,omitempty"`
 	// delegation is required: only a cell holds a subject (core.Delegation).
 	Delegation    *v1alpha1.DelegationRef `protobuf:"bytes,6,opt,name=delegation,proto3" json:"delegation,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -703,7 +725,8 @@ func (x *PublishRequest) GetDelegation() *v1alpha1.DelegationRef {
 
 type PublishResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// connection carries no credential: core refuses a response with one.
+	// connection is how a host reaches the volume. It has no credential: ectobase
+	// refuses a response with one.
 	Connection    *v1alpha1.VolumeConnection `protobuf:"bytes,1,opt,name=connection,proto3" json:"connection,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -750,15 +773,16 @@ func (x *PublishResponse) GetConnection() *v1alpha1.VolumeConnection {
 // part by the identity of its own resource.
 type AuthorizeHostRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// attachment_id is the cell's attachment at epoch (core.Delegation).
+	// attachment_id names the attachment.
 	AttachmentId string `protobuf:"bytes,1,opt,name=attachment_id,json=attachmentId,proto3" json:"attachment_id,omitempty"`
 	// volume_id is the Volume's UID.
 	VolumeId string `protobuf:"bytes,2,opt,name=volume_id,json=volumeId,proto3" json:"volume_id,omitempty"`
-	// epoch is the volume epoch (ERI spec §7.2), the attachment's.
+	// epoch is the volume's epoch of the attachment.
 	Epoch int64 `protobuf:"varint,3,opt,name=epoch,proto3" json:"epoch,omitempty"`
 	// mode is the mode the attachment is held in.
-	Mode     v1alpha1.GrantMode `protobuf:"varint,4,opt,name=mode,proto3,enum=ectobase.eri.core.v1alpha1.GrantMode" json:"mode,omitempty"`
-	ReadOnly bool               `protobuf:"varint,5,opt,name=read_only,json=readOnly,proto3" json:"read_only,omitempty"`
+	Mode v1alpha1.GrantMode `protobuf:"varint,4,opt,name=mode,proto3,enum=ectobase.eri.core.v1alpha1.GrantMode" json:"mode,omitempty"`
+	// read_only: the guest only reads the volume.
+	ReadOnly bool `protobuf:"varint,5,opt,name=read_only,json=readOnly,proto3" json:"read_only,omitempty"`
 	// host is the host incarnation the binding names, never as the host states it.
 	Host *v1alpha1.HostIncarnation `protobuf:"bytes,6,opt,name=host,proto3" json:"host,omitempty"`
 	// addresses are the host's storage-network addresses (plain IPs, never
@@ -957,10 +981,12 @@ func (x *AuthorizeHostResponse) GetCredential() []byte {
 }
 
 type UnpublishRequest struct {
-	state        protoimpl.MessageState `protogen:"open.v1"`
-	AttachmentId string                 `protobuf:"bytes,1,opt,name=attachment_id,json=attachmentId,proto3" json:"attachment_id,omitempty"`
-	VolumeId     string                 `protobuf:"bytes,2,opt,name=volume_id,json=volumeId,proto3" json:"volume_id,omitempty"`
-	// epoch is the volume epoch (ERI spec §7.2).
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// attachment_id names the attachment.
+	AttachmentId string `protobuf:"bytes,1,opt,name=attachment_id,json=attachmentId,proto3" json:"attachment_id,omitempty"`
+	// volume_id is the UID of the Volume.
+	VolumeId string `protobuf:"bytes,2,opt,name=volume_id,json=volumeId,proto3" json:"volume_id,omitempty"`
+	// epoch is the volume's epoch of the attachment.
 	Epoch int64 `protobuf:"varint,3,opt,name=epoch,proto3" json:"epoch,omitempty"`
 	// delegation is set on a cell's call only (core.Delegation).
 	Delegation *v1alpha1.DelegationRef `protobuf:"bytes,5,opt,name=delegation,proto3" json:"delegation,omitempty"`
@@ -1123,17 +1149,20 @@ func (x *UnpublishResponse) GetExcluded() bool {
 }
 
 type PromoteRequest struct {
-	state        protoimpl.MessageState `protogen:"open.v1"`
-	AttachmentId string                 `protobuf:"bytes,1,opt,name=attachment_id,json=attachmentId,proto3" json:"attachment_id,omitempty"`
-	VolumeId     string                 `protobuf:"bytes,2,opt,name=volume_id,json=volumeId,proto3" json:"volume_id,omitempty"`
-	// epoch is the volume epoch (ERI spec §7.2).
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// attachment_id names the attachment.
+	AttachmentId string `protobuf:"bytes,1,opt,name=attachment_id,json=attachmentId,proto3" json:"attachment_id,omitempty"`
+	// volume_id is the UID of the Volume.
+	VolumeId string `protobuf:"bytes,2,opt,name=volume_id,json=volumeId,proto3" json:"volume_id,omitempty"`
+	// epoch is the volume's epoch of the attachment.
 	Epoch int64 `protobuf:"varint,3,opt,name=epoch,proto3" json:"epoch,omitempty"`
-	// host and binding_revision are the binding the attachment is promoted
-	// on, as in AuthorizeHostRequest. A backend checks them against the
-	// authorization it recorded: HOST_NOT_AUTHORIZED without one or for
-	// another host, STALE_BINDING_REVISION for an older revision.
-	Host            *v1alpha1.HostIncarnation `protobuf:"bytes,4,opt,name=host,proto3" json:"host,omitempty"`
-	BindingRevision int64                     `protobuf:"varint,5,opt,name=binding_revision,json=bindingRevision,proto3" json:"binding_revision,omitempty"`
+	// host is the host that the attachment is bound to, as in
+	// AuthorizeHostRequest. The backend compares it with what it authorized:
+	// HOST_NOT_AUTHORIZED if that was another host, or none.
+	Host *v1alpha1.HostIncarnation `protobuf:"bytes,4,opt,name=host,proto3" json:"host,omitempty"`
+	// binding_revision is the revision of that binding. An older one than the
+	// backend has on record is STALE_BINDING_REVISION.
+	BindingRevision int64 `protobuf:"varint,5,opt,name=binding_revision,json=bindingRevision,proto3" json:"binding_revision,omitempty"`
 	// delegation is required: only a cell holds a subject (core.Delegation).
 	Delegation    *v1alpha1.DelegationRef `protobuf:"bytes,6,opt,name=delegation,proto3" json:"delegation,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -1263,14 +1292,16 @@ func (x *PromoteResponse) GetPreviousWriter() *PreviousWriter {
 // read_only one counts, as its guest had the volume. A target that was never
 // promoted does not. The caller may not know the attachment.
 type PreviousWriter struct {
-	state        protoimpl.MessageState `protogen:"open.v1"`
-	AttachmentId string                 `protobuf:"bytes,1,opt,name=attachment_id,json=attachmentId,proto3" json:"attachment_id,omitempty"`
-	// epoch is the volume epoch (ERI spec §7.2).
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// attachment_id names the attachment.
+	AttachmentId string `protobuf:"bytes,1,opt,name=attachment_id,json=attachmentId,proto3" json:"attachment_id,omitempty"`
+	// epoch is the volume's epoch of the attachment.
 	Epoch int64 `protobuf:"varint,2,opt,name=epoch,proto3" json:"epoch,omitempty"`
-	// fenced and outcome are what Unpublish answers for the attachment. outcome is
-	// of the last binding it was authorized at: what the host of an earlier one
-	// said, before a rebind or since, does not count.
-	Fenced        bool                    `protobuf:"varint,3,opt,name=fenced,proto3" json:"fenced,omitempty"`
+	// fenced is what Unpublish answers for the attachment.
+	Fenced bool `protobuf:"varint,3,opt,name=fenced,proto3" json:"fenced,omitempty"`
+	// outcome is what Unpublish answers for the attachment. It is about the last
+	// binding that was authorized. What the host of an earlier one said does not
+	// count.
 	Outcome       v1alpha1.ReleaseOutcome `protobuf:"varint,4,opt,name=outcome,proto3,enum=ectobase.eri.core.v1alpha1.ReleaseOutcome" json:"outcome,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1334,38 +1365,46 @@ func (x *PreviousWriter) GetOutcome() v1alpha1.ReleaseOutcome {
 	return v1alpha1.ReleaseOutcome(0)
 }
 
+// FenceRequest says up to which epoch a volume is cut off.
 type FenceRequest struct {
-	state    protoimpl.MessageState `protogen:"open.v1"`
-	VolumeId string                 `protobuf:"bytes,1,opt,name=volume_id,json=volumeId,proto3" json:"volume_id,omitempty"`
-	// up_to_epoch is a volume epoch (ERI spec §7.2).
-	UpToEpoch int64  `protobuf:"varint,2,opt,name=up_to_epoch,json=upToEpoch,proto3" json:"up_to_epoch,omitempty"`
-	Reason    string `protobuf:"bytes,3,opt,name=reason,proto3" json:"reason,omitempty"`
-	// host_addresses are the storage-network addresses (plain IPs, never CIDRs)
-	// of a host that is lost as a whole. The backend cuts off every client at
-	// these addresses, not only the fenced holders, until released on
-	// evidence; a backend that cannot keep the exclusion fails the Fence.
-	// Empty for fences of a live host. reason does not tell the two apart: a
-	// Manual fence carries them when the operator recovers an epoch whose host
-	// is lost, so the backend acts on the addresses, never on reason. A backend that cannot fence by address ignores the field;
-	// it never makes the Fence fail.
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// volume_id is the UID of the Volume.
+	VolumeId string `protobuf:"bytes,1,opt,name=volume_id,json=volumeId,proto3" json:"volume_id,omitempty"`
+	// up_to_epoch is the last epoch of the volume that is cut off.
+	UpToEpoch int64 `protobuf:"varint,2,opt,name=up_to_epoch,json=upToEpoch,proto3" json:"up_to_epoch,omitempty"`
+	// reason is that of the Fence (HostLost, CellLost, Manual or ReleaseUnsure),
+	// for people to read. A backend decides nothing by it.
+	Reason string `protobuf:"bytes,3,opt,name=reason,proto3" json:"reason,omitempty"`
+	// host_addresses are the storage addresses of a host that is lost as a whole,
+	// as plain IP addresses. The backend cuts off every client at them, not only
+	// the holders of this volume, until it is told or knows that the host is
+	// clean (Unfence). If it cannot keep them out, the Fence fails.
+	//
+	// They are empty for a host that is alive. A backend goes by the addresses,
+	// never by reason: a Fence with reason Manual has them too if the host is
+	// lost.
+	//
+	// A backend that cannot cut off by address ignores the field. It is never a
+	// cause to fail.
 	HostAddresses []string `protobuf:"bytes,4,rep,name=host_addresses,json=hostAddresses,proto3" json:"host_addresses,omitempty"`
 	// delegation is set on a cell's call only (core.Delegation).
 	Delegation *v1alpha1.DelegationRef `protobuf:"bytes,5,opt,name=delegation,proto3" json:"delegation,omitempty"`
 	// ends_delegation is set on central's Fence of a whole delegated range, and
 	// only there. With delegation set too: InvalidArgument.
 	EndsDelegation *v1alpha1.EndedDelegation `protobuf:"bytes,6,opt,name=ends_delegation,json=endsDelegation,proto3" json:"ends_delegation,omitempty"`
-	// host_exclusion_required: nobody vouched yet that the host of the fenced epoch
-	// is off or cut off. It is lost, or an operator ordered the recovery and the
-	// caller cannot tell whether the guest still runs there; host_addresses may be
-	// empty then. A backend that cannot establish, from
-	// host_addresses or by what it knows itself, that the exclusion of every
-	// client of a fenced holder is in effect (Fence), answers FailedPrecondition with reason
-	// HOST_ADDRESSES_REQUIRED. It first does everything else, durably: the
-	// watermark, the end of the delegation, the holders it knows and the
-	// addresses it was given. Repeated without the field, after an operator
-	// confirmed the exclusion, the same call is OK. It changes nothing at a backend
-	// that can always cut off the clients of each attachment by itself, because each
-	// attachment has an address of its own there, say.
+	// host_exclusion_required: nobody has confirmed yet that the host of the
+	// fenced epoch is off or cut off. The host is lost, or nobody can tell
+	// whether the guest still runs there. host_addresses may be empty then.
+	//
+	// A backend that cannot make sure that every client of a fenced holder is
+	// excluded (Fence) answers FailedPrecondition with reason
+	// HOST_ADDRESSES_REQUIRED. It first does everything else, durably: it raises
+	// the fenced epoch, ends the delegation, and cuts off the holders it knows
+	// and the addresses it was given. Once an operator has confirmed that the
+	// host is off, the same call comes without this field, and is OK.
+	//
+	// It changes nothing at a backend that can always cut off the clients of one
+	// attachment, for example because each attachment has an address of its own.
 	HostExclusionRequired bool `protobuf:"varint,7,opt,name=host_exclusion_required,json=hostExclusionRequired,proto3" json:"host_exclusion_required,omitempty"`
 	unknownFields         protoimpl.UnknownFields
 	sizeCache             protoimpl.SizeCache
@@ -1486,9 +1525,11 @@ func (*FenceResponse) Descriptor() ([]byte, []int) {
 	return file_ectobase_eri_volumeruntime_v1alpha1_volumeruntime_proto_rawDescGZIP(), []int{19}
 }
 
+// UnfenceRequest asks what is left of a Fence, and may allow to lift it.
 type UnfenceRequest struct {
-	state    protoimpl.MessageState `protogen:"open.v1"`
-	VolumeId string                 `protobuf:"bytes,1,opt,name=volume_id,json=volumeId,proto3" json:"volume_id,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// volume_id is the UID of the Volume.
+	VolumeId string `protobuf:"bytes,1,opt,name=volume_id,json=volumeId,proto3" json:"volume_id,omitempty"`
 	// delegation is set on a cell's call only (core.Delegation).
 	Delegation *v1alpha1.DelegationRef `protobuf:"bytes,2,opt,name=delegation,proto3" json:"delegation,omitempty"`
 	// up_to_epoch is that of the Fence.
@@ -1500,11 +1541,15 @@ type UnfenceRequest struct {
 	// host_let_go and forced it lifts nothing, and answers what is left.
 	HostLetGo bool `protobuf:"varint,4,opt,name=host_let_go,json=hostLetGo,proto3" json:"host_let_go,omitempty"`
 	// forced: an operator orders the end, whatever the host does. The backend lifts all
-	// that is left, whether or not a client can write then. If the Fence is not in effect
+	// that is left, whether or not a client can write then.
+	//
+	// If the Fence is not in effect
 	// yet, or never reached the backend, it first records the epoch as Fence does (the
 	// watermark, and the end of the delegation), with the same refusals, and sets no block.
 	// The clients that nothing has cut off yet are not blocked, and hold up no later
-	// holder; the backend may take their right to log in anew. Whatever the answer, OK says
+	// holder; the backend may take their right to log in anew.
+	//
+	// Whatever the answer, OK says
 	// that the epoch is on record. It is LIFTED, but for a block whose Fence the backend
 	// cannot tell (Unfence).
 	Forced bool `protobuf:"varint,5,opt,name=forced,proto3" json:"forced,omitempty"`
@@ -1590,7 +1635,8 @@ func (x *UnfenceRequest) GetEndsDelegation() *v1alpha1.EndedDelegation {
 
 type UnfenceResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	Block FenceBlock             `protobuf:"varint,1,opt,name=block,proto3,enum=ectobase.eri.volumeruntime.v1alpha1.FenceBlock" json:"block,omitempty"`
+	// block is what is left.
+	Block FenceBlock `protobuf:"varint,1,opt,name=block,proto3,enum=ectobase.eri.volumeruntime.v1alpha1.FenceBlock" json:"block,omitempty"`
 	// message says what stands, for an operator; empty for LIFTED.
 	Message       string `protobuf:"bytes,2,opt,name=message,proto3" json:"message,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -1703,22 +1749,22 @@ type isVolumeSource_Kind interface {
 }
 
 type VolumeSource_Oci struct {
-	// oci imports an OCI disk artifact (core's docs/oci-disk-artifact.md).
+	// oci is a disk image in an OCI registry. Its format is described at
+	// https://ectobase.dev/providers/disk-artifact/.
 	Oci *OCIImage `protobuf:"bytes,1,opt,name=oci,proto3,oneof"`
 }
 
 func (*VolumeSource_Oci) isVolumeSource_Kind() {}
 
-// OCIImage names an OCI disk artifact.
+// OCIImage names a disk image in an OCI registry.
 type OCIImage struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// reference is the artifact's normalized OCI reference, with a tag, a
-	// digest or both.
+	// reference is the full reference to the image, with a tag, a digest or both.
 	Reference string `protobuf:"bytes,1,opt,name=reference,proto3" json:"reference,omitempty"`
-	// digest is the digest the reference pins: of the manifest, or of the
-	// index, the reference resolves to (core's OCI disk artifact format says
-	// which it accepts). Empty when the reference names a tag only, which the
-	// backend resolves once, when it imports.
+	// digest is the digest in the reference: that of a manifest or of an index.
+	// Which of them may be used is described at
+	// https://ectobase.dev/providers/disk-artifact/. It is empty if the reference
+	// has only a tag. The backend then looks the tag up once, when it imports.
 	Digest string `protobuf:"bytes,2,opt,name=digest,proto3" json:"digest,omitempty"`
 	// registry_auth is the registry's credentials; unset for an anonymous
 	// pull. It is not part of the source's identity: it may differ between
@@ -1788,10 +1834,13 @@ func (x *OCIImage) GetRegistryAuth() *RegistryAuth {
 // protobuf-go (v1.36) does not redact String() or prototext itself, so Go
 // code must not log a RegistryAuth, or a request carrying one, as is.
 type RegistryAuth struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Username      string                 `protobuf:"bytes,1,opt,name=username,proto3" json:"username,omitempty"`
-	Password      string                 `protobuf:"bytes,2,opt,name=password,proto3" json:"password,omitempty"`
-	IdentityToken string                 `protobuf:"bytes,3,opt,name=identity_token,json=identityToken,proto3" json:"identity_token,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// username at the registry.
+	Username string `protobuf:"bytes,1,opt,name=username,proto3" json:"username,omitempty"`
+	// password that belongs to it.
+	Password string `protobuf:"bytes,2,opt,name=password,proto3" json:"password,omitempty"`
+	// identity_token replaces username and password.
+	IdentityToken string `protobuf:"bytes,3,opt,name=identity_token,json=identityToken,proto3" json:"identity_token,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1849,12 +1898,15 @@ func (x *RegistryAuth) GetIdentityToken() string {
 
 type AssessHostsRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
+	// hosts are the hosts in question.
 	Hosts []*v1alpha1.HostTarget `protobuf:"bytes,1,rep,name=hosts,proto3" json:"hosts,omitempty"`
-	// cell_uid is the UID of the ComputeCell whose hosts these are when the
-	// provider reads them from that cell itself; empty when central lists them.
-	// What a backend keeps of hosts it was asked about, it keeps apart per
-	// cell_uid: one caller's hosts never replace or stand for another's, and a
-	// cell's call (core.DelegationRef) is judged by that cell's hosts only.
+	// cell_uid is the UID of the ComputeCell that the hosts belong to, if the
+	// provider reads them from that cell itself. It is empty if central lists
+	// them.
+	//
+	// What a backend remembers of the hosts, it keeps apart for each cell_uid.
+	// The hosts of one caller never stand for those of another, and a call of a
+	// cell (core.DelegationRef) is judged by the hosts of that cell only.
 	CellUid       string `protobuf:"bytes,2,opt,name=cell_uid,json=cellUid,proto3" json:"cell_uid,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

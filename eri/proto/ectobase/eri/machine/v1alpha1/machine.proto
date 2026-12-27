@@ -7,8 +7,8 @@ package ectobase.eri.machine.v1alpha1;
 
 import "ectobase/eri/core/v1alpha1/core.proto";
 
-// MachineRuntime runs VMs on a host. It receives concrete devices and never
-// interprets another provider's context. Node tier: it never fences.
+// MachineRuntime runs VMs on a host. It gets the devices for their volumes and
+// interfaces ready made, from the plugins of other providers. It never fences.
 //
 // Requests outlive processes. MACHINE_STATE_STOPPED, MACHINE_STATE_TERMINATED
 // and an OK of DeleteMachine say that no task of the VMM is left on the host.
@@ -30,11 +30,13 @@ import "ectobase/eri/core/v1alpha1/core.proto";
 // as given, so a caller must not log or persist a Machine as is either.
 // protobuf-go (v1.36) does not redact String() itself.
 service MachineRuntime {
-  // CreateMachine creates a machine, or returns the one it created before
-  // under the same id. A host that cannot fit a new machine now (a full
-  // scratch filesystem, memory it cannot reserve) answers RESOURCE_EXHAUSTED
-  // with reason INSUFFICIENT_CAPACITY and creates and acquires nothing; its
-  // manager then places the machine on another host (ERI spec §7).
+  // CreateMachine creates a machine, or returns the one that it created before
+  // under the same id.
+  //
+  // A host that has no room for a new machine now (a full disk, memory that it
+  // cannot reserve) answers RESOURCE_EXHAUSTED with reason
+  // INSUFFICIENT_CAPACITY, and creates and keeps nothing. The machine is then
+  // placed on another host.
   rpc CreateMachine(CreateMachineRequest) returns (CreateMachineResponse);
   // DeleteMachine ends a machine for good. Once it was answered, OK or NotFound,
   // no CreateMachine or PrepareMigration of that id makes a machine, however late
@@ -48,33 +50,42 @@ service MachineRuntime {
   // matter (a record, a unit): it is removed durably before the answer, so that
   // neither a restart nor a reboot brings the machine back.
   rpc DeleteMachine(DeleteMachineRequest) returns (DeleteMachineResponse);
+  // GetMachine returns a machine as the host sees it now. One that the runtime
+  // does not have is NotFound.
   rpc GetMachine(GetMachineRequest) returns (GetMachineResponse);
+  // ListMachines returns every machine of the host, also one that ectobase does
+  // not know. ectobase compares the list with its own records.
   rpc ListMachines(ListMachinesRequest) returns (ListMachinesResponse);
+  // UpdatePower turns a machine on or off. It is idempotent.
   rpc UpdatePower(UpdatePowerRequest) returns (UpdatePowerResponse);
-  // AttachInterface hot-plugs an interface. A host that cannot fit the
-  // device now answers RESOURCE_EXHAUSTED with reason INSUFFICIENT_CAPACITY
-  // and attaches nothing; its manager reports it and retries.
+  // AttachInterface adds an interface to a machine, also while it runs. A host
+  // that has no room for the device now answers RESOURCE_EXHAUSTED with reason
+  // INSUFFICIENT_CAPACITY and attaches nothing. ectobase reports that and tries
+  // again.
   rpc AttachInterface(AttachInterfaceRequest) returns (AttachInterfaceResponse);
-  // DetachInterface unplugs an interface. It is idempotent: an interface
-  // the machine does not have is no error. A running guest releases the
-  // device asynchronously (a hot-unplug completes when the guest ejects
-  // it): until it has, DetachInterface may answer UNAVAILABLE, and the
-  // interface must stay in GetMachine. The caller retries, and must not
-  // release what backs the device (e.g. its NetworkPlugin attachment) before
-  // an OK (ERI spec §7).
+  // DetachInterface takes an interface away. It is idempotent: an interface
+  // that the machine does not have is no error.
+  //
+  // A guest that runs lets go of the device only after a while. Until it has,
+  // DetachInterface may answer UNAVAILABLE, and the interface has to stay in
+  // GetMachine. The caller tries again. It must not release what the device is
+  // made of, such as its attachment at the NetworkPlugin, before an OK.
   rpc DetachInterface(DetachInterfaceRequest) returns (DetachInterfaceResponse);
-  // AttachVolume hot-plugs a volume. A host that cannot fit the device now
-  // answers RESOURCE_EXHAUSTED with reason INSUFFICIENT_CAPACITY and
-  // attaches nothing; its manager reports it and retries.
+  // AttachVolume adds a volume to a machine, also while it runs. A host that
+  // has no room for the device now answers RESOURCE_EXHAUSTED with reason
+  // INSUFFICIENT_CAPACITY and attaches nothing. ectobase reports that and tries
+  // again.
   rpc AttachVolume(AttachVolumeRequest) returns (AttachVolumeResponse);
-  // DetachVolume unplugs a volume. It is idempotent: a volume the machine
-  // does not have is no error. A running guest releases the device
-  // asynchronously (a hot-unplug completes when the guest ejects it):
-  // until it has, DetachVolume may answer UNAVAILABLE, and the volume must
-  // stay in GetMachine. The caller retries, and must not unstage the
-  // volume (VolumePlugin) before an OK (ERI spec §7). An OK says that the
-  // machine does not use the device any more, not that every request to it
-  // ended.
+  // DetachVolume takes a volume away. It is idempotent: a volume that the
+  // machine does not have is no error.
+  //
+  // A guest that runs lets go of the device only after a while. Until it has,
+  // DetachVolume may answer UNAVAILABLE, and the volume has to stay in
+  // GetMachine. The caller tries again. It must not unstage the volume
+  // (VolumePlugin) before an OK.
+  //
+  // OK says that the machine no longer uses the device, not that every request
+  // to it has ended.
   rpc DetachVolume(DetachVolumeRequest) returns (DetachVolumeResponse);
   // PrepareMigration readies a MIGRATION_TARGET machine to receive the
   // attempt attempt_id and returns its endpoint. A provider advertising
@@ -162,31 +173,45 @@ service MachineRuntime {
   rpc Exec(stream ExecRequest) returns (stream ExecResponse);
 }
 
-// MachineRef names a machine: id is the instance UID (one epoch), machine_id
-// the stable subject.
+// MachineRef names a machine on a host.
 message MachineRef {
+  // id is the UID of the MachineInstance, so it stands for one epoch.
   string id = 1;
+  // machine_id is the UID of the Machine. It stays the same over all epochs.
   string machine_id = 2;
+  // epoch is the Machine's epoch.
   int64 epoch = 3;
 }
 
+// Power is whether a machine runs.
 enum Power {
+  // POWER_UNSPECIFIED: not known yet. It is refused in a request.
   POWER_UNSPECIFIED = 0;
+  // POWER_ON: the machine runs.
   POWER_ON = 1;
+  // POWER_OFF: the machine exists and is off.
   POWER_OFF = 2;
 }
 
+// Resources are what a machine gets of its host.
 message Resources {
+  // cpu_millis is the CPU in thousandths of a core: 2000 is two cores.
   int64 cpu_millis = 1;
+  // memory_bytes is the memory.
   int64 memory_bytes = 2;
 }
 
+// Interface is a network interface of a machine.
 message Interface {
+  // name of the interface in the Machine.
   string name = 1;
   // model is the guest-facing device model, e.g. "virtio".
   string model = 2;
+  // mac is the address that the guest sees. Empty leaves it to the runtime.
   string mac = 3;
+  // mtu that the guest sees. 0 leaves it to the runtime.
   uint32 mtu = 4;
+  // device is the device on the host that the NetworkPlugin made.
   ectobase.eri.core.v1alpha1.NetworkDevice device = 5;
   // attachment_id is the interface's immutable attachment identity (its
   // NetworkPlugin attachment_id), when its manager gives one: a name may be
@@ -196,11 +221,18 @@ message Interface {
   string attachment_id = 6;
 }
 
+// Volume is a disk of a machine.
 message Volume {
+  // name of the volume in the Machine.
   string name = 1;
+  // bus is the kind of disk that the guest sees, such as "virtio". Empty leaves
+  // it to the runtime. ectobase does not set it.
   string bus = 2;
+  // boot_order: the machine boots from the volume with 1. The others have 0.
   uint32 boot_order = 3;
+  // read_only: the guest can only read it.
   bool read_only = 4;
+  // device is what the VolumePlugin made of the volume on the host.
   ectobase.eri.core.v1alpha1.VolumeDevice device = 5;
   // encryption is set when the hypervisor itself decrypts (native connections).
   ectobase.eri.core.v1alpha1.AtRestKey encryption = 6;
@@ -212,21 +244,34 @@ message Volume {
   string attachment_id = 7;
 }
 
+// MachineSpec is what a machine is made of.
 message MachineSpec {
+  // resources are its CPU and memory.
   Resources resources = 1;
+  // power is whether it should run.
   Power power = 2;
+  // ignition is a configuration that the guest reads at its first boot, in the
+  // format of Ignition. ectobase does not set it.
   bytes ignition = 3;
+  // interfaces are its network interfaces.
   repeated Interface interfaces = 4;
+  // volumes are its disks.
   repeated Volume volumes = 5;
 }
 
+// MachineState is what a machine does.
 enum MachineState {
+  // MACHINE_STATE_UNSPECIFIED: the runtime does not say.
   MACHINE_STATE_UNSPECIFIED = 0;
+  // MACHINE_STATE_PENDING: the machine is being created or started.
   MACHINE_STATE_PENDING = 1;
+  // MACHINE_STATE_RUNNING: the guest runs.
   MACHINE_STATE_RUNNING = 2;
   // MACHINE_STATE_STOPPED: the machine is off, and no task of its VMM is left on
   // the host. Requests to its volumes may be (MachineRuntime).
   MACHINE_STATE_STOPPED = 3;
+  // MACHINE_STATE_AWAITING_MIGRATION: the machine waits for a live migration,
+  // or is receiving it.
   MACHINE_STATE_AWAITING_MIGRATION = 4;
   // MACHINE_STATE_TERMINATED: the machine ended without being powered off. No
   // task of its VMM is left; requests to its volumes may be (MachineRuntime).
@@ -244,10 +289,10 @@ enum MachineState {
   MACHINE_STATE_PAUSED = 6;
 }
 
-// ExecutionState is what the host knows of a machine's execution state
-// beyond MachineState. A migration target's receive and promotion are
-// MigrationReceive.
+// ExecutionState says whether the guest of a machine is lost. How far a live
+// migration has arrived is MigrationReceive.
 enum ExecutionState {
+  // EXECUTION_STATE_UNSPECIFIED: it is not known to be lost.
   EXECUTION_STATE_UNSPECIFIED = 0;
   // EXECUTION_STATE_LOST: the machine's execution state is definitively
   // gone: its VMM ended, or holds no VM. It is never set for a host that
@@ -255,8 +300,12 @@ enum ExecutionState {
   EXECUTION_STATE_LOST = 1;
 }
 
+// MigrationPhase is how far a migration attempt is, at the host that the guest
+// leaves.
 enum MigrationPhase {
+  // MIGRATION_PHASE_UNSPECIFIED: there is none.
   MIGRATION_PHASE_UNSPECIFIED = 0;
+  // MIGRATION_PHASE_RUNNING: the transfer is under way.
   MIGRATION_PHASE_RUNNING = 1;
   // MIGRATION_PHASE_SUCCEEDED: the machine's state was handed over to the
   // target, and the source has no request to a volume outstanding that the
@@ -284,6 +333,7 @@ enum MigrationPhase {
 // advertising eri.ectobase.dev/migration-paused-receive reports it (see
 // MachineRuntime.Promote). It tells a received target from a stopped VM.
 enum MigrationReceiveState {
+  // MIGRATION_RECEIVE_STATE_UNSPECIFIED: the runtime does not say.
   MIGRATION_RECEIVE_STATE_UNSPECIFIED = 0;
   // PREPARING: PrepareMigration is done and the endpoint published
   // (MachineState AWAITING_MIGRATION).
@@ -303,16 +353,21 @@ enum MigrationReceiveState {
   MIGRATION_RECEIVE_STATE_LOST = 6;
 }
 
-// MigrationReceive is a migration target's receive of the attempt
-// attempt_id.
+// MigrationReceive is how far a live migration has arrived at its target.
 message MigrationReceive {
+  // state is how far it is.
   MigrationReceiveState state = 1;
+  // attempt_id is the attempt.
   string attempt_id = 2;
 }
 
+// MigrationStatus is what the host that the guest leaves says of an attempt.
 message MigrationStatus {
+  // phase is how far the attempt is.
   MigrationPhase phase = 1;
+  // target_endpoint is where the guest goes.
   string target_endpoint = 2;
+  // message says why it failed, or what it waits for.
   string message = 3;
   // transfer_started: the transfer may have handed the machine over (its
   // final state may have reached the target). A FAILED migration with
@@ -327,8 +382,12 @@ message MigrationStatus {
 
 // Machine is a machine as its host observes it.
 message Machine {
+  // ref names the machine.
   MachineRef ref = 1;
+  // mode is GRANT_MODE_MIGRATION_TARGET until the machine is promoted, and
+  // GRANT_MODE_ACTIVE from then on.
   ectobase.eri.core.v1alpha1.GrantMode mode = 2;
+  // state is what the machine does.
   MachineState state = 3;
   // migration is the machine's latest migration attempt, as its source.
   MigrationStatus migration = 4;
@@ -347,27 +406,37 @@ message Machine {
   // durable_writes: the guest is told that a write is done only once the
   // volume's backend has it, on every volume of the machine, since the machine
   // started. The runtime says so of the machine as it runs, by how it opened
-  // the disks. If the backend cuts such a machine's host off after its memory
+  // the disks.
+  //
+  // If the backend cuts such a machine's host off after its memory
   // was sent to another host, the volumes still match that memory. False, or a
   // runtime that does not know: a write the guest was told is done may be lost.
   bool durable_writes = 10;
 }
 
-// CreateMachineRequest creates a machine. Its idempotency identity is ref,
-// mode, spec.resources and spec.ignition: a repeated Create that differs only
-// in spec.power, spec.interfaces or spec.volumes succeeds and returns the
-// current machine. Those fields change only through UpdatePower and
-// hot-plug. spec.power must not be POWER_UNSPECIFIED (InvalidArgument).
+// CreateMachineRequest says which machine to create.
+//
+// A repeat is the same request if ref, mode, spec.resources and spec.ignition
+// are the same. If only spec.power, spec.interfaces or spec.volumes differ, it
+// succeeds and returns the machine as it is: those change only through
+// UpdatePower and by attaching and detaching.
 message CreateMachineRequest {
+  // ref names the machine.
   MachineRef ref = 1;
+  // mode is GRANT_MODE_MIGRATION_TARGET for a machine that is to receive a live
+  // migration.
   ectobase.eri.core.v1alpha1.GrantMode mode = 2;
+  // spec is what it is made of. spec.power must not be POWER_UNSPECIFIED
+  // (InvalidArgument).
   MachineSpec spec = 3;
 }
 message CreateMachineResponse {
+  // machine is the machine as it is now.
   Machine machine = 1;
 }
 
 message DeleteMachineRequest {
+  // ref names the machine.
   MachineRef ref = 1;
 }
 // DeleteMachineResponse: the machine and every task of its VMM are gone.
@@ -375,23 +444,29 @@ message DeleteMachineRequest {
 message DeleteMachineResponse {}
 
 message GetMachineRequest {
+  // id is that of its MachineRef.
   string id = 1;
 }
 message GetMachineResponse {
+  // machine is the machine as it is now.
   Machine machine = 1;
 }
 
 message ListMachinesRequest {}
 message ListMachinesResponse {
+  // machines are all machines of the host.
   repeated Machine machines = 1;
 }
 
 message UpdatePowerRequest {
+  // ref names the machine.
   MachineRef ref = 1;
   // power must not be POWER_UNSPECIFIED (InvalidArgument).
   Power power = 2;
   // generation orders the power requests of the ref: its manager raises it
-  // whenever the desired power may change. A runtime listing UpdatePower in
+  // whenever the desired power may change.
+  //
+  // A runtime listing UpdatePower in
   // eri.ectobase.dev/safe-retry keeps the highest generation it applied to
   // the machine, durably, and answers a request of a lower one
   // FAILED_PRECONDITION, changing nothing: a delayed request never undoes a
@@ -400,17 +475,22 @@ message UpdatePowerRequest {
   int64 generation = 3;
 }
 message UpdatePowerResponse {
+  // machine is the machine as it is now.
   Machine machine = 1;
 }
 
 message AttachInterfaceRequest {
+  // ref names the machine.
   MachineRef ref = 1;
+  // interface is the interface to add.
   Interface interface = 2;
 }
 message AttachInterfaceResponse {}
 
 message DetachInterfaceRequest {
+  // ref names the machine.
   MachineRef ref = 1;
+  // name of the interface.
   string name = 2;
   // attachment_id, when set, is the attachment_id of the interface the call
   // releases (Interface.attachment_id). A runtime listing AttachInterface
@@ -423,13 +503,17 @@ message DetachInterfaceRequest {
 message DetachInterfaceResponse {}
 
 message AttachVolumeRequest {
+  // ref names the machine.
   MachineRef ref = 1;
+  // volume is the volume to add.
   Volume volume = 2;
 }
 message AttachVolumeResponse {}
 
 message DetachVolumeRequest {
+  // ref names the machine.
   MachineRef ref = 1;
+  // name of the volume.
   string name = 2;
   // attachment_id, when set, is the attachment_id of the volume the call
   // releases (Volume.attachment_id). A runtime listing AttachVolume in
@@ -441,6 +525,7 @@ message DetachVolumeRequest {
 message DetachVolumeResponse {}
 
 message PrepareMigrationRequest {
+  // ref names the machine that is to receive the guest.
   MachineRef ref = 1;
   // attempt_id is the migration attempt the target receives (see
   // MigrateRequest.attempt_id). A provider advertising
@@ -448,11 +533,15 @@ message PrepareMigrationRequest {
   string attempt_id = 2;
 }
 message PrepareMigrationResponse {
+  // endpoint is where it waits for the guest. The other host gets it as
+  // target_endpoint and needs to understand it. ectobase only hands it on.
   string endpoint = 1;
 }
 
 message MigrateRequest {
+  // ref names the machine that is to leave.
   MachineRef ref = 1;
+  // target_endpoint is what PrepareMigration returned on the other host.
   string target_endpoint = 2;
   // attempt_id names the migration attempt: an id its manager minted and
   // never reuses, of 1 to 64 letters, digits and dashes; required. See
@@ -460,21 +549,25 @@ message MigrateRequest {
   string attempt_id = 3;
 }
 message MigrateResponse {
+  // migration is how far the attempt is.
   MigrationStatus migration = 1;
 }
 
 message CancelMigrationRequest {
+  // ref names the machine that was to leave.
   MachineRef ref = 1;
-  // attempt_id and target_endpoint name the attempt to cancel; both are
-  // required (see CancelMigration).
+  // attempt_id names the attempt to cancel. It is required.
   string attempt_id = 2;
+  // target_endpoint is that of the attempt. It is required.
   string target_endpoint = 3;
 }
 message CancelMigrationResponse {
+  // migration is what became of the attempt.
   MigrationStatus migration = 1;
 }
 
 message PromoteRequest {
+  // ref names the machine that received the guest.
   MachineRef ref = 1;
   // attempt_id is the migration attempt the target received. A provider
   // advertising eri.ectobase.dev/migration-paused-receive requires it, and
@@ -482,24 +575,29 @@ message PromoteRequest {
   string attempt_id = 2;
 }
 message PromoteResponse {
+  // machine is the machine as it is now.
   Machine machine = 1;
 }
 
+// ExecRequest is a message from the user to the console.
 message ExecRequest {
   oneof input {
-    // start must be the first message, naming the machine.
+    // start names the machine. It has to be the first message.
     ExecStart start = 1;
+    // stdin is what the user typed.
     bytes stdin = 2;
   }
 }
+// ExecStart opens the console of a machine.
 message ExecStart {
-  // Field 1 was the machine's instance id. ref replaced it so that the
-  // console is epoch-checked (ERI spec §7.6); this was a breaking change,
-  // made before any provider depended on it.
+  // 1 was id. ref replaced it, so that the console is epoch-checked.
   reserved 1;
   reserved "id";
+  // ref names the machine.
   MachineRef ref = 2;
 }
+// ExecResponse is a message from the console to the user.
 message ExecResponse {
+  // stdout is what the console printed.
   bytes stdout = 1;
 }

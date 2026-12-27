@@ -9,81 +9,123 @@ description: "Wraps and unwraps the keys of encrypted volumes (a draft)"
 
 Package `ectobase.eri.kms.v1alpha1`, in [`kms.proto`](https://github.com/ectobase/ectobase/blob/main/eri/proto/ectobase/eri/kms/v1alpha1/kms.proto).
 
-KeyManagement wraps and unwraps volume data-encryption keys. Backend tier: it can fence an epoch independently of the storage backend. Its subject is the `volume_id`, its epochs are volume epochs, and its holders are attachment ids.
+KeyManagement encrypts and decrypts the keys of volumes, and fences on its own, whatever the storage backend does. Its subject is the volume (`volume_id`), its epochs are those of the volume, and its holders are attachments.
 
-DRAFT: it is kept for encrypted volumes, which have no design yet. Neither core nor any provider uses it; only the fake and the conformance suite do. It may change without notice when they are built.
+It is a draft for encrypted volumes, which do not exist yet. Neither ectobase nor any provider uses it, only the fake and the conformance suite do. It may change without notice.
 
 ## WrapKey { #wrapkey }
 
+WrapKey encrypts the key of a volume with a key of the service.
+
 **Request:** `WrapKeyRequest`{ #wrapkeyrequest }
 
-`key_id`{ #wrapkeyrequest-key_id } string<br>
-`volume_id`{ #wrapkeyrequest-volume_id } string<br>
+`key_id`{ #wrapkeyrequest-key_id } string
+:   `key_id` names the key to encrypt with.
+
+`volume_id`{ #wrapkeyrequest-volume_id } string
+:   `volume_id` is the UID of the Volume.
+
 `plaintext`{ #wrapkeyrequest-plaintext } bytes
+:   `plaintext` is the volume's own key.
 
 **Response:** `WrapKeyResponse`{ #wrapkeyresponse }
 
-`wrapped_key`{ #wrapkeyresponse-wrapped_key } bytes<br>
+`wrapped_key`{ #wrapkeyresponse-wrapped_key } bytes
+:   `wrapped_key` is that key, encrypted.
+
 `key_version`{ #wrapkeyresponse-key_version } string
+:   `key_version` is the version of the key that it was encrypted with.
 
 ## UnwrapKey { #unwrapkey }
 
-UnwrapKey returns a volume's key to an attachment, under the ERI epoch rules. It is [`KeyManagement`](key-management.md)'s acquire verb.
+UnwrapKey returns the key of a volume to an attachment, if the epoch rules allow it to hold the volume ([`core.proto`](core.md)).
 
 **Request:** `UnwrapKeyRequest`{ #unwrapkeyrequest }
 
-`key_id`{ #unwrapkeyrequest-key_id } string<br>
-`key_version`{ #unwrapkeyrequest-key_version } string<br>
-`wrapped_key`{ #unwrapkeyrequest-wrapped_key } bytes<br>
-`volume_id`{ #unwrapkeyrequest-volume_id } string<br>
-`attachment_id`{ #unwrapkeyrequest-attachment_id } string<br>
-`epoch`{ #unwrapkeyrequest-epoch } int64<br>
+`key_id`{ #unwrapkeyrequest-key_id } string
+:   `key_id` names the key that `wrapped_key` was encrypted with.
+
+`key_version`{ #unwrapkeyrequest-key_version } string
+:   `key_version` is the version of that key.
+
+`wrapped_key`{ #unwrapkeyrequest-wrapped_key } bytes
+:   `wrapped_key` is the volume's own key, encrypted.
+
+`volume_id`{ #unwrapkeyrequest-volume_id } string
+:   `volume_id` is the UID of the Volume.
+
+`attachment_id`{ #unwrapkeyrequest-attachment_id } string
+:   `attachment_id` names the attachment.
+
+`epoch`{ #unwrapkeyrequest-epoch } int64
+:   `epoch` is the volume's epoch of the attachment.
+
 `mode`{ #unwrapkeyrequest-mode } [GrantMode](core.md#grantmode)
+:   `mode` is how the attachment holds the volume.
 
 **Response:** `UnwrapKeyResponse`{ #unwrapkeyresponse }
 
 `plaintext`{ #unwrapkeyresponse-plaintext } bytes
+:   `plaintext` is the volume's own key.
 
 ## Promote { #promote }
 
-Promote switches a `MIGRATION_TARGET` key holder to active. It is idempotent: promoting the active epoch again is a no-op.
+Promote makes a `GRANT_MODE_MIGRATION_TARGET` the active holder. It is idempotent: to promote the active epoch again changes nothing.
 
 **Request:** `PromoteRequest`{ #promoterequest }
 
-`volume_id`{ #promoterequest-volume_id } string<br>
-`attachment_id`{ #promoterequest-attachment_id } string<br>
+`volume_id`{ #promoterequest-volume_id } string
+:   `volume_id` is the UID of the Volume.
+
+`attachment_id`{ #promoterequest-attachment_id } string
+:   `attachment_id` names the attachment.
+
 `epoch`{ #promoterequest-epoch } int64
+:   `epoch` is the volume's epoch of the attachment.
 
 **Response:** `PromoteResponse`{ #promoteresponse }, without fields
 
 ## ReleaseKey { #releasekey }
 
-ReleaseKey retires a key holder. It has cleanup semantics: it never fails, whether the holder is superseded, fenced or unknown. It is how holders are bounded, how a superseded source is retired, and how a migration target is rolled back.
+ReleaseKey ends a holder for good: one that is no longer used, the source of a migration, or a target that is given up. It never fails, also for a holder that is superseded, fenced or unknown.
 
 **Request:** `ReleaseKeyRequest`{ #releasekeyrequest }
 
-`volume_id`{ #releasekeyrequest-volume_id } string<br>
-`attachment_id`{ #releasekeyrequest-attachment_id } string<br>
+`volume_id`{ #releasekeyrequest-volume_id } string
+:   `volume_id` is the UID of the Volume.
+
+`attachment_id`{ #releasekeyrequest-attachment_id } string
+:   `attachment_id` names the attachment.
+
 `epoch`{ #releasekeyrequest-epoch } int64
+:   `epoch` is the volume's epoch of the attachment.
 
 **Response:** `ReleaseKeyResponse`{ #releasekeyresponse }, without fields
 
 ## Fence { #fence }
 
+Fence refuses the key to every attachment up to an epoch, for good.
+
 **Request:** `FenceRequest`{ #fencerequest }
 
-`volume_id`{ #fencerequest-volume_id } string<br>
-`up_to_epoch`{ #fencerequest-up_to_epoch } int64<br>
+`volume_id`{ #fencerequest-volume_id } string
+:   `volume_id` is the UID of the Volume.
+
+`up_to_epoch`{ #fencerequest-up_to_epoch } int64
+:   `up_to_epoch` is the last epoch of the volume that is cut off.
+
 `reason`{ #fencerequest-reason } string
+:   `reason` is that of the Fence, for people to read.
 
 **Response:** `FenceResponse`{ #fenceresponse }, without fields
 
 ## Unfence { #unfence }
 
-Unfence never lowers the volume's fence watermark: an epoch once fenced stays fenced. A key service has no address fences, so it changes nothing.
+Unfence changes nothing: an epoch once fenced stays fenced, and a key service blocks no addresses.
 
 **Request:** `UnfenceRequest`{ #unfencerequest }
 
 `volume_id`{ #unfencerequest-volume_id } string
+:   `volume_id` is the UID of the Volume.
 
 **Response:** `UnfenceResponse`{ #unfenceresponse }, without fields

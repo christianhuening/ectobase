@@ -31,10 +31,9 @@ const (
 //
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 //
-// VolumePlugin stages a published volume on a host. Node tier: it never fences.
-// Its subject is the volume_id, its epochs are volume epochs (a per-volume
-// monotonic counter allocated by central, ERI spec §7.2), and its holders are
-// attachment ids.
+// VolumePlugin makes a published volume a device of a host. It never fences.
+// Its subject is the volume (volume_id), its epochs are those of the volume,
+// and its holders are attachments.
 //
 // Credentials. A StageRequest's connection.credential is secret (it is
 // debug_redact). A VolumePlugin uses it to open the volume, and keeps it only
@@ -158,10 +157,9 @@ func (c *volumePluginClient) Unstage(ctx context.Context, in *UnstageRequest, op
 // All implementations must embed UnimplementedVolumePluginServer
 // for forward compatibility.
 //
-// VolumePlugin stages a published volume on a host. Node tier: it never fences.
-// Its subject is the volume_id, its epochs are volume epochs (a per-volume
-// monotonic counter allocated by central, ERI spec §7.2), and its holders are
-// attachment ids.
+// VolumePlugin makes a published volume a device of a host. It never fences.
+// Its subject is the volume (volume_id), its epochs are those of the volume,
+// and its holders are attachments.
 //
 // Credentials. A StageRequest's connection.credential is secret (it is
 // debug_redact). A VolumePlugin uses it to open the volume, and keeps it only

@@ -39,10 +39,9 @@ const (
 //
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 //
-// VolumeRuntime manages volumes on a storage backend. Backend tier: fencing
-// happens here, never on a host. Its subject is the volume_id, its epochs are
-// volume epochs (a per-volume monotonic counter allocated by central, ERI
-// spec §7.2), and its holders are attachment ids.
+// VolumeRuntime manages volumes on a storage backend, and fences there. Its
+// subject is the volume (volume_id), its epochs are those of the volume, and
+// its holders are attachments.
 type VolumeRuntimeClient interface {
 	// CreateVolume is asynchronous and idempotent. The first call creates the
 	// volume and, with a source, starts populating it: it answers
@@ -63,7 +62,9 @@ type VolumeRuntimeClient interface {
 	// with reason UNSUPPORTED (FailedPrecondition). A backend from before
 	// sources were added does not know the field and silently creates an
 	// empty volume, so a caller sends a source only to a backend that
-	// advertises its kind. A source larger than size_bytes is InvalidArgument
+	// advertises its kind.
+	//
+	// A source larger than size_bytes is InvalidArgument
 	// with reason SOURCE_TOO_LARGE, or, found out during the import,
 	// VOLUME_STATE_FAILED with that reason. A source that is not an acceptable
 	// disk artifact, i.e. malformed, unsafe (e.g. a disk that references files
@@ -71,7 +72,9 @@ type VolumeRuntimeClient interface {
 	// VOLUME_STATE_FAILED with reason SOURCE_INVALID and a message saying what
 	// is wrong with it. A source that cannot be pulled, or that the backend
 	// cannot read at all, is VOLUME_STATE_FAILED with a message and no reason:
-	// a pull failure, not SOURCE_INVALID. Either way the call succeeded. A
+	// a pull failure, not SOURCE_INVALID.
+	//
+	// Either way the call succeeded. A
 	// FAILED volume stays FAILED, with the same reason, on every repeated
 	// CreateVolume, until DeleteVolume.
 	//
@@ -169,16 +172,19 @@ type VolumeRuntimeClient interface {
 	// The conformance suite cannot use a credential of a backend it does not
 	// know, so each provider proves this with a test of its own.
 	//
-	// Checks. It is refused with STALE_EPOCH or FENCED (epoch),
-	// IN_USE (a cell's call, as for Publish),
-	// RELEASE_REQUIRED (ACTIVE, while an attachment at a lower epoch, also one
-	// that a later Publish superseded, is neither released nor fenced; one
-	// whose Fence is not in effect yet: Unavailable, see Fence),
-	// RELEASE_UNSURE (ACTIVE, while the backend has a doubt on record about an
-	// attachment at a lower epoch that no Fence reached, see Unpublish),
-	// HOST_NOT_AUTHORIZED (a host-wide fence excludes the host),
-	// STALE_HOST_INCARNATION (the backend knows a later incarnation of the
-	// host), PROVIDER_NOT_READY and INTEGRITY_INCIDENT (core.HostIncarnation).
+	// Checks. It is refused with:
+	//   - STALE_EPOCH or FENCED, by the epoch rules (core.proto);
+	//   - IN_USE, a cell's call, as for Publish;
+	//   - RELEASE_REQUIRED, ACTIVE only: an attachment at a lower epoch, also one
+	//     that a later Publish superseded, is neither released nor fenced. If its
+	//     Fence is not in effect yet: Unavailable (Fence);
+	//   - RELEASE_UNSURE, ACTIVE only: the backend has a doubt on record about an
+	//     attachment at a lower epoch that no Fence reached (Unpublish);
+	//   - HOST_NOT_AUTHORIZED: a host-wide fence excludes the host;
+	//   - STALE_HOST_INCARNATION: the backend knows a later incarnation of the
+	//     host;
+	//   - PROVIDER_NOT_READY and INTEGRITY_INCIDENT (core.HostIncarnation).
+	//
 	// An attachment that is not published is NotFound. Every refusal carries
 	// code FailedPrecondition (eristatus) and answers this request only. It
 	// interrupts no running workload: what a workload that already uses its
@@ -240,18 +246,22 @@ type VolumeRuntimeClient interface {
 	// That the clients are cut off answers who can still write, and the
 	// statement what may be missing. So a statement that is UNSURE without a reason
 	// is RELEASE_UNSURE also if they are, and no statement is
-	// RELEASE_REQUIRED. A backend may record the doubt with
-	// the attachment, durably, before it answers RELEASE_UNSURE for a statement
+	// RELEASE_REQUIRED.
+	//
+	// A backend may record the doubt with the attachment, durably, before it answers RELEASE_UNSURE for a statement
 	// without a reason: nobody gets write access at a higher epoch from then on,
 	// whether the grant still exists or not, until a Fence reaches the
 	// attachment's epoch (AuthorizeHost, Promote). If somebody at a higher epoch
 	// had write access already, the doubt comes too late and changes nothing for
 	// them.
+	//
 	// A statement is valid if a certificate of the cell's CA signed it for the
 	// host, attachment, epoch and revision on record, and it names every client
 	// the backend recorded, or covers it by no_client_left (ReleaseStatement). With an
 	// unsure_reason that the backend takes it need not name the clients: the block is on
-	// all clients of the attachment. A backend whose own revocation is final, and in effect as
+	// all clients of the attachment.
+	//
+	// A backend whose own revocation is final, and in effect as
 	// a Fence is, needs no statement and answers OK.
 	//
 	// With ends_delegation: RELEASE_REQUIRED, and nothing changes, while an
@@ -298,6 +308,7 @@ type VolumeRuntimeClient interface {
 	// begins anew with each attachment, and an exclusion is in effect once it is
 	// recorded: the excluded may go on writing to their own disk, which nobody else
 	// ever sees.
+	//
 	// A backend that records the epoch first and may stop before the exclusion, by a
 	// crash or an error, gives nobody write access in between, also after a
 	// restart: Promote and AuthorizeHost of an ACTIVE attachment finish the Fence,
@@ -342,10 +353,10 @@ type VolumeRuntimeClient interface {
 	// backend. It does so for a forced call too if it cannot tell whose the block is. Such a
 	// block may outlast the volume, on the backend's own record.
 	Unfence(ctx context.Context, in *UnfenceRequest, opts ...grpc.CallOption) (*UnfenceResponse, error)
-	// AssessHosts reports the provider's readiness and fence integrity for
-	// each host incarnation (core.HostReadiness; added for provider
-	// readiness, additive). Unimplemented leaves every report unassessed,
-	// which blocks every placement needing the provider.
+	// AssessHosts says for each host whether the provider can serve it now, and
+	// whether it can keep it out once it is fenced (core.HostReadiness). As long
+	// as it is Unimplemented, nothing that needs the provider is placed on any
+	// host.
 	AssessHosts(ctx context.Context, in *AssessHostsRequest, opts ...grpc.CallOption) (*AssessHostsResponse, error)
 }
 
@@ -471,10 +482,9 @@ func (c *volumeRuntimeClient) AssessHosts(ctx context.Context, in *AssessHostsRe
 // All implementations must embed UnimplementedVolumeRuntimeServer
 // for forward compatibility.
 //
-// VolumeRuntime manages volumes on a storage backend. Backend tier: fencing
-// happens here, never on a host. Its subject is the volume_id, its epochs are
-// volume epochs (a per-volume monotonic counter allocated by central, ERI
-// spec §7.2), and its holders are attachment ids.
+// VolumeRuntime manages volumes on a storage backend, and fences there. Its
+// subject is the volume (volume_id), its epochs are those of the volume, and
+// its holders are attachments.
 type VolumeRuntimeServer interface {
 	// CreateVolume is asynchronous and idempotent. The first call creates the
 	// volume and, with a source, starts populating it: it answers
@@ -495,7 +505,9 @@ type VolumeRuntimeServer interface {
 	// with reason UNSUPPORTED (FailedPrecondition). A backend from before
 	// sources were added does not know the field and silently creates an
 	// empty volume, so a caller sends a source only to a backend that
-	// advertises its kind. A source larger than size_bytes is InvalidArgument
+	// advertises its kind.
+	//
+	// A source larger than size_bytes is InvalidArgument
 	// with reason SOURCE_TOO_LARGE, or, found out during the import,
 	// VOLUME_STATE_FAILED with that reason. A source that is not an acceptable
 	// disk artifact, i.e. malformed, unsafe (e.g. a disk that references files
@@ -503,7 +515,9 @@ type VolumeRuntimeServer interface {
 	// VOLUME_STATE_FAILED with reason SOURCE_INVALID and a message saying what
 	// is wrong with it. A source that cannot be pulled, or that the backend
 	// cannot read at all, is VOLUME_STATE_FAILED with a message and no reason:
-	// a pull failure, not SOURCE_INVALID. Either way the call succeeded. A
+	// a pull failure, not SOURCE_INVALID.
+	//
+	// Either way the call succeeded. A
 	// FAILED volume stays FAILED, with the same reason, on every repeated
 	// CreateVolume, until DeleteVolume.
 	//
@@ -601,16 +615,19 @@ type VolumeRuntimeServer interface {
 	// The conformance suite cannot use a credential of a backend it does not
 	// know, so each provider proves this with a test of its own.
 	//
-	// Checks. It is refused with STALE_EPOCH or FENCED (epoch),
-	// IN_USE (a cell's call, as for Publish),
-	// RELEASE_REQUIRED (ACTIVE, while an attachment at a lower epoch, also one
-	// that a later Publish superseded, is neither released nor fenced; one
-	// whose Fence is not in effect yet: Unavailable, see Fence),
-	// RELEASE_UNSURE (ACTIVE, while the backend has a doubt on record about an
-	// attachment at a lower epoch that no Fence reached, see Unpublish),
-	// HOST_NOT_AUTHORIZED (a host-wide fence excludes the host),
-	// STALE_HOST_INCARNATION (the backend knows a later incarnation of the
-	// host), PROVIDER_NOT_READY and INTEGRITY_INCIDENT (core.HostIncarnation).
+	// Checks. It is refused with:
+	//   - STALE_EPOCH or FENCED, by the epoch rules (core.proto);
+	//   - IN_USE, a cell's call, as for Publish;
+	//   - RELEASE_REQUIRED, ACTIVE only: an attachment at a lower epoch, also one
+	//     that a later Publish superseded, is neither released nor fenced. If its
+	//     Fence is not in effect yet: Unavailable (Fence);
+	//   - RELEASE_UNSURE, ACTIVE only: the backend has a doubt on record about an
+	//     attachment at a lower epoch that no Fence reached (Unpublish);
+	//   - HOST_NOT_AUTHORIZED: a host-wide fence excludes the host;
+	//   - STALE_HOST_INCARNATION: the backend knows a later incarnation of the
+	//     host;
+	//   - PROVIDER_NOT_READY and INTEGRITY_INCIDENT (core.HostIncarnation).
+	//
 	// An attachment that is not published is NotFound. Every refusal carries
 	// code FailedPrecondition (eristatus) and answers this request only. It
 	// interrupts no running workload: what a workload that already uses its
@@ -672,18 +689,22 @@ type VolumeRuntimeServer interface {
 	// That the clients are cut off answers who can still write, and the
 	// statement what may be missing. So a statement that is UNSURE without a reason
 	// is RELEASE_UNSURE also if they are, and no statement is
-	// RELEASE_REQUIRED. A backend may record the doubt with
-	// the attachment, durably, before it answers RELEASE_UNSURE for a statement
+	// RELEASE_REQUIRED.
+	//
+	// A backend may record the doubt with the attachment, durably, before it answers RELEASE_UNSURE for a statement
 	// without a reason: nobody gets write access at a higher epoch from then on,
 	// whether the grant still exists or not, until a Fence reaches the
 	// attachment's epoch (AuthorizeHost, Promote). If somebody at a higher epoch
 	// had write access already, the doubt comes too late and changes nothing for
 	// them.
+	//
 	// A statement is valid if a certificate of the cell's CA signed it for the
 	// host, attachment, epoch and revision on record, and it names every client
 	// the backend recorded, or covers it by no_client_left (ReleaseStatement). With an
 	// unsure_reason that the backend takes it need not name the clients: the block is on
-	// all clients of the attachment. A backend whose own revocation is final, and in effect as
+	// all clients of the attachment.
+	//
+	// A backend whose own revocation is final, and in effect as
 	// a Fence is, needs no statement and answers OK.
 	//
 	// With ends_delegation: RELEASE_REQUIRED, and nothing changes, while an
@@ -730,6 +751,7 @@ type VolumeRuntimeServer interface {
 	// begins anew with each attachment, and an exclusion is in effect once it is
 	// recorded: the excluded may go on writing to their own disk, which nobody else
 	// ever sees.
+	//
 	// A backend that records the epoch first and may stop before the exclusion, by a
 	// crash or an error, gives nobody write access in between, also after a
 	// restart: Promote and AuthorizeHost of an ACTIVE attachment finish the Fence,
@@ -774,10 +796,10 @@ type VolumeRuntimeServer interface {
 	// backend. It does so for a forced call too if it cannot tell whose the block is. Such a
 	// block may outlast the volume, on the backend's own record.
 	Unfence(context.Context, *UnfenceRequest) (*UnfenceResponse, error)
-	// AssessHosts reports the provider's readiness and fence integrity for
-	// each host incarnation (core.HostReadiness; added for provider
-	// readiness, additive). Unimplemented leaves every report unassessed,
-	// which blocks every placement needing the provider.
+	// AssessHosts says for each host whether the provider can serve it now, and
+	// whether it can keep it out once it is fenced (core.HostReadiness). As long
+	// as it is Unimplemented, nothing that needs the provider is placed on any
+	// host.
 	AssessHosts(context.Context, *AssessHostsRequest) (*AssessHostsResponse, error)
 	mustEmbedUnimplementedVolumeRuntimeServer()
 }

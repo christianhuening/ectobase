@@ -7,10 +7,9 @@ package ectobase.eri.volumeruntime.v1alpha1;
 
 import "ectobase/eri/core/v1alpha1/core.proto";
 
-// VolumeRuntime manages volumes on a storage backend. Backend tier: fencing
-// happens here, never on a host. Its subject is the volume_id, its epochs are
-// volume epochs (a per-volume monotonic counter allocated by central, ERI
-// spec §7.2), and its holders are attachment ids.
+// VolumeRuntime manages volumes on a storage backend, and fences there. Its
+// subject is the volume (volume_id), its epochs are those of the volume, and
+// its holders are attachments.
 service VolumeRuntime {
   // CreateVolume is asynchronous and idempotent. The first call creates the
   // volume and, with a source, starts populating it: it answers
@@ -31,7 +30,9 @@ service VolumeRuntime {
   // with reason UNSUPPORTED (FailedPrecondition). A backend from before
   // sources were added does not know the field and silently creates an
   // empty volume, so a caller sends a source only to a backend that
-  // advertises its kind. A source larger than size_bytes is InvalidArgument
+  // advertises its kind.
+  //
+  // A source larger than size_bytes is InvalidArgument
   // with reason SOURCE_TOO_LARGE, or, found out during the import,
   // VOLUME_STATE_FAILED with that reason. A source that is not an acceptable
   // disk artifact, i.e. malformed, unsafe (e.g. a disk that references files
@@ -39,7 +40,9 @@ service VolumeRuntime {
   // VOLUME_STATE_FAILED with reason SOURCE_INVALID and a message saying what
   // is wrong with it. A source that cannot be pulled, or that the backend
   // cannot read at all, is VOLUME_STATE_FAILED with a message and no reason:
-  // a pull failure, not SOURCE_INVALID. Either way the call succeeded. A
+  // a pull failure, not SOURCE_INVALID.
+  //
+  // Either way the call succeeded. A
   // FAILED volume stays FAILED, with the same reason, on every repeated
   // CreateVolume, until DeleteVolume.
   //
@@ -137,16 +140,19 @@ service VolumeRuntime {
   // The conformance suite cannot use a credential of a backend it does not
   // know, so each provider proves this with a test of its own.
   //
-  // Checks. It is refused with STALE_EPOCH or FENCED (epoch),
-  // IN_USE (a cell's call, as for Publish),
-  // RELEASE_REQUIRED (ACTIVE, while an attachment at a lower epoch, also one
-  // that a later Publish superseded, is neither released nor fenced; one
-  // whose Fence is not in effect yet: Unavailable, see Fence),
-  // RELEASE_UNSURE (ACTIVE, while the backend has a doubt on record about an
-  // attachment at a lower epoch that no Fence reached, see Unpublish),
-  // HOST_NOT_AUTHORIZED (a host-wide fence excludes the host),
-  // STALE_HOST_INCARNATION (the backend knows a later incarnation of the
-  // host), PROVIDER_NOT_READY and INTEGRITY_INCIDENT (core.HostIncarnation).
+  // Checks. It is refused with:
+  //   - STALE_EPOCH or FENCED, by the epoch rules (core.proto);
+  //   - IN_USE, a cell's call, as for Publish;
+  //   - RELEASE_REQUIRED, ACTIVE only: an attachment at a lower epoch, also one
+  //     that a later Publish superseded, is neither released nor fenced. If its
+  //     Fence is not in effect yet: Unavailable (Fence);
+  //   - RELEASE_UNSURE, ACTIVE only: the backend has a doubt on record about an
+  //     attachment at a lower epoch that no Fence reached (Unpublish);
+  //   - HOST_NOT_AUTHORIZED: a host-wide fence excludes the host;
+  //   - STALE_HOST_INCARNATION: the backend knows a later incarnation of the
+  //     host;
+  //   - PROVIDER_NOT_READY and INTEGRITY_INCIDENT (core.HostIncarnation).
+  //
   // An attachment that is not published is NotFound. Every refusal carries
   // code FailedPrecondition (eristatus) and answers this request only. It
   // interrupts no running workload: what a workload that already uses its
@@ -208,18 +214,22 @@ service VolumeRuntime {
   // That the clients are cut off answers who can still write, and the
   // statement what may be missing. So a statement that is UNSURE without a reason
   // is RELEASE_UNSURE also if they are, and no statement is
-  // RELEASE_REQUIRED. A backend may record the doubt with
-  // the attachment, durably, before it answers RELEASE_UNSURE for a statement
+  // RELEASE_REQUIRED.
+  //
+  // A backend may record the doubt with the attachment, durably, before it answers RELEASE_UNSURE for a statement
   // without a reason: nobody gets write access at a higher epoch from then on,
   // whether the grant still exists or not, until a Fence reaches the
   // attachment's epoch (AuthorizeHost, Promote). If somebody at a higher epoch
   // had write access already, the doubt comes too late and changes nothing for
   // them.
+  //
   // A statement is valid if a certificate of the cell's CA signed it for the
   // host, attachment, epoch and revision on record, and it names every client
   // the backend recorded, or covers it by no_client_left (ReleaseStatement). With an
   // unsure_reason that the backend takes it need not name the clients: the block is on
-  // all clients of the attachment. A backend whose own revocation is final, and in effect as
+  // all clients of the attachment.
+  //
+  // A backend whose own revocation is final, and in effect as
   // a Fence is, needs no statement and answers OK.
   //
   // With ends_delegation: RELEASE_REQUIRED, and nothing changes, while an
@@ -266,6 +276,7 @@ service VolumeRuntime {
   // begins anew with each attachment, and an exclusion is in effect once it is
   // recorded: the excluded may go on writing to their own disk, which nobody else
   // ever sees.
+  //
   // A backend that records the epoch first and may stop before the exclusion, by a
   // crash or an error, gives nobody write access in between, also after a
   // restart: Promote and AuthorizeHost of an ACTIVE attachment finish the Fence,
@@ -310,18 +321,21 @@ service VolumeRuntime {
   // backend. It does so for a forced call too if it cannot tell whose the block is. Such a
   // block may outlast the volume, on the backend's own record.
   rpc Unfence(UnfenceRequest) returns (UnfenceResponse);
-  // AssessHosts reports the provider's readiness and fence integrity for
-  // each host incarnation (core.HostReadiness; added for provider
-  // readiness, additive). Unimplemented leaves every report unassessed,
-  // which blocks every placement needing the provider.
+  // AssessHosts says for each host whether the provider can serve it now, and
+  // whether it can keep it out once it is fenced (core.HostReadiness). As long
+  // as it is Unimplemented, nothing that needs the provider is placed on any
+  // host.
   rpc AssessHosts(AssessHostsRequest) returns (AssessHostsResponse);
 }
 
+// VolumeInfo is a volume as the backend has it.
 message VolumeInfo {
+  // volume_id is the UID of the Volume.
   string volume_id = 1;
+  // size_bytes is its size now.
   int64 size_bytes = 2;
-  // state is the volume's state. A backend that reports none
-  // (VOLUME_STATE_UNSPECIFIED) is taken to mean VOLUME_STATE_READY.
+  // state is what can be done with the volume. A backend that reports none
+  // (VOLUME_STATE_UNSPECIFIED) means VOLUME_STATE_READY.
   VolumeState state = 3;
   // message explains the state, e.g. how an import failed.
   string message = 4;
@@ -337,6 +351,7 @@ message VolumeInfo {
 
 // VolumeState is a volume's state on its backend.
 enum VolumeState {
+  // VOLUME_STATE_UNSPECIFIED counts as VOLUME_STATE_READY.
   VOLUME_STATE_UNSPECIFIED = 0;
   // VOLUME_STATE_PROVISIONING: the volume is being created or populated
   // from its source.
@@ -348,65 +363,84 @@ enum VolumeState {
   VOLUME_STATE_FAILED = 3;
 }
 
+// CreateVolumeRequest says which volume to create.
 message CreateVolumeRequest {
+  // volume_id is the UID of the Volume. The backend finds the volume by it from
+  // then on.
   string volume_id = 1;
+  // size_bytes is the size that it should have.
   int64 size_bytes = 2;
+  // parameters are those of the VolumeClass, unchanged.
   map<string, string> parameters = 3;
+  // encryption is for encrypted volumes, which are a draft. ectobase never sets
+  // it.
   ectobase.eri.core.v1alpha1.AtRestKey encryption = 4;
   // source, when set, populates the volume. A backend advertises the kinds
   // it imports in the Identity capability eri.ectobase.dev/volume-sources.
   VolumeSource source = 5;
 }
 message CreateVolumeResponse {
+  // volume is the volume as it is now.
   VolumeInfo volume = 1;
 }
 
 message ExpandVolumeRequest {
+  // volume_id is the UID of the Volume.
   string volume_id = 1;
+  // size_bytes is the new size.
   int64 size_bytes = 2;
 }
 message ExpandVolumeResponse {
+  // volume is the volume as it is now.
   VolumeInfo volume = 1;
 }
 
 message DeleteVolumeRequest {
+  // volume_id is the UID of the Volume.
   string volume_id = 1;
 }
 message DeleteVolumeResponse {}
 
 message DelegateRequest {
+  // volume_id is the UID of the Volume.
   string volume_id = 1;
-  // delegation is in volume epochs (ERI spec §7.2).
+  // delegation is the range, in epochs of the volume.
   ectobase.eri.core.v1alpha1.Delegation delegation = 2;
 }
 message DelegateResponse {}
 
 message PublishRequest {
+  // attachment_id names the attachment.
   string attachment_id = 1;
+  // volume_id is the UID of the Volume.
   string volume_id = 2;
-  // epoch is the volume epoch (ERI spec §7.2).
+  // epoch is the volume's epoch of the attachment.
   int64 epoch = 3;
+  // mode is how the attachment holds the volume.
   ectobase.eri.core.v1alpha1.GrantMode mode = 4;
+  // read_only: the guest only reads the volume.
   bool read_only = 5;
   // delegation is required: only a cell holds a subject (core.Delegation).
   ectobase.eri.core.v1alpha1.DelegationRef delegation = 6;
 }
 message PublishResponse {
-  // connection carries no credential: core refuses a response with one.
+  // connection is how a host reaches the volume. It has no credential: ectobase
+  // refuses a response with one.
   ectobase.eri.core.v1alpha1.VolumeConnection connection = 1;
 }
 
 // AuthorizeHostRequest names one committed binding of an attachment, each
 // part by the identity of its own resource.
 message AuthorizeHostRequest {
-  // attachment_id is the cell's attachment at epoch (core.Delegation).
+  // attachment_id names the attachment.
   string attachment_id = 1;
   // volume_id is the Volume's UID.
   string volume_id = 2;
-  // epoch is the volume epoch (ERI spec §7.2), the attachment's.
+  // epoch is the volume's epoch of the attachment.
   int64 epoch = 3;
   // mode is the mode the attachment is held in.
   ectobase.eri.core.v1alpha1.GrantMode mode = 4;
+  // read_only: the guest only reads the volume.
   bool read_only = 5;
   // host is the host incarnation the binding names, never as the host states it.
   ectobase.eri.core.v1alpha1.HostIncarnation host = 6;
@@ -442,9 +476,11 @@ message AuthorizeHostResponse {
 }
 
 message UnpublishRequest {
+  // attachment_id names the attachment.
   string attachment_id = 1;
+  // volume_id is the UID of the Volume.
   string volume_id = 2;
-  // epoch is the volume epoch (ERI spec §7.2).
+  // epoch is the volume's epoch of the attachment.
   int64 epoch = 3;
   reserved 4;
   reserved "holder_released";
@@ -480,15 +516,18 @@ message UnpublishResponse {
 }
 
 message PromoteRequest {
+  // attachment_id names the attachment.
   string attachment_id = 1;
+  // volume_id is the UID of the Volume.
   string volume_id = 2;
-  // epoch is the volume epoch (ERI spec §7.2).
+  // epoch is the volume's epoch of the attachment.
   int64 epoch = 3;
-  // host and binding_revision are the binding the attachment is promoted
-  // on, as in AuthorizeHostRequest. A backend checks them against the
-  // authorization it recorded: HOST_NOT_AUTHORIZED without one or for
-  // another host, STALE_BINDING_REVISION for an older revision.
+  // host is the host that the attachment is bound to, as in
+  // AuthorizeHostRequest. The backend compares it with what it authorized:
+  // HOST_NOT_AUTHORIZED if that was another host, or none.
   ectobase.eri.core.v1alpha1.HostIncarnation host = 4;
+  // binding_revision is the revision of that binding. An older one than the
+  // backend has on record is STALE_BINDING_REVISION.
   int64 binding_revision = 5;
   // delegation is required: only a cell holds a subject (core.Delegation).
   ectobase.eri.core.v1alpha1.DelegationRef delegation = 6;
@@ -504,55 +543,67 @@ message PromoteResponse {
 // read_only one counts, as its guest had the volume. A target that was never
 // promoted does not. The caller may not know the attachment.
 message PreviousWriter {
+  // attachment_id names the attachment.
   string attachment_id = 1;
-  // epoch is the volume epoch (ERI spec §7.2).
+  // epoch is the volume's epoch of the attachment.
   int64 epoch = 2;
-  // fenced and outcome are what Unpublish answers for the attachment. outcome is
-  // of the last binding it was authorized at: what the host of an earlier one
-  // said, before a rebind or since, does not count.
+  // fenced is what Unpublish answers for the attachment.
   bool fenced = 3;
+  // outcome is what Unpublish answers for the attachment. It is about the last
+  // binding that was authorized. What the host of an earlier one said does not
+  // count.
   ectobase.eri.core.v1alpha1.ReleaseOutcome outcome = 4;
 }
 
+// FenceRequest says up to which epoch a volume is cut off.
 message FenceRequest {
   // 8 and 9 were lost_hosts and cell_lost: a Fence is about its volume alone.
   reserved 8, 9;
   reserved "lost_hosts", "cell_lost";
+  // volume_id is the UID of the Volume.
   string volume_id = 1;
-  // up_to_epoch is a volume epoch (ERI spec §7.2).
+  // up_to_epoch is the last epoch of the volume that is cut off.
   int64 up_to_epoch = 2;
+  // reason is that of the Fence (HostLost, CellLost, Manual or ReleaseUnsure),
+  // for people to read. A backend decides nothing by it.
   string reason = 3;
-  // host_addresses are the storage-network addresses (plain IPs, never CIDRs)
-  // of a host that is lost as a whole. The backend cuts off every client at
-  // these addresses, not only the fenced holders, until released on
-  // evidence; a backend that cannot keep the exclusion fails the Fence.
-  // Empty for fences of a live host. reason does not tell the two apart: a
-  // Manual fence carries them when the operator recovers an epoch whose host
-  // is lost, so the backend acts on the addresses, never on reason. A backend that cannot fence by address ignores the field;
-  // it never makes the Fence fail.
+  // host_addresses are the storage addresses of a host that is lost as a whole,
+  // as plain IP addresses. The backend cuts off every client at them, not only
+  // the holders of this volume, until it is told or knows that the host is
+  // clean (Unfence). If it cannot keep them out, the Fence fails.
+  //
+  // They are empty for a host that is alive. A backend goes by the addresses,
+  // never by reason: a Fence with reason Manual has them too if the host is
+  // lost.
+  //
+  // A backend that cannot cut off by address ignores the field. It is never a
+  // cause to fail.
   repeated string host_addresses = 4;
   // delegation is set on a cell's call only (core.Delegation).
   ectobase.eri.core.v1alpha1.DelegationRef delegation = 5;
   // ends_delegation is set on central's Fence of a whole delegated range, and
   // only there. With delegation set too: InvalidArgument.
   ectobase.eri.core.v1alpha1.EndedDelegation ends_delegation = 6;
-  // host_exclusion_required: nobody vouched yet that the host of the fenced epoch
-  // is off or cut off. It is lost, or an operator ordered the recovery and the
-  // caller cannot tell whether the guest still runs there; host_addresses may be
-  // empty then. A backend that cannot establish, from
-  // host_addresses or by what it knows itself, that the exclusion of every
-  // client of a fenced holder is in effect (Fence), answers FailedPrecondition with reason
-  // HOST_ADDRESSES_REQUIRED. It first does everything else, durably: the
-  // watermark, the end of the delegation, the holders it knows and the
-  // addresses it was given. Repeated without the field, after an operator
-  // confirmed the exclusion, the same call is OK. It changes nothing at a backend
-  // that can always cut off the clients of each attachment by itself, because each
-  // attachment has an address of its own there, say.
+  // host_exclusion_required: nobody has confirmed yet that the host of the
+  // fenced epoch is off or cut off. The host is lost, or nobody can tell
+  // whether the guest still runs there. host_addresses may be empty then.
+  //
+  // A backend that cannot make sure that every client of a fenced holder is
+  // excluded (Fence) answers FailedPrecondition with reason
+  // HOST_ADDRESSES_REQUIRED. It first does everything else, durably: it raises
+  // the fenced epoch, ends the delegation, and cuts off the holders it knows
+  // and the addresses it was given. Once an operator has confirmed that the
+  // host is off, the same call comes without this field, and is OK.
+  //
+  // It changes nothing at a backend that can always cut off the clients of one
+  // attachment, for example because each attachment has an address of its own.
   bool host_exclusion_required = 7;
 }
 message FenceResponse {}
 
+// UnfenceRequest asks what is left of a Fence, and may allow to lift it.
 message UnfenceRequest {
+  // volume_id is the UID of the Volume.
   string volume_id = 1;
   // delegation is set on a cell's call only (core.Delegation).
   ectobase.eri.core.v1alpha1.DelegationRef delegation = 2;
@@ -565,11 +616,15 @@ message UnfenceRequest {
   // host_let_go and forced it lifts nothing, and answers what is left.
   bool host_let_go = 4;
   // forced: an operator orders the end, whatever the host does. The backend lifts all
-  // that is left, whether or not a client can write then. If the Fence is not in effect
+  // that is left, whether or not a client can write then.
+  //
+  // If the Fence is not in effect
   // yet, or never reached the backend, it first records the epoch as Fence does (the
   // watermark, and the end of the delegation), with the same refusals, and sets no block.
   // The clients that nothing has cut off yet are not blocked, and hold up no later
-  // holder; the backend may take their right to log in anew. Whatever the answer, OK says
+  // holder; the backend may take their right to log in anew.
+  //
+  // Whatever the answer, OK says
   // that the epoch is on record. It is LIFTED, but for a block whose Fence the backend
   // cannot tell (Unfence).
   bool forced = 5;
@@ -579,6 +634,7 @@ message UnfenceRequest {
   ectobase.eri.core.v1alpha1.EndedDelegation ends_delegation = 6;
 }
 message UnfenceResponse {
+  // block is what is left.
   FenceBlock block = 1;
   // message says what stands, for an operator; empty for LIFTED.
   string message = 2;
@@ -587,6 +643,7 @@ message UnfenceResponse {
 // FenceBlock is what a backend still keeps against the clients that a Fence cut off.
 // None of them says that an epoch is not fenced any more.
 enum FenceBlock {
+  // FENCE_BLOCK_UNSPECIFIED: the backend does not say.
   FENCE_BLOCK_UNSPECIFIED = 0;
   // STANDS: something stands, and the backend cannot tell when to lift it: it has to be
   // told (host_let_go, forced), or its operator ends it at the backend (Unfence).
@@ -601,20 +658,20 @@ enum FenceBlock {
 // VolumeSource is what a new volume is populated from.
 message VolumeSource {
   oneof kind {
-    // oci imports an OCI disk artifact (core's docs/oci-disk-artifact.md).
+    // oci is a disk image in an OCI registry. Its format is described at
+    // https://ectobase.dev/providers/disk-artifact/.
     OCIImage oci = 1;
   }
 }
 
-// OCIImage names an OCI disk artifact.
+// OCIImage names a disk image in an OCI registry.
 message OCIImage {
-  // reference is the artifact's normalized OCI reference, with a tag, a
-  // digest or both.
+  // reference is the full reference to the image, with a tag, a digest or both.
   string reference = 1;
-  // digest is the digest the reference pins: of the manifest, or of the
-  // index, the reference resolves to (core's OCI disk artifact format says
-  // which it accepts). Empty when the reference names a tag only, which the
-  // backend resolves once, when it imports.
+  // digest is the digest in the reference: that of a manifest or of an index.
+  // Which of them may be used is described at
+  // https://ectobase.dev/providers/disk-artifact/. It is empty if the reference
+  // has only a tag. The backend then looks the tag up once, when it imports.
   string digest = 2;
   // registry_auth is the registry's credentials; unset for an anonymous
   // pull. It is not part of the source's identity: it may differ between
@@ -631,18 +688,24 @@ message OCIImage {
 // protobuf-go (v1.36) does not redact String() or prototext itself, so Go
 // code must not log a RegistryAuth, or a request carrying one, as is.
 message RegistryAuth {
+  // username at the registry.
   string username = 1;
+  // password that belongs to it.
   string password = 2 [debug_redact = true];
+  // identity_token replaces username and password.
   string identity_token = 3 [debug_redact = true];
 }
 
 message AssessHostsRequest {
+  // hosts are the hosts in question.
   repeated ectobase.eri.core.v1alpha1.HostTarget hosts = 1;
-  // cell_uid is the UID of the ComputeCell whose hosts these are when the
-  // provider reads them from that cell itself; empty when central lists them.
-  // What a backend keeps of hosts it was asked about, it keeps apart per
-  // cell_uid: one caller's hosts never replace or stand for another's, and a
-  // cell's call (core.DelegationRef) is judged by that cell's hosts only.
+  // cell_uid is the UID of the ComputeCell that the hosts belong to, if the
+  // provider reads them from that cell itself. It is empty if central lists
+  // them.
+  //
+  // What a backend remembers of the hosts, it keeps apart for each cell_uid.
+  // The hosts of one caller never stand for those of another, and a call of a
+  // cell (core.DelegationRef) is judged by the hosts of that cell only.
   string cell_uid = 2;
 }
 message AssessHostsResponse {

@@ -9,57 +9,97 @@ description: "What an endpoint is, what it supports and whether it is ready"
 
 Package `ectobase.eri.identity.v1alpha1`, in [`identity.proto`](https://github.com/ectobase/ectobase/blob/main/eri/proto/ectobase/eri/identity/v1alpha1/identity.proto).
 
-Identity is served by every ERI endpoint.
+Identity says what an endpoint is, what it supports and whether it is ready. Every ERI endpoint serves it.
 
 ## GetInfo { #getinfo }
+
+GetInfo says what the endpoint is and what it supports.
 
 **Request:** `GetInfoRequest`{ #getinforequest }, without fields
 
 **Response:** `GetInfoResponse`{ #getinforesponse }
 
+GetInfoResponse describes the endpoint.
+
 `provider`{ #getinforesponse-provider } string
-:   `provider` names the implementation, e.g. `cloud-hypervisor.ectobase.dev`.
+:   `provider` names the implementation, such as `cloud-hypervisor.ectobase.dev`. For a NetworkPlugin it is the name of the plugin, as the NetworkPlugin object in central has it: a DNS name of at most 63 characters.
 
 `version`{ #getinforesponse-version } string
+:   `version` of the implementation, for people to read.
 
 `services`{ #getinforesponse-services } list of string
-:   `services` lists the fully-qualified ERI services served on this endpoint.
+:   `services` are the ERI services that this endpoint serves, by their full name, such as `ectobase.eri.machine.v1alpha1.MachineRuntime`.
 
 `capabilities`{ #getinforesponse-capabilities } map of string to string
-:   `capabilities` describe what the provider supports, whether or not it can provide it now ([`core.proto`](core.md): capability, readiness, authorization): an endpoint whose backend is unreachable lists the same ones. Keys outside the `eri.ectobase.dev/` prefix are provider-defined. The well-known keys are:
+:   `capabilities` are what the provider supports, whether or not it can provide it now: an endpoint whose backend cannot be reached lists the same ones. A key without the prefix `eri.ectobase.dev/` is the provider's own.
 
-    -   `eri.ectobase.dev/live-migration`: `true` when MachineRuntime supports PrepareMigration, Migrate, CancelMigration and Promote across hosts.
-    -   `eri.ectobase.dev/migration-durable-cancellation`: `true` when MachineRuntime implements migration attempts with durable cancellation ([`MachineRuntime.Migrate`](machine-runtime.md#migrate) and CancelMigration): a cancelled attempt's tombstone, and every attempt's terminal state, are persisted before they are answered and survive restarts. A host without it is not eligible for live migration.
-    -   `eri.ectobase.dev/migration-group`: an opaque key, e.g. a hash of the CPU vendor, model, features and hypervisor version. Two endpoints that report the same non-empty value promise that live migration between them is supported. Core never interprets it.
-    -   `eri.ectobase.dev/device-kinds`: a comma-separated list of the [`ectobase.eri.core.v1alpha1.DeviceKind`](core.md#devicekind) names the endpoint plumbs or consumes, e.g. `DEVICE_KIND_TAP,DEVICE_KIND_VHOST_USER`.
-    -   `eri.ectobase.dev/capacity`: on a NetworkPlugin, how many NICs it takes on its host, a non-negative integer (`int:` optional); absent or 0 means unlimited.
-    -   `eri.ectobase.dev/volume-drivers`: a comma-separated list of the [`VolumeConnection`](core.md#volumeconnection) drivers the endpoint publishes or consumes, e.g. `ceph-rbd,nvme-of`.
-    -   `eri.ectobase.dev/volume-sources`: a comma-separated list of the volume sources a VolumeRuntime imports in CreateVolume. `oci-disk`: an OCI disk artifact (core's `docs/oci-disk-artifact.md`), named by [`VolumeSource.oci`](volume-runtime.md#volumesource-oci). A source of a kind not listed is refused with reason `UNSUPPORTED`; a VolumeRuntime without the key imports none.
-    -   `eri.ectobase.dev/subject-fencing`: a duty of every NetworkRuntime: `true` says that its Fence cuts off a lost host, and needs no host to be named: after OK no attachment of the subject up to `up_to_epoch` has a way into the network any more, for good, on whatever host it is. Two things are excepted: a host that does not follow the backend keeps its last state until it is back (FenceResponse), and guests on the old holder's own host may reach it there until it is detached. It gets the hosts' addresses ([`core.HostTarget.addresses`](core.md#hosttarget-addresses)), to hold a Commit's binding against. With any other value, or no key, nobody uses the endpoint.
-    -   `eri.ectobase.dev/delegation`: a duty of every VolumeRuntime and NetworkRuntime: `true` says that it implements Delegate and every rule of [`core.Delegation`](core.md#delegation). A VolumeRuntime promises with it also that a fenced or released attachment is excluded as [`VolumeRuntime.Fence`](volume-runtime.md#fence) defines it, so a volume of it can carry a Machine's exclusion. With any other value, or no key, nobody uses the endpoint.
-    -   `eri.ectobase.dev/volume-writer-handoff`: on a VolumeRuntime, `true` when the VolumeRuntime, its VolumePlugins and [`MachineRuntime.Promote`](machine-runtime.md#promote) together implement the writer handoff of a live migration (at most one holder with effective write authority per volume at every instant, and a previous holder never regains it), at revisions that passed the provider's qualification. Any other value, or no key, is false: a volume of that VolumeRuntime is never live-migrated, whatever its VolumeClass allows.
-    -   `eri.ectobase.dev/safe-retry`: a comma-separated list of the endpoint's operations whose repeat may resolve an earlier call of the same identity left without an answer: a MachineRuntime's CreateMachine, UpdatePower, AttachInterface and AttachVolume, a NetworkPlugin's Attach, a VolumePlugin's Stage. Listing one promises two things. A repeat with the same identity (below) has the effect of one call, and an OK answer to it establishes that effect. And a delayed copy of an earlier call (still in a buffer, a queue, or a process that outlived its caller's deadline) that arrives after a later call released, superseded or cancelled what it would set up never recreates, mutates or supersedes that later state: the endpoint tombstones what was released, durably and before it answers the release, or orders the calls by their generation (the mechanism is the provider's). The identities: CreateMachine, the ref with the accepted spec (a repeat with other resources or ignition is `CONFLICT`; that a deleted id is never created again, and what the runtime keeps for it, is the rule of [`MachineRuntime.DeleteMachine`](machine-runtime.md#deletemachine), listed or not); UpdatePower, the ref, the power and the generation; AttachInterface and AttachVolume, the ref and the device's `attachment_id`; Attach and Stage, the `attachment_id`, the subject or volume, and the epoch (a released `attachment_id` is never attached or staged again). Core resolves an uncertain call by a repeat, or by a release of its identity, only for an operation listed here; any other stays uncertain until the runtime's inventory shows its effect or an operator resolves it. DeleteMachine resolves every call about its machine, listed or not.
+    Keys of a MachineRuntime:
 
-    On a NetworkPlugin, every other key is an attribute that network classes select by (CEL, `plugin.attributes[key]`): a qualified name (\[domain/\]name). Its value may carry a type prefix: `int:9000`, `bool:true`, `version:1.2.3` (semver 2.0.0); anything else is a string (at most 64 characters). A NetworkPlugin's provider is its plugin name, a DNS-1123 subdomain of at most 63 characters, and it must advertise `eri.ectobase.dev/device-kinds`.
+    -   `eri.ectobase.dev/live-migration`: `true` if it implements PrepareMigration, Migrate, CancelMigration and Promote between hosts. A host migrates live only if the next two are `true` as well.
+    -   `eri.ectobase.dev/migration-durable-cancellation`: `true` if what became of a migration attempt survives a restart ([`MachineRuntime.CancelMigration`](machine-runtime.md#cancelmigration)): a cancellation, and how an attempt ended, are stored before they are answered.
+    -   `eri.ectobase.dev/migration-paused-receive`: `true` if a guest that arrives stands still until it is promoted ([`MachineRuntime.Promote`](machine-runtime.md#promote)), and the runtime reports how far the reception is ([`Machine.receive`](machine-runtime.md#machine-receive)). A provider lists it only for versions of its hypervisor that it was tested with.
+    -   `eri.ectobase.dev/migration-group`: any text, for example a hash of the CPU model, its features and the version of the hypervisor. Two endpoints with the same text, which is not empty, promise that live migration between them works. ectobase only compares it.
+    -   `eri.ectobase.dev/exclusion-guarantee`: `true` if the runtime can guarantee that a fenced VM does not run. Its reports then say whether that guarantee holds (the condition FenceIntegrityHealthy), and nothing is placed on the host while it does not. Any other value, or none, means that it gives no guarantee.
+
+    Keys of a NetworkPlugin:
+
+    -   `eri.ectobase.dev/device-kinds`: the kinds of device that it makes, as names of [`core.DeviceKind`](core.md#devicekind) separated by commas, such as `DEVICE_KIND_TAP,DEVICE_KIND_VHOST_USER`. It is required. A MachineRuntime lists with the same key the kinds that it can give to a VM.
+    -   `eri.ectobase.dev/capacity`: how many interfaces it takes on its host, as a whole number (`int:` before it is allowed). If it is absent or 0, there is no limit.
+
+    Every other key of a NetworkPlugin is an attribute that a NetworkAttachmentClass can select by (`plugin.attributes[key]` in its CEL expression). The key is a qualified name (\[domain/\]name). The value can say its type: `int:9000`, `bool:true`, `version:1.2.3` (a semantic version). Anything else is a string of at most 64 characters.
+
+    Keys of a NetworkRuntime:
+
+    -   `eri.ectobase.dev/subject-fencing`: required, `true`. Its Fence cuts off a lost host without being told which one: after OK, no attachment of the interface up to that epoch has a way into the network any more, for good, on whatever host it is. Two exceptions are allowed. A host that has lost contact to the backend keeps its last state until it is back ([`NetworkRuntime.Fence`](network-runtime.md#fence)). And guests on the same host as the old attachment may reach it there until it is detached.
+    -   `eri.ectobase.dev/delegation`: required, `true`. It implements Delegate and every rule of [`core.Delegation`](core.md#delegation).
+
+    Keys of a VolumeRuntime:
+
+    -   `eri.ectobase.dev/delegation`: required, `true`, as for a NetworkRuntime. It also promises that a fenced or released attachment is excluded as [`VolumeRuntime.Fence`](volume-runtime.md#fence) defines it.
+    -   `eri.ectobase.dev/volume-writer-handoff`: `true` if a volume can pass from one host to another while the VM runs. The VolumeRuntime, its VolumePlugins and [`MachineRuntime.Promote`](machine-runtime.md#promote) together then make sure that at most one holder of a volume can write at any moment, and that an earlier one never can again. The provider has to have tested exactly these versions together. Any other value, or none, means that no VM with such a volume migrates live, whatever the VolumeClass allows.
+    -   `eri.ectobase.dev/volume-sources`: what CreateVolume can fill a volume from, separated by commas. `oci-disk` is a disk image in an OCI registry ([`VolumeSource.oci`](volume-runtime.md#volumesource-oci)), in the format at <https://ectobase.dev/providers/disk-artifact/>. A source of a kind that is not listed is refused with `UNSUPPORTED`.
+    -   `eri.ectobase.dev/volume-drivers`: the drivers of the connections that it returns ([`VolumeConnection.driver`](core.md#volumeconnection-driver)), separated by commas, such as `ceph-rbd,nvme-of`. A VolumePlugin lists with the same key the drivers that it understands.
+
+    A key of every endpoint on a host:
+
+    -   `eri.ectobase.dev/safe-retry`: the calls that can safely be repeated if no answer came, separated by commas. Possible are CreateMachine, UpdatePower, AttachInterface and AttachVolume of a MachineRuntime, Attach of a NetworkPlugin and Stage of a VolumePlugin.
+
+    To list a call there is a promise of two things. First, a repeat has the effect of one call, and its OK says that the effect is there. Second, a late copy of an earlier call changes nothing that came after it. Such a copy may still be in a buffer, or in a process that outlived the caller's deadline. If a later call has released, replaced or cancelled what it would set up, it stays without effect. How the endpoint makes sure of that is its own matter: it may store durably what was released, before it answers the release, or order the calls by their generation.
+
+    What counts as a repeat depends on the call:
+
+    -   CreateMachine: the same ref and spec. Other resources or another ignition are a `CONFLICT`.
+    -   UpdatePower: the same ref, power and generation.
+    -   AttachInterface and AttachVolume: the same ref and the same `attachment_id` of the device.
+    -   Attach and Stage: the same `attachment_id`, epoch, and interface or volume. An `attachment_id` that was released is never attached or staged again.
+
+    ectobase resolves a call without an answer by a repeat or a release only if it is listed. Any other stays unresolved until the inventory of the runtime shows its effect, or an operator says what became of it. DeleteMachine resolves every call about its machine, listed or not.
 
 `contract_version`{ #getinforesponse-contract_version } string
-:   `contract_version` is the ERI contract version the endpoint implements: `v1alpha1`.
+:   `contract_version` is the version of the ERI that the endpoint implements: `v1alpha1`.
 
 `instance_id`{ #getinforesponse-instance_id } string
-:   `instance_id` names this process of the endpoint ([`core.proto`](core.md), identity lifetimes): random at every start, constant until the process ends. Empty means that the endpoint does not report one. It serves to notice a restart: what a caller learned from an earlier process's `GetInfo` is read again. A restart changes nothing else: no attachment, binding or authorization is keyed on an `instance_id` or compared with one, and what the previous process served stays valid.
+:   `instance_id` names this process of the endpoint. It is random at every start and stays the same until the process ends. Empty means that the endpoint does not report one.
+
+    A caller notices a restart by it, and then reads `GetInfo` again. A restart changes nothing else: what the process before served stays valid.
 
 ## Probe { #probe }
+
+Probe says whether the endpoint is ready now. ectobase calls it again and again.
 
 **Request:** `ProbeRequest`{ #proberequest }, without fields
 
 **Response:** `ProbeResponse`{ #proberesponse }
 
-ProbeResponse is the endpoint's readiness now. A Probe that is not ready says nothing of what the endpoint supports: its capabilities stand.
+ProbeResponse is whether the endpoint is ready now. It says nothing about what the endpoint supports: the capabilities stay what they are.
 
 `ready`{ #proberesponse-ready } bool
+:   The endpoint can serve calls.
 
 `instance_id`{ #proberesponse-instance_id } string
-:   `instance_id` is [`GetInfoResponse.instance_id`](#getinforesponse-instance_id) of the process that answers, so that a caller holding a `GetInfo` answer sees a restart in its probe.
+:   `instance_id` is that of the process that answers ([`GetInfoResponse.instance_id`](#getinforesponse-instance_id)), so that a caller notices a restart.
 
 `trust_number`{ #proberesponse-trust_number } int64
-:   `trust_number` is the number of the bundle of CAs by which the live migrations that a MachineRuntime starts from now on check the other host. The cell keeps it with the CAs, and it rises with every change of them. The runtime reads the number before the CAs, so that it never names a bundle newer than the one it uses. 0: it has none, or needs none. A host whose runtime supports live migration and is behind its cell takes nothing new.
+:   `trust_number` is, of a MachineRuntime, the number of the set of CAs by which it checks the other host of a live migration from now on. The cell gives the number together with the CAs, and it rises with every change of them. 0 means that it has none, or needs none.
+
+    The runtime reads the number before the CAs, so that it never names a newer set than the one it uses. A host that can migrate live and is behind its cell gets nothing new.

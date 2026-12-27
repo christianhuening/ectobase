@@ -7,8 +7,10 @@ package ectobase.eri.networkruntime.v1alpha1;
 
 import "ectobase/eri/core/v1alpha1/core.proto";
 
-// NetworkRuntime makes network attachments reachable at the provider's
-// backend. Backend tier: fencing happens here, never on a host.
+// NetworkRuntime connects the interfaces of machines to a network at the
+// provider's backend, and fences there. Its subject is one interface of a
+// Machine (core.NetworkSubject), its epochs are those of the Machine, and its
+// holders are attachments.
 service NetworkRuntime {
   // Delegate gives a cell a range of the subject's epochs (core.Delegation).
   // Central alone calls it, before it hands the cell the grant, and it is
@@ -32,7 +34,12 @@ service NetworkRuntime {
   // attachment again with the same bytes only. IN_USE while a holder at a
   // lower epoch is neither released nor fenced (core.Delegation).
   rpc Commit(CommitRequest) returns (CommitResponse);
+  // Withdraw releases an attachment for good, and takes the interface out of
+  // the network. It succeeds also for one that is superseded, fenced or
+  // unknown.
   rpc Withdraw(WithdrawRequest) returns (WithdrawResponse);
+  // Promote makes a GRANT_MODE_MIGRATION_TARGET the active holder: the traffic
+  // of the interface goes to its host from then on.
   rpc Promote(PromoteRequest) returns (PromoteResponse);
   // Fence cuts off every attachment of a subject up to an epoch, for good: the
   // backend withdraws them (FenceResponse says what OK means at the hosts). OK
@@ -40,15 +47,17 @@ service NetworkRuntime {
   // host it is, also if that is lost. No host is named for that. Every provider
   // declares it (eri.ectobase.dev/subject-fencing, identity.proto).
   rpc Fence(FenceRequest) returns (FenceResponse);
-  // AssessHosts reports the provider's readiness and fence integrity for
-  // each host incarnation (core.HostReadiness; added for provider
-  // readiness, additive). Unimplemented leaves every report unassessed,
-  // which blocks every placement needing the provider.
+  // AssessHosts says for each host whether the provider can serve it now, and
+  // whether it can keep it out once it is fenced (core.HostReadiness). As long
+  // as it is Unimplemented, nothing that needs the provider is placed on any
+  // host.
   rpc AssessHosts(AssessHostsRequest) returns (AssessHostsResponse);
 }
 
 message DelegateRequest {
+  // subject is the interface.
   ectobase.eri.core.v1alpha1.NetworkSubject subject = 1;
+  // delegation is the range, in epochs of the Machine.
   ectobase.eri.core.v1alpha1.Delegation delegation = 2;
 }
 message DelegateResponse {}
@@ -57,19 +66,23 @@ message CommitRequest {
   // 6 and 7 were node and mac: binding holds what the provider needs.
   reserved 6, 7;
   reserved "node", "mac";
+  // attachment_id names the attachment.
   string attachment_id = 1;
+  // subject is the interface.
   ectobase.eri.core.v1alpha1.NetworkSubject subject = 2;
+  // epoch is the Machine's epoch.
   int64 epoch = 3;
+  // mode is how the attachment holds the interface.
   ectobase.eri.core.v1alpha1.GrantMode mode = 4;
   // context is what the provider prepared for the subject: the one the
   // delegation was given with (core.Delegation).
   bytes context = 5;
-  // binding is NetworkPlugin.AttachResponse.binding, unchanged; empty when
-  // Attach answered none. Commit follows the host-side Attach.
+  // binding is AttachResponse.binding of the NetworkPlugin, unchanged. It is
+  // empty if Attach returned none. Commit always follows the Attach on the
+  // host.
   bytes binding = 8;
-  // host is the host incarnation the attachment is bound to
-  // (status.hostBinding of the grant), never as the host states it. A provider
-  // may check binding against it.
+  // host is the host that the attachment is bound to, as the cell has it on
+  // record. A provider may compare binding with it.
   ectobase.eri.core.v1alpha1.HostIncarnation host = 9;
   // delegation is required: only a cell holds a subject (core.Delegation).
   ectobase.eri.core.v1alpha1.DelegationRef delegation = 10;
@@ -77,8 +90,11 @@ message CommitRequest {
 message CommitResponse {}
 
 message WithdrawRequest {
+  // attachment_id names the attachment.
   string attachment_id = 1;
+  // subject is the interface.
   ectobase.eri.core.v1alpha1.NetworkSubject subject = 2;
+  // epoch is the Machine's epoch.
   int64 epoch = 3;
   // delegation is set on a cell's call only (core.Delegation).
   ectobase.eri.core.v1alpha1.DelegationRef delegation = 4;
@@ -93,8 +109,11 @@ message WithdrawRequest {
 message WithdrawResponse {}
 
 message PromoteRequest {
+  // attachment_id names the attachment.
   string attachment_id = 1;
+  // subject is the interface.
   ectobase.eri.core.v1alpha1.NetworkSubject subject = 2;
+  // epoch is the Machine's epoch.
   int64 epoch = 3;
   // delegation is required: only a cell holds a subject (core.Delegation).
   ectobase.eri.core.v1alpha1.DelegationRef delegation = 4;
@@ -106,8 +125,12 @@ message FenceRequest {
   // lost_hosts and cell_lost: a Fence is about its subject alone.
   reserved 4, 7, 8;
   reserved "host_addresses", "lost_hosts", "cell_lost";
+  // subject is the interface.
   ectobase.eri.core.v1alpha1.NetworkSubject subject = 1;
+  // up_to_epoch is the last epoch of the Machine that is cut off.
   int64 up_to_epoch = 2;
+  // reason is that of the Fence (HostLost, CellLost, Manual or ReleaseUnsure),
+  // for people to read.
   string reason = 3;
   // delegation is set on a cell's call only (core.Delegation).
   ectobase.eri.core.v1alpha1.DelegationRef delegation = 5;
@@ -115,11 +138,13 @@ message FenceRequest {
   // only there. With delegation set too: InvalidArgument.
   ectobase.eri.core.v1alpha1.EndedDelegation ends_delegation = 6;
 }
-// A Fence that is not durable, or that the backend has not put into effect at its own
-// authority, fails the call. OK does not say that every host has applied it: a host that
-// follows the backend drops the fenced attachments' traffic as soon as it has, and one
-// that is cut off from the backend keeps its last state until it is back. A provider
-// documents this.
+// FenceResponse says that the Fence is stored durably, and in effect at the
+// backend. If it is not, the call fails.
+//
+// It does not say that every host has applied it. A host that follows the
+// backend drops the traffic of the fenced attachments as soon as it hears of
+// the Fence. One that has lost contact to the backend keeps its last state
+// until it is back. A provider has to document this.
 message FenceResponse {
   // 1 was host_not_cut_off: it said why lost_hosts missed the host.
   reserved 1;
@@ -127,12 +152,15 @@ message FenceResponse {
 }
 
 message AssessHostsRequest {
+  // hosts are the hosts in question.
   repeated ectobase.eri.core.v1alpha1.HostTarget hosts = 1;
-  // cell_uid is the UID of the ComputeCell whose hosts these are when the
-  // provider reads them from that cell itself; empty when central lists them.
-  // What a backend keeps of hosts it was asked about, it keeps apart per
-  // cell_uid: one caller's hosts never replace or stand for another's, and a
-  // cell's call (core.DelegationRef) is judged by that cell's hosts only.
+  // cell_uid is the UID of the ComputeCell that the hosts belong to, if the
+  // provider reads them from that cell itself. It is empty if central lists
+  // them.
+  //
+  // What a backend remembers of the hosts, it keeps apart for each cell_uid.
+  // The hosts of one caller never stand for those of another, and a call of a
+  // cell (core.DelegationRef) is judged by the hosts of that cell only.
   string cell_uid = 2;
 }
 message AssessHostsResponse {

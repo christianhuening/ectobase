@@ -42,8 +42,8 @@ const (
 //
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 //
-// MachineRuntime runs VMs on a host. It receives concrete devices and never
-// interprets another provider's context. Node tier: it never fences.
+// MachineRuntime runs VMs on a host. It gets the devices for their volumes and
+// interfaces ready made, from the plugins of other providers. It never fences.
 //
 // Requests outlive processes. MACHINE_STATE_STOPPED, MACHINE_STATE_TERMINATED
 // and an OK of DeleteMachine say that no task of the VMM is left on the host.
@@ -65,11 +65,13 @@ const (
 // as given, so a caller must not log or persist a Machine as is either.
 // protobuf-go (v1.36) does not redact String() itself.
 type MachineRuntimeClient interface {
-	// CreateMachine creates a machine, or returns the one it created before
-	// under the same id. A host that cannot fit a new machine now (a full
-	// scratch filesystem, memory it cannot reserve) answers RESOURCE_EXHAUSTED
-	// with reason INSUFFICIENT_CAPACITY and creates and acquires nothing; its
-	// manager then places the machine on another host (ERI spec §7).
+	// CreateMachine creates a machine, or returns the one that it created before
+	// under the same id.
+	//
+	// A host that has no room for a new machine now (a full disk, memory that it
+	// cannot reserve) answers RESOURCE_EXHAUSTED with reason
+	// INSUFFICIENT_CAPACITY, and creates and keeps nothing. The machine is then
+	// placed on another host.
 	CreateMachine(ctx context.Context, in *CreateMachineRequest, opts ...grpc.CallOption) (*CreateMachineResponse, error)
 	// DeleteMachine ends a machine for good. Once it was answered, OK or NotFound,
 	// no CreateMachine or PrepareMigration of that id makes a machine, however late
@@ -83,33 +85,42 @@ type MachineRuntimeClient interface {
 	// matter (a record, a unit): it is removed durably before the answer, so that
 	// neither a restart nor a reboot brings the machine back.
 	DeleteMachine(ctx context.Context, in *DeleteMachineRequest, opts ...grpc.CallOption) (*DeleteMachineResponse, error)
+	// GetMachine returns a machine as the host sees it now. One that the runtime
+	// does not have is NotFound.
 	GetMachine(ctx context.Context, in *GetMachineRequest, opts ...grpc.CallOption) (*GetMachineResponse, error)
+	// ListMachines returns every machine of the host, also one that ectobase does
+	// not know. ectobase compares the list with its own records.
 	ListMachines(ctx context.Context, in *ListMachinesRequest, opts ...grpc.CallOption) (*ListMachinesResponse, error)
+	// UpdatePower turns a machine on or off. It is idempotent.
 	UpdatePower(ctx context.Context, in *UpdatePowerRequest, opts ...grpc.CallOption) (*UpdatePowerResponse, error)
-	// AttachInterface hot-plugs an interface. A host that cannot fit the
-	// device now answers RESOURCE_EXHAUSTED with reason INSUFFICIENT_CAPACITY
-	// and attaches nothing; its manager reports it and retries.
+	// AttachInterface adds an interface to a machine, also while it runs. A host
+	// that has no room for the device now answers RESOURCE_EXHAUSTED with reason
+	// INSUFFICIENT_CAPACITY and attaches nothing. ectobase reports that and tries
+	// again.
 	AttachInterface(ctx context.Context, in *AttachInterfaceRequest, opts ...grpc.CallOption) (*AttachInterfaceResponse, error)
-	// DetachInterface unplugs an interface. It is idempotent: an interface
-	// the machine does not have is no error. A running guest releases the
-	// device asynchronously (a hot-unplug completes when the guest ejects
-	// it): until it has, DetachInterface may answer UNAVAILABLE, and the
-	// interface must stay in GetMachine. The caller retries, and must not
-	// release what backs the device (e.g. its NetworkPlugin attachment) before
-	// an OK (ERI spec §7).
+	// DetachInterface takes an interface away. It is idempotent: an interface
+	// that the machine does not have is no error.
+	//
+	// A guest that runs lets go of the device only after a while. Until it has,
+	// DetachInterface may answer UNAVAILABLE, and the interface has to stay in
+	// GetMachine. The caller tries again. It must not release what the device is
+	// made of, such as its attachment at the NetworkPlugin, before an OK.
 	DetachInterface(ctx context.Context, in *DetachInterfaceRequest, opts ...grpc.CallOption) (*DetachInterfaceResponse, error)
-	// AttachVolume hot-plugs a volume. A host that cannot fit the device now
-	// answers RESOURCE_EXHAUSTED with reason INSUFFICIENT_CAPACITY and
-	// attaches nothing; its manager reports it and retries.
+	// AttachVolume adds a volume to a machine, also while it runs. A host that
+	// has no room for the device now answers RESOURCE_EXHAUSTED with reason
+	// INSUFFICIENT_CAPACITY and attaches nothing. ectobase reports that and tries
+	// again.
 	AttachVolume(ctx context.Context, in *AttachVolumeRequest, opts ...grpc.CallOption) (*AttachVolumeResponse, error)
-	// DetachVolume unplugs a volume. It is idempotent: a volume the machine
-	// does not have is no error. A running guest releases the device
-	// asynchronously (a hot-unplug completes when the guest ejects it):
-	// until it has, DetachVolume may answer UNAVAILABLE, and the volume must
-	// stay in GetMachine. The caller retries, and must not unstage the
-	// volume (VolumePlugin) before an OK (ERI spec §7). An OK says that the
-	// machine does not use the device any more, not that every request to it
-	// ended.
+	// DetachVolume takes a volume away. It is idempotent: a volume that the
+	// machine does not have is no error.
+	//
+	// A guest that runs lets go of the device only after a while. Until it has,
+	// DetachVolume may answer UNAVAILABLE, and the volume has to stay in
+	// GetMachine. The caller tries again. It must not unstage the volume
+	// (VolumePlugin) before an OK.
+	//
+	// OK says that the machine no longer uses the device, not that every request
+	// to it has ended.
 	DetachVolume(ctx context.Context, in *DetachVolumeRequest, opts ...grpc.CallOption) (*DetachVolumeResponse, error)
 	// PrepareMigration readies a MIGRATION_TARGET machine to receive the
 	// attempt attempt_id and returns its endpoint. A provider advertising
@@ -352,8 +363,8 @@ type MachineRuntime_ExecClient = grpc.BidiStreamingClient[ExecRequest, ExecRespo
 // All implementations must embed UnimplementedMachineRuntimeServer
 // for forward compatibility.
 //
-// MachineRuntime runs VMs on a host. It receives concrete devices and never
-// interprets another provider's context. Node tier: it never fences.
+// MachineRuntime runs VMs on a host. It gets the devices for their volumes and
+// interfaces ready made, from the plugins of other providers. It never fences.
 //
 // Requests outlive processes. MACHINE_STATE_STOPPED, MACHINE_STATE_TERMINATED
 // and an OK of DeleteMachine say that no task of the VMM is left on the host.
@@ -375,11 +386,13 @@ type MachineRuntime_ExecClient = grpc.BidiStreamingClient[ExecRequest, ExecRespo
 // as given, so a caller must not log or persist a Machine as is either.
 // protobuf-go (v1.36) does not redact String() itself.
 type MachineRuntimeServer interface {
-	// CreateMachine creates a machine, or returns the one it created before
-	// under the same id. A host that cannot fit a new machine now (a full
-	// scratch filesystem, memory it cannot reserve) answers RESOURCE_EXHAUSTED
-	// with reason INSUFFICIENT_CAPACITY and creates and acquires nothing; its
-	// manager then places the machine on another host (ERI spec §7).
+	// CreateMachine creates a machine, or returns the one that it created before
+	// under the same id.
+	//
+	// A host that has no room for a new machine now (a full disk, memory that it
+	// cannot reserve) answers RESOURCE_EXHAUSTED with reason
+	// INSUFFICIENT_CAPACITY, and creates and keeps nothing. The machine is then
+	// placed on another host.
 	CreateMachine(context.Context, *CreateMachineRequest) (*CreateMachineResponse, error)
 	// DeleteMachine ends a machine for good. Once it was answered, OK or NotFound,
 	// no CreateMachine or PrepareMigration of that id makes a machine, however late
@@ -393,33 +406,42 @@ type MachineRuntimeServer interface {
 	// matter (a record, a unit): it is removed durably before the answer, so that
 	// neither a restart nor a reboot brings the machine back.
 	DeleteMachine(context.Context, *DeleteMachineRequest) (*DeleteMachineResponse, error)
+	// GetMachine returns a machine as the host sees it now. One that the runtime
+	// does not have is NotFound.
 	GetMachine(context.Context, *GetMachineRequest) (*GetMachineResponse, error)
+	// ListMachines returns every machine of the host, also one that ectobase does
+	// not know. ectobase compares the list with its own records.
 	ListMachines(context.Context, *ListMachinesRequest) (*ListMachinesResponse, error)
+	// UpdatePower turns a machine on or off. It is idempotent.
 	UpdatePower(context.Context, *UpdatePowerRequest) (*UpdatePowerResponse, error)
-	// AttachInterface hot-plugs an interface. A host that cannot fit the
-	// device now answers RESOURCE_EXHAUSTED with reason INSUFFICIENT_CAPACITY
-	// and attaches nothing; its manager reports it and retries.
+	// AttachInterface adds an interface to a machine, also while it runs. A host
+	// that has no room for the device now answers RESOURCE_EXHAUSTED with reason
+	// INSUFFICIENT_CAPACITY and attaches nothing. ectobase reports that and tries
+	// again.
 	AttachInterface(context.Context, *AttachInterfaceRequest) (*AttachInterfaceResponse, error)
-	// DetachInterface unplugs an interface. It is idempotent: an interface
-	// the machine does not have is no error. A running guest releases the
-	// device asynchronously (a hot-unplug completes when the guest ejects
-	// it): until it has, DetachInterface may answer UNAVAILABLE, and the
-	// interface must stay in GetMachine. The caller retries, and must not
-	// release what backs the device (e.g. its NetworkPlugin attachment) before
-	// an OK (ERI spec §7).
+	// DetachInterface takes an interface away. It is idempotent: an interface
+	// that the machine does not have is no error.
+	//
+	// A guest that runs lets go of the device only after a while. Until it has,
+	// DetachInterface may answer UNAVAILABLE, and the interface has to stay in
+	// GetMachine. The caller tries again. It must not release what the device is
+	// made of, such as its attachment at the NetworkPlugin, before an OK.
 	DetachInterface(context.Context, *DetachInterfaceRequest) (*DetachInterfaceResponse, error)
-	// AttachVolume hot-plugs a volume. A host that cannot fit the device now
-	// answers RESOURCE_EXHAUSTED with reason INSUFFICIENT_CAPACITY and
-	// attaches nothing; its manager reports it and retries.
+	// AttachVolume adds a volume to a machine, also while it runs. A host that
+	// has no room for the device now answers RESOURCE_EXHAUSTED with reason
+	// INSUFFICIENT_CAPACITY and attaches nothing. ectobase reports that and tries
+	// again.
 	AttachVolume(context.Context, *AttachVolumeRequest) (*AttachVolumeResponse, error)
-	// DetachVolume unplugs a volume. It is idempotent: a volume the machine
-	// does not have is no error. A running guest releases the device
-	// asynchronously (a hot-unplug completes when the guest ejects it):
-	// until it has, DetachVolume may answer UNAVAILABLE, and the volume must
-	// stay in GetMachine. The caller retries, and must not unstage the
-	// volume (VolumePlugin) before an OK (ERI spec §7). An OK says that the
-	// machine does not use the device any more, not that every request to it
-	// ended.
+	// DetachVolume takes a volume away. It is idempotent: a volume that the
+	// machine does not have is no error.
+	//
+	// A guest that runs lets go of the device only after a while. Until it has,
+	// DetachVolume may answer UNAVAILABLE, and the volume has to stay in
+	// GetMachine. The caller tries again. It must not unstage the volume
+	// (VolumePlugin) before an OK.
+	//
+	// OK says that the machine no longer uses the device, not that every request
+	// to it has ended.
 	DetachVolume(context.Context, *DetachVolumeRequest) (*DetachVolumeResponse, error)
 	// PrepareMigration readies a MIGRATION_TARGET machine to receive the
 	// attempt attempt_id and returns its endpoint. A provider advertising

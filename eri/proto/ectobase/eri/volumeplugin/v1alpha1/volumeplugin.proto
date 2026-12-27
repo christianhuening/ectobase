@@ -7,10 +7,9 @@ package ectobase.eri.volumeplugin.v1alpha1;
 
 import "ectobase/eri/core/v1alpha1/core.proto";
 
-// VolumePlugin stages a published volume on a host. Node tier: it never fences.
-// Its subject is the volume_id, its epochs are volume epochs (a per-volume
-// monotonic counter allocated by central, ERI spec §7.2), and its holders are
-// attachment ids.
+// VolumePlugin makes a published volume a device of a host. It never fences.
+// Its subject is the volume (volume_id), its epochs are those of the volume,
+// and its holders are attachments.
 //
 // Credentials. A StageRequest's connection.credential is secret (it is
 // debug_redact). A VolumePlugin uses it to open the volume, and keeps it only
@@ -98,47 +97,60 @@ message StageRequest {
   // host alike, so a backend may tie connection.credential to it (e.g. a
   // per-attachment user).
   string attachment_id = 1;
+  // volume_id is the UID of the Volume.
   string volume_id = 2;
-  // epoch is the volume epoch (ERI spec §7.2).
+  // epoch is the volume's epoch of the attachment.
   int64 epoch = 3;
+  // mode is how the attachment holds the volume. A GRANT_MODE_MIGRATION_TARGET
+  // writes nothing until Promote.
   ectobase.eri.core.v1alpha1.GrantMode mode = 4;
+  // connection is what VolumeRuntime.Publish returned, with the credential of
+  // AuthorizeHost.
   ectobase.eri.core.v1alpha1.VolumeConnection connection = 5;
-  // encryption, when set, asks the node plugin to decrypt (via KMS).
+  // encryption asks the plugin to decrypt the volume. It is a draft, and
+  // ectobase never sets it.
   ectobase.eri.core.v1alpha1.AtRestKey encryption = 6;
+  // read_only: the guest only reads the volume.
   bool read_only = 7;
-  // host is the incarnation the request is made on (core.HostIncarnation:
-  // host-scoped enforcement).
+  // host is the host that the request is made on (core.HostIncarnation).
   ectobase.eri.core.v1alpha1.HostIncarnation host = 8;
 }
 message StageResponse {
+  // device is what the machine gets.
   ectobase.eri.core.v1alpha1.VolumeDevice device = 1;
   // decrypted reports whether the device is already decrypted.
   bool decrypted = 2;
 }
 
 message PromoteRequest {
+  // attachment_id names the attachment.
   string attachment_id = 1;
+  // volume_id is the UID of the Volume.
   string volume_id = 2;
-  // epoch is the volume epoch (ERI spec §7.2).
+  // epoch is the volume's epoch of the attachment.
   int64 epoch = 3;
-  // host is the incarnation the request is made on (core.HostIncarnation:
-  // host-scoped enforcement).
+  // host is the host that the request is made on (core.HostIncarnation).
   ectobase.eri.core.v1alpha1.HostIncarnation host = 4;
 }
 message PromoteResponse {}
 
 message UnstageRequest {
+  // attachment_id names the attachment.
   string attachment_id = 1;
+  // volume_id is the UID of the Volume.
   string volume_id = 2;
-  // epoch is the volume epoch (ERI spec §7.2).
+  // epoch is the volume's epoch of the attachment.
   int64 epoch = 3;
-  // host and binding_revision are the binding the attachment was to be staged
-  // under (VolumeRuntime.AuthorizeHost). They are only named in the statement:
-  // an Unstage is never refused for them, and without them answers none.
+  // host is the host that the attachment is bound to. host and binding_revision
+  // are only named in the statement: an Unstage is never refused for them.
+  // Without them it returns no statement.
   ectobase.eri.core.v1alpha1.HostIncarnation host = 4;
+  // binding_revision is the revision of that binding
+  // (VolumeRuntime.AuthorizeHost).
   int64 binding_revision = 5;
 }
 message UnstageResponse {
-  // statement is unset if the plugin's backend needs none.
+  // statement is the host's signed word that it let go. It is not set if the
+  // plugin's backend needs none.
   ectobase.eri.core.v1alpha1.SignedStatement statement = 1;
 }

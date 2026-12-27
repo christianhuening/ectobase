@@ -9,7 +9,7 @@ description: "Manages volumes on a storage backend, and fences there"
 
 Package `ectobase.eri.volumeruntime.v1alpha1`, in [`volumeruntime.proto`](https://github.com/ectobase/ectobase/blob/main/eri/proto/ectobase/eri/volumeruntime/v1alpha1/volumeruntime.proto).
 
-VolumeRuntime manages volumes on a storage backend. Backend tier: fencing happens here, never on a host. Its subject is the `volume_id`, its epochs are volume epochs (a per-volume monotonic counter allocated by central), and its holders are attachment ids.
+VolumeRuntime manages volumes on a storage backend, and fences there. Its subject is the volume (`volume_id`), its epochs are those of the volume, and its holders are attachments.
 
 ## CreateVolume { #createvolume }
 
@@ -17,7 +17,11 @@ CreateVolume is asynchronous and idempotent. The first call creates the volume a
 
 **Identity.** A volume's size identity is the `size_bytes` of its first CreateVolume, not its current size: a volume grown by `ExpandVolume` still matches a repeated CreateVolume with its first `size_bytes`. A source's identity is its reference and digest: `registry_auth` may differ between calls, as credentials rotate. Another size or source for an existing `volume_id` is `CONFLICT`, and so is adding a source to a volume created without one, or dropping it.
 
-**Sources.** A backend that does not advertise the source's kind in the Identity capability `eri.ectobase.dev/volume-sources` refuses the source with reason `UNSUPPORTED` (`FailedPrecondition`). A backend from before sources were added does not know the field and silently creates an empty volume, so a caller sends a source only to a backend that advertises its kind. A source larger than `size_bytes` is `InvalidArgument` with reason `SOURCE_TOO_LARGE`, or, found out during the import, `VOLUME_STATE_FAILED` with that reason. A source that is not an acceptable disk artifact, i.e. malformed, unsafe (e.g. a disk that references files outside itself), or inconsistent with its annotations, is `VOLUME_STATE_FAILED` with reason `SOURCE_INVALID` and a message saying what is wrong with it. A source that cannot be pulled, or that the backend cannot read at all, is `VOLUME_STATE_FAILED` with a message and no reason: a pull failure, not `SOURCE_INVALID`. Either way the call succeeded. A `FAILED` volume stays `FAILED`, with the same reason, on every repeated CreateVolume, until `DeleteVolume`.
+**Sources.** A backend that does not advertise the source's kind in the Identity capability `eri.ectobase.dev/volume-sources` refuses the source with reason `UNSUPPORTED` (`FailedPrecondition`). A backend from before sources were added does not know the field and silently creates an empty volume, so a caller sends a source only to a backend that advertises its kind.
+
+A source larger than `size_bytes` is `InvalidArgument` with reason `SOURCE_TOO_LARGE`, or, found out during the import, `VOLUME_STATE_FAILED` with that reason. A source that is not an acceptable disk artifact, i.e. malformed, unsafe (e.g. a disk that references files outside itself), or inconsistent with its annotations, is `VOLUME_STATE_FAILED` with reason `SOURCE_INVALID` and a message saying what is wrong with it. A source that cannot be pulled, or that the backend cannot read at all, is `VOLUME_STATE_FAILED` with a message and no reason: a pull failure, not `SOURCE_INVALID`.
+
+**Either way the call succeeded.** A `FAILED` volume stays `FAILED`, with the same reason, on every repeated CreateVolume, until `DeleteVolume`.
 
 **Progress.** An import never stays `PROVISIONING` forever without progress: it ends `READY` or `FAILED`. An import interrupted, e.g. by a backend restart, is resumed or restarted by a later CreateVolume, with that call's `registry_auth`: a backend needs credentials only during the call that carries them, and need not keep them.
 
@@ -25,10 +29,19 @@ CreateVolume is asynchronous and idempotent. The first call creates the volume a
 
 **Request:** `CreateVolumeRequest`{ #createvolumerequest }
 
-`volume_id`{ #createvolumerequest-volume_id } string<br>
-`size_bytes`{ #createvolumerequest-size_bytes } int64<br>
-`parameters`{ #createvolumerequest-parameters } map of string to string<br>
+CreateVolumeRequest says which volume to create.
+
+`volume_id`{ #createvolumerequest-volume_id } string
+:   `volume_id` is the UID of the Volume. The backend finds the volume by it from then on.
+
+`size_bytes`{ #createvolumerequest-size_bytes } int64
+:   `size_bytes` is the size that it should have.
+
+`parameters`{ #createvolumerequest-parameters } map of string to string
+:   `parameters` are those of the VolumeClass, unchanged.
+
 `encryption`{ #createvolumerequest-encryption } [AtRestKey](core.md#atrestkey)
+:   `encryption` is for encrypted volumes, which are a draft. ectobase never sets it.
 
 `source`{ #createvolumerequest-source } [VolumeSource](#volumesource)
 :   `source`, when set, populates the volume. A backend advertises the kinds it imports in the Identity capability `eri.ectobase.dev/volume-sources`.
@@ -36,6 +49,7 @@ CreateVolume is asynchronous and idempotent. The first call creates the volume a
 **Response:** `CreateVolumeResponse`{ #createvolumeresponse }
 
 `volume`{ #createvolumeresponse-volume } [VolumeInfo](#volumeinfo)
+:   `volume` is the volume as it is now.
 
 ## ExpandVolume { #expandvolume }
 
@@ -43,12 +57,16 @@ ExpandVolume grows a volume. A `VOLUME_STATE_PROVISIONING` volume is refused wit
 
 **Request:** `ExpandVolumeRequest`{ #expandvolumerequest }
 
-`volume_id`{ #expandvolumerequest-volume_id } string<br>
+`volume_id`{ #expandvolumerequest-volume_id } string
+:   `volume_id` is the UID of the Volume.
+
 `size_bytes`{ #expandvolumerequest-size_bytes } int64
+:   `size_bytes` is the new size.
 
 **Response:** `ExpandVolumeResponse`{ #expandvolumeresponse }
 
 `volume`{ #expandvolumeresponse-volume } [VolumeInfo](#volumeinfo)
+:   `volume` is the volume as it is now.
 
 ## DeleteVolume { #deletevolume }
 
@@ -59,6 +77,7 @@ What `STANDS` of a Fence of the volume (Unfence) goes with the volume, and holds
 **Request:** `DeleteVolumeRequest`{ #deletevolumerequest }
 
 `volume_id`{ #deletevolumerequest-volume_id } string
+:   `volume_id` is the UID of the Volume.
 
 **Response:** `DeleteVolumeResponse`{ #deletevolumeresponse }, without fields
 
@@ -76,9 +95,10 @@ Without an active delegation nobody holds it, as the end of one ends its holders
 **Request:** `DelegateRequest`{ #delegaterequest }
 
 `volume_id`{ #delegaterequest-volume_id } string
+:   `volume_id` is the UID of the Volume.
 
 `delegation`{ #delegaterequest-delegation } [Delegation](core.md#delegation)
-:   `delegation` is in volume epochs.
+:   `delegation` is the range, in epochs of the volume.
 
 **Response:** `DelegateResponse`{ #delegateresponse }, without fields
 
@@ -88,14 +108,20 @@ Publish makes an attachment a holder of the volume and returns its per-attachmen
 
 **Request:** `PublishRequest`{ #publishrequest }
 
-`attachment_id`{ #publishrequest-attachment_id } string<br>
+`attachment_id`{ #publishrequest-attachment_id } string
+:   `attachment_id` names the attachment.
+
 `volume_id`{ #publishrequest-volume_id } string
+:   `volume_id` is the UID of the Volume.
 
 `epoch`{ #publishrequest-epoch } int64
-:   `epoch` is the volume epoch.
+:   `epoch` is the volume's epoch of the attachment.
 
-`mode`{ #publishrequest-mode } [GrantMode](core.md#grantmode)<br>
+`mode`{ #publishrequest-mode } [GrantMode](core.md#grantmode)
+:   `mode` is how the attachment holds the volume.
+
 `read_only`{ #publishrequest-read_only } bool
+:   The guest only reads the volume.
 
 `delegation`{ #publishrequest-delegation } [DelegationRef](core.md#delegationref)
 :   `delegation` is required: only a cell holds a subject ([`core.Delegation`](core.md#delegation)).
@@ -103,7 +129,7 @@ Publish makes an attachment a holder of the volume and returns its per-attachmen
 **Response:** `PublishResponse`{ #publishresponse }
 
 `connection`{ #publishresponse-connection } [VolumeConnection](core.md#volumeconnection)
-:   `connection` carries no credential: core refuses a response with one.
+:   `connection` is how a host reaches the volume. It has no credential: ectobase refuses a response with one.
 
 ## AuthorizeHost { #authorizehost }
 
@@ -122,7 +148,17 @@ The mode follows Promote: `ACTIVE` for an attachment still held as a `MIGRATION_
 
 **What a reader may do.** The credential of a `MIGRATION_TARGET` before its Promote, and of a `read_only` attachment, can change nothing of the volume for anybody else: no data, no size or other metadata, no lock or reservation, neither taken nor broken. That holds for the credential used directly, not only through the plugin: whoever has the host has it. The release of a target without its host's word (Unpublish) rests on this. The conformance suite cannot use a credential of a backend it does not know, so each provider proves this with a test of its own.
 
-**Checks.** It is refused with `STALE_EPOCH` or `FENCED` (epoch), `IN_USE` (a cell's call, as for Publish), `RELEASE_REQUIRED` (`ACTIVE`, while an attachment at a lower epoch, also one that a later Publish superseded, is neither released nor fenced; one whose Fence is not in effect yet: `Unavailable`, see Fence), `RELEASE_UNSURE` (`ACTIVE`, while the backend has a doubt on record about an attachment at a lower epoch that no Fence reached, see Unpublish), `HOST_NOT_AUTHORIZED` (a host-wide fence excludes the host), `STALE_HOST_INCARNATION` (the backend knows a later incarnation of the host), `PROVIDER_NOT_READY` and `INTEGRITY_INCIDENT` ([`core.HostIncarnation`](core.md#hostincarnation)). An attachment that is not published is `NotFound`. Every refusal carries code `FailedPrecondition` (eristatus) and answers this request only. It interrupts no running workload: what a workload that already uses its credential meets is the provider's incident and fence handling.
+**Checks.** It is refused with:
+
+-   `STALE_EPOCH` or `FENCED`, by the epoch rules ([`core.proto`](core.md));
+-   `IN_USE`, a cell's call, as for Publish;
+-   `RELEASE_REQUIRED`, `ACTIVE` only: an attachment at a lower epoch, also one that a later Publish superseded, is neither released nor fenced. If its Fence is not in effect yet: `Unavailable` (Fence);
+-   `RELEASE_UNSURE`, `ACTIVE` only: the backend has a doubt on record about an attachment at a lower epoch that no Fence reached (Unpublish);
+-   `HOST_NOT_AUTHORIZED`: a host-wide fence excludes the host;
+-   `STALE_HOST_INCARNATION`: the backend knows a later incarnation of the host;
+-   `PROVIDER_NOT_READY` and `INTEGRITY_INCIDENT` ([`core.HostIncarnation`](core.md#hostincarnation)).
+
+An attachment that is not published is `NotFound`. Every refusal carries code `FailedPrecondition` (eristatus) and answers this request only. It interrupts no running workload: what a workload that already uses its credential meets is the provider's incident and fence handling.
 
 **What a host scope means.** The caller vouches for the binding: it read it from the cell the delegation is of. A backend that scopes a credential by network address scopes a source, not a Host UID, and cannot tell two incarnations at one address apart: that is why a credential belongs to one attachment and `binding_revision`, and is never issued again for another.
 
@@ -131,18 +167,19 @@ The mode follows Promote: `ACTIVE` for an attachment still held as a `MIGRATION_
 AuthorizeHostRequest names one committed binding of an attachment, each part by the identity of its own resource.
 
 `attachment_id`{ #authorizehostrequest-attachment_id } string
-:   `attachment_id` is the cell's attachment at epoch ([`core.Delegation`](core.md#delegation)).
+:   `attachment_id` names the attachment.
 
 `volume_id`{ #authorizehostrequest-volume_id } string
 :   `volume_id` is the Volume's UID.
 
 `epoch`{ #authorizehostrequest-epoch } int64
-:   `epoch` is the volume epoch, the attachment's.
+:   `epoch` is the volume's epoch of the attachment.
 
 `mode`{ #authorizehostrequest-mode } [GrantMode](core.md#grantmode)
 :   `mode` is the mode the attachment is held in.
 
 `read_only`{ #authorizehostrequest-read_only } bool
+:   The guest only reads the volume.
 
 `host`{ #authorizehostrequest-host } [HostIncarnation](core.md#hostincarnation)
 :   `host` is the host incarnation the binding names, never as the host states it.
@@ -185,7 +222,13 @@ Unpublish releases an attachment for good: its credential is deleted, and no del
 -   a valid statement that says `UNSURE` with `CUT_OFF`, settled or not: a backend that finds, by its own record and not by the host's word, that it cut off the attachment's clients already and that this is in effect, may answer OK, as above. If it does not find that, the next rule holds, and the backend excludes nobody;
 -   otherwise the attachment stays: `RELEASE_UNSURE` if the valid statement says `UNSURE`, else `RELEASE_REQUIRED` (`FailedPrecondition`). The caller gets the statement, or calls Fence.
 
-That the clients are cut off answers who can still write, and the statement what may be missing. So a statement that is `UNSURE` without a reason is `RELEASE_UNSURE` also if they are, and no statement is `RELEASE_REQUIRED`. A backend may record the doubt with the attachment, durably, before it answers `RELEASE_UNSURE` for a statement without a reason: nobody gets write access at a higher epoch from then on, whether the grant still exists or not, until a Fence reaches the attachment's epoch (`AuthorizeHost`, Promote). If somebody at a higher epoch had write access already, the doubt comes too late and changes nothing for them. A statement is valid if a certificate of the cell's CA signed it for the host, attachment, epoch and revision on record, and it names every client the backend recorded, or covers it by `no_client_left` ([`ReleaseStatement`](core.md#releasestatement)). With an `unsure_reason` that the backend takes it need not name the clients: the block is on all clients of the attachment. A backend whose own revocation is final, and in effect as a Fence is, needs no statement and answers OK.
+That the clients are cut off answers who can still write, and the statement what may be missing. So a statement that is `UNSURE` without a reason is `RELEASE_UNSURE` also if they are, and no statement is `RELEASE_REQUIRED`.
+
+A backend may record the doubt with the attachment, durably, before it answers `RELEASE_UNSURE` for a statement without a reason: nobody gets write access at a higher epoch from then on, whether the grant still exists or not, until a Fence reaches the attachment's epoch (`AuthorizeHost`, Promote). If somebody at a higher epoch had write access already, the doubt comes too late and changes nothing for them.
+
+A statement is valid if a certificate of the cell's CA signed it for the host, attachment, epoch and revision on record, and it names every client the backend recorded, or covers it by `no_client_left` ([`ReleaseStatement`](core.md#releasestatement)). With an `unsure_reason` that the backend takes it need not name the clients: the block is on all clients of the attachment.
+
+A backend whose own revocation is final, and in effect as a Fence is, needs no statement and answers OK.
 
 With `ends_delegation`: `RELEASE_REQUIRED`, and nothing changes, while an attachment of the cell is neither released nor fenced. With its `only_prepared`, and the delegation active: `DELEGATION_TAKEN_OVER`, and nothing changes, whoever holds it.
 
@@ -193,11 +236,14 @@ A holder is fenced only once its exclusion is in effect (Fence). One whose Fence
 
 **Request:** `UnpublishRequest`{ #unpublishrequest }
 
-`attachment_id`{ #unpublishrequest-attachment_id } string<br>
+`attachment_id`{ #unpublishrequest-attachment_id } string
+:   `attachment_id` names the attachment.
+
 `volume_id`{ #unpublishrequest-volume_id } string
+:   `volume_id` is the UID of the Volume.
 
 `epoch`{ #unpublishrequest-epoch } int64
-:   `epoch` is the volume epoch.
+:   `epoch` is the volume's epoch of the attachment.
 
 `delegation`{ #unpublishrequest-delegation } [DelegationRef](core.md#delegationref)
 :   `delegation` is set on a cell's call only ([`core.Delegation`](core.md#delegation)).
@@ -227,16 +273,20 @@ The answer says how the writer before the target ended, from the backend's recor
 
 **Request:** `PromoteRequest`{ #promoterequest }
 
-`attachment_id`{ #promoterequest-attachment_id } string<br>
+`attachment_id`{ #promoterequest-attachment_id } string
+:   `attachment_id` names the attachment.
+
 `volume_id`{ #promoterequest-volume_id } string
+:   `volume_id` is the UID of the Volume.
 
 `epoch`{ #promoterequest-epoch } int64
-:   `epoch` is the volume epoch.
+:   `epoch` is the volume's epoch of the attachment.
 
 `host`{ #promoterequest-host } [HostIncarnation](core.md#hostincarnation)
-:   `host` and `binding_revision` are the binding the attachment is promoted on, as in [`AuthorizeHostRequest`](#authorizehostrequest). A backend checks them against the authorization it recorded: `HOST_NOT_AUTHORIZED` without one or for another host, `STALE_BINDING_REVISION` for an older revision.
+:   `host` is the host that the attachment is bound to, as in [`AuthorizeHostRequest`](#authorizehostrequest). The backend compares it with what it authorized: `HOST_NOT_AUTHORIZED` if that was another host, or none.
 
 `binding_revision`{ #promoterequest-binding_revision } int64
+:   `binding_revision` is the revision of that binding. An older one than the backend has on record is `STALE_BINDING_REVISION`.
 
 `delegation`{ #promoterequest-delegation } [DelegationRef](core.md#delegationref)
 :   `delegation` is required: only a cell holds a subject ([`core.Delegation`](core.md#delegation)).
@@ -254,19 +304,29 @@ Fence cuts off every attachment of a volume up to an epoch, for good. It is OK o
 -   a write that landed there before that is part of the volume's state, as one before a crash is. So a write of a fenced attachment may still land after the OK, where no later holder has read or written yet;
 -   a backend that itself reads the volume as a whole after a Fence, for a snapshot or a copy, first makes sure that no write of a fenced attachment can land anywhere in it any more.
 
-A backend may give each attachment a disk of its own that no other attachment ever gets, a local disk of the host, say. The volume's state then begins anew with each attachment, and an exclusion is in effect once it is recorded: the excluded may go on writing to their own disk, which nobody else ever sees. A backend that records the epoch first and may stop before the exclusion, by a crash or an error, gives nobody write access in between, also after a restart: Promote and `AuthorizeHost` of an `ACTIVE` attachment finish the Fence, or answer `Unavailable`. The same Fence repeated finishes it too.
+A backend may give each attachment a disk of its own that no other attachment ever gets, a local disk of the host, say. The volume's state then begins anew with each attachment, and an exclusion is in effect once it is recorded: the excluded may go on writing to their own disk, which nobody else ever sees.
+
+A backend that records the epoch first and may stop before the exclusion, by a crash or an error, gives nobody write access in between, also after a restart: Promote and `AuthorizeHost` of an `ACTIVE` attachment finish the Fence, or answer `Unavailable`. The same Fence repeated finishes it too.
 
 **Request:** `FenceRequest`{ #fencerequest }
 
+FenceRequest says up to which epoch a volume is cut off.
+
 `volume_id`{ #fencerequest-volume_id } string
+:   `volume_id` is the UID of the Volume.
 
 `up_to_epoch`{ #fencerequest-up_to_epoch } int64
-:   `up_to_epoch` is a volume epoch.
+:   `up_to_epoch` is the last epoch of the volume that is cut off.
 
 `reason`{ #fencerequest-reason } string
+:   `reason` is that of the Fence (HostLost, CellLost, Manual or ReleaseUnsure), for people to read. A backend decides nothing by it.
 
 `host_addresses`{ #fencerequest-host_addresses } list of string
-:   `host_addresses` are the storage-network addresses (plain IPs, never CIDRs) of a host that is lost as a whole. The backend cuts off every client at these addresses, not only the fenced holders, until released on evidence; a backend that cannot keep the exclusion fails the Fence. Empty for fences of a live host. reason does not tell the two apart: a Manual fence carries them when the operator recovers an epoch whose host is lost, so the backend acts on the addresses, never on reason. A backend that cannot fence by address ignores the field; it never makes the Fence fail.
+:   `host_addresses` are the storage addresses of a host that is lost as a whole, as plain IP addresses. The backend cuts off every client at them, not only the holders of this volume, until it is told or knows that the host is clean (Unfence). If it cannot keep them out, the Fence fails.
+
+    They are empty for a host that is alive. A backend goes by the addresses, never by reason: a Fence with reason Manual has them too if the host is lost.
+
+    A backend that cannot cut off by address ignores the field. It is never a cause to fail.
 
 `delegation`{ #fencerequest-delegation } [DelegationRef](core.md#delegationref)
 :   `delegation` is set on a cell's call only ([`core.Delegation`](core.md#delegation)).
@@ -275,7 +335,11 @@ A backend may give each attachment a disk of its own that no other attachment ev
 :   `ends_delegation` is set on central's Fence of a whole delegated range, and only there. With delegation set too: `InvalidArgument`.
 
 `host_exclusion_required`{ #fencerequest-host_exclusion_required } bool
-:   Nobody vouched yet that the host of the fenced epoch is off or cut off. It is lost, or an operator ordered the recovery and the caller cannot tell whether the guest still runs there; `host_addresses` may be empty then. A backend that cannot establish, from `host_addresses` or by what it knows itself, that the exclusion of every client of a fenced holder is in effect (Fence), answers `FailedPrecondition` with reason `HOST_ADDRESSES_REQUIRED`. It first does everything else, durably: the watermark, the end of the delegation, the holders it knows and the addresses it was given. Repeated without the field, after an operator confirmed the exclusion, the same call is OK. It changes nothing at a backend that can always cut off the clients of each attachment by itself, because each attachment has an address of its own there, say.
+:   Nobody has confirmed yet that the host of the fenced epoch is off or cut off. The host is lost, or nobody can tell whether the guest still runs there. `host_addresses` may be empty then.
+
+    A backend that cannot make sure that every client of a fenced holder is excluded (Fence) answers `FailedPrecondition` with reason `HOST_ADDRESSES_REQUIRED`. It first does everything else, durably: it raises the fenced epoch, ends the delegation, and cuts off the holders it knows and the addresses it was given. Once an operator has confirmed that the host is off, the same call comes without this field, and is OK.
+
+    It changes nothing at a backend that can always cut off the clients of one attachment, for example because each attachment has an address of its own.
 
 **Response:** `FenceResponse`{ #fenceresponse }, without fields
 
@@ -297,7 +361,10 @@ A backend may find a block that is not its own to end: it cannot tell whose it i
 
 **Request:** `UnfenceRequest`{ #unfencerequest }
 
+UnfenceRequest asks what is left of a Fence, and may allow to lift it.
+
 `volume_id`{ #unfencerequest-volume_id } string
+:   `volume_id` is the UID of the Volume.
 
 `delegation`{ #unfencerequest-delegation } [DelegationRef](core.md#delegationref)
 :   `delegation` is set on a cell's call only ([`core.Delegation`](core.md#delegation)).
@@ -309,7 +376,11 @@ A backend may find a block that is not its own to end: it cannot tell whose it i
 :   Nothing that the fenced epochs had is left on the host of the Fence. The host came back and let go of it, or an operator confirmed that it is off or was restarted since. The backend lifts a block of its addresses. It may lift a block of clients on that word, or go on until it knows by itself that they are gone. Without `host_let_go` and forced it lifts nothing, and answers what is left.
 
 `forced`{ #unfencerequest-forced } bool
-:   An operator orders the end, whatever the host does. The backend lifts all that is left, whether or not a client can write then. If the Fence is not in effect yet, or never reached the backend, it first records the epoch as Fence does (the watermark, and the end of the delegation), with the same refusals, and sets no block. The clients that nothing has cut off yet are not blocked, and hold up no later holder; the backend may take their right to log in anew. Whatever the answer, OK says that the epoch is on record. It is `LIFTED`, but for a block whose Fence the backend cannot tell (Unfence).
+:   An operator orders the end, whatever the host does. The backend lifts all that is left, whether or not a client can write then.
+
+    If the Fence is not in effect yet, or never reached the backend, it first records the epoch as Fence does (the watermark, and the end of the delegation), with the same refusals, and sets no block. The clients that nothing has cut off yet are not blocked, and hold up no later holder; the backend may take their right to log in anew.
+
+    Whatever the answer, OK says that the epoch is on record. It is `LIFTED`, but for a block whose Fence the backend cannot tell (Unfence).
 
 `ends_delegation`{ #unfencerequest-ends_delegation } [EndedDelegation](core.md#endeddelegation)
 :   `ends_delegation` is set on central's call only, as on its Fence of the delegated range, and only if `host_let_go` is true of every host that the assignment ran on, or with forced.
@@ -317,20 +388,24 @@ A backend may find a block that is not its own to end: it cannot tell whose it i
 **Response:** `UnfenceResponse`{ #unfenceresponse }
 
 `block`{ #unfenceresponse-block } [FenceBlock](#fenceblock)
+:   `block` is what is left.
 
 `message`{ #unfenceresponse-message } string
 :   `message` says what stands, for an operator; empty for `LIFTED`.
 
 ## AssessHosts { #assesshosts }
 
-AssessHosts reports the provider's readiness and fence integrity for each host incarnation ([`core.HostReadiness`](core.md#hostreadiness)). `Unimplemented` leaves every report unassessed, which blocks every placement needing the provider.
+AssessHosts says for each host whether the provider can serve it now, and whether it can keep it out once it is fenced ([`core.HostReadiness`](core.md#hostreadiness)). As long as it is `Unimplemented`, nothing that needs the provider is placed on any host.
 
 **Request:** `AssessHostsRequest`{ #assesshostsrequest }
 
 `hosts`{ #assesshostsrequest-hosts } list of [HostTarget](core.md#hosttarget)
+:   `hosts` are the hosts in question.
 
 `cell_uid`{ #assesshostsrequest-cell_uid } string
-:   `cell_uid` is the UID of the ComputeCell whose hosts these are when the provider reads them from that cell itself; empty when central lists them. What a backend keeps of hosts it was asked about, it keeps apart per `cell_uid`: one caller's hosts never replace or stand for another's, and a cell's call ([`core.DelegationRef`](core.md#delegationref)) is judged by that cell's hosts only.
+:   `cell_uid` is the UID of the ComputeCell that the hosts belong to, if the provider reads them from that cell itself. It is empty if central lists them.
+
+    What a backend remembers of the hosts, it keeps apart for each `cell_uid`. The hosts of one caller never stand for those of another, and a call of a cell ([`core.DelegationRef`](core.md#delegationref)) is judged by the hosts of that cell only.
 
 **Response:** `AssessHostsResponse`{ #assesshostsresponse }
 
@@ -341,11 +416,16 @@ AssessHosts reports the provider's readiness and fence integrity for each host i
 
 ### VolumeInfo { #volumeinfo }
 
-`volume_id`{ #volumeinfo-volume_id } string<br>
+VolumeInfo is a volume as the backend has it.
+
+`volume_id`{ #volumeinfo-volume_id } string
+:   `volume_id` is the UID of the Volume.
+
 `size_bytes`{ #volumeinfo-size_bytes } int64
+:   `size_bytes` is its size now.
 
 `state`{ #volumeinfo-state } [VolumeState](#volumestate)
-:   `state` is the volume's state. A backend that reports none (`VOLUME_STATE_UNSPECIFIED`) is taken to mean `VOLUME_STATE_READY`.
+:   `state` is what can be done with the volume. A backend that reports none (`VOLUME_STATE_UNSPECIFIED`) means `VOLUME_STATE_READY`.
 
 `message`{ #volumeinfo-message } string
 :   `message` explains the state, e.g. how an import failed.
@@ -363,31 +443,33 @@ AssessHosts reports the provider's readiness and fence integrity for each host i
 PreviousWriter is the attachment with the highest epoch below the target's that was ever allowed to write: authorized on a host as `ACTIVE`, or promoted. A `read_only` one counts, as its guest had the volume. A target that was never promoted does not. The caller may not know the attachment.
 
 `attachment_id`{ #previouswriter-attachment_id } string
+:   `attachment_id` names the attachment.
 
 `epoch`{ #previouswriter-epoch } int64
-:   `epoch` is the volume epoch.
+:   `epoch` is the volume's epoch of the attachment.
 
 `fenced`{ #previouswriter-fenced } bool
-:   `fenced` and outcome are what Unpublish answers for the attachment. outcome is of the last binding it was authorized at: what the host of an earlier one said, before a rebind or since, does not count.
+:   `fenced` is what Unpublish answers for the attachment.
 
 `outcome`{ #previouswriter-outcome } [ReleaseOutcome](core.md#releaseoutcome)
+:   `outcome` is what Unpublish answers for the attachment. It is about the last binding that was authorized. What the host of an earlier one said does not count.
 
 ### VolumeSource { #volumesource }
 
 VolumeSource is what a new volume is populated from.
 
 `oci`{ #volumesource-oci } [OCIImage](#ociimage) · oneof `kind`
-:   `oci` imports an OCI disk artifact (core's `docs/oci-disk-artifact.md`).
+:   `oci` is a disk image in an OCI registry. Its format is described at <https://ectobase.dev/providers/disk-artifact/>.
 
 ### OCIImage { #ociimage }
 
-OCIImage names an OCI disk artifact.
+OCIImage names a disk image in an OCI registry.
 
 `reference`{ #ociimage-reference } string
-:   `reference` is the artifact's normalized OCI reference, with a tag, a digest or both.
+:   `reference` is the full reference to the image, with a tag, a digest or both.
 
 `digest`{ #ociimage-digest } string
-:   `digest` is the digest the reference pins: of the manifest, or of the index, the reference resolves to (core's OCI disk artifact format says which it accepts). Empty when the reference names a tag only, which the backend resolves once, when it imports.
+:   `digest` is the digest in the reference: that of a manifest or of an index. Which of them may be used is described at <https://ectobase.dev/providers/disk-artifact/>. It is empty if the reference has only a tag. The backend then looks the tag up once, when it imports.
 
 `registry_auth`{ #ociimage-registry_auth } [RegistryAuth](#registryauth)
 :   `registry_auth` is the registry's credentials; unset for an anonymous pull. It is not part of the source's identity: it may differ between calls, as credentials rotate.
@@ -396,9 +478,14 @@ OCIImage names an OCI disk artifact.
 
 RegistryAuth is a registry's credentials: username and password, or an identity token. They are secret: a backend uses them for the pull of the `CreateVolume` that carries them (or the import that call resumes), and never persists or logs them, nor echoes them in [`VolumeInfo.message`](#volumeinfo-message), [`VolumeInfo.reason`](#volumeinfo-reason) or an error. password and `identity_token` are marked `debug_redact`, for loggers and tools that redact by that option. protobuf-go (v1.36) does not redact String() or prototext itself, so Go code must not log a RegistryAuth, or a request carrying one, as is.
 
-`username`{ #registryauth-username } string<br>
-`password`{ #registryauth-password } string · secret (`debug_redact`)<br>
+`username`{ #registryauth-username } string
+:   `username` at the registry.
+
+`password`{ #registryauth-password } string · secret (`debug_redact`)
+:   `password` that belongs to it.
+
 `identity_token`{ #registryauth-identity_token } string · secret (`debug_redact`)
+:   `identity_token` replaces username and password.
 
 ## Enums { #enums }
 
@@ -407,6 +494,7 @@ RegistryAuth is a registry's credentials: username and password, or an identity 
 VolumeState is a volume's state on its backend.
 
 `VOLUME_STATE_UNSPECIFIED` = 0
+:   `VOLUME_STATE_UNSPECIFIED` counts as `VOLUME_STATE_READY`.
 
 `VOLUME_STATE_PROVISIONING` = 1
 :   The volume is being created or populated from its source.
@@ -422,6 +510,7 @@ VolumeState is a volume's state on its backend.
 FenceBlock is what a backend still keeps against the clients that a Fence cut off. None of them says that an epoch is not fenced any more.
 
 `FENCE_BLOCK_UNSPECIFIED` = 0
+:   The backend does not say.
 
 `FENCE_BLOCK_STANDS` = 1
 :   Something stands, and the backend cannot tell when to lift it: it has to be told (`host_let_go`, forced), or its operator ends it at the backend (Unfence).

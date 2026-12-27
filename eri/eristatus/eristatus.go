@@ -20,19 +20,26 @@ const Domain = "eri.ectobase.dev"
 
 // ERI error reasons.
 const (
-	ReasonStaleEpoch   = "STALE_EPOCH"
-	ReasonFenced       = "FENCED"
-	ReasonConflict     = "CONFLICT"
+	// ReasonStaleEpoch: the subject has an active holder at a higher epoch.
+	ReasonStaleEpoch = "STALE_EPOCH"
+	// ReasonFenced: the subject is fenced up to the epoch of the request, or
+	// further.
+	ReasonFenced = "FENCED"
+	// ReasonConflict: the request contradicts what is on record. Another holder
+	// has the epoch, the same holder has something else in the request, or it was
+	// released before.
+	ReasonConflict = "CONFLICT"
+	// ReasonModeConflict: the grant mode is not possible now. A migration target
+	// has nothing to follow, or was released at this epoch before; or Promote
+	// finds no target at its epoch.
 	ReasonModeConflict = "MODE_CONFLICT"
-	// ReasonInUse: the object still has holders, e.g. DeleteVolume of a
-	// published volume (ERI spec §7.6), or a cell's Publish, AuthorizeHost or
-	// Commit while a holder at a lower epoch is neither released nor fenced
-	// (core.Delegation).
+	// ReasonInUse: something still holds the object: DeleteVolume of a published
+	// volume; or a cell's Publish, AuthorizeHost or Commit while a holder at a
+	// lower epoch is neither released nor fenced (core.Delegation).
 	ReasonInUse = "IN_USE"
-	// ReasonUnsupported: the server can satisfy none of the request's
-	// acceptable options, e.g. NetworkPlugin.Attach with no device kind it can
-	// plumb (ERI spec §7.6), or CreateVolume with a source of a kind the
-	// VolumeRuntime does not import.
+	// ReasonUnsupported: the server can do nothing that the request accepts:
+	// NetworkPlugin.Attach without a kind of device that it can make, or
+	// CreateVolume from a kind of source that the VolumeRuntime cannot import.
 	ReasonUnsupported = "UNSUPPORTED"
 	// ReasonSourceTooLarge: a volume's source is larger than the volume,
 	// with code InvalidArgument from CreateVolume, or as the reason of a
@@ -65,72 +72,87 @@ const (
 	// Its code is FailedPrecondition; only Promote (resume) or DeleteMachine
 	// (discard) leaves the received state.
 	ReasonPromotionRequired = "PROMOTION_REQUIRED"
-	// The host-scoped refusals (core.HostIncarnation), each with code
-	// FailedPrecondition and definitive for the request: the attachment's
-	// committed binding names another host or none (HOST_NOT_AUTHORIZED),
-	// or this host's name with another UID (STALE_HOST_INCARNATION); the
-	// provider is not Ready for the host (PROVIDER_NOT_READY); an open
-	// integrity incident covers the volume, the host with the provider, or
-	// the provider (INTEGRITY_INCIDENT).
-	ReasonHostNotAuthorized    = "HOST_NOT_AUTHORIZED"
+	// ReasonHostNotAuthorized: the attachment is bound to another host, or to
+	// none (core.HostIncarnation). Its code is FailedPrecondition, and the
+	// request is not repeated.
+	ReasonHostNotAuthorized = "HOST_NOT_AUTHORIZED"
+	// ReasonStaleHostIncarnation: the attachment is bound to a host of this name
+	// with another UID, or with another generation; or the generation belongs to
+	// an earlier boot of the host (core.HostIncarnation). Its code is
+	// FailedPrecondition, and the request is not repeated.
 	ReasonStaleHostIncarnation = "STALE_HOST_INCARNATION"
-	ReasonProviderNotReady     = "PROVIDER_NOT_READY"
-	ReasonIntegrityIncident    = "INTEGRITY_INCIDENT"
-	// ReasonHostAddressesRequired: VolumeRuntime.Fence of a lost host
-	// (host_exclusion_required) whose exclusion the backend cannot establish
-	// without an address of it. Its code is FailedPrecondition; the holders
-	// are fenced, and only the confirmation is missing.
+	// ReasonProviderNotReady: the provider is not ready for the host
+	// (core.HostIncarnation). Its code is FailedPrecondition, and the request is
+	// not repeated.
+	ReasonProviderNotReady = "PROVIDER_NOT_READY"
+	// ReasonIntegrityIncident: an open integrity incident covers the volume, the
+	// host or the whole provider (core.HostIncarnation). Its code is
+	// FailedPrecondition, and the request is not repeated.
+	ReasonIntegrityIncident = "INTEGRITY_INCIDENT"
+	// ReasonHostAddressesRequired: VolumeRuntime.Fence of a host that may still
+	// write (host_exclusion_required), and the backend cannot cut it off without
+	// an address of it. Its code is FailedPrecondition. The holders are fenced;
+	// only the confirmation that the host is off is missing.
 	ReasonHostAddressesRequired = "HOST_ADDRESSES_REQUIRED"
-	// The binding-revision refusals of VolumeRuntime.AuthorizeHost, each with
-	// code FailedPrecondition; the authorization on record stands.
-	// STALE_BINDING_REVISION: a newer binding of the attachment is on
-	// record; the request is never repeated. BINDING_REVISION_CONFLICT: the
-	// revision is on record for another host or intent, which no correct
-	// caller asks; never repeated. PREVIOUS_BINDING_NOT_REVOKED: the
-	// revision is newer, but the previous binding's credential is not
-	// revoked, or its sessions are not excluded, yet; the caller repeats it.
-	ReasonStaleBindingRevision      = "STALE_BINDING_REVISION"
-	ReasonBindingRevisionConflict   = "BINDING_REVISION_CONFLICT"
+	// ReasonStaleBindingRevision: VolumeRuntime.AuthorizeHost or Promote with an
+	// older binding of the attachment than the one on record. Its code is
+	// FailedPrecondition. The authorization on record stays, and the request is
+	// never repeated.
+	ReasonStaleBindingRevision = "STALE_BINDING_REVISION"
+	// ReasonBindingRevisionConflict: VolumeRuntime.AuthorizeHost with a revision
+	// that is on record for another host or another intent. A correct caller never
+	// sends that. Its code is FailedPrecondition. The authorization on record
+	// stays, and the request is never repeated.
+	ReasonBindingRevisionConflict = "BINDING_REVISION_CONFLICT"
+	// ReasonPreviousBindingNotRevoked: VolumeRuntime.AuthorizeHost with a newer
+	// revision, while the credential of the binding before is not revoked yet, or
+	// its sessions are not cut off. Its code is FailedPrecondition. The
+	// newer binding is on record already, and the caller tries again.
 	ReasonPreviousBindingNotRevoked = "PREVIOUS_BINDING_NOT_REVOKED"
-	// The release refusals of VolumeRuntime, each with code
-	// FailedPrecondition; none changes anything.
-	// RELEASE_REQUIRED: a holder is neither released by its host nor fenced:
-	// Unpublish of it without a valid statement, or Promote, AuthorizeHost
-	// or the end of a delegation while it is there. The call is repeated with
-	// the statement, or after a Fence.
-	// RELEASE_UNSURE: the host let go, and does not know whether every
-	// write arrived. No better statement follows: only a Fence ends the
-	// holder. A backend may keep that doubt on record, and refuse the next
-	// holder's AuthorizeHost and Promote with it.
+	// ReasonReleaseRequired: a holder of the volume is neither released by its
+	// host nor fenced. It refuses Unpublish of that holder without a valid
+	// statement, and Promote, AuthorizeHost and the end of a delegation while it
+	// is there. Its code is FailedPrecondition, and nothing changed. The call is
+	// repeated with the statement, or after a Fence.
 	ReasonReleaseRequired = "RELEASE_REQUIRED"
-	ReasonReleaseUnsure   = "RELEASE_UNSURE"
-	// The delegation refusals (core.Delegation), each with code
-	// FailedPrecondition; none changes anything.
-	// DELEGATION_ENDED: the delegation the call is made under is over: it
-	// was revoked, or its grant released. It never becomes active again, so
-	// the call is never repeated.
-	// NOT_DELEGATED: a cell's call on a subject no delegation is on record
-	// for, repeated only once Delegate was answered; or a call that needs a
-	// delegation and names none.
-	// DELEGATED_TO_ANOTHER: an active delegation is on record and the call is
-	// not made under it: another cell's or assignment's, or one that names none.
-	// It does not say whose.
-	// DELEGATED_RANGE_NOT_COVERED: central's Fence ends within the active
-	// delegation, at its base_epoch or above but short of its end; nothing was
-	// fenced. DelegatedUpToEpoch is the end a Fence must reach. One that ends
-	// below base_epoch is answered as without a delegation.
-	// DELEGATED_RANGE_EXCEEDED: a cell's call above the epochs its delegation
-	// has for it (DelegatedUpToEpoch): the range is used up, and only a new
-	// delegation has more.
-	// DELEGATION_TAKEN_OVER: central takes back a delegation that it only
-	// prepared (only_prepared), and that is the active one: its cell has the
-	// Machine. Central goes on from there, and never repeats the call so.
-	ReasonDelegationEnded          = "DELEGATION_ENDED"
-	ReasonNotDelegated             = "NOT_DELEGATED"
-	ReasonDelegatedToAnother       = "DELEGATED_TO_ANOTHER"
+	// ReasonReleaseUnsure: the host let go of the volume and does not know
+	// whether every write arrived. No better statement follows: only a Fence ends
+	// the holder. A backend may keep that doubt on record and refuse
+	// AuthorizeHost and Promote of the next holder with it. Its code is
+	// FailedPrecondition, and nothing changed.
+	ReasonReleaseUnsure = "RELEASE_UNSURE"
+	// ReasonDelegationEnded: the delegation of the call is over (core.Delegation):
+	// it was revoked, or its grant was released. It never becomes active again, so
+	// the call is never repeated. Its code is FailedPrecondition, and nothing
+	// changed.
+	ReasonDelegationEnded = "DELEGATION_ENDED"
+	// ReasonNotDelegated: a cell's call on a subject without a delegation
+	// (core.Delegation), which is repeated only once Delegate was answered; or a
+	// call that needs a delegation and names none. Its code is
+	// FailedPrecondition, and nothing changed.
+	ReasonNotDelegated = "NOT_DELEGATED"
+	// ReasonDelegatedToAnother: the subject has an active delegation, and the call
+	// is not made under it (core.Delegation): it names that of another cell or
+	// assignment, or none. The answer does not say whose the active one is. Its
+	// code is FailedPrecondition, and nothing changed.
+	ReasonDelegatedToAnother = "DELEGATED_TO_ANOTHER"
+	// ReasonDelegatedRangeNotCovered: central's Fence ends inside the active
+	// delegation, at its base_epoch or above but before its end
+	// (core.Delegation). Its code is FailedPrecondition, and nothing was fenced.
+	// The error's metadata has the epoch that a Fence must reach, as up_to_epoch.
+	// A Fence that ends below base_epoch is answered as without a delegation.
 	ReasonDelegatedRangeNotCovered = "DELEGATED_RANGE_NOT_COVERED"
-	ReasonDelegatedRangeExceeded   = "DELEGATED_RANGE_EXCEEDED"
-	ReasonDelegationTakenOver      = "DELEGATION_TAKEN_OVER"
+	// ReasonDelegatedRangeExceeded: a cell's call above the epochs that its
+	// delegation has for it (core.Delegation). The range is used up, and only a
+	// new delegation has more. Its code is FailedPrecondition, and nothing
+	// changed. The error's metadata has the last epoch of the range, as
+	// up_to_epoch.
+	ReasonDelegatedRangeExceeded = "DELEGATED_RANGE_EXCEEDED"
+	// ReasonDelegationTakenOver: central takes back a delegation that it had only
+	// prepared (only_prepared), but that is the active one by now: its cell has
+	// the Machine (core.Delegation). Central goes on from there, and never repeats
+	// the call so. Its code is FailedPrecondition, and nothing changed.
+	ReasonDelegationTakenOver = "DELEGATION_TAKEN_OVER"
 )
 
 // metadataUpToEpoch is the ErrorInfo metadata key of DelegatedUpToEpoch.

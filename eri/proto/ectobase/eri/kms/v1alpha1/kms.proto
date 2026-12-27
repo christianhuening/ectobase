@@ -7,78 +7,102 @@ package ectobase.eri.kms.v1alpha1;
 
 import "ectobase/eri/core/v1alpha1/core.proto";
 
-// KeyManagement wraps and unwraps volume data-encryption keys. Backend tier:
-// it can fence an epoch independently of the storage backend. Its subject is
-// the volume_id, its epochs are volume epochs, and its holders are
-// attachment ids.
+// KeyManagement encrypts and decrypts the keys of volumes, and fences on its
+// own, whatever the storage backend does. Its subject is the volume
+// (volume_id), its epochs are those of the volume, and its holders are
+// attachments.
 //
-// DRAFT: it is kept for encrypted volumes, which have no design yet. Neither core nor
-// any provider uses it; only the fake and the conformance suite do. It may change
-// without notice when they are built.
+// It is a draft for encrypted volumes, which do not exist yet. Neither ectobase
+// nor any provider uses it, only the fake and the conformance suite do. It may
+// change without notice.
 service KeyManagement {
+  // WrapKey encrypts the key of a volume with a key of the service.
   rpc WrapKey(WrapKeyRequest) returns (WrapKeyResponse);
-  // UnwrapKey returns a volume's key to an attachment, under the ERI epoch
-  // rules. It is KeyManagement's acquire verb.
+  // UnwrapKey returns the key of a volume to an attachment, if the epoch rules
+  // allow it to hold the volume (core.proto).
   rpc UnwrapKey(UnwrapKeyRequest) returns (UnwrapKeyResponse);
-  // Promote switches a MIGRATION_TARGET key holder to active. It is
-  // idempotent: promoting the active epoch again is a no-op.
+  // Promote makes a GRANT_MODE_MIGRATION_TARGET the active holder. It is
+  // idempotent: to promote the active epoch again changes nothing.
   rpc Promote(PromoteRequest) returns (PromoteResponse);
-  // ReleaseKey retires a key holder. It has cleanup semantics: it never
-  // fails, whether the holder is superseded, fenced or unknown. It is how
-  // holders are bounded, how a superseded source is retired, and how a
-  // migration target is rolled back.
+  // ReleaseKey ends a holder for good: one that is no longer used, the source
+  // of a migration, or a target that is given up. It never fails, also for a
+  // holder that is superseded, fenced or unknown.
   rpc ReleaseKey(ReleaseKeyRequest) returns (ReleaseKeyResponse);
+  // Fence refuses the key to every attachment up to an epoch, for good.
   rpc Fence(FenceRequest) returns (FenceResponse);
-  // Unfence never lowers the volume's fence watermark: an epoch once fenced
-  // stays fenced. A key service has no address fences, so it changes nothing.
+  // Unfence changes nothing: an epoch once fenced stays fenced, and a key
+  // service blocks no addresses.
   rpc Unfence(UnfenceRequest) returns (UnfenceResponse);
 }
 
 message WrapKeyRequest {
+  // key_id names the key to encrypt with.
   string key_id = 1;
+  // volume_id is the UID of the Volume.
   string volume_id = 2;
+  // plaintext is the volume's own key.
   bytes plaintext = 3;
 }
 message WrapKeyResponse {
+  // wrapped_key is that key, encrypted.
   bytes wrapped_key = 1;
+  // key_version is the version of the key that it was encrypted with.
   string key_version = 2;
 }
 
 message UnwrapKeyRequest {
+  // key_id names the key that wrapped_key was encrypted with.
   string key_id = 1;
+  // key_version is the version of that key.
   string key_version = 2;
+  // wrapped_key is the volume's own key, encrypted.
   bytes wrapped_key = 3;
+  // volume_id is the UID of the Volume.
   string volume_id = 4;
+  // attachment_id names the attachment.
   string attachment_id = 5;
+  // epoch is the volume's epoch of the attachment.
   int64 epoch = 6;
+  // mode is how the attachment holds the volume.
   ectobase.eri.core.v1alpha1.GrantMode mode = 7;
 }
 message UnwrapKeyResponse {
+  // plaintext is the volume's own key.
   bytes plaintext = 1;
 }
 
 message PromoteRequest {
+  // volume_id is the UID of the Volume.
   string volume_id = 1;
+  // attachment_id names the attachment.
   string attachment_id = 2;
+  // epoch is the volume's epoch of the attachment.
   int64 epoch = 3;
 }
 message PromoteResponse {}
 
 message ReleaseKeyRequest {
+  // volume_id is the UID of the Volume.
   string volume_id = 1;
+  // attachment_id names the attachment.
   string attachment_id = 2;
+  // epoch is the volume's epoch of the attachment.
   int64 epoch = 3;
 }
 message ReleaseKeyResponse {}
 
 message FenceRequest {
+  // volume_id is the UID of the Volume.
   string volume_id = 1;
+  // up_to_epoch is the last epoch of the volume that is cut off.
   int64 up_to_epoch = 2;
+  // reason is that of the Fence, for people to read.
   string reason = 3;
 }
 message FenceResponse {}
 
 message UnfenceRequest {
+  // volume_id is the UID of the Volume.
   string volume_id = 1;
 }
 message UnfenceResponse {}

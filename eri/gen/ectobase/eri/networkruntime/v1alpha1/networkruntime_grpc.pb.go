@@ -34,8 +34,10 @@ const (
 //
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 //
-// NetworkRuntime makes network attachments reachable at the provider's
-// backend. Backend tier: fencing happens here, never on a host.
+// NetworkRuntime connects the interfaces of machines to a network at the
+// provider's backend, and fences there. Its subject is one interface of a
+// Machine (core.NetworkSubject), its epochs are those of the Machine, and its
+// holders are attachments.
 type NetworkRuntimeClient interface {
 	// Delegate gives a cell a range of the subject's epochs (core.Delegation).
 	// Central alone calls it, before it hands the cell the grant, and it is
@@ -59,7 +61,12 @@ type NetworkRuntimeClient interface {
 	// attachment again with the same bytes only. IN_USE while a holder at a
 	// lower epoch is neither released nor fenced (core.Delegation).
 	Commit(ctx context.Context, in *CommitRequest, opts ...grpc.CallOption) (*CommitResponse, error)
+	// Withdraw releases an attachment for good, and takes the interface out of
+	// the network. It succeeds also for one that is superseded, fenced or
+	// unknown.
 	Withdraw(ctx context.Context, in *WithdrawRequest, opts ...grpc.CallOption) (*WithdrawResponse, error)
+	// Promote makes a GRANT_MODE_MIGRATION_TARGET the active holder: the traffic
+	// of the interface goes to its host from then on.
 	Promote(ctx context.Context, in *PromoteRequest, opts ...grpc.CallOption) (*PromoteResponse, error)
 	// Fence cuts off every attachment of a subject up to an epoch, for good: the
 	// backend withdraws them (FenceResponse says what OK means at the hosts). OK
@@ -67,10 +74,10 @@ type NetworkRuntimeClient interface {
 	// host it is, also if that is lost. No host is named for that. Every provider
 	// declares it (eri.ectobase.dev/subject-fencing, identity.proto).
 	Fence(ctx context.Context, in *FenceRequest, opts ...grpc.CallOption) (*FenceResponse, error)
-	// AssessHosts reports the provider's readiness and fence integrity for
-	// each host incarnation (core.HostReadiness; added for provider
-	// readiness, additive). Unimplemented leaves every report unassessed,
-	// which blocks every placement needing the provider.
+	// AssessHosts says for each host whether the provider can serve it now, and
+	// whether it can keep it out once it is fenced (core.HostReadiness). As long
+	// as it is Unimplemented, nothing that needs the provider is placed on any
+	// host.
 	AssessHosts(ctx context.Context, in *AssessHostsRequest, opts ...grpc.CallOption) (*AssessHostsResponse, error)
 }
 
@@ -146,8 +153,10 @@ func (c *networkRuntimeClient) AssessHosts(ctx context.Context, in *AssessHostsR
 // All implementations must embed UnimplementedNetworkRuntimeServer
 // for forward compatibility.
 //
-// NetworkRuntime makes network attachments reachable at the provider's
-// backend. Backend tier: fencing happens here, never on a host.
+// NetworkRuntime connects the interfaces of machines to a network at the
+// provider's backend, and fences there. Its subject is one interface of a
+// Machine (core.NetworkSubject), its epochs are those of the Machine, and its
+// holders are attachments.
 type NetworkRuntimeServer interface {
 	// Delegate gives a cell a range of the subject's epochs (core.Delegation).
 	// Central alone calls it, before it hands the cell the grant, and it is
@@ -171,7 +180,12 @@ type NetworkRuntimeServer interface {
 	// attachment again with the same bytes only. IN_USE while a holder at a
 	// lower epoch is neither released nor fenced (core.Delegation).
 	Commit(context.Context, *CommitRequest) (*CommitResponse, error)
+	// Withdraw releases an attachment for good, and takes the interface out of
+	// the network. It succeeds also for one that is superseded, fenced or
+	// unknown.
 	Withdraw(context.Context, *WithdrawRequest) (*WithdrawResponse, error)
+	// Promote makes a GRANT_MODE_MIGRATION_TARGET the active holder: the traffic
+	// of the interface goes to its host from then on.
 	Promote(context.Context, *PromoteRequest) (*PromoteResponse, error)
 	// Fence cuts off every attachment of a subject up to an epoch, for good: the
 	// backend withdraws them (FenceResponse says what OK means at the hosts). OK
@@ -179,10 +193,10 @@ type NetworkRuntimeServer interface {
 	// host it is, also if that is lost. No host is named for that. Every provider
 	// declares it (eri.ectobase.dev/subject-fencing, identity.proto).
 	Fence(context.Context, *FenceRequest) (*FenceResponse, error)
-	// AssessHosts reports the provider's readiness and fence integrity for
-	// each host incarnation (core.HostReadiness; added for provider
-	// readiness, additive). Unimplemented leaves every report unassessed,
-	// which blocks every placement needing the provider.
+	// AssessHosts says for each host whether the provider can serve it now, and
+	// whether it can keep it out once it is fenced (core.HostReadiness). As long
+	// as it is Unimplemented, nothing that needs the provider is placed on any
+	// host.
 	AssessHosts(context.Context, *AssessHostsRequest) (*AssessHostsResponse, error)
 	mustEmbedUnimplementedNetworkRuntimeServer()
 }

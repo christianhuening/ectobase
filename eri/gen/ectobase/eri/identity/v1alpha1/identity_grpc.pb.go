@@ -30,9 +30,13 @@ const (
 //
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 //
-// Identity is served by every ERI endpoint.
+// Identity says what an endpoint is, what it supports and whether it is ready.
+// Every ERI endpoint serves it.
 type IdentityClient interface {
+	// GetInfo says what the endpoint is and what it supports.
 	GetInfo(ctx context.Context, in *GetInfoRequest, opts ...grpc.CallOption) (*GetInfoResponse, error)
+	// Probe says whether the endpoint is ready now. ectobase calls it again and
+	// again.
 	Probe(ctx context.Context, in *ProbeRequest, opts ...grpc.CallOption) (*ProbeResponse, error)
 }
 
@@ -68,9 +72,13 @@ func (c *identityClient) Probe(ctx context.Context, in *ProbeRequest, opts ...gr
 // All implementations must embed UnimplementedIdentityServer
 // for forward compatibility.
 //
-// Identity is served by every ERI endpoint.
+// Identity says what an endpoint is, what it supports and whether it is ready.
+// Every ERI endpoint serves it.
 type IdentityServer interface {
+	// GetInfo says what the endpoint is and what it supports.
 	GetInfo(context.Context, *GetInfoRequest) (*GetInfoResponse, error)
+	// Probe says whether the endpoint is ready now. ectobase calls it again and
+	// again.
 	Probe(context.Context, *ProbeRequest) (*ProbeResponse, error)
 	mustEmbedUnimplementedIdentityServer()
 }

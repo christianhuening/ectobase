@@ -31,21 +31,23 @@ const (
 //
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 //
-// NetworkPlugin plumbs a network grant into a host device. Node tier: it never fences.
+// NetworkPlugin makes a device on a host for an interface of a machine. It
+// never fences.
 //
-// OK to a Detach means that nothing of the attachment is left on the host, also if the
-// plugin lost its durable records. A plugin that needs them to know that serves
-// nothing while they are missing or unreadable: it answers every call but Identity's
-// with FailedPrecondition and is not ready, or does not start. One that can see on the
-// host what is left may go on without them. In a new boot of the host any may begin
-// with empty records, as no device of an earlier one is left.
+// OK to a Detach means that nothing of the attachment is left on the host, also
+// if the plugin has lost its records. A plugin that needs them to know that
+// serves nothing while they are missing or unreadable: it answers every call
+// but those of Identity with FailedPrecondition and is not ready, or does not
+// start. One that can see on the host what is left may go on without them.
+// After a restart of the host each may begin with empty records, since no
+// device of the time before is left.
 type NetworkPluginClient interface {
-	// Attach plumbs a device of one of the accepted kinds. If it can plumb
-	// none of them, it fails with reason UNSUPPORTED (FailedPrecondition).
+	// Attach makes a device of one of the accepted kinds. If it can make none of
+	// them, it fails with reason UNSUPPORTED (FailedPrecondition).
 	//
-	// Core sends no Attach under a generation of an earlier boot of the host, and
-	// the plugin need not check it. host.generation is there for a provider that
-	// uses it, as one that gives every generation an identity of its own.
+	// ectobase sends no Attach under a generation of an earlier boot of the host,
+	// and the plugin need not check that. host.generation is there for a provider
+	// that uses it, for example to give each generation an identity of its own.
 	Attach(ctx context.Context, in *AttachRequest, opts ...grpc.CallOption) (*AttachResponse, error)
 	// Promote switches a MIGRATION_TARGET attachment to active.
 	Promote(ctx context.Context, in *PromoteRequest, opts ...grpc.CallOption) (*PromoteResponse, error)
@@ -99,21 +101,23 @@ func (c *networkPluginClient) Detach(ctx context.Context, in *DetachRequest, opt
 // All implementations must embed UnimplementedNetworkPluginServer
 // for forward compatibility.
 //
-// NetworkPlugin plumbs a network grant into a host device. Node tier: it never fences.
+// NetworkPlugin makes a device on a host for an interface of a machine. It
+// never fences.
 //
-// OK to a Detach means that nothing of the attachment is left on the host, also if the
-// plugin lost its durable records. A plugin that needs them to know that serves
-// nothing while they are missing or unreadable: it answers every call but Identity's
-// with FailedPrecondition and is not ready, or does not start. One that can see on the
-// host what is left may go on without them. In a new boot of the host any may begin
-// with empty records, as no device of an earlier one is left.
+// OK to a Detach means that nothing of the attachment is left on the host, also
+// if the plugin has lost its records. A plugin that needs them to know that
+// serves nothing while they are missing or unreadable: it answers every call
+// but those of Identity with FailedPrecondition and is not ready, or does not
+// start. One that can see on the host what is left may go on without them.
+// After a restart of the host each may begin with empty records, since no
+// device of the time before is left.
 type NetworkPluginServer interface {
-	// Attach plumbs a device of one of the accepted kinds. If it can plumb
-	// none of them, it fails with reason UNSUPPORTED (FailedPrecondition).
+	// Attach makes a device of one of the accepted kinds. If it can make none of
+	// them, it fails with reason UNSUPPORTED (FailedPrecondition).
 	//
-	// Core sends no Attach under a generation of an earlier boot of the host, and
-	// the plugin need not check it. host.generation is there for a provider that
-	// uses it, as one that gives every generation an identity of its own.
+	// ectobase sends no Attach under a generation of an earlier boot of the host,
+	// and the plugin need not check that. host.generation is there for a provider
+	// that uses it, for example to give each generation an identity of its own.
 	Attach(context.Context, *AttachRequest) (*AttachResponse, error)
 	// Promote switches a MIGRATION_TARGET attachment to active.
 	Promote(context.Context, *PromoteRequest) (*PromoteResponse, error)

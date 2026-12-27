@@ -9,7 +9,7 @@ description: "Makes network attachments reachable at the backend, and fences the
 
 Package `ectobase.eri.networkruntime.v1alpha1`, in [`networkruntime.proto`](https://github.com/ectobase/ectobase/blob/main/eri/proto/ectobase/eri/networkruntime/v1alpha1/networkruntime.proto).
 
-NetworkRuntime makes network attachments reachable at the provider's backend. Backend tier: fencing happens here, never on a host.
+NetworkRuntime connects the interfaces of machines to a network at the provider's backend, and fences there. Its subject is one interface of a Machine ([`core.NetworkSubject`](core.md#networksubject)), its epochs are those of the Machine, and its holders are attachments.
 
 ## Delegate { #delegate }
 
@@ -24,8 +24,11 @@ Without an active delegation nobody holds it, as the end of one ends its holders
 
 **Request:** `DelegateRequest`{ #delegaterequest }
 
-`subject`{ #delegaterequest-subject } [NetworkSubject](core.md#networksubject)<br>
+`subject`{ #delegaterequest-subject } [NetworkSubject](core.md#networksubject)
+:   `subject` is the interface.
+
 `delegation`{ #delegaterequest-delegation } [Delegation](core.md#delegation)
+:   `delegation` is the range, in epochs of the Machine.
 
 **Response:** `DelegateResponse`{ #delegateresponse }, without fields
 
@@ -35,19 +38,26 @@ Commit makes an attachment, plumbed on its host as binding says, the subject's h
 
 **Request:** `CommitRequest`{ #commitrequest }
 
-`attachment_id`{ #commitrequest-attachment_id } string<br>
-`subject`{ #commitrequest-subject } [NetworkSubject](core.md#networksubject)<br>
-`epoch`{ #commitrequest-epoch } int64<br>
+`attachment_id`{ #commitrequest-attachment_id } string
+:   `attachment_id` names the attachment.
+
+`subject`{ #commitrequest-subject } [NetworkSubject](core.md#networksubject)
+:   `subject` is the interface.
+
+`epoch`{ #commitrequest-epoch } int64
+:   `epoch` is the Machine's epoch.
+
 `mode`{ #commitrequest-mode } [GrantMode](core.md#grantmode)
+:   `mode` is how the attachment holds the interface.
 
 `context`{ #commitrequest-context } bytes
 :   `context` is what the provider prepared for the subject: the one the delegation was given with ([`core.Delegation`](core.md#delegation)).
 
 `binding`{ #commitrequest-binding } bytes
-:   `binding` is [`NetworkPlugin.AttachResponse.binding`](network-plugin.md#attachresponse-binding), unchanged; empty when Attach answered none. Commit follows the host-side Attach.
+:   `binding` is [`AttachResponse.binding`](network-plugin.md#attachresponse-binding) of the NetworkPlugin, unchanged. It is empty if Attach returned none. Commit always follows the Attach on the host.
 
 `host`{ #commitrequest-host } [HostIncarnation](core.md#hostincarnation)
-:   `host` is the host incarnation the attachment is bound to (`status.hostBinding` of the grant), never as the host states it. A provider may check binding against it.
+:   `host` is the host that the attachment is bound to, as the cell has it on record. A provider may compare binding with it.
 
 `delegation`{ #commitrequest-delegation } [DelegationRef](core.md#delegationref)
 :   `delegation` is required: only a cell holds a subject ([`core.Delegation`](core.md#delegation)).
@@ -56,11 +66,18 @@ Commit makes an attachment, plumbed on its host as binding says, the subject's h
 
 ## Withdraw { #withdraw }
 
+Withdraw releases an attachment for good, and takes the interface out of the network. It succeeds also for one that is superseded, fenced or unknown.
+
 **Request:** `WithdrawRequest`{ #withdrawrequest }
 
-`attachment_id`{ #withdrawrequest-attachment_id } string<br>
-`subject`{ #withdrawrequest-subject } [NetworkSubject](core.md#networksubject)<br>
+`attachment_id`{ #withdrawrequest-attachment_id } string
+:   `attachment_id` names the attachment.
+
+`subject`{ #withdrawrequest-subject } [NetworkSubject](core.md#networksubject)
+:   `subject` is the interface.
+
 `epoch`{ #withdrawrequest-epoch } int64
+:   `epoch` is the Machine's epoch.
 
 `delegation`{ #withdrawrequest-delegation } [DelegationRef](core.md#delegationref)
 :   `delegation` is set on a cell's call only ([`core.Delegation`](core.md#delegation)).
@@ -72,11 +89,18 @@ Commit makes an attachment, plumbed on its host as binding says, the subject's h
 
 ## Promote { #promote }
 
+Promote makes a `GRANT_MODE_MIGRATION_TARGET` the active holder: the traffic of the interface goes to its host from then on.
+
 **Request:** `PromoteRequest`{ #promoterequest }
 
-`attachment_id`{ #promoterequest-attachment_id } string<br>
-`subject`{ #promoterequest-subject } [NetworkSubject](core.md#networksubject)<br>
+`attachment_id`{ #promoterequest-attachment_id } string
+:   `attachment_id` names the attachment.
+
+`subject`{ #promoterequest-subject } [NetworkSubject](core.md#networksubject)
+:   `subject` is the interface.
+
 `epoch`{ #promoterequest-epoch } int64
+:   `epoch` is the Machine's epoch.
 
 `delegation`{ #promoterequest-delegation } [DelegationRef](core.md#delegationref)
 :   `delegation` is required: only a cell holds a subject ([`core.Delegation`](core.md#delegation)).
@@ -89,9 +113,14 @@ Fence cuts off every attachment of a subject up to an epoch, for good: the backe
 
 **Request:** `FenceRequest`{ #fencerequest }
 
-`subject`{ #fencerequest-subject } [NetworkSubject](core.md#networksubject)<br>
-`up_to_epoch`{ #fencerequest-up_to_epoch } int64<br>
+`subject`{ #fencerequest-subject } [NetworkSubject](core.md#networksubject)
+:   `subject` is the interface.
+
+`up_to_epoch`{ #fencerequest-up_to_epoch } int64
+:   `up_to_epoch` is the last epoch of the Machine that is cut off.
+
 `reason`{ #fencerequest-reason } string
+:   `reason` is that of the Fence (HostLost, CellLost, Manual or ReleaseUnsure), for people to read.
 
 `delegation`{ #fencerequest-delegation } [DelegationRef](core.md#delegationref)
 :   `delegation` is set on a cell's call only ([`core.Delegation`](core.md#delegation)).
@@ -101,18 +130,23 @@ Fence cuts off every attachment of a subject up to an epoch, for good: the backe
 
 **Response:** `FenceResponse`{ #fenceresponse }, without fields
 
-A Fence that is not durable, or that the backend has not put into effect at its own authority, fails the call. OK does not say that every host has applied it: a host that follows the backend drops the fenced attachments' traffic as soon as it has, and one that is cut off from the backend keeps its last state until it is back. A provider documents this.
+FenceResponse says that the Fence is stored durably, and in effect at the backend. If it is not, the call fails.
+
+It does not say that every host has applied it. A host that follows the backend drops the traffic of the fenced attachments as soon as it hears of the Fence. One that has lost contact to the backend keeps its last state until it is back. A provider has to document this.
 
 ## AssessHosts { #assesshosts }
 
-AssessHosts reports the provider's readiness and fence integrity for each host incarnation ([`core.HostReadiness`](core.md#hostreadiness)). `Unimplemented` leaves every report unassessed, which blocks every placement needing the provider.
+AssessHosts says for each host whether the provider can serve it now, and whether it can keep it out once it is fenced ([`core.HostReadiness`](core.md#hostreadiness)). As long as it is `Unimplemented`, nothing that needs the provider is placed on any host.
 
 **Request:** `AssessHostsRequest`{ #assesshostsrequest }
 
 `hosts`{ #assesshostsrequest-hosts } list of [HostTarget](core.md#hosttarget)
+:   `hosts` are the hosts in question.
 
 `cell_uid`{ #assesshostsrequest-cell_uid } string
-:   `cell_uid` is the UID of the ComputeCell whose hosts these are when the provider reads them from that cell itself; empty when central lists them. What a backend keeps of hosts it was asked about, it keeps apart per `cell_uid`: one caller's hosts never replace or stand for another's, and a cell's call ([`core.DelegationRef`](core.md#delegationref)) is judged by that cell's hosts only.
+:   `cell_uid` is the UID of the ComputeCell that the hosts belong to, if the provider reads them from that cell itself. It is empty if central lists them.
+
+    What a backend remembers of the hosts, it keeps apart for each `cell_uid`. The hosts of one caller never stand for those of another, and a call of a cell ([`core.DelegationRef`](core.md#delegationref)) is judged by the hosts of that cell only.
 
 **Response:** `AssessHostsResponse`{ #assesshostsresponse }
 

@@ -32,16 +32,22 @@ type StageRequest struct {
 	// host alike, so a backend may tie connection.credential to it (e.g. a
 	// per-attachment user).
 	AttachmentId string `protobuf:"bytes,1,opt,name=attachment_id,json=attachmentId,proto3" json:"attachment_id,omitempty"`
-	VolumeId     string `protobuf:"bytes,2,opt,name=volume_id,json=volumeId,proto3" json:"volume_id,omitempty"`
-	// epoch is the volume epoch (ERI spec §7.2).
-	Epoch      int64                      `protobuf:"varint,3,opt,name=epoch,proto3" json:"epoch,omitempty"`
-	Mode       v1alpha1.GrantMode         `protobuf:"varint,4,opt,name=mode,proto3,enum=ectobase.eri.core.v1alpha1.GrantMode" json:"mode,omitempty"`
+	// volume_id is the UID of the Volume.
+	VolumeId string `protobuf:"bytes,2,opt,name=volume_id,json=volumeId,proto3" json:"volume_id,omitempty"`
+	// epoch is the volume's epoch of the attachment.
+	Epoch int64 `protobuf:"varint,3,opt,name=epoch,proto3" json:"epoch,omitempty"`
+	// mode is how the attachment holds the volume. A GRANT_MODE_MIGRATION_TARGET
+	// writes nothing until Promote.
+	Mode v1alpha1.GrantMode `protobuf:"varint,4,opt,name=mode,proto3,enum=ectobase.eri.core.v1alpha1.GrantMode" json:"mode,omitempty"`
+	// connection is what VolumeRuntime.Publish returned, with the credential of
+	// AuthorizeHost.
 	Connection *v1alpha1.VolumeConnection `protobuf:"bytes,5,opt,name=connection,proto3" json:"connection,omitempty"`
-	// encryption, when set, asks the node plugin to decrypt (via KMS).
+	// encryption asks the plugin to decrypt the volume. It is a draft, and
+	// ectobase never sets it.
 	Encryption *v1alpha1.AtRestKey `protobuf:"bytes,6,opt,name=encryption,proto3" json:"encryption,omitempty"`
-	ReadOnly   bool                `protobuf:"varint,7,opt,name=read_only,json=readOnly,proto3" json:"read_only,omitempty"`
-	// host is the incarnation the request is made on (core.HostIncarnation:
-	// host-scoped enforcement).
+	// read_only: the guest only reads the volume.
+	ReadOnly bool `protobuf:"varint,7,opt,name=read_only,json=readOnly,proto3" json:"read_only,omitempty"`
+	// host is the host that the request is made on (core.HostIncarnation).
 	Host          *v1alpha1.HostIncarnation `protobuf:"bytes,8,opt,name=host,proto3" json:"host,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -134,7 +140,8 @@ func (x *StageRequest) GetHost() *v1alpha1.HostIncarnation {
 }
 
 type StageResponse struct {
-	state  protoimpl.MessageState `protogen:"open.v1"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// device is what the machine gets.
 	Device *v1alpha1.VolumeDevice `protobuf:"bytes,1,opt,name=device,proto3" json:"device,omitempty"`
 	// decrypted reports whether the device is already decrypted.
 	Decrypted     bool `protobuf:"varint,2,opt,name=decrypted,proto3" json:"decrypted,omitempty"`
@@ -187,13 +194,14 @@ func (x *StageResponse) GetDecrypted() bool {
 }
 
 type PromoteRequest struct {
-	state        protoimpl.MessageState `protogen:"open.v1"`
-	AttachmentId string                 `protobuf:"bytes,1,opt,name=attachment_id,json=attachmentId,proto3" json:"attachment_id,omitempty"`
-	VolumeId     string                 `protobuf:"bytes,2,opt,name=volume_id,json=volumeId,proto3" json:"volume_id,omitempty"`
-	// epoch is the volume epoch (ERI spec §7.2).
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// attachment_id names the attachment.
+	AttachmentId string `protobuf:"bytes,1,opt,name=attachment_id,json=attachmentId,proto3" json:"attachment_id,omitempty"`
+	// volume_id is the UID of the Volume.
+	VolumeId string `protobuf:"bytes,2,opt,name=volume_id,json=volumeId,proto3" json:"volume_id,omitempty"`
+	// epoch is the volume's epoch of the attachment.
 	Epoch int64 `protobuf:"varint,3,opt,name=epoch,proto3" json:"epoch,omitempty"`
-	// host is the incarnation the request is made on (core.HostIncarnation:
-	// host-scoped enforcement).
+	// host is the host that the request is made on (core.HostIncarnation).
 	Host          *v1alpha1.HostIncarnation `protobuf:"bytes,4,opt,name=host,proto3" json:"host,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -294,16 +302,20 @@ func (*PromoteResponse) Descriptor() ([]byte, []int) {
 }
 
 type UnstageRequest struct {
-	state        protoimpl.MessageState `protogen:"open.v1"`
-	AttachmentId string                 `protobuf:"bytes,1,opt,name=attachment_id,json=attachmentId,proto3" json:"attachment_id,omitempty"`
-	VolumeId     string                 `protobuf:"bytes,2,opt,name=volume_id,json=volumeId,proto3" json:"volume_id,omitempty"`
-	// epoch is the volume epoch (ERI spec §7.2).
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// attachment_id names the attachment.
+	AttachmentId string `protobuf:"bytes,1,opt,name=attachment_id,json=attachmentId,proto3" json:"attachment_id,omitempty"`
+	// volume_id is the UID of the Volume.
+	VolumeId string `protobuf:"bytes,2,opt,name=volume_id,json=volumeId,proto3" json:"volume_id,omitempty"`
+	// epoch is the volume's epoch of the attachment.
 	Epoch int64 `protobuf:"varint,3,opt,name=epoch,proto3" json:"epoch,omitempty"`
-	// host and binding_revision are the binding the attachment was to be staged
-	// under (VolumeRuntime.AuthorizeHost). They are only named in the statement:
-	// an Unstage is never refused for them, and without them answers none.
-	Host            *v1alpha1.HostIncarnation `protobuf:"bytes,4,opt,name=host,proto3" json:"host,omitempty"`
-	BindingRevision int64                     `protobuf:"varint,5,opt,name=binding_revision,json=bindingRevision,proto3" json:"binding_revision,omitempty"`
+	// host is the host that the attachment is bound to. host and binding_revision
+	// are only named in the statement: an Unstage is never refused for them.
+	// Without them it returns no statement.
+	Host *v1alpha1.HostIncarnation `protobuf:"bytes,4,opt,name=host,proto3" json:"host,omitempty"`
+	// binding_revision is the revision of that binding
+	// (VolumeRuntime.AuthorizeHost).
+	BindingRevision int64 `protobuf:"varint,5,opt,name=binding_revision,json=bindingRevision,proto3" json:"binding_revision,omitempty"`
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
@@ -375,7 +387,8 @@ func (x *UnstageRequest) GetBindingRevision() int64 {
 
 type UnstageResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// statement is unset if the plugin's backend needs none.
+	// statement is the host's signed word that it let go. It is not set if the
+	// plugin's backend needs none.
 	Statement     *v1alpha1.SignedStatement `protobuf:"bytes,1,opt,name=statement,proto3" json:"statement,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

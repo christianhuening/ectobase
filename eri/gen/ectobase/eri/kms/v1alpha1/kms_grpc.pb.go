@@ -34,30 +34,31 @@ const (
 //
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 //
-// KeyManagement wraps and unwraps volume data-encryption keys. Backend tier:
-// it can fence an epoch independently of the storage backend. Its subject is
-// the volume_id, its epochs are volume epochs, and its holders are
-// attachment ids.
+// KeyManagement encrypts and decrypts the keys of volumes, and fences on its
+// own, whatever the storage backend does. Its subject is the volume
+// (volume_id), its epochs are those of the volume, and its holders are
+// attachments.
 //
-// DRAFT: it is kept for encrypted volumes, which have no design yet. Neither core nor
-// any provider uses it; only the fake and the conformance suite do. It may change
-// without notice when they are built.
+// It is a draft for encrypted volumes, which do not exist yet. Neither ectobase
+// nor any provider uses it, only the fake and the conformance suite do. It may
+// change without notice.
 type KeyManagementClient interface {
+	// WrapKey encrypts the key of a volume with a key of the service.
 	WrapKey(ctx context.Context, in *WrapKeyRequest, opts ...grpc.CallOption) (*WrapKeyResponse, error)
-	// UnwrapKey returns a volume's key to an attachment, under the ERI epoch
-	// rules. It is KeyManagement's acquire verb.
+	// UnwrapKey returns the key of a volume to an attachment, if the epoch rules
+	// allow it to hold the volume (core.proto).
 	UnwrapKey(ctx context.Context, in *UnwrapKeyRequest, opts ...grpc.CallOption) (*UnwrapKeyResponse, error)
-	// Promote switches a MIGRATION_TARGET key holder to active. It is
-	// idempotent: promoting the active epoch again is a no-op.
+	// Promote makes a GRANT_MODE_MIGRATION_TARGET the active holder. It is
+	// idempotent: to promote the active epoch again changes nothing.
 	Promote(ctx context.Context, in *PromoteRequest, opts ...grpc.CallOption) (*PromoteResponse, error)
-	// ReleaseKey retires a key holder. It has cleanup semantics: it never
-	// fails, whether the holder is superseded, fenced or unknown. It is how
-	// holders are bounded, how a superseded source is retired, and how a
-	// migration target is rolled back.
+	// ReleaseKey ends a holder for good: one that is no longer used, the source
+	// of a migration, or a target that is given up. It never fails, also for a
+	// holder that is superseded, fenced or unknown.
 	ReleaseKey(ctx context.Context, in *ReleaseKeyRequest, opts ...grpc.CallOption) (*ReleaseKeyResponse, error)
+	// Fence refuses the key to every attachment up to an epoch, for good.
 	Fence(ctx context.Context, in *FenceRequest, opts ...grpc.CallOption) (*FenceResponse, error)
-	// Unfence never lowers the volume's fence watermark: an epoch once fenced
-	// stays fenced. A key service has no address fences, so it changes nothing.
+	// Unfence changes nothing: an epoch once fenced stays fenced, and a key
+	// service blocks no addresses.
 	Unfence(ctx context.Context, in *UnfenceRequest, opts ...grpc.CallOption) (*UnfenceResponse, error)
 }
 
@@ -133,30 +134,31 @@ func (c *keyManagementClient) Unfence(ctx context.Context, in *UnfenceRequest, o
 // All implementations must embed UnimplementedKeyManagementServer
 // for forward compatibility.
 //
-// KeyManagement wraps and unwraps volume data-encryption keys. Backend tier:
-// it can fence an epoch independently of the storage backend. Its subject is
-// the volume_id, its epochs are volume epochs, and its holders are
-// attachment ids.
+// KeyManagement encrypts and decrypts the keys of volumes, and fences on its
+// own, whatever the storage backend does. Its subject is the volume
+// (volume_id), its epochs are those of the volume, and its holders are
+// attachments.
 //
-// DRAFT: it is kept for encrypted volumes, which have no design yet. Neither core nor
-// any provider uses it; only the fake and the conformance suite do. It may change
-// without notice when they are built.
+// It is a draft for encrypted volumes, which do not exist yet. Neither ectobase
+// nor any provider uses it, only the fake and the conformance suite do. It may
+// change without notice.
 type KeyManagementServer interface {
+	// WrapKey encrypts the key of a volume with a key of the service.
 	WrapKey(context.Context, *WrapKeyRequest) (*WrapKeyResponse, error)
-	// UnwrapKey returns a volume's key to an attachment, under the ERI epoch
-	// rules. It is KeyManagement's acquire verb.
+	// UnwrapKey returns the key of a volume to an attachment, if the epoch rules
+	// allow it to hold the volume (core.proto).
 	UnwrapKey(context.Context, *UnwrapKeyRequest) (*UnwrapKeyResponse, error)
-	// Promote switches a MIGRATION_TARGET key holder to active. It is
-	// idempotent: promoting the active epoch again is a no-op.
+	// Promote makes a GRANT_MODE_MIGRATION_TARGET the active holder. It is
+	// idempotent: to promote the active epoch again changes nothing.
 	Promote(context.Context, *PromoteRequest) (*PromoteResponse, error)
-	// ReleaseKey retires a key holder. It has cleanup semantics: it never
-	// fails, whether the holder is superseded, fenced or unknown. It is how
-	// holders are bounded, how a superseded source is retired, and how a
-	// migration target is rolled back.
+	// ReleaseKey ends a holder for good: one that is no longer used, the source
+	// of a migration, or a target that is given up. It never fails, also for a
+	// holder that is superseded, fenced or unknown.
 	ReleaseKey(context.Context, *ReleaseKeyRequest) (*ReleaseKeyResponse, error)
+	// Fence refuses the key to every attachment up to an epoch, for good.
 	Fence(context.Context, *FenceRequest) (*FenceResponse, error)
-	// Unfence never lowers the volume's fence watermark: an epoch once fenced
-	// stays fenced. A key service has no address fences, so it changes nothing.
+	// Unfence changes nothing: an epoch once fenced stays fenced, and a key
+	// service blocks no addresses.
 	Unfence(context.Context, *UnfenceRequest) (*UnfenceResponse, error)
 	mustEmbedUnimplementedKeyManagementServer()
 }

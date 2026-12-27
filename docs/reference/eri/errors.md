@@ -12,22 +12,22 @@ Callers go by its **reason**, never by the text. The Go package
 [`eristatus`](https://github.com/ectobase/ectobase/blob/main/eri/eristatus) makes and reads them.
 
 `STALE_EPOCH`{ #stale_epoch } code `FailedPrecondition`
-:   Rejects a request whose epoch is below the subject's active epoch.
+:   The subject has an active holder at a higher epoch.
 
 `FENCED`{ #fenced } code `FailedPrecondition`
-:   Rejects a request whose epoch is at or below the subject's fence.
+:   The subject is fenced up to the epoch of the request, or further.
 
 `CONFLICT`{ #conflict } code `AlreadyExists`
-:   Rejects a request that contradicts an existing holder.
+:   The request contradicts what is on record. Another holder has the epoch, the same holder has something else in the request, or it was released before.
 
 `MODE_CONFLICT`{ #mode_conflict } code `FailedPrecondition`
-:   Rejects a request whose grant mode is not allowed in the subject's state.
+:   The grant mode is not possible now. A migration target has nothing to follow, or was released at this epoch before; or Promote finds no target at its epoch.
 
 `IN_USE`{ #in_use } code `FailedPrecondition`
-:   The object still has holders, e.g. DeleteVolume of a published volume, or a cell's Publish, AuthorizeHost or Commit while a holder at a lower epoch is neither released nor fenced ([`core.Delegation`](core.md#delegation)).
+:   Something still holds the object: DeleteVolume of a published volume; or a cell's Publish, AuthorizeHost or Commit while a holder at a lower epoch is neither released nor fenced ([`core.Delegation`](core.md#delegation)).
 
 `UNSUPPORTED`{ #unsupported } code `FailedPrecondition`
-:   The server can satisfy none of the request's acceptable options, e.g. [`NetworkPlugin.Attach`](network-plugin.md#attach) with no device kind it can plumb, or CreateVolume with a source of a kind the VolumeRuntime does not import.
+:   The server can do nothing that the request accepts: [`NetworkPlugin.Attach`](network-plugin.md#attach) without a kind of device that it can make, or CreateVolume from a kind of source that the VolumeRuntime cannot import.
 
 `SOURCE_TOO_LARGE`{ #source_too_large } code `InvalidArgument`
 :   A volume's source is larger than the volume, with code `InvalidArgument` from CreateVolume, or as the reason of a `FAILED` volume when the import found it out.
@@ -48,43 +48,49 @@ Callers go by its **reason**, never by the text. The Go package
 :   [`MachineRuntime.UpdatePower`](machine-runtime.md#updatepower), either value, of a received migration target (receive state `RECEIVED_PAUSED` or `PROMOTING`). Its code is `FailedPrecondition`; only Promote (resume) or DeleteMachine (discard) leaves the received state.
 
 `HOST_NOT_AUTHORIZED`{ #host_not_authorized } code `FailedPrecondition`
+:   The attachment is bound to another host, or to none ([`core.HostIncarnation`](core.md#hostincarnation)). Its code is `FailedPrecondition`, and the request is not repeated.
+
 `STALE_HOST_INCARNATION`{ #stale_host_incarnation } code `FailedPrecondition`
+:   The attachment is bound to a host of this name with another UID, or with another generation; or the generation belongs to an earlier boot of the host ([`core.HostIncarnation`](core.md#hostincarnation)). Its code is `FailedPrecondition`, and the request is not repeated.
+
 `PROVIDER_NOT_READY`{ #provider_not_ready } code `FailedPrecondition`
+:   The provider is not ready for the host ([`core.HostIncarnation`](core.md#hostincarnation)). Its code is `FailedPrecondition`, and the request is not repeated.
+
 `INTEGRITY_INCIDENT`{ #integrity_incident } code `FailedPrecondition`
-:   The host-scoped refusals ([`core.HostIncarnation`](core.md#hostincarnation)), each with code `FailedPrecondition` and definitive for the request: the attachment's committed binding names another host or none (`HOST_NOT_AUTHORIZED`), or this host's name with another UID (`STALE_HOST_INCARNATION`); the provider is not Ready for the host (`PROVIDER_NOT_READY`); an open integrity incident covers the volume, the host with the provider, or the provider (`INTEGRITY_INCIDENT`).
+:   An open integrity incident covers the volume, the host or the whole provider ([`core.HostIncarnation`](core.md#hostincarnation)). Its code is `FailedPrecondition`, and the request is not repeated.
 
 `HOST_ADDRESSES_REQUIRED`{ #host_addresses_required } code `FailedPrecondition`
-:   [`VolumeRuntime.Fence`](volume-runtime.md#fence) of a lost host (`host_exclusion_required`) whose exclusion the backend cannot establish without an address of it. Its code is `FailedPrecondition`; the holders are fenced, and only the confirmation is missing.
+:   [`VolumeRuntime.Fence`](volume-runtime.md#fence) of a host that may still write (`host_exclusion_required`), and the backend cannot cut it off without an address of it. Its code is `FailedPrecondition`. The holders are fenced; only the confirmation that the host is off is missing.
 
 `STALE_BINDING_REVISION`{ #stale_binding_revision } code `FailedPrecondition`
-:   A newer binding of the attachment is on record; the request is never repeated.
+:   [`VolumeRuntime.AuthorizeHost`](volume-runtime.md#authorizehost) or Promote with an older binding of the attachment than the one on record. Its code is `FailedPrecondition`. The authorization on record stays, and the request is never repeated.
 
 `BINDING_REVISION_CONFLICT`{ #binding_revision_conflict } code `FailedPrecondition`
-:   The revision is on record for another host or intent, which no correct caller asks; never repeated.
+:   [`VolumeRuntime.AuthorizeHost`](volume-runtime.md#authorizehost) with a revision that is on record for another host or another intent. A correct caller never sends that. Its code is `FailedPrecondition`. The authorization on record stays, and the request is never repeated.
 
 `PREVIOUS_BINDING_NOT_REVOKED`{ #previous_binding_not_revoked } code `FailedPrecondition`
-:   The revision is newer, but the previous binding's credential is not revoked, or its sessions are not excluded, yet; the caller repeats it.
+:   [`VolumeRuntime.AuthorizeHost`](volume-runtime.md#authorizehost) with a newer revision, while the credential of the binding before is not revoked yet, or its sessions are not cut off. Its code is `FailedPrecondition`. The newer binding is on record already, and the caller tries again.
 
 `RELEASE_REQUIRED`{ #release_required } code `FailedPrecondition`
-:   A holder is neither released by its host nor fenced: Unpublish of it without a valid statement, or Promote, AuthorizeHost or the end of a delegation while it is there. The call is repeated with the statement, or after a Fence.
+:   A holder of the volume is neither released by its host nor fenced. It refuses Unpublish of that holder without a valid statement, and Promote, AuthorizeHost and the end of a delegation while it is there. Its code is `FailedPrecondition`, and nothing changed. The call is repeated with the statement, or after a Fence.
 
 `RELEASE_UNSURE`{ #release_unsure } code `FailedPrecondition`
-:   The host let go, and does not know whether every write arrived. No better statement follows: only a Fence ends the holder. A backend may keep that doubt on record, and refuse the next holder's AuthorizeHost and Promote with it.
+:   The host let go of the volume and does not know whether every write arrived. No better statement follows: only a Fence ends the holder. A backend may keep that doubt on record and refuse AuthorizeHost and Promote of the next holder with it. Its code is `FailedPrecondition`, and nothing changed.
 
 `DELEGATION_ENDED`{ #delegation_ended } code `FailedPrecondition`
-:   The delegation the call is made under is over: it was revoked, or its grant released. It never becomes active again, so the call is never repeated.
+:   The delegation of the call is over ([`core.Delegation`](core.md#delegation)): it was revoked, or its grant was released. It never becomes active again, so the call is never repeated. Its code is `FailedPrecondition`, and nothing changed.
 
 `NOT_DELEGATED`{ #not_delegated } code `FailedPrecondition`
-:   A cell's call on a subject no delegation is on record for, repeated only once Delegate was answered; or a call that needs a delegation and names none.
+:   A cell's call on a subject without a delegation ([`core.Delegation`](core.md#delegation)), which is repeated only once Delegate was answered; or a call that needs a delegation and names none. Its code is `FailedPrecondition`, and nothing changed.
 
 `DELEGATED_TO_ANOTHER`{ #delegated_to_another } code `FailedPrecondition`
-:   An active delegation is on record and the call is not made under it: another cell's or assignment's, or one that names none. It does not say whose.
+:   The subject has an active delegation, and the call is not made under it ([`core.Delegation`](core.md#delegation)): it names that of another cell or assignment, or none. The answer does not say whose the active one is. Its code is `FailedPrecondition`, and nothing changed.
 
 `DELEGATED_RANGE_NOT_COVERED`{ #delegated_range_not_covered } code `FailedPrecondition`
-:   Central's Fence ends within the active delegation, at its `base_epoch` or above but short of its end; nothing was fenced. DelegatedUpToEpoch is the end a Fence must reach. One that ends below `base_epoch` is answered as without a delegation.
+:   Central's Fence ends inside the active delegation, at its `base_epoch` or above but before its end ([`core.Delegation`](core.md#delegation)). Its code is `FailedPrecondition`, and nothing was fenced. The error's metadata has the epoch that a Fence must reach, as `up_to_epoch`. A Fence that ends below `base_epoch` is answered as without a delegation.
 
 `DELEGATED_RANGE_EXCEEDED`{ #delegated_range_exceeded } code `FailedPrecondition`
-:   A cell's call above the epochs its delegation has for it (DelegatedUpToEpoch): the range is used up, and only a new delegation has more.
+:   A cell's call above the epochs that its delegation has for it ([`core.Delegation`](core.md#delegation)). The range is used up, and only a new delegation has more. Its code is `FailedPrecondition`, and nothing changed. The error's metadata has the last epoch of the range, as `up_to_epoch`.
 
 `DELEGATION_TAKEN_OVER`{ #delegation_taken_over } code `FailedPrecondition`
-:   Central takes back a delegation that it only prepared (`only_prepared`), and that is the active one: its cell has the Machine. Central goes on from there, and never repeats the call so.
+:   Central takes back a delegation that it had only prepared (`only_prepared`), but that is the active one by now: its cell has the Machine ([`core.Delegation`](core.md#delegation)). Central goes on from there, and never repeats the call so. Its code is `FailedPrecondition`, and nothing changed.

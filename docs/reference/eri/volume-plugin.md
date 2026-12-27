@@ -9,7 +9,7 @@ description: "Makes a published volume a device of a host"
 
 Package `ectobase.eri.volumeplugin.v1alpha1`, in [`volumeplugin.proto`](https://github.com/ectobase/ectobase/blob/main/eri/proto/ectobase/eri/volumeplugin/v1alpha1/volumeplugin.proto).
 
-VolumePlugin stages a published volume on a host. Node tier: it never fences. Its subject is the `volume_id`, its epochs are volume epochs (a per-volume monotonic counter allocated by central), and its holders are attachment ids.
+VolumePlugin makes a published volume a device of a host. It never fences. Its subject is the volume (`volume_id`), its epochs are those of the volume, and its holders are attachments.
 
 **Credentials.** A [`StageRequest`](#stagerequest)'s connection.credential is secret (it is `debug_redact`). A VolumePlugin uses it to open the volume, and keeps it only as long as, and where, the staging needs it: it never persists it beyond that, never logs it, and never echoes it in an error or in a [`StageResponse`](#stageresponse), other than in a connection device, which passes the connection on as given. protobuf-go (v1.36) does not redact String() itself, so Go code must not log a [`StageRequest`](#stagerequest) as is.
 
@@ -29,24 +29,30 @@ A host that has no room for a new staging (a disk it makes locally) answers `RES
 :   `attachment_id` is the `attachment_id` [`VolumeRuntime.Publish`](volume-runtime.md#publish) published connection for: one attachment is one holder, on the backend and on the host alike, so a backend may tie connection.credential to it (e.g. a per-attachment user).
 
 `volume_id`{ #stagerequest-volume_id } string
+:   `volume_id` is the UID of the Volume.
 
 `epoch`{ #stagerequest-epoch } int64
-:   `epoch` is the volume epoch.
+:   `epoch` is the volume's epoch of the attachment.
 
-`mode`{ #stagerequest-mode } [GrantMode](core.md#grantmode)<br>
+`mode`{ #stagerequest-mode } [GrantMode](core.md#grantmode)
+:   `mode` is how the attachment holds the volume. A `GRANT_MODE_MIGRATION_TARGET` writes nothing until Promote.
+
 `connection`{ #stagerequest-connection } [VolumeConnection](core.md#volumeconnection)
+:   `connection` is what [`VolumeRuntime.Publish`](volume-runtime.md#publish) returned, with the credential of AuthorizeHost.
 
 `encryption`{ #stagerequest-encryption } [AtRestKey](core.md#atrestkey)
-:   `encryption`, when set, asks the node plugin to decrypt (via KMS).
+:   `encryption` asks the plugin to decrypt the volume. It is a draft, and ectobase never sets it.
 
 `read_only`{ #stagerequest-read_only } bool
+:   The guest only reads the volume.
 
 `host`{ #stagerequest-host } [HostIncarnation](core.md#hostincarnation)
-:   `host` is the incarnation the request is made on ([`core.HostIncarnation`](core.md#hostincarnation): host-scoped enforcement).
+:   `host` is the host that the request is made on ([`core.HostIncarnation`](core.md#hostincarnation)).
 
 **Response:** `StageResponse`{ #stageresponse }
 
 `device`{ #stageresponse-device } [VolumeDevice](core.md#volumedevice)
+:   `device` is what the machine gets.
 
 `decrypted`{ #stageresponse-decrypted } bool
 :   `decrypted` reports whether the device is already decrypted.
@@ -57,14 +63,17 @@ Promote switches a `MIGRATION_TARGET` staging to active. The plugin records it d
 
 **Request:** `PromoteRequest`{ #promoterequest }
 
-`attachment_id`{ #promoterequest-attachment_id } string<br>
+`attachment_id`{ #promoterequest-attachment_id } string
+:   `attachment_id` names the attachment.
+
 `volume_id`{ #promoterequest-volume_id } string
+:   `volume_id` is the UID of the Volume.
 
 `epoch`{ #promoterequest-epoch } int64
-:   `epoch` is the volume epoch.
+:   `epoch` is the volume's epoch of the attachment.
 
 `host`{ #promoterequest-host } [HostIncarnation](core.md#hostincarnation)
-:   `host` is the incarnation the request is made on ([`core.HostIncarnation`](core.md#hostincarnation): host-scoped enforcement).
+:   `host` is the host that the request is made on ([`core.HostIncarnation`](core.md#hostincarnation)).
 
 **Response:** `PromoteResponse`{ #promoteresponse }, without fields
 
@@ -91,18 +100,22 @@ Repeated, it answers the same outcome while the host runs, signed again if the p
 
 **Request:** `UnstageRequest`{ #unstagerequest }
 
-`attachment_id`{ #unstagerequest-attachment_id } string<br>
+`attachment_id`{ #unstagerequest-attachment_id } string
+:   `attachment_id` names the attachment.
+
 `volume_id`{ #unstagerequest-volume_id } string
+:   `volume_id` is the UID of the Volume.
 
 `epoch`{ #unstagerequest-epoch } int64
-:   `epoch` is the volume epoch.
+:   `epoch` is the volume's epoch of the attachment.
 
 `host`{ #unstagerequest-host } [HostIncarnation](core.md#hostincarnation)
-:   `host` and `binding_revision` are the binding the attachment was to be staged under ([`VolumeRuntime.AuthorizeHost`](volume-runtime.md#authorizehost)). They are only named in the statement: an Unstage is never refused for them, and without them answers none.
+:   `host` is the host that the attachment is bound to. host and `binding_revision` are only named in the statement: an Unstage is never refused for them. Without them it returns no statement.
 
 `binding_revision`{ #unstagerequest-binding_revision } int64
+:   `binding_revision` is the revision of that binding ([`VolumeRuntime.AuthorizeHost`](volume-runtime.md#authorizehost)).
 
 **Response:** `UnstageResponse`{ #unstageresponse }
 
 `statement`{ #unstageresponse-statement } [SignedStatement](core.md#signedstatement)
-:   `statement` is unset if the plugin's backend needs none.
+:   `statement` is the host's signed word that it let go. It is not set if the plugin's backend needs none.

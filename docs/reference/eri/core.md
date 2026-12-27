@@ -9,6 +9,19 @@ description: "The messages that several ERI services use, and the rules of deleg
 
 Package `ectobase.eri.core.v1alpha1`, in [`core.proto`](https://github.com/ectobase/ectobase/blob/main/eri/proto/ectobase/eri/core/v1alpha1/core.proto).
 
+**Subjects, holders and epochs.** A subject is what a grant is about: a volume (`volume_id`), an interface of a Machine ([`NetworkSubject`](#networksubject)), or a Machine ([`MachineRef.machine_id`](machine-runtime.md#machineref-machine_id)). A holder is one attachment of a volume or an interface, or one instance of a Machine. An epoch is a number that rises with every new holder of a subject. Central gives the epochs out, to a cell a whole range of them (Delegation). Every volume has epochs of its own; an interface has those of its Machine. A request about a volume therefore carries the epoch of the volume, never that of the Machine.
+
+**Epoch rules.** They decide about every call that makes a holder: CreateMachine, Publish, Commit, Stage and Attach. In this order:
+
+1.  at or below the epoch up to which the subject is fenced: `FENCED`;
+2.  below the epoch of the active holder: `STALE_EPOCH`;
+3.  the same holder at the same epoch and in the same mode: OK, and nothing changes. After its promotion either mode matches;
+4.  the same holder with any difference, or one that was released: `CONFLICT`;
+5.  `GRANT_MODE_ACTIVE` above the active epoch takes over; at a backend only once every earlier holder is released or fenced (Delegation). Another holder at the same epoch, or at that of a waiting migration target: `CONFLICT`;
+6.  `GRANT_MODE_MIGRATION_TARGET` needs, at a backend, an active holder at a lower epoch; on a host, where that one may be unknown, no active holder at its epoch or above. If not, or if a target at this epoch was released before: `MODE_CONFLICT`. Beside another target: `CONFLICT`.
+
+A holder that was released never comes back. Only a backend has a Fence: it raises the epoch up to which the subject is fenced, which never goes down. An epoch below 1 is `InvalidArgument`.
+
 **Identity lifetimes.** Each identity of the contract names one thing for one lifetime, and none stands in for another:
 
 -   the UID of a provider's registration (a VolumePool or a NetworkPlugin in core's API): one logical provider installation. Registered again under its name, it is another provider.
@@ -44,7 +57,7 @@ A cell's call (Publish, AuthorizeHost, Commit, Promote, Unpublish, Withdraw, Fen
 -   an `attachment_id` other than `<base_attachment_id>.<epoch>`: `InvalidArgument`, so a cell names no other cell's attachment;
 -   a Commit whose context is not the delegation's: `InvalidArgument`, also of an attachment that is committed. The context says which network the interface joins, and the cell could send any.
 
-Unpublish and Withdraw of an attachment that is the ended delegation's own succeed. Then the rules of every call apply, with one more after `FENCED` and `STALE_EPOCH`: Publish, AuthorizeHost and Commit are `IN_USE`, and change nothing, while a holder of the subject at a lower epoch is neither released nor fenced. A cell's higher epoch never supersedes a holder: the cell may have forgotten it (restored from a backup), and has to fence it first.
+Unpublish and Withdraw of an attachment that is the ended delegation's own succeed. Then the epoch rules at the top of this file apply, with one more after `FENCED` and `STALE_EPOCH`: Publish, AuthorizeHost and Commit are `IN_USE`, and change nothing, while a holder of the subject at a lower epoch is neither released nor fenced. A cell's higher epoch never supersedes a holder: the cell may have forgotten it (restored from a backup), and has to fence it first.
 
 Inside its range a cell migrates its Machine live: a `GRANT_MODE_MIGRATION_TARGET` comes beside the subject's active holder at a lower epoch. `IN_USE` is the answer beside any other one. The calls of an attachment that was admitted this way are not refused for its source.
 
@@ -107,6 +120,7 @@ A network backend therefore never answers `NotFound` to such a call. A VolumeRun
 While another delegation is active, a Fence is judged by its `up_to_epoch` alone (Delegation); one below that one's `base_epoch` leaves the record as it is. A release is OK and changes nothing if that one's `base_epoch` is above `up_to_epoch`, as this one is over already. Otherwise it is `DELEGATED_TO_ANOTHER`, and the caller must Fence. Another delegation may be one of the same assignment: a volume removed and added again has a new range, which a delayed release of the old one must not end.
 
 `assignment_uid`{ #endeddelegation-assignment_uid } string
+:   `assignment_uid` is the UID of the assignment that the delegation was given to.
 
 `up_to_epoch`{ #endeddelegation-up_to_epoch } int64
 :   `up_to_epoch` is the delegation's last epoch. On a Fence it is at most the Fence's; above it: `InvalidArgument`.
@@ -118,47 +132,78 @@ While another delegation is active, a Fence is judged by its `up_to_epoch` alone
 
 DelegationRef says that a call is a cell's, and under which delegation (Delegation).
 
-`assignment_uid`{ #delegationref-assignment_uid } string<br>
+`assignment_uid`{ #delegationref-assignment_uid } string
+:   `assignment_uid` is the UID of the assignment in central.
+
 `cell_uid`{ #delegationref-cell_uid } string
+:   `cell_uid` is the UID of the ComputeCell that the assignment is on.
 
 ## NetworkSubject { #networksubject }
 
-NetworkSubject is what network grants realize across epochs: one interface of one Machine.
+NetworkSubject is one interface of one Machine. It stays the same over all epochs.
 
-`machine_id`{ #networksubject-machine_id } string<br>
+`machine_id`{ #networksubject-machine_id } string
+:   `machine_id` is the UID of the Machine.
+
 `interface`{ #networksubject-interface } string
+:   `interface` is the name of the interface in the Machine.
 
 ## NetworkDevice { #networkdevice }
 
-NetworkDevice is a concrete host device backing a VM interface.
+NetworkDevice is a device on the host that a VM's interface is made of.
 
-`tap`{ #networkdevice-tap } [TapDevice](#tapdevice) · oneof `kind`<br>
-`vhost_user`{ #networkdevice-vhost_user } [VhostUserDevice](#vhostuserdevice) · oneof `kind`<br>
-`vf`{ #networkdevice-vf } [PCIDevice](#pcidevice) · oneof `kind`<br>
-`vdpa`{ #networkdevice-vdpa } [VDPADevice](#vdpadevice) · oneof `kind`<br>
+`tap`{ #networkdevice-tap } [TapDevice](#tapdevice) · oneof `kind`
+:   `tap` is a `DEVICE_KIND_TAP`.
+
+`vhost_user`{ #networkdevice-vhost_user } [VhostUserDevice](#vhostuserdevice) · oneof `kind`
+:   `vhost_user` is a `DEVICE_KIND_VHOST_USER`.
+
+`vf`{ #networkdevice-vf } [PCIDevice](#pcidevice) · oneof `kind`
+:   `vf` is a `DEVICE_KIND_VF`.
+
+`vdpa`{ #networkdevice-vdpa } [VDPADevice](#vdpadevice) · oneof `kind`
+:   `vdpa` is a `DEVICE_KIND_VDPA`.
+
 `macvtap`{ #networkdevice-macvtap } [MacvtapDevice](#macvtapdevice) · oneof `kind`
+:   `macvtap` is a `DEVICE_KIND_MACVTAP`.
 
 ## TapDevice { #tapdevice }
 
-`name`{ #tapdevice-name } string<br>
+TapDevice is a TAP device.
+
+`name`{ #tapdevice-name } string
+:   `name` is its name in the host's kernel.
+
 `queues`{ #tapdevice-queues } uint32
+:   `queues` is how many queues it was made with. 0 if the plugin does not say.
 
 ## VhostUserDevice { #vhostuserdevice }
 
+VhostUserDevice is a vhost-user socket.
+
 `socket_path`{ #vhostuserdevice-socket_path } string
+:   `socket_path` is the path of the UNIX socket on the host.
 
 ## PCIDevice { #pcidevice }
+
+PCIDevice is a device on the host's PCI bus.
 
 `address`{ #pcidevice-address } string
 :   `address` is a PCI address, e.g. `0000:3b:00.2`.
 
 ## VDPADevice { #vdpadevice }
 
+VDPADevice is a VDPA device.
+
 `path`{ #vdpadevice-path } string
+:   `path` is its device file on the host, such as /dev/vhost-vdpa-0.
 
 ## MacvtapDevice { #macvtapdevice }
 
+MacvtapDevice is a macvtap device.
+
 `name`{ #macvtapdevice-name } string
+:   `name` is its name in the host's kernel.
 
 ## VolumeConnection { #volumeconnection }
 
@@ -171,107 +216,141 @@ VolumeConnection tells a host how to reach a published volume.
 :   `handle` identifies the volume to the driver.
 
 `attributes`{ #volumeconnection-attributes } map of string to string
+:   `attributes` are what the driver needs besides, such as the addresses of the backend. Only the provider's VolumeRuntime and VolumePlugin understand them.
 
 `credential`{ #volumeconnection-credential } bytes · secret (`debug_redact`)
 :   `credential` is the attachment's credential for one host binding, as [`VolumeRuntime.AuthorizeHost`](volume-runtime.md#authorizehost) answered it: set where a host's plugin gets the connection, never by [`VolumeRuntime.Publish`](volume-runtime.md#publish). It is marked `debug_redact`, for loggers and tools that redact by that option; protobuf-go (v1.36) does not redact String() itself, so Go code must not log it as is.
 
 ## AtRestKey { #atrestkey }
 
-AtRestKey identifies a volume's wrapped data-encryption key.
+AtRestKey names the key that a volume is encrypted with, itself encrypted.
 
-DRAFT, like the KeyManagement service: core never sets it.
+It is a draft, like the KeyManagement service: ectobase never sets it.
 
-`kms_class`{ #atrestkey-kms_class } string<br>
-`key_id`{ #atrestkey-key_id } string<br>
-`key_version`{ #atrestkey-key_version } string<br>
+`kms_class`{ #atrestkey-kms_class } string
+:   `kms_class` says which KeyManagement service has the key.
+
+`key_id`{ #atrestkey-key_id } string
+:   `key_id` names the key that `wrapped_key` was encrypted with.
+
+`key_version`{ #atrestkey-key_version } string
+:   `key_version` is the version of that key.
+
 `wrapped_key`{ #atrestkey-wrapped_key } bytes
+:   `wrapped_key` is the volume's own key, encrypted.
 
 ## VolumeDevice { #volumedevice }
 
-VolumeDevice is a concrete way for a hypervisor to reach a volume.
+VolumeDevice is how a hypervisor gets at a volume.
 
-`block_path`{ #volumedevice-block_path } string · oneof `kind`<br>
+`block_path`{ #volumedevice-block_path } string · oneof `kind`
+:   `block_path` is a block device on the host, such as /dev/rbd0.
+
 `vhost_user_blk_socket`{ #volumedevice-vhost_user_blk_socket } string · oneof `kind`
+:   `vhost_user_blk_socket` is the path of a UNIX socket on the host that speaks vhost-user-blk.
 
 `connection`{ #volumedevice-connection } [VolumeConnection](#volumeconnection) · oneof `kind`
-:   `connection` is for a hypervisor that opens the volume itself. Core's computelet sends none: every volume is staged by a VolumePlugin, and the machine gets the staged device.
+:   `connection` is for a hypervisor that opens the volume itself. ectobase never sends one: a VolumePlugin stages every volume, and the machine gets the staged device.
 
 ## HostIncarnation { #hostincarnation }
 
-HostIncarnation names one incarnation of a host: the Host's name in its cell and the UID that Host object has. A host recreated under its name is another incarnation.
+HostIncarnation names one incarnation of a host: the name of the Host in its cell, and the UID of that object. A host that is created again under its name is another incarnation.
 
-Host-scoped enforcement. Every host-specific request of the node tier ([`VolumePlugin.Stage`](volume-plugin.md#stage) and Promote, [`NetworkPlugin.Attach`](network-plugin.md#attach) and Promote) carries the incarnation it is made on, in its host field. The field is no evidence: a receiver that enforces host scope verifies it against the attachment's committed binding as its provider knows it, never as the caller states it, and refuses, with `FailedPrecondition` and one of these ErrorInfo reasons (eristatus):
+**Host-scoped refusals.** Every request to a plugin that sets something up on a host ([`VolumePlugin.Stage`](volume-plugin.md#stage) and Promote, [`NetworkPlugin.Attach`](network-plugin.md#attach) and Promote) says in its host field for which incarnation it is made. The field proves nothing. A receiver that enforces it compares it with the attachment's binding as its own provider knows it, and refuses with `FailedPrecondition` and one of these reasons:
 
--   `HOST_NOT_AUTHORIZED`: the attachment's committed binding names another host, or none;
--   `STALE_HOST_INCARNATION`: it names this host's name with another UID (the host was replaced between the binding and the request), or with another generation; or the generation is of another boot of the host than the present one ([`VolumePlugin.Stage`](volume-plugin.md#stage));
--   `PROVIDER_NOT_READY`: the provider is not Ready for this incarnation;
--   `INTEGRITY_INCIDENT`: an open integrity incident of the provider covers the attachment's volume, this host with the provider, or the provider.
+-   `HOST_NOT_AUTHORIZED`: the attachment is bound to another host, or to none.
+-   `STALE_HOST_INCARNATION`: the attachment is bound to a host of this name with another UID, as the host was replaced since, or with another generation. Or the generation belongs to another boot of the host than the present one ([`VolumePlugin.Stage`](volume-plugin.md#stage)).
+-   `PROVIDER_NOT_READY`: the provider is not ready for this host.
+-   `INTEGRITY_INCIDENT`: an open integrity incident of the provider covers the volume, this host or the whole provider.
 
-Such a refusal is definitive for the request: the caller retries nothing and reports it; cleanup (Unstage, Detach) is never refused for these reasons. A request without a host, or a host without a name or UID, is `InvalidArgument` at a receiver that enforces host scope.
+Such a refusal is final for the request: the caller does not repeat it, and reports it. Cleaning up (Unstage, Detach) is never refused for these reasons. A request without a host, or with a host without a name or UID, is `InvalidArgument` at a receiver that enforces the field.
 
-`name`{ #hostincarnation-name } string<br>
+`name`{ #hostincarnation-name } string
+:   `name` is the name of the Host.
+
 `uid`{ #hostincarnation-uid } string
+:   `uid` is the UID of the Host.
 
 `generation`{ #hostincarnation-generation } string
-:   `generation` names one stretch of the host's work: a name, used once, that the host took before it did anything under it. It is a label value of 1 to 63 characters: the id of the boot in which the host took it, as the host's kernel gives it (Linux: /proc/sys/kernel/random/`boot_id`), a dot, and a random part without a dot, as a host may take several in one boot. A request carries the generation of the binding it is about, never simply the host's present one. Core always names one, so every runtime may refuse a host without (`InvalidArgument`). After a restart a host takes another generation, and nothing starts under the old one again: it is over.
+:   `generation` names one stretch of the host's work, for example the time since it booted. The host takes a name for it, used only once, before it does anything under it. After a restart it takes another one, and nothing starts under the old one again.
 
-    To a runtime the name is opaque. A plugin sees by it alone whether a binding is of the host's present boot: what stands before the last dot equals the boot id that it reads itself. A name of another form, or none, is of another boot.
+    It is a label value of 1 to 63 characters: the ID of the boot in which the host took it, as the kernel gives it (Linux: /proc/sys/kernel/random/`boot_id`), a dot, and a random part without a dot. A host may take several in one boot.
 
-    A runtime ends no generation, and refuses nothing for one: a host that is lost is cut off attachment by attachment (Fence). It may keep the generation with the binding, and then takes only a statement of its host that names the same one ([`ReleaseStatement`](#releasestatement)).
+    A request carries the generation of the binding that it is about, which need not be the host's present one. ectobase always sends one, so a runtime may refuse a host without it (`InvalidArgument`).
+
+    To a runtime the name means nothing. A plugin sees by it whether a binding is of the host's present boot: what stands before the last dot is then the boot ID that it reads itself. A name of another form, or none, is of another boot.
+
+    A runtime ends no generation and refuses nothing for one: a lost host is cut off one attachment at a time (Fence). It may keep the generation with the binding. It then accepts only a statement of its host that names the same one ([`ReleaseStatement`](#releasestatement)).
 
 ## HostTarget { #hosttarget }
 
-HostTarget is a host incarnation a provider is asked to assess, with the storage-network addresses it reports: a VolumeRuntime judges a host-wide fence against them, a NetworkRuntime a Commit's binding.
+HostTarget is a host that a provider is asked about, with its addresses. A VolumeRuntime looks by them whether it has the host cut off. A NetworkRuntime checks the binding of a Commit against them.
 
-`host`{ #hosttarget-host } [HostIncarnation](#hostincarnation)<br>
+`host`{ #hosttarget-host } [HostIncarnation](#hostincarnation)
+:   `host` is the host.
+
 `addresses`{ #hosttarget-addresses } list of string
+:   `addresses` are the storage addresses of the host.
 
 ## ProviderIncident { #providerincident }
 
-ProviderIncident is an open integrity incident of a provider, by its immutable id, with its scope: `Volume`, `Host` or `Provider`.
+ProviderIncident is an open integrity incident of a provider: it found that something it had cut off may still have access.
 
-`id`{ #providerincident-id } string<br>
+`id`{ #providerincident-id } string
+:   `id` names the incident. It never changes.
+
 `scope`{ #providerincident-scope } string
+:   `scope` is what it blocks: `Volume` (this volume gets no new holder), `Host` (nothing new on this host needs the provider) or `Provider` (the same for every host that has the incident).
 
 ## HostReadiness { #hostreadiness }
 
-HostReadiness is a provider's assessment of one host incarnation. Core writes it on the host's report as given and computes none of it.
+HostReadiness is what a provider says of one host. ectobase copies it into the host's report (HostProviderStatus) and adds nothing.
 
 `host`{ #hostreadiness-host } [HostIncarnation](#hostincarnation)
+:   `host` is the host.
 
 `ready`{ #hostreadiness-ready } bool
-:   The provider can service the host now; `ready_reason` says why not (OutstandingHostFence, ProviderUnavailable, ...).
+:   The provider can serve the host now.
 
-`ready_reason`{ #hostreadiness-ready_reason } string<br>
+`ready_reason`{ #hostreadiness-ready_reason } string
+:   `ready_reason` says why not, such as OutstandingHostFence or ProviderUnavailable. It becomes the reason of the condition Ready.
+
 `message`{ #hostreadiness-message } string
+:   `message` says more, for an operator.
 
 `exclusion_guarantee`{ #hostreadiness-exclusion_guarantee } bool
-:   The provider gives an exclusion guarantee, so `fence_integrity_healthy` applies; false declares none. It is a capability, not readiness: a provider answers the same whether or not it is ready.
+:   The provider can cut a host off, so that `fence_integrity_healthy` counts. This is a capability, not readiness: a provider answers the same whether or not it is ready.
 
 `fence_integrity_healthy`{ #hostreadiness-fence_integrity_healthy } bool
-:   The provider has confidence in its exclusion guarantees for the host; incidents are its open incidents covering the host.
+:   The provider is sure that it can keep this host out once it is fenced.
 
 `incidents`{ #hostreadiness-incidents } list of [ProviderIncident](#providerincident)
+:   `incidents` are its open integrity incidents that cover the host.
 
 ## ReleaseStatement { #releasestatement }
 
 ReleaseStatement is a VolumePlugin's word that its host let go of an attachment and never stages it again. It has no time in it: nobody decides by one.
 
-`volume_id`{ #releasestatement-volume_id } string<br>
+`volume_id`{ #releasestatement-volume_id } string
+:   `volume_id` is the UID of the Volume.
+
 `attachment_id`{ #releasestatement-attachment_id } string
+:   `attachment_id` is the attachment that the host let go of.
 
 `epoch`{ #releasestatement-epoch } int64
-:   `epoch` is the volume epoch.
+:   `epoch` is the volume's epoch of that attachment.
 
 `binding_revision`{ #releasestatement-binding_revision } int64
 :   `binding_revision` is the host binding the attachment was staged under (AuthorizeHostRequest).
 
 `host`{ #releasestatement-host } [HostIncarnation](#hostincarnation)
+:   `host` is the host, with the generation under which the attachment was staged.
 
 `boot_id`{ #releasestatement-boot_id } string
 :   `boot_id` is the host's boot the statement was made in, for the operator.
 
 `outcome`{ #releasestatement-outcome } [ReleaseOutcome](#releaseoutcome)
+:   `outcome` says what became of the writes.
 
 `clients`{ #releasestatement-clients } list of string
 :   `clients` are the backend's own names of the clients that are gone, opaque to everybody but the backend and its plugin. Empty with `NEVER_STAGED`.
@@ -287,7 +366,11 @@ ReleaseStatement is a VolumePlugin's word that its host let go of an attachment 
     The backend takes it only in a settled statement, and only for clients that used the credential given to this host for this binding and that it saw at one of the host's addresses, or, if the credential has an address of its own, at that one. The credential belongs to one attachment, binding and host, so another host behind the same address is not among them unless its key was stolen. A backend that excludes a whole credential, not single clients, ends that by no other word: names say nothing of a client that nobody saw.
 
 `unsure_reason`{ #releasestatement-unsure_reason } [UnsureReason](#unsurereason)
-:   `unsure_reason` goes with `UNSURE` only: a statement with it and another outcome is invalid. The plugin gives `CUT_OFF` only if no flush of the attachment had failed before, so that nothing but the last seconds before the cut can be missing. A flush that failed because the client was cut off does not count. In the same boot a flush without a known end counts as failed, as the kernel may have told somebody of an error, which it does only once. After a restart of the host the plugin knows of no flush any more, and all of it is a crash: `GENERATION_OVER`. The outcome stays `UNSURE` with every reason. One with `CUT_OFF` may be settled: a backend answers the open requests of a client it cut off with errors. One with `GENERATION_OVER` is not. [`VolumeRuntime.Unpublish`](volume-runtime.md#unpublish) says what the backend makes of it.
+:   `unsure_reason` goes with `UNSURE` only: a statement with it and another outcome is invalid.
+
+    The plugin gives `CUT_OFF` only if no flush of the attachment had failed before, so that nothing but the last seconds before the cut can be missing. A flush that failed because the client was cut off does not count. In the same boot a flush without a known end counts as failed, as the kernel may have told somebody of an error, which it does only once. After a restart of the host the plugin knows of no flush any more, and all of it is a crash: `GENERATION_OVER`.
+
+    The outcome stays `UNSURE` with every reason. One with `CUT_OFF` may be settled: a backend answers the open requests of a client it cut off with errors. One with `GENERATION_OVER` is not. [`VolumeRuntime.Unpublish`](volume-runtime.md#unpublish) says what the backend makes of it.
 
 ## SignedStatement { #signedstatement }
 
@@ -307,6 +390,7 @@ SignedStatement is a [`ReleaseStatement`](#releasestatement) with the signature 
 GrantMode is how a holder holds its subject.
 
 `GRANT_MODE_UNSPECIFIED` = 0
+:   `GRANT_MODE_UNSPECIFIED` is refused (`InvalidArgument`).
 
 `GRANT_MODE_ACTIVE` = 1
 :   The holder runs the subject.
@@ -316,14 +400,25 @@ GrantMode is how a holder holds its subject.
 
 ## DeviceKind { #devicekind }
 
-DeviceKind is a kind of network device a node agent can hand a hypervisor.
+DeviceKind is a kind of network device that a NetworkPlugin makes and a MachineRuntime gives to a VM.
 
-`DEVICE_KIND_UNSPECIFIED` = 0<br>
-`DEVICE_KIND_TAP` = 1<br>
-`DEVICE_KIND_VHOST_USER` = 2<br>
-`DEVICE_KIND_VF` = 3<br>
-`DEVICE_KIND_VDPA` = 4<br>
+`DEVICE_KIND_UNSPECIFIED` = 0
+:   `DEVICE_KIND_UNSPECIFIED` is no kind.
+
+`DEVICE_KIND_TAP` = 1
+:   A TAP device of the host's kernel.
+
+`DEVICE_KIND_VHOST_USER` = 2
+:   A vhost-user socket, behind which a process on the host moves the packets.
+
+`DEVICE_KIND_VF` = 3
+:   A virtual function of an SR-IOV network card.
+
+`DEVICE_KIND_VDPA` = 4
+:   A VDPA device. The card moves the packets, and the guest sees an ordinary virtio device.
+
 `DEVICE_KIND_MACVTAP` = 5
+:   A macvtap device on top of a network device of the host.
 
 ## ReleaseOutcome { #releaseoutcome }
 

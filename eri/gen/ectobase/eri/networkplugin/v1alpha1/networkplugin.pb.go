@@ -26,16 +26,22 @@ const (
 )
 
 type AttachRequest struct {
-	state        protoimpl.MessageState   `protogen:"open.v1"`
-	AttachmentId string                   `protobuf:"bytes,1,opt,name=attachment_id,json=attachmentId,proto3" json:"attachment_id,omitempty"`
-	Subject      *v1alpha1.NetworkSubject `protobuf:"bytes,2,opt,name=subject,proto3" json:"subject,omitempty"`
-	Epoch        int64                    `protobuf:"varint,3,opt,name=epoch,proto3" json:"epoch,omitempty"`
-	Mode         v1alpha1.GrantMode       `protobuf:"varint,4,opt,name=mode,proto3,enum=ectobase.eri.core.v1alpha1.GrantMode" json:"mode,omitempty"`
-	// context is the provider's opaque grant context.
-	Context             []byte                `protobuf:"bytes,5,opt,name=context,proto3" json:"context,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// attachment_id names the attachment.
+	AttachmentId string `protobuf:"bytes,1,opt,name=attachment_id,json=attachmentId,proto3" json:"attachment_id,omitempty"`
+	// subject is the interface.
+	Subject *v1alpha1.NetworkSubject `protobuf:"bytes,2,opt,name=subject,proto3" json:"subject,omitempty"`
+	// epoch is the Machine's epoch.
+	Epoch int64 `protobuf:"varint,3,opt,name=epoch,proto3" json:"epoch,omitempty"`
+	// mode is how the attachment holds the interface.
+	Mode v1alpha1.GrantMode `protobuf:"varint,4,opt,name=mode,proto3,enum=ectobase.eri.core.v1alpha1.GrantMode" json:"mode,omitempty"`
+	// context is what the provider's part in central prepared for the interface,
+	// unchanged.
+	Context []byte `protobuf:"bytes,5,opt,name=context,proto3" json:"context,omitempty"`
+	// accepted_device_kinds are the kinds of device that the machine runtime of
+	// the host can give to the VM and that the NetworkAttachmentClass allows.
 	AcceptedDeviceKinds []v1alpha1.DeviceKind `protobuf:"varint,6,rep,packed,name=accepted_device_kinds,json=acceptedDeviceKinds,proto3,enum=ectobase.eri.core.v1alpha1.DeviceKind" json:"accepted_device_kinds,omitempty"`
-	// host is the incarnation the request is made on (core.HostIncarnation:
-	// host-scoped enforcement).
+	// host is the host that the request is made on (core.HostIncarnation).
 	Host          *v1alpha1.HostIncarnation `protobuf:"bytes,8,opt,name=host,proto3" json:"host,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -121,24 +127,25 @@ func (x *AttachRequest) GetHost() *v1alpha1.HostIncarnation {
 }
 
 type AttachResponse struct {
-	state  protoimpl.MessageState  `protogen:"open.v1"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// device is what the machine gets.
 	Device *v1alpha1.NetworkDevice `protobuf:"bytes,1,opt,name=device,proto3" json:"device,omitempty"`
-	// mac and mtu are properties of the guest's device, both optional: empty
-	// and 0 leave them to the MachineRuntime. They identify nothing: the
-	// attachment is its attachment_id.
+	// mac is the address that the guest should have. Empty leaves it to the
+	// MachineRuntime.
 	Mac string `protobuf:"bytes,2,opt,name=mac,proto3" json:"mac,omitempty"`
+	// mtu that the guest should have. 0 leaves it to the MachineRuntime.
 	Mtu uint32 `protobuf:"varint,3,opt,name=mtu,proto3" json:"mtu,omitempty"`
-	// binding is what the provider's NetworkRuntime needs to know of how the
-	// attachment is plumbed on this host, opaque to every caller: core checks
-	// its size (at most 4096 bytes) and hands it to NetworkRuntime.Commit as
-	// it is. Empty is valid: the provider needs nothing. It belongs to the
-	// attachment: every Attach of an attachment_id on a host answers the same
-	// bytes within one generation of the host (core.HostIncarnation), across
-	// restarts of its agents. Under another generation they may differ, as a
-	// provider may give each its own identity. Equivalent bindings
-	// are therefore serialized identically (a protobuf message only with
-	// deterministic marshalling and no map), as core compares the bytes and
-	// takes a difference for a changed binding.
+	// binding is what the provider's NetworkRuntime needs to know of where the
+	// interface is on this host. ectobase does not look into it. It takes at most
+	// 4096 bytes, and hands them unchanged to NetworkRuntime.Commit. Empty is
+	// allowed.
+	//
+	// Within one generation of the host (core.HostIncarnation), every Attach of
+	// an attachment_id returns the same bytes, also after a restart of the
+	// plugin. ectobase compares them, and takes any difference for a changed
+	// binding. So equal bindings have to be encoded in the same way: a protobuf
+	// message only with deterministic marshalling, and without a map. Under
+	// another generation they may differ.
 	Binding       []byte `protobuf:"bytes,5,opt,name=binding,proto3" json:"binding,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -203,12 +210,14 @@ func (x *AttachResponse) GetBinding() []byte {
 }
 
 type PromoteRequest struct {
-	state        protoimpl.MessageState   `protogen:"open.v1"`
-	AttachmentId string                   `protobuf:"bytes,1,opt,name=attachment_id,json=attachmentId,proto3" json:"attachment_id,omitempty"`
-	Subject      *v1alpha1.NetworkSubject `protobuf:"bytes,2,opt,name=subject,proto3" json:"subject,omitempty"`
-	Epoch        int64                    `protobuf:"varint,3,opt,name=epoch,proto3" json:"epoch,omitempty"`
-	// host is the incarnation the request is made on (core.HostIncarnation:
-	// host-scoped enforcement).
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// attachment_id names the attachment.
+	AttachmentId string `protobuf:"bytes,1,opt,name=attachment_id,json=attachmentId,proto3" json:"attachment_id,omitempty"`
+	// subject is the interface.
+	Subject *v1alpha1.NetworkSubject `protobuf:"bytes,2,opt,name=subject,proto3" json:"subject,omitempty"`
+	// epoch is the Machine's epoch.
+	Epoch int64 `protobuf:"varint,3,opt,name=epoch,proto3" json:"epoch,omitempty"`
+	// host is the host that the request is made on (core.HostIncarnation).
 	Host          *v1alpha1.HostIncarnation `protobuf:"bytes,4,opt,name=host,proto3" json:"host,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -309,10 +318,13 @@ func (*PromoteResponse) Descriptor() ([]byte, []int) {
 }
 
 type DetachRequest struct {
-	state         protoimpl.MessageState   `protogen:"open.v1"`
-	AttachmentId  string                   `protobuf:"bytes,1,opt,name=attachment_id,json=attachmentId,proto3" json:"attachment_id,omitempty"`
-	Subject       *v1alpha1.NetworkSubject `protobuf:"bytes,2,opt,name=subject,proto3" json:"subject,omitempty"`
-	Epoch         int64                    `protobuf:"varint,3,opt,name=epoch,proto3" json:"epoch,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// attachment_id names the attachment.
+	AttachmentId string `protobuf:"bytes,1,opt,name=attachment_id,json=attachmentId,proto3" json:"attachment_id,omitempty"`
+	// subject is the interface.
+	Subject *v1alpha1.NetworkSubject `protobuf:"bytes,2,opt,name=subject,proto3" json:"subject,omitempty"`
+	// epoch is the Machine's epoch.
+	Epoch         int64 `protobuf:"varint,3,opt,name=epoch,proto3" json:"epoch,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }

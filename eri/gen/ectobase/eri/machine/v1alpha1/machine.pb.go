@@ -25,12 +25,16 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+// Power is whether a machine runs.
 type Power int32
 
 const (
+	// POWER_UNSPECIFIED: not known yet. It is refused in a request.
 	Power_POWER_UNSPECIFIED Power = 0
-	Power_POWER_ON          Power = 1
-	Power_POWER_OFF         Power = 2
+	// POWER_ON: the machine runs.
+	Power_POWER_ON Power = 1
+	// POWER_OFF: the machine exists and is off.
+	Power_POWER_OFF Power = 2
 )
 
 // Enum value maps for Power.
@@ -74,15 +78,21 @@ func (Power) EnumDescriptor() ([]byte, []int) {
 	return file_ectobase_eri_machine_v1alpha1_machine_proto_rawDescGZIP(), []int{0}
 }
 
+// MachineState is what a machine does.
 type MachineState int32
 
 const (
+	// MACHINE_STATE_UNSPECIFIED: the runtime does not say.
 	MachineState_MACHINE_STATE_UNSPECIFIED MachineState = 0
-	MachineState_MACHINE_STATE_PENDING     MachineState = 1
-	MachineState_MACHINE_STATE_RUNNING     MachineState = 2
+	// MACHINE_STATE_PENDING: the machine is being created or started.
+	MachineState_MACHINE_STATE_PENDING MachineState = 1
+	// MACHINE_STATE_RUNNING: the guest runs.
+	MachineState_MACHINE_STATE_RUNNING MachineState = 2
 	// MACHINE_STATE_STOPPED: the machine is off, and no task of its VMM is left on
 	// the host. Requests to its volumes may be (MachineRuntime).
-	MachineState_MACHINE_STATE_STOPPED            MachineState = 3
+	MachineState_MACHINE_STATE_STOPPED MachineState = 3
+	// MACHINE_STATE_AWAITING_MIGRATION: the machine waits for a live migration,
+	// or is receiving it.
 	MachineState_MACHINE_STATE_AWAITING_MIGRATION MachineState = 4
 	// MACHINE_STATE_TERMINATED: the machine ended without being powered off. No
 	// task of its VMM is left; requests to its volumes may be (MachineRuntime).
@@ -149,12 +159,12 @@ func (MachineState) EnumDescriptor() ([]byte, []int) {
 	return file_ectobase_eri_machine_v1alpha1_machine_proto_rawDescGZIP(), []int{1}
 }
 
-// ExecutionState is what the host knows of a machine's execution state
-// beyond MachineState. A migration target's receive and promotion are
-// MigrationReceive.
+// ExecutionState says whether the guest of a machine is lost. How far a live
+// migration has arrived is MigrationReceive.
 type ExecutionState int32
 
 const (
+	// EXECUTION_STATE_UNSPECIFIED: it is not known to be lost.
 	ExecutionState_EXECUTION_STATE_UNSPECIFIED ExecutionState = 0
 	// EXECUTION_STATE_LOST: the machine's execution state is definitively
 	// gone: its VMM ended, or holds no VM. It is never set for a host that
@@ -201,11 +211,15 @@ func (ExecutionState) EnumDescriptor() ([]byte, []int) {
 	return file_ectobase_eri_machine_v1alpha1_machine_proto_rawDescGZIP(), []int{2}
 }
 
+// MigrationPhase is how far a migration attempt is, at the host that the guest
+// leaves.
 type MigrationPhase int32
 
 const (
+	// MIGRATION_PHASE_UNSPECIFIED: there is none.
 	MigrationPhase_MIGRATION_PHASE_UNSPECIFIED MigrationPhase = 0
-	MigrationPhase_MIGRATION_PHASE_RUNNING     MigrationPhase = 1
+	// MIGRATION_PHASE_RUNNING: the transfer is under way.
+	MigrationPhase_MIGRATION_PHASE_RUNNING MigrationPhase = 1
 	// MIGRATION_PHASE_SUCCEEDED: the machine's state was handed over to the
 	// target, and the source has no request to a volume outstanding that the
 	// guest, on the target, still waits for: nobody would answer it there. A
@@ -281,6 +295,7 @@ func (MigrationPhase) EnumDescriptor() ([]byte, []int) {
 type MigrationReceiveState int32
 
 const (
+	// MIGRATION_RECEIVE_STATE_UNSPECIFIED: the runtime does not say.
 	MigrationReceiveState_MIGRATION_RECEIVE_STATE_UNSPECIFIED MigrationReceiveState = 0
 	// PREPARING: PrepareMigration is done and the endpoint published
 	// (MachineState AWAITING_MIGRATION).
@@ -349,13 +364,15 @@ func (MigrationReceiveState) EnumDescriptor() ([]byte, []int) {
 	return file_ectobase_eri_machine_v1alpha1_machine_proto_rawDescGZIP(), []int{4}
 }
 
-// MachineRef names a machine: id is the instance UID (one epoch), machine_id
-// the stable subject.
+// MachineRef names a machine on a host.
 type MachineRef struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	MachineId     string                 `protobuf:"bytes,2,opt,name=machine_id,json=machineId,proto3" json:"machine_id,omitempty"`
-	Epoch         int64                  `protobuf:"varint,3,opt,name=epoch,proto3" json:"epoch,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// id is the UID of the MachineInstance, so it stands for one epoch.
+	Id string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	// machine_id is the UID of the Machine. It stays the same over all epochs.
+	MachineId string `protobuf:"bytes,2,opt,name=machine_id,json=machineId,proto3" json:"machine_id,omitempty"`
+	// epoch is the Machine's epoch.
+	Epoch         int64 `protobuf:"varint,3,opt,name=epoch,proto3" json:"epoch,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -411,10 +428,13 @@ func (x *MachineRef) GetEpoch() int64 {
 	return 0
 }
 
+// Resources are what a machine gets of its host.
 type Resources struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	CpuMillis     int64                  `protobuf:"varint,1,opt,name=cpu_millis,json=cpuMillis,proto3" json:"cpu_millis,omitempty"`
-	MemoryBytes   int64                  `protobuf:"varint,2,opt,name=memory_bytes,json=memoryBytes,proto3" json:"memory_bytes,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// cpu_millis is the CPU in thousandths of a core: 2000 is two cores.
+	CpuMillis int64 `protobuf:"varint,1,opt,name=cpu_millis,json=cpuMillis,proto3" json:"cpu_millis,omitempty"`
+	// memory_bytes is the memory.
+	MemoryBytes   int64 `protobuf:"varint,2,opt,name=memory_bytes,json=memoryBytes,proto3" json:"memory_bytes,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -463,13 +483,18 @@ func (x *Resources) GetMemoryBytes() int64 {
 	return 0
 }
 
+// Interface is a network interface of a machine.
 type Interface struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	Name  string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	// name of the interface in the Machine.
+	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
 	// model is the guest-facing device model, e.g. "virtio".
-	Model  string                  `protobuf:"bytes,2,opt,name=model,proto3" json:"model,omitempty"`
-	Mac    string                  `protobuf:"bytes,3,opt,name=mac,proto3" json:"mac,omitempty"`
-	Mtu    uint32                  `protobuf:"varint,4,opt,name=mtu,proto3" json:"mtu,omitempty"`
+	Model string `protobuf:"bytes,2,opt,name=model,proto3" json:"model,omitempty"`
+	// mac is the address that the guest sees. Empty leaves it to the runtime.
+	Mac string `protobuf:"bytes,3,opt,name=mac,proto3" json:"mac,omitempty"`
+	// mtu that the guest sees. 0 leaves it to the runtime.
+	Mtu uint32 `protobuf:"varint,4,opt,name=mtu,proto3" json:"mtu,omitempty"`
+	// device is the device on the host that the NetworkPlugin made.
 	Device *v1alpha1.NetworkDevice `protobuf:"bytes,5,opt,name=device,proto3" json:"device,omitempty"`
 	// attachment_id is the interface's immutable attachment identity (its
 	// NetworkPlugin attachment_id), when its manager gives one: a name may be
@@ -553,13 +578,20 @@ func (x *Interface) GetAttachmentId() string {
 	return ""
 }
 
+// Volume is a disk of a machine.
 type Volume struct {
-	state     protoimpl.MessageState `protogen:"open.v1"`
-	Name      string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
-	Bus       string                 `protobuf:"bytes,2,opt,name=bus,proto3" json:"bus,omitempty"`
-	BootOrder uint32                 `protobuf:"varint,3,opt,name=boot_order,json=bootOrder,proto3" json:"boot_order,omitempty"`
-	ReadOnly  bool                   `protobuf:"varint,4,opt,name=read_only,json=readOnly,proto3" json:"read_only,omitempty"`
-	Device    *v1alpha1.VolumeDevice `protobuf:"bytes,5,opt,name=device,proto3" json:"device,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// name of the volume in the Machine.
+	Name string `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	// bus is the kind of disk that the guest sees, such as "virtio". Empty leaves
+	// it to the runtime. ectobase does not set it.
+	Bus string `protobuf:"bytes,2,opt,name=bus,proto3" json:"bus,omitempty"`
+	// boot_order: the machine boots from the volume with 1. The others have 0.
+	BootOrder uint32 `protobuf:"varint,3,opt,name=boot_order,json=bootOrder,proto3" json:"boot_order,omitempty"`
+	// read_only: the guest can only read it.
+	ReadOnly bool `protobuf:"varint,4,opt,name=read_only,json=readOnly,proto3" json:"read_only,omitempty"`
+	// device is what the VolumePlugin made of the volume on the host.
+	Device *v1alpha1.VolumeDevice `protobuf:"bytes,5,opt,name=device,proto3" json:"device,omitempty"`
 	// encryption is set when the hypervisor itself decrypts (native connections).
 	Encryption *v1alpha1.AtRestKey `protobuf:"bytes,6,opt,name=encryption,proto3" json:"encryption,omitempty"`
 	// attachment_id is the volume's immutable attachment identity (its
@@ -651,13 +683,20 @@ func (x *Volume) GetAttachmentId() string {
 	return ""
 }
 
+// MachineSpec is what a machine is made of.
 type MachineSpec struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Resources     *Resources             `protobuf:"bytes,1,opt,name=resources,proto3" json:"resources,omitempty"`
-	Power         Power                  `protobuf:"varint,2,opt,name=power,proto3,enum=ectobase.eri.machine.v1alpha1.Power" json:"power,omitempty"`
-	Ignition      []byte                 `protobuf:"bytes,3,opt,name=ignition,proto3" json:"ignition,omitempty"`
-	Interfaces    []*Interface           `protobuf:"bytes,4,rep,name=interfaces,proto3" json:"interfaces,omitempty"`
-	Volumes       []*Volume              `protobuf:"bytes,5,rep,name=volumes,proto3" json:"volumes,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// resources are its CPU and memory.
+	Resources *Resources `protobuf:"bytes,1,opt,name=resources,proto3" json:"resources,omitempty"`
+	// power is whether it should run.
+	Power Power `protobuf:"varint,2,opt,name=power,proto3,enum=ectobase.eri.machine.v1alpha1.Power" json:"power,omitempty"`
+	// ignition is a configuration that the guest reads at its first boot, in the
+	// format of Ignition. ectobase does not set it.
+	Ignition []byte `protobuf:"bytes,3,opt,name=ignition,proto3" json:"ignition,omitempty"`
+	// interfaces are its network interfaces.
+	Interfaces []*Interface `protobuf:"bytes,4,rep,name=interfaces,proto3" json:"interfaces,omitempty"`
+	// volumes are its disks.
+	Volumes       []*Volume `protobuf:"bytes,5,rep,name=volumes,proto3" json:"volumes,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -727,12 +766,13 @@ func (x *MachineSpec) GetVolumes() []*Volume {
 	return nil
 }
 
-// MigrationReceive is a migration target's receive of the attempt
-// attempt_id.
+// MigrationReceive is how far a live migration has arrived at its target.
 type MigrationReceive struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	State         MigrationReceiveState  `protobuf:"varint,1,opt,name=state,proto3,enum=ectobase.eri.machine.v1alpha1.MigrationReceiveState" json:"state,omitempty"`
-	AttemptId     string                 `protobuf:"bytes,2,opt,name=attempt_id,json=attemptId,proto3" json:"attempt_id,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// state is how far it is.
+	State MigrationReceiveState `protobuf:"varint,1,opt,name=state,proto3,enum=ectobase.eri.machine.v1alpha1.MigrationReceiveState" json:"state,omitempty"`
+	// attempt_id is the attempt.
+	AttemptId     string `protobuf:"bytes,2,opt,name=attempt_id,json=attemptId,proto3" json:"attempt_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -781,11 +821,15 @@ func (x *MigrationReceive) GetAttemptId() string {
 	return ""
 }
 
+// MigrationStatus is what the host that the guest leaves says of an attempt.
 type MigrationStatus struct {
-	state          protoimpl.MessageState `protogen:"open.v1"`
-	Phase          MigrationPhase         `protobuf:"varint,1,opt,name=phase,proto3,enum=ectobase.eri.machine.v1alpha1.MigrationPhase" json:"phase,omitempty"`
-	TargetEndpoint string                 `protobuf:"bytes,2,opt,name=target_endpoint,json=targetEndpoint,proto3" json:"target_endpoint,omitempty"`
-	Message        string                 `protobuf:"bytes,3,opt,name=message,proto3" json:"message,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// phase is how far the attempt is.
+	Phase MigrationPhase `protobuf:"varint,1,opt,name=phase,proto3,enum=ectobase.eri.machine.v1alpha1.MigrationPhase" json:"phase,omitempty"`
+	// target_endpoint is where the guest goes.
+	TargetEndpoint string `protobuf:"bytes,2,opt,name=target_endpoint,json=targetEndpoint,proto3" json:"target_endpoint,omitempty"`
+	// message says why it failed, or what it waits for.
+	Message string `protobuf:"bytes,3,opt,name=message,proto3" json:"message,omitempty"`
 	// transfer_started: the transfer may have handed the machine over (its
 	// final state may have reached the target). A FAILED migration with
 	// transfer_started false guarantees that the machine was not handed over
@@ -867,9 +911,13 @@ func (x *MigrationStatus) GetAttemptId() string {
 // Machine is a machine as its host observes it.
 type Machine struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	Ref   *MachineRef            `protobuf:"bytes,1,opt,name=ref,proto3" json:"ref,omitempty"`
-	Mode  v1alpha1.GrantMode     `protobuf:"varint,2,opt,name=mode,proto3,enum=ectobase.eri.core.v1alpha1.GrantMode" json:"mode,omitempty"`
-	State MachineState           `protobuf:"varint,3,opt,name=state,proto3,enum=ectobase.eri.machine.v1alpha1.MachineState" json:"state,omitempty"`
+	// ref names the machine.
+	Ref *MachineRef `protobuf:"bytes,1,opt,name=ref,proto3" json:"ref,omitempty"`
+	// mode is GRANT_MODE_MIGRATION_TARGET until the machine is promoted, and
+	// GRANT_MODE_ACTIVE from then on.
+	Mode v1alpha1.GrantMode `protobuf:"varint,2,opt,name=mode,proto3,enum=ectobase.eri.core.v1alpha1.GrantMode" json:"mode,omitempty"`
+	// state is what the machine does.
+	State MachineState `protobuf:"varint,3,opt,name=state,proto3,enum=ectobase.eri.machine.v1alpha1.MachineState" json:"state,omitempty"`
 	// migration is the machine's latest migration attempt, as its source.
 	Migration *MigrationStatus `protobuf:"bytes,4,opt,name=migration,proto3" json:"migration,omitempty"`
 	// power is the observed power state; POWER_UNSPECIFIED while not yet known.
@@ -887,7 +935,9 @@ type Machine struct {
 	// durable_writes: the guest is told that a write is done only once the
 	// volume's backend has it, on every volume of the machine, since the machine
 	// started. The runtime says so of the machine as it runs, by how it opened
-	// the disks. If the backend cuts such a machine's host off after its memory
+	// the disks.
+	//
+	// If the backend cuts such a machine's host off after its memory
 	// was sent to another host, the volumes still match that memory. False, or a
 	// runtime that does not know: a write the guest was told is done may be lost.
 	DurableWrites bool `protobuf:"varint,10,opt,name=durable_writes,json=durableWrites,proto3" json:"durable_writes,omitempty"`
@@ -995,16 +1045,22 @@ func (x *Machine) GetDurableWrites() bool {
 	return false
 }
 
-// CreateMachineRequest creates a machine. Its idempotency identity is ref,
-// mode, spec.resources and spec.ignition: a repeated Create that differs only
-// in spec.power, spec.interfaces or spec.volumes succeeds and returns the
-// current machine. Those fields change only through UpdatePower and
-// hot-plug. spec.power must not be POWER_UNSPECIFIED (InvalidArgument).
+// CreateMachineRequest says which machine to create.
+//
+// A repeat is the same request if ref, mode, spec.resources and spec.ignition
+// are the same. If only spec.power, spec.interfaces or spec.volumes differ, it
+// succeeds and returns the machine as it is: those change only through
+// UpdatePower and by attaching and detaching.
 type CreateMachineRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Ref           *MachineRef            `protobuf:"bytes,1,opt,name=ref,proto3" json:"ref,omitempty"`
-	Mode          v1alpha1.GrantMode     `protobuf:"varint,2,opt,name=mode,proto3,enum=ectobase.eri.core.v1alpha1.GrantMode" json:"mode,omitempty"`
-	Spec          *MachineSpec           `protobuf:"bytes,3,opt,name=spec,proto3" json:"spec,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// ref names the machine.
+	Ref *MachineRef `protobuf:"bytes,1,opt,name=ref,proto3" json:"ref,omitempty"`
+	// mode is GRANT_MODE_MIGRATION_TARGET for a machine that is to receive a live
+	// migration.
+	Mode v1alpha1.GrantMode `protobuf:"varint,2,opt,name=mode,proto3,enum=ectobase.eri.core.v1alpha1.GrantMode" json:"mode,omitempty"`
+	// spec is what it is made of. spec.power must not be POWER_UNSPECIFIED
+	// (InvalidArgument).
+	Spec          *MachineSpec `protobuf:"bytes,3,opt,name=spec,proto3" json:"spec,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1061,8 +1117,9 @@ func (x *CreateMachineRequest) GetSpec() *MachineSpec {
 }
 
 type CreateMachineResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Machine       *Machine               `protobuf:"bytes,1,opt,name=machine,proto3" json:"machine,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// machine is the machine as it is now.
+	Machine       *Machine `protobuf:"bytes,1,opt,name=machine,proto3" json:"machine,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1105,8 +1162,9 @@ func (x *CreateMachineResponse) GetMachine() *Machine {
 }
 
 type DeleteMachineRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Ref           *MachineRef            `protobuf:"bytes,1,opt,name=ref,proto3" json:"ref,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// ref names the machine.
+	Ref           *MachineRef `protobuf:"bytes,1,opt,name=ref,proto3" json:"ref,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1187,8 +1245,9 @@ func (*DeleteMachineResponse) Descriptor() ([]byte, []int) {
 }
 
 type GetMachineRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// id is that of its MachineRef.
+	Id            string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1231,8 +1290,9 @@ func (x *GetMachineRequest) GetId() string {
 }
 
 type GetMachineResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Machine       *Machine               `protobuf:"bytes,1,opt,name=machine,proto3" json:"machine,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// machine is the machine as it is now.
+	Machine       *Machine `protobuf:"bytes,1,opt,name=machine,proto3" json:"machine,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1311,8 +1371,9 @@ func (*ListMachinesRequest) Descriptor() ([]byte, []int) {
 }
 
 type ListMachinesResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Machines      []*Machine             `protobuf:"bytes,1,rep,name=machines,proto3" json:"machines,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// machines are all machines of the host.
+	Machines      []*Machine `protobuf:"bytes,1,rep,name=machines,proto3" json:"machines,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1356,11 +1417,14 @@ func (x *ListMachinesResponse) GetMachines() []*Machine {
 
 type UpdatePowerRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	Ref   *MachineRef            `protobuf:"bytes,1,opt,name=ref,proto3" json:"ref,omitempty"`
+	// ref names the machine.
+	Ref *MachineRef `protobuf:"bytes,1,opt,name=ref,proto3" json:"ref,omitempty"`
 	// power must not be POWER_UNSPECIFIED (InvalidArgument).
 	Power Power `protobuf:"varint,2,opt,name=power,proto3,enum=ectobase.eri.machine.v1alpha1.Power" json:"power,omitempty"`
 	// generation orders the power requests of the ref: its manager raises it
-	// whenever the desired power may change. A runtime listing UpdatePower in
+	// whenever the desired power may change.
+	//
+	// A runtime listing UpdatePower in
 	// eri.ectobase.dev/safe-retry keeps the highest generation it applied to
 	// the machine, durably, and answers a request of a lower one
 	// FAILED_PRECONDITION, changing nothing: a delayed request never undoes a
@@ -1423,8 +1487,9 @@ func (x *UpdatePowerRequest) GetGeneration() int64 {
 }
 
 type UpdatePowerResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Machine       *Machine               `protobuf:"bytes,1,opt,name=machine,proto3" json:"machine,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// machine is the machine as it is now.
+	Machine       *Machine `protobuf:"bytes,1,opt,name=machine,proto3" json:"machine,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1467,9 +1532,11 @@ func (x *UpdatePowerResponse) GetMachine() *Machine {
 }
 
 type AttachInterfaceRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Ref           *MachineRef            `protobuf:"bytes,1,opt,name=ref,proto3" json:"ref,omitempty"`
-	Interface     *Interface             `protobuf:"bytes,2,opt,name=interface,proto3" json:"interface,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// ref names the machine.
+	Ref *MachineRef `protobuf:"bytes,1,opt,name=ref,proto3" json:"ref,omitempty"`
+	// interface is the interface to add.
+	Interface     *Interface `protobuf:"bytes,2,opt,name=interface,proto3" json:"interface,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1556,8 +1623,10 @@ func (*AttachInterfaceResponse) Descriptor() ([]byte, []int) {
 
 type DetachInterfaceRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	Ref   *MachineRef            `protobuf:"bytes,1,opt,name=ref,proto3" json:"ref,omitempty"`
-	Name  string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	// ref names the machine.
+	Ref *MachineRef `protobuf:"bytes,1,opt,name=ref,proto3" json:"ref,omitempty"`
+	// name of the interface.
+	Name string `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
 	// attachment_id, when set, is the attachment_id of the interface the call
 	// releases (Interface.attachment_id). A runtime listing AttachInterface
 	// in eri.ectobase.dev/safe-retry tombstones it before it answers, also
@@ -1657,9 +1726,11 @@ func (*DetachInterfaceResponse) Descriptor() ([]byte, []int) {
 }
 
 type AttachVolumeRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Ref           *MachineRef            `protobuf:"bytes,1,opt,name=ref,proto3" json:"ref,omitempty"`
-	Volume        *Volume                `protobuf:"bytes,2,opt,name=volume,proto3" json:"volume,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// ref names the machine.
+	Ref *MachineRef `protobuf:"bytes,1,opt,name=ref,proto3" json:"ref,omitempty"`
+	// volume is the volume to add.
+	Volume        *Volume `protobuf:"bytes,2,opt,name=volume,proto3" json:"volume,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1746,8 +1817,10 @@ func (*AttachVolumeResponse) Descriptor() ([]byte, []int) {
 
 type DetachVolumeRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	Ref   *MachineRef            `protobuf:"bytes,1,opt,name=ref,proto3" json:"ref,omitempty"`
-	Name  string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	// ref names the machine.
+	Ref *MachineRef `protobuf:"bytes,1,opt,name=ref,proto3" json:"ref,omitempty"`
+	// name of the volume.
+	Name string `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
 	// attachment_id, when set, is the attachment_id of the volume the call
 	// releases (Volume.attachment_id). A runtime listing AttachVolume in
 	// eri.ectobase.dev/safe-retry tombstones it before it answers, also when
@@ -1847,7 +1920,8 @@ func (*DetachVolumeResponse) Descriptor() ([]byte, []int) {
 
 type PrepareMigrationRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	Ref   *MachineRef            `protobuf:"bytes,1,opt,name=ref,proto3" json:"ref,omitempty"`
+	// ref names the machine that is to receive the guest.
+	Ref *MachineRef `protobuf:"bytes,1,opt,name=ref,proto3" json:"ref,omitempty"`
 	// attempt_id is the migration attempt the target receives (see
 	// MigrateRequest.attempt_id). A provider advertising
 	// eri.ectobase.dev/migration-paused-receive requires it.
@@ -1901,8 +1975,10 @@ func (x *PrepareMigrationRequest) GetAttemptId() string {
 }
 
 type PrepareMigrationResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Endpoint      string                 `protobuf:"bytes,1,opt,name=endpoint,proto3" json:"endpoint,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// endpoint is where it waits for the guest. The other host gets it as
+	// target_endpoint and needs to understand it. ectobase only hands it on.
+	Endpoint      string `protobuf:"bytes,1,opt,name=endpoint,proto3" json:"endpoint,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1945,9 +2021,11 @@ func (x *PrepareMigrationResponse) GetEndpoint() string {
 }
 
 type MigrateRequest struct {
-	state          protoimpl.MessageState `protogen:"open.v1"`
-	Ref            *MachineRef            `protobuf:"bytes,1,opt,name=ref,proto3" json:"ref,omitempty"`
-	TargetEndpoint string                 `protobuf:"bytes,2,opt,name=target_endpoint,json=targetEndpoint,proto3" json:"target_endpoint,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// ref names the machine that is to leave.
+	Ref *MachineRef `protobuf:"bytes,1,opt,name=ref,proto3" json:"ref,omitempty"`
+	// target_endpoint is what PrepareMigration returned on the other host.
+	TargetEndpoint string `protobuf:"bytes,2,opt,name=target_endpoint,json=targetEndpoint,proto3" json:"target_endpoint,omitempty"`
 	// attempt_id names the migration attempt: an id its manager minted and
 	// never reuses, of 1 to 64 letters, digits and dashes; required. See
 	// Migrate.
@@ -2008,8 +2086,9 @@ func (x *MigrateRequest) GetAttemptId() string {
 }
 
 type MigrateResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Migration     *MigrationStatus       `protobuf:"bytes,1,opt,name=migration,proto3" json:"migration,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// migration is how far the attempt is.
+	Migration     *MigrationStatus `protobuf:"bytes,1,opt,name=migration,proto3" json:"migration,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2053,10 +2132,11 @@ func (x *MigrateResponse) GetMigration() *MigrationStatus {
 
 type CancelMigrationRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	Ref   *MachineRef            `protobuf:"bytes,1,opt,name=ref,proto3" json:"ref,omitempty"`
-	// attempt_id and target_endpoint name the attempt to cancel; both are
-	// required (see CancelMigration).
-	AttemptId      string `protobuf:"bytes,2,opt,name=attempt_id,json=attemptId,proto3" json:"attempt_id,omitempty"`
+	// ref names the machine that was to leave.
+	Ref *MachineRef `protobuf:"bytes,1,opt,name=ref,proto3" json:"ref,omitempty"`
+	// attempt_id names the attempt to cancel. It is required.
+	AttemptId string `protobuf:"bytes,2,opt,name=attempt_id,json=attemptId,proto3" json:"attempt_id,omitempty"`
+	// target_endpoint is that of the attempt. It is required.
 	TargetEndpoint string `protobuf:"bytes,3,opt,name=target_endpoint,json=targetEndpoint,proto3" json:"target_endpoint,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
@@ -2114,8 +2194,9 @@ func (x *CancelMigrationRequest) GetTargetEndpoint() string {
 }
 
 type CancelMigrationResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Migration     *MigrationStatus       `protobuf:"bytes,1,opt,name=migration,proto3" json:"migration,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// migration is what became of the attempt.
+	Migration     *MigrationStatus `protobuf:"bytes,1,opt,name=migration,proto3" json:"migration,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2159,7 +2240,8 @@ func (x *CancelMigrationResponse) GetMigration() *MigrationStatus {
 
 type PromoteRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	Ref   *MachineRef            `protobuf:"bytes,1,opt,name=ref,proto3" json:"ref,omitempty"`
+	// ref names the machine that received the guest.
+	Ref *MachineRef `protobuf:"bytes,1,opt,name=ref,proto3" json:"ref,omitempty"`
 	// attempt_id is the migration attempt the target received. A provider
 	// advertising eri.ectobase.dev/migration-paused-receive requires it, and
 	// refuses one naming another attempt (CONFLICT).
@@ -2213,8 +2295,9 @@ func (x *PromoteRequest) GetAttemptId() string {
 }
 
 type PromoteResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Machine       *Machine               `protobuf:"bytes,1,opt,name=machine,proto3" json:"machine,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// machine is the machine as it is now.
+	Machine       *Machine `protobuf:"bytes,1,opt,name=machine,proto3" json:"machine,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2256,6 +2339,7 @@ func (x *PromoteResponse) GetMachine() *Machine {
 	return nil
 }
 
+// ExecRequest is a message from the user to the console.
 type ExecRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Types that are valid to be assigned to Input:
@@ -2327,11 +2411,12 @@ type isExecRequest_Input interface {
 }
 
 type ExecRequest_Start struct {
-	// start must be the first message, naming the machine.
+	// start names the machine. It has to be the first message.
 	Start *ExecStart `protobuf:"bytes,1,opt,name=start,proto3,oneof"`
 }
 
 type ExecRequest_Stdin struct {
+	// stdin is what the user typed.
 	Stdin []byte `protobuf:"bytes,2,opt,name=stdin,proto3,oneof"`
 }
 
@@ -2339,9 +2424,11 @@ func (*ExecRequest_Start) isExecRequest_Input() {}
 
 func (*ExecRequest_Stdin) isExecRequest_Input() {}
 
+// ExecStart opens the console of a machine.
 type ExecStart struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Ref           *MachineRef            `protobuf:"bytes,2,opt,name=ref,proto3" json:"ref,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// ref names the machine.
+	Ref           *MachineRef `protobuf:"bytes,2,opt,name=ref,proto3" json:"ref,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2383,9 +2470,11 @@ func (x *ExecStart) GetRef() *MachineRef {
 	return nil
 }
 
+// ExecResponse is a message from the console to the user.
 type ExecResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Stdout        []byte                 `protobuf:"bytes,1,opt,name=stdout,proto3" json:"stdout,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// stdout is what the console printed.
+	Stdout        []byte `protobuf:"bytes,1,opt,name=stdout,proto3" json:"stdout,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
