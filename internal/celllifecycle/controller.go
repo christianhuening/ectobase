@@ -99,8 +99,8 @@ type Reconciler struct {
 	// waitsSince is when this process first waited for a host (see overdue).
 	waitsSince time.Time
 	// stopping are the VMs that a host was told to stop and has not yet, by the
-	// assignment's UID (see stopsBy).
-	stopping map[types.UID]stopping
+	// name of the assignment, which is all that is known of one that is gone (see stopsBy).
+	stopping map[types.NamespacedName]stopping
 	// central times the renewals of the broker's Lease by the local clock.
 	central liveness.Observer
 }

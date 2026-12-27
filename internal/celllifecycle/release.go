@@ -284,31 +284,32 @@ type stopping struct {
 // enough: it is never earlier, and it is later only by the time before the process started,
 // which does not count anyway (see overdue).
 func (r *Reconciler) stopsBy(s *state) time.Time {
-	if s.asg == nil {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if s.asg == nil { // it is gone, and only its name is known
+		delete(r.stopping, s.key)
 		return time.Time{}
 	}
 	x := s.current()
-	r.mu.Lock()
-	defer r.mu.Unlock()
 	if r.ReleaseTimeout <= 0 || x == nil || x.Spec.Power != runtimev1alpha1.PowerOff || x.Spec.HostRef == nil {
-		delete(r.stopping, s.uid())
+		delete(r.stopping, s.key)
 		return time.Time{}
 	}
-	o := r.stopping[s.uid()]
+	o := r.stopping[s.key]
 	// The order stands while the execution is being deleted, but none begins then: overdue
 	// counts from the deletion.
 	stands := o.execution == x.UID && !x.DeletionTimestamp.IsZero() &&
 		x.Status.State != runtimev1alpha1.InstanceStateStopped && x.Status.State != runtimev1alpha1.InstanceStateTerminated
 	if !stands && !instance.GuestStops(x) {
-		delete(r.stopping, s.uid())
+		delete(r.stopping, s.key)
 		return time.Time{}
 	}
 	if o.execution != x.UID {
 		o = stopping{execution: x.UID, since: time.Now()}
 		if r.stopping == nil {
-			r.stopping = map[types.UID]stopping{}
+			r.stopping = map[types.NamespacedName]stopping{}
 		}
-		r.stopping[s.uid()] = o
+		r.stopping[s.key] = o
 	}
 	return o.since.Add(r.ReleaseTimeout)
 }

@@ -28,12 +28,13 @@ func stubborn() *runtimev1alpha1.MachineInstance {
 // stopTimeIsOver has the time of the stop that r waits for run out.
 func stopTimeIsOver(t *testing.T, r *Reconciler) {
 	t.Helper()
-	o, ok := r.stopping["central"]
+	key := client.ObjectKey{Namespace: "ns", Name: "web.e5"}
+	o, ok := r.stopping[key]
 	if !ok {
 		t.Fatal("no stop is waited for")
 	}
 	o.since = o.since.Add(-stopLimit)
-	r.stopping["central"] = o
+	r.stopping[key] = o
 }
 
 func readStateOf(t *testing.T, r *Reconciler) *state {
@@ -169,6 +170,10 @@ func TestTheTimeToStopCountsAnew(t *testing.T) {
 	s.current().Spec.Power = runtimev1alpha1.PowerOff
 	if until := r.stopsBy(s); expired(until) {
 		t.Error("the time of a new order is over at once")
+	}
+	s.asg = nil
+	if until := r.stopsBy(s); !until.IsZero() || len(r.stopping) > 0 {
+		t.Errorf("%v is kept, until %v, of an assignment that is gone", r.stopping, until)
 	}
 }
 
