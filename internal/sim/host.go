@@ -79,6 +79,10 @@ func (b *builder) startHost(c *simulatedCell, name, address string) *host {
 
 	config := c.env.HostConfig(name, net.ParseIP(address))
 	succeed(writeKubeconfig(config, name, wire.HostKubeconfig(b.Dir, name)))
+	certificate, key, err := c.env.CA.VolumePlugin(name)
+	succeed(err)
+	certFile, keyFile := wire.VolumePluginCertificate(b.Dir, name)
+	succeed(errors.Join(os.WriteFile(certFile, certificate, 0o600), os.WriteFile(keyFile, key, 0o600)))
 
 	link := &testenv.Link{}
 	config.Dial = link.Dial

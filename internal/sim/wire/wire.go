@@ -201,6 +201,12 @@ func ProviderCells(dir, name string) string { return filepath.Join(dir, "provide
 // ProviderKnownCells is the name of that ConfigMap.
 func ProviderKnownCells(name string) string { return name + "-known-cells" }
 
+// VolumePluginCertificate are the files of the certificate and the key with which a volume
+// plugin of host signs its release statements, of the CA of the host's cell.
+func VolumePluginCertificate(dir, host string) (certFile, keyFile string) {
+	return filepath.Join(dir, Hosts, host, "volume-plugin.crt"), filepath.Join(dir, Hosts, host, "volume-plugin.key")
+}
+
 // BootIDFile has the boot id of host while it is on.
 func BootIDFile(dir, host string) string { return filepath.Join(dir, Hosts, host, "boot_id") }
 

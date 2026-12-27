@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -25,6 +26,7 @@ import (
 	storagev1alpha1 "github.com/ectobase/ectobase/api/storage/v1alpha1"
 	"github.com/ectobase/ectobase/eri/capability"
 	"github.com/ectobase/ectobase/eri/fake"
+	"github.com/ectobase/ectobase/eri/statement"
 	"github.com/ectobase/ectobase/internal/sim/logs"
 	"github.com/ectobase/ectobase/internal/sim/wire"
 	"github.com/ectobase/ectobase/pkg/networkprovider"
@@ -241,6 +243,19 @@ func TestStorages(t *testing.T) {
 		}
 		return ""
 	})
+
+	certFile, keyFile := host.VolumePluginCertificate()
+	certificate, err := os.ReadFile(certFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	key, err := os.ReadFile(keyFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := statement.NewSigner(certificate, key); err != nil {
+		t.Errorf("the certificate for release statements: %v", err)
+	}
 
 	boot := func() string {
 		id, err := host.BootID()

@@ -166,8 +166,8 @@ type Network struct {
 // caller makes the VolumeClass.
 //
 // Every host needs the provider's volume plugin, which the caller serves in Host.PluginDir.
-// What the plugin asks of its host is there: the host's certificate for release statements is
-// that of Host.Config, and Host.BootID says when it reboots or is off.
+// What the plugin asks of its host is there: Host.VolumePluginCertificate is what it signs its
+// release statements with, and Host.BootID says when the host reboots or is off.
 type Storage struct {
 	// Pool is the name of its VolumePool.
 	Pool string
@@ -690,6 +690,13 @@ func (c *Cell) Principal() (*rest.Config, error) {
 // PluginDir is the directory in which the host's computelet looks for the sockets of its
 // plugins, at every heartbeat.
 func (h *Host) PluginDir() string { return wire.PluginDir(h.env.sockets, h.name) }
+
+// VolumePluginCertificate are the files of the certificate and the key with which a volume plugin
+// of the caller's signs its release statements (eri/statement). Without them, a host gives no
+// volume of the caller's provider back.
+func (h *Host) VolumePluginCertificate() (certFile, keyFile string) {
+	return wire.VolumePluginCertificate(h.env.dir, h.name)
+}
 
 // BootID is the host's boot, as /proc/sys/kernel/random/boot_id of a real one: another one
 // after each reboot. It is empty while the host is off (PowerOff, and for a moment in Reboot):

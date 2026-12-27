@@ -120,7 +120,7 @@ opts.Cells = providercell.New(env.Provider("store").Cells())
 
 The simulator registers the VolumePool. You give the ServiceAccount the rights of your chart, make the VolumeClass, and serve your volume plugin on a socket in each `Host.PluginDir()`. A `Fixture` with your `Volume` has the scenarios use it.
 
-Your plugin runs in your test and has to share the fate of its host. `Host.BootID` is another one after each reboot, and empty while the host is off: then everything ends that your plugin keeps in the kernel. `Host.Config` has the certificate that the host signs its release statements with.
+Your plugin runs in your test and has to share the fate of its host. `Host.BootID` is another one after each reboot, and empty while the host is off: then everything ends that your plugin keeps in the kernel. `Host.VolumePluginCertificate` is what it signs its [release statements](deployment.md#release-statements) with.
 
 `ectobase-sim run` has no flag for either, because the scenarios must know how a Machine uses your network or storage. Run them from Go, with `simtest.Run` and a `scenarios.Fixture`: its `Network` makes your network in the scenario's namespace and returns the attachment of an interface. In a program, use `scenarios.Run`.
 
