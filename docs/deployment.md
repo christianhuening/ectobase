@@ -1426,7 +1426,9 @@ A host sees only the instance copies and grant copies bound to its Host's
 **current incarnation** (its UID). Deleting a Host retires everything
 bound to it: the computelet registers the Host again as a new incarnation,
 which sees none of its predecessor's copies, and every open watch of the
-host ends at the deletion. That a Host is deleted does not say that its VMs are
+host ends at the deletion. A Host that is
+[deleted by force](operations.md#removing-a-host) counts as lost at once, and is gone only
+when what it had is cut off. All of this follows then. That a Host is deleted does not say that its VMs are
 off the network: an interface they held is given to nobody else before a Fence
 cut it off.
 

@@ -98,6 +98,9 @@ const (
 	ConditionLost = "Lost"
 	// ReasonLeaseExpired: the Lease was not renewed in time.
 	ReasonLeaseExpired = "LeaseExpired"
+	// A Host that is deleted by force is Lost with the reason ReasonHostDeleted until it is
+	// gone. The message says what it still waits for.
+
 	// ReasonHostReturned: the host was lost, and has returned (Lost=False).
 	ReasonHostReturned = "HostReturned"
 

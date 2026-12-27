@@ -13,7 +13,6 @@ import (
 
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
-	"k8s.io/apimachinery/pkg/api/meta"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -24,7 +23,7 @@ import (
 )
 
 var removeHost = withLoss("remove-host",
-	"An operator takes a host out of a cell. The cell refuses to delete its Host while it is in service, and while a VM is still on it, which the refusal names. Once the host is drained and off, the Host goes. A lost host cannot be drained: its Host goes once its VM was cut off and nothing blocks the host any more, and until then the refusal names the Fence. An operator who cannot wait forces it, for this registration of the host alone. The cell then knows no address of the host: the VM starts elsewhere only after somebody confirmed that the host is off. A machine that comes back registers as a new host.",
+	"An operator takes a host out of a cell. The cell refuses to delete its Host while it is in service, and while a VM is still on it, which the refusal names. Once the host is drained and off, the Host goes. A lost host cannot be drained: its Host goes once its VM was cut off and nothing blocks the host any more, and until then the refusal names the Fence. An operator who cannot wait forces it, for this registration of the host alone: the host is lost from then on, whether it is off or still on. Its VM is cut off by the address of the host and starts elsewhere, nobody has to confirm anything, and the Host goes. A machine that comes back, or was never off, registers as a new host.",
 	func(ctx context.Context, w *world) error {
 		if w.fixture.Volume != nil {
 			leaveOut(ctx, "not checked: how a Host is deleted whose Fence blocks it, as the Machines do not use the simulated storage")
@@ -44,7 +43,10 @@ var removeHost = withLoss("remove-host",
 		}{
 			{"drained", w.removesDrained},
 			{"lost", w.removesLost},
-			{"forced", w.removesByForce},
+			{"forced", func(ctx context.Context, c *cell, h *sim.Host, m *computev1alpha1.Machine) error {
+				return errors.Join(h.PowerOff(ctx), w.removesByForce(ctx, c, h, m)) // nobody waits until the cell found out that it is off
+			}},
+			{"forced-on", w.removesByForce},
 		} {
 			m := w.machine(round.name, []*cell{c}, ofClass(class))
 			if err := w.together(ctx, c, h, m); err != nil {
@@ -130,12 +132,10 @@ func (w *world) removesLost(ctx context.Context, c *cell, h *sim.Host, m *comput
 	}, w.in(c, "get fence "+f.Name+" -o yaml"))
 }
 
-// removesByForce: the host is off, and nobody waits until the cell found that out.
+// removesByForce: the cell did not find the host lost, but from the deletion of its Host on all
+// goes as if it had. Only the Host goes by itself, though the storage still blocks the address.
 func (w *world) removesByForce(ctx context.Context, c *cell, h *sim.Host, m *computev1alpha1.Machine) error {
-	f := client.ObjectKey{Namespace: w.ns, Name: fenceName(m, m.Status.ExecutionEpoch)}
-	if err := h.PowerOff(ctx); err != nil {
-		return err
-	}
+	f := &runtimev1alpha1.Fence{ObjectMeta: metav1.ObjectMeta{Namespace: w.ns, Name: fenceName(m, m.Status.ExecutionEpoch)}}
 	host, err := w.hostOf(ctx, c, h)
 	if err != nil {
 		return err
@@ -149,44 +149,34 @@ func (w *world) removesByForce(ctx context.Context, c *cell, h *sim.Host, m *com
 	if err := w.forceDeleteHost(ctx, c, h); err != nil {
 		return err
 	}
-	const confirmed = runtimev1alpha1.AnnotationHostExclusionConfirmed
-	if err := w.await(ctx, "central shows on "+m.Name+" and on its assignment that the exclusion of its deleted host is to be confirmed, and on which Fence", func() error {
-		a := &runtimev1alpha1.MachineInstance{}
-		if err := w.central.Get(ctx, w.key(copyName(m.Name, m.Status.Epoch)), a); err != nil {
-			return err
-		}
-		said := meta.FindStatusCondition(a.Status.Conditions, runtimev1alpha1.ConditionLocalRecovery)
-		if said == nil || said.Reason != runtimev1alpha1.ReasonWaitingForFence || !strings.Contains(said.Message, f.Name) || !strings.Contains(said.Message, confirmed) {
-			return errors.New(conditions(a.Status.Conditions))
-		}
-		if err := w.central.Get(ctx, client.ObjectKeyFromObject(m), m); err != nil {
-			return err
-		}
-		r := meta.FindStatusCondition(m.Status.Conditions, computev1alpha1.ConditionRecovery)
-		if r == nil || r.Status != metav1.ConditionFalse || r.Reason != computev1alpha1.ReasonFencing || !strings.Contains(r.Message, said.Message) {
-			return fmt.Errorf("%s; %s", machineLine(m), condition(m.Status.Conditions, computev1alpha1.ConditionRecovery))
-		}
-		return nil
-	}, w.inCentral("get machines,machineinstances -o yaml"), w.in(c, "get machineinstances,fences -o yaml")); err != nil {
-		return err
-	}
-	if err := w.ranNowhereElse(ctx, c, h, m); err != nil {
-		return err
-	}
-	got := &runtimev1alpha1.Fence{}
-	if err := c.api.Get(ctx, f, got); err != nil {
-		return err
-	}
-	if len(got.Spec.HostAddresses) > 0 || !got.Spec.HostExclusionRequired {
-		return w.unexpected("the Fence knows no address of the deleted host, and asks for its exclusion", fmt.Errorf("%s: %v", line(got), got.Spec), 0, w.in(c, "get fence "+f.Name+" -o yaml"))
-	}
-	if err := w.annotate(ctx, c.api, got, confirmed, "powered off"); err != nil {
-		return err
-	}
 	if err := w.elsewhere(ctx, c, h, m); err != nil {
 		return err
 	}
-	return w.recoveryIsOver(ctx, m)
+	if err := w.recoveryIsOver(ctx, m); err != nil {
+		return err
+	}
+	if err := w.await(ctx, "the VM was cut off, so the Host is gone", func() error {
+		now, err := w.hostOf(ctx, c, h)
+		if err == nil && now.UID == host.UID {
+			return fmt.Errorf("it is there: %s", conditions(now.Status.Conditions))
+		}
+		return client.IgnoreNotFound(err)
+	}, w.in(c, "get hosts,machineinstances,fences -o yaml")); err != nil {
+		return err
+	}
+	if err := c.api.Get(ctx, client.ObjectKeyFromObject(f), f); err != nil {
+		return err
+	}
+	if len(f.Spec.HostAddresses) == 0 || f.Annotations[runtimev1alpha1.AnnotationHostExclusionConfirmed] != "" {
+		return w.unexpected("the Fence cut the deleted host off by its address, and nobody confirmed anything", fmt.Errorf("%s: %v", line(f), f.Spec), 0, w.in(c, "get fence "+f.Name+" -o yaml"))
+	}
+	// The storage still blocks the address, as after any loss of a host that never comes back.
+	if err := errors.Join(w.annotate(ctx, c.api, f, runtimev1alpha1.AnnotationHostExclusionConfirmed, "powered off"), c.api.Delete(ctx, f)); err != nil {
+		return err
+	}
+	return w.await(ctx, "an operator ended the Fence of the deleted host", func() error {
+		return isGone(ctx, c.api, client.ObjectKeyFromObject(f), &runtimev1alpha1.Fence{})
+	}, w.in(c, "get fence "+f.Name+" -o yaml"))
 }
 
 func (w *world) hostOf(ctx context.Context, c *cell, h *sim.Host) (*runtimev1alpha1.Host, error) {

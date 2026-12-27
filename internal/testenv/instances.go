@@ -16,6 +16,7 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 	clientretry "k8s.io/client-go/util/retry"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 
 	runtimev1alpha1 "github.com/ectobase/ectobase/api/runtime/v1alpha1"
 	runtimeac "github.com/ectobase/ectobase/client-go/applyconfigurations/runtime/v1alpha1"
@@ -402,7 +403,8 @@ func TakeGeneration(ctx context.Context, c client.Client, host string) error {
 }
 
 // DeleteHost deletes the Host name by force (AnnotationForceDelete), whatever a spec left on
-// it: the cell refuses it otherwise.
+// it: the cell refuses it otherwise. It is gone at once, as no cell controller manager has to
+// run: this takes FinalizerHost off, which that one does once the host is cut off.
 func DeleteHost(ctx context.Context, c client.Client, name string) error {
 	h := &runtimev1alpha1.Host{}
 	if err := c.Get(ctx, client.ObjectKey{Name: name}, h); err != nil {
@@ -413,5 +415,14 @@ func DeleteHost(ctx context.Context, c client.Client, name string) error {
 	if err := c.Patch(ctx, forced, client.MergeFrom(h)); err != nil {
 		return err
 	}
-	return c.Delete(ctx, forced, client.Preconditions{UID: &h.UID})
+	if err := c.Delete(ctx, forced, client.Preconditions{UID: &h.UID}); err != nil {
+		return err
+	}
+	return clientretry.RetryOnConflict(clientretry.DefaultRetry, func() error {
+		held := &runtimev1alpha1.Host{}
+		if err := c.Get(ctx, client.ObjectKey{Name: name}, held); err != nil || held.UID != h.UID || !controllerutil.RemoveFinalizer(held, runtimev1alpha1.FinalizerHost) {
+			return client.IgnoreNotFound(err)
+		}
+		return client.IgnoreNotFound(c.Update(ctx, held))
+	})
 }

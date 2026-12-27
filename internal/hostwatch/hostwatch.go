@@ -138,6 +138,9 @@ func (r *Reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 	if err := r.drain(ctx, host); err != nil {
 		return ctrl.Result{}, err
 	}
+	if !host.DeletionTimestamp.IsZero() {
+		return r.givenUp(ctx, host)
+	}
 	leaseKey := types.NamespacedName{Namespace: r.LeaseNamespace, Name: host.Name}
 	if hosteligibility.Lost(host) {
 		if cleared, err := r.clearLost(ctx, host, leaseKey); err != nil || cleared {
@@ -233,6 +236,47 @@ func (r *Reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 	}
 	lostMsg := func(*runtimev1alpha1.MachineInstance) string { return fmt.Sprintf("host %s is lost", host.Name) }
 	return ctrl.Result{}, r.requestRecovery(ctx, r.Client, host.Name, lostMsg, nil)
+}
+
+// givenUp handles host, which a cell admin deletes by force (AnnotationForceDelete). It is Lost
+// from now on, whatever its Lease says, and does not return. So everything that follows a loss
+// follows this one, with the addresses of the Host, and without the brake: this is the admin's
+// go-ahead. The Host goes once the cell admits that, as all that it had is cut off then
+// (allocadmission). Until then its condition says what is not.
+func (r *Reconciler) givenUp(ctx context.Context, host *runtimev1alpha1.Host) (ctrl.Result, error) {
+	const deleted = "a cell admin deleted the Host by force"
+	c := meta.FindStatusCondition(host.Status.Conditions, runtimev1alpha1.ConditionLost)
+	if c == nil || c.Status != metav1.ConditionTrue || c.Reason != runtimev1alpha1.ReasonHostDeleted {
+		_, err := r.applyLost(ctx, host, runtimev1alpha1.ReasonHostDeleted, deleted)
+		return ctrl.Result{}, err // its event brings the rest
+	}
+	msg := func(*runtimev1alpha1.MachineInstance) string {
+		return fmt.Sprintf("host %s is lost: %s", host.Name, deleted)
+	}
+	if err := r.requestRecovery(ctx, r.reader(), host.Name, msg, nil); err != nil {
+		return ctrl.Result{}, err
+	}
+	next := host.DeepCopy()
+	if !controllerutil.RemoveFinalizer(next, runtimev1alpha1.FinalizerHost) {
+		return ctrl.Result{}, nil // somebody else holds it
+	}
+	err := r.Update(ctx, next, client.FieldOwner(FieldManager))
+	switch {
+	case err == nil:
+		ctrl.LoggerFrom(ctx).Info("a Host that was deleted by force goes: what it had is cut off", "host", host.Name, "uid", host.UID)
+		return ctrl.Result{}, nil
+	case apierrors.IsNotFound(err) || apierrors.IsConflict(err):
+		return ctrl.Result{}, nil
+	case !apierrors.IsForbidden(err):
+		return ctrl.Result{}, fmt.Errorf("letting the deleted Host %s go: %w", host.Name, err)
+	}
+	_, why, _ := strings.Cut(err.Error(), "is forbidden: ")
+	if says := deleted + ", and it goes once this is over: " + why; c.Message != says {
+		if _, err := r.applyLost(ctx, host, runtimev1alpha1.ReasonHostDeleted, says); err != nil {
+			return ctrl.Result{}, err
+		}
+	}
+	return ctrl.Result{RequeueAfter: BrakePoll}, nil // what a Fence or a record says is no event here
 }
 
 // markLost records the loss of the incarnation lease's holder names on the
@@ -398,14 +442,24 @@ func (r *Reconciler) hostGone(ctx context.Context, name string) (bool, error) {
 // allocation and fencing design §4.21, §4.28).
 func (r *Reconciler) setLost(ctx context.Context, host *runtimev1alpha1.Host, lease *coordinationv1.Lease, now time.Time, cfg runtimev1alpha1.CellConfigurationSpec) (landed bool, err error) {
 	expiry, _ := r.leases.Expiry(lease, now)
-	grace := cfg.HostGracePeriod.Duration
+	return r.applyLost(ctx, host, runtimev1alpha1.ReasonLeaseExpired,
+		fmt.Sprintf("the host's Lease expired at %s, by this clock, and was not renewed within %s", expiry.UTC().Format(time.RFC3339), cfg.HostGracePeriod.Duration))
+}
+
+// applyLost writes Lost=True on host for reason, unless the Host was written since it was read
+// (landed is false then).
+func (r *Reconciler) applyLost(ctx context.Context, host *runtimev1alpha1.Host, reason, message string) (landed bool, err error) {
+	since := metav1.Now()
+	if was := meta.FindStatusCondition(host.Status.Conditions, runtimev1alpha1.ConditionLost); was != nil && was.Status == metav1.ConditionTrue {
+		since = was.LastTransitionTime
+	}
 	lost := metav1ac.Condition().
 		WithType(runtimev1alpha1.ConditionLost).
 		WithStatus(metav1.ConditionTrue).
-		WithReason(runtimev1alpha1.ReasonLeaseExpired).
-		WithMessage(fmt.Sprintf("the host's Lease expired at %s, by this clock, and was not renewed within %s", expiry.UTC().Format(time.RFC3339), grace)).
+		WithReason(reason).
+		WithMessage(message).
 		WithObservedGeneration(host.Generation).
-		WithLastTransitionTime(metav1.Now())
+		WithLastTransitionTime(since)
 	obj := r.onHost(host).WithStatus(runtimeac.HostStatus().WithConditions(lost))
 	if err := r.Status().Apply(ctx, obj, client.FieldOwner(FieldManager), client.ForceOwnership); err != nil {
 		if apierrors.IsNotFound(err) || apierrors.IsConflict(err) || otherIncarnation(err) {

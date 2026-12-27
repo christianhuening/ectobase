@@ -59,7 +59,8 @@ func assignment(ref *runtimeapi.GrantAssignmentReference) *runtimeapi.Assignment
 //   - A Fence counts until nothing stands of it. It may wait for the deletion after that
 //     (celllifecycle, needs).
 //
-// An operator can force it (AnnotationForceDelete). The deletion is decided for h as
+// An operator can force it (AnnotationForceDelete). Then h counts as Lost, and stays until
+// what it had is cut off (hostGoes). The deletion is decided for h as
 // it is stored: any write to h in between has this asked again.
 func (p *Plugin) hostDelete(ctx context.Context, a admission.Attributes, h *runtimeapi.Host) error {
 	left, err := p.dependents(ctx, h)
@@ -77,8 +78,39 @@ func (p *Plugin) hostDelete(ctx context.Context, a admission.Attributes, h *runt
 		return err
 	}
 	return fmt.Errorf("something still depends on host %s: %s. If the machine is off for good and this cannot wait, annotate the Host with %s=%s, and delete it: "+
-		"a Fence that is made after that knows no address of the host, and may wait for an operator's word that it is off",
+		"the host counts as lost then, its VMs are cut off and start elsewhere, and the Host goes once that is done",
 		h.Name, strings.Join(left, "; "), runtimev1alpha1.AnnotationForceDelete, h.UID)
+}
+
+// hostGoes refuses that the Host old, which is deleted by force, goes (FinalizerHost) before
+// everything that it had is cut off: a Fence that is still to be made needs its addresses, also
+// if the host is still on and lets go of all by itself. A
+// Fence that is Complete has them itself, and may stand for longer than the Host. What is of an
+// assignment that is not there gets no Fence, so it keeps nobody. An
+// administrator can take the finalizer off by hand; a Fence that is made after that knows no
+// address, and may wait for the word that the host is off.
+func (p *Plugin) hostGoes(ctx context.Context, a admission.Attributes, old, cur *runtimeapi.Host) error {
+	const held = runtimev1alpha1.FinalizerHost
+	if old.DeletionTimestamp == nil || !slices.Contains(old.Finalizers, held) || slices.Contains(cur.Finalizers, held) || isAdmin(a.GetUserInfo()) {
+		return nil
+	}
+	left, err := p.notCutOff(ctx, old, true, true)
+	if err != nil {
+		return err
+	}
+	open, err := p.fenceOf(ctx, old, func(f *runtimeapi.Fence) bool {
+		return !meta.IsStatusConditionTrue(f.Status.Conditions, runtimev1alpha1.ConditionComplete)
+	})
+	if err != nil {
+		return err
+	}
+	if open != "" {
+		left = append(left, "the Fence "+open+" is not "+runtimev1alpha1.ConditionComplete+" (its status says which backend it waits for)")
+	}
+	if len(left) > 0 {
+		return errors.New(strings.Join(left, "; "))
+	}
+	return nil
 }
 
 // dependents says what depends on h, one of each kind, and what to do about it.
@@ -87,7 +119,41 @@ func (p *Plugin) dependents(ctx context.Context, h *runtimeapi.Host) ([]string, 
 	if !lost && !h.Spec.Drain {
 		return []string{"it is in service: set spec.drain, wait until it is " + runtimev1alpha1.ConditionDrained + ", and shut the machine down"}, nil
 	}
-	if p.o.GrantsOnHost == nil || p.o.FencesOnHost == nil {
+	left, err := p.notCutOff(ctx, h, lost, false)
+	if err != nil {
+		return nil, err
+	}
+	f, err := p.fenceOf(ctx, h, stands)
+	if err != nil {
+		return nil, err
+	}
+	if f != "" {
+		left = append(left, "the Fence "+f+" is not over (its condition "+runtimev1alpha1.ConditionLifted+" says what it waits for)")
+	}
+	return left, nil
+}
+
+// fenceOf is the namespace and name of a Fence of h for which is holds, "" if there is none.
+func (p *Plugin) fenceOf(ctx context.Context, h *runtimeapi.Host, is func(*runtimeapi.Fence) bool) (string, error) {
+	if p.o.FencesOnHost == nil {
+		return "", errReaders
+	}
+	fences, err := p.o.FencesOnHost(ctx, h.Name)
+	if err != nil {
+		return "", readFailed("the Fences of host "+h.Name, err)
+	}
+	for i := range fences {
+		if f := &fences[i]; recorded(f).SameHost(runtimeapi.HostReference{Name: h.Name, UID: h.UID}) && is(f) {
+			return f.Namespace + "/" + f.Name, nil
+		}
+	}
+	return "", nil
+}
+
+// notCutOff says what h has that it could still use, one of each kind: all of it, or, if h is
+// lost, what is not cut off yet. If h is given up, what is of no assignment does not count.
+func (p *Plugin) notCutOff(ctx context.Context, h *runtimeapi.Host, lost, givenUp bool) ([]string, error) {
+	if p.o.GrantsOnHost == nil {
 		return nil, errReaders
 	}
 	self := runtimeapi.HostReference{Name: h.Name, UID: h.UID}
@@ -125,7 +191,7 @@ func (p *Plugin) dependents(ctx context.Context, h *runtimeapi.Host) ([]string, 
 		}
 		over := false
 		if lost {
-			if over, err = p.over(ctx, inst); err != nil {
+			if over, err = p.over(ctx, inst, givenUp); err != nil {
 				return nil, err
 			}
 		}
@@ -148,7 +214,7 @@ func (p *Plugin) dependents(ctx context.Context, h *runtimeapi.Host) ([]string, 
 			if owner := metav1.GetControllerOfNoCopy(g.Object); owner != nil && seen[owner.UID] {
 				continue // cut off with its instance, or not over as that is not
 			}
-			over, err := p.cutOff(ctx, g.Object.GetNamespace(), g.AssignmentRef, g.Epoch)
+			over, err := p.cutOff(ctx, g.Object.GetNamespace(), g.AssignmentRef, g.Epoch, givenUp)
 			if err != nil {
 				return nil, err
 			}
@@ -158,17 +224,6 @@ func (p *Plugin) dependents(ctx context.Context, h *runtimeapi.Host) ([]string, 
 		}
 		kinds[g.Kind] = true
 		left = append(left, fmt.Sprintf("it holds the %s %s/%s (%s)", g.Kind, g.Object.GetNamespace(), g.Object.GetName(), then))
-	}
-
-	fences, err := p.o.FencesOnHost(ctx, h.Name)
-	if err != nil {
-		return nil, readFailed("the Fences of host "+h.Name, err)
-	}
-	for i := range fences {
-		if f := &fences[i]; recorded(f).SameHost(self) && stands(f) {
-			left = append(left, fmt.Sprintf("the Fence %s/%s is not over (its condition %s says what it waits for)", f.Namespace, f.Name, runtimev1alpha1.ConditionLifted))
-			break
-		}
 	}
 	return left, nil
 }
@@ -183,30 +238,31 @@ func stands(f *runtimeapi.Fence) bool {
 // over: inst, on a host that is Lost, needs no cutting off any more, or never did. A
 // reservation never runs. A target of a live migration that is being deleted is one that the
 // Machine did not go to, so it never got the right to write.
-func (p *Plugin) over(ctx context.Context, inst *runtimeapi.MachineInstance) (bool, error) {
+func (p *Plugin) over(ctx context.Context, inst *runtimeapi.MachineInstance, orphans bool) (bool, error) {
 	switch {
 	case inst.Spec.Role == runtimeapi.RoleReservation:
 		return true, nil
 	case inst.Spec.Role == runtimeapi.RoleMigrationTarget && inst.DeletionTimestamp != nil:
 		return true, nil
 	}
-	return p.cutOff(ctx, inst.Namespace, inst.Spec.AssignmentRef, inst.Spec.Epoch)
+	return p.cutOff(ctx, inst.Namespace, inst.Spec.AssignmentRef, inst.Spec.Epoch, orphans)
 }
 
 // cutOff: what a lost host has of epoch of the assignment ref is cut off at every backend. The
 // Machine is at a later epoch, for which the cell asked for that (delegation, advance), or the
 // epoch's Fence is Complete, or central ended the whole range (Revoked). An assignment
-// that is not there says nothing: the cell may have been restored without it.
-func (p *Plugin) cutOff(ctx context.Context, namespace string, ref *runtimeapi.AssignmentReference, epoch int64) (bool, error) {
+// that is not there says nothing, as the cell may have been restored without it: orphans is the
+// answer then.
+func (p *Plugin) cutOff(ctx context.Context, namespace string, ref *runtimeapi.AssignmentReference, epoch int64, orphans bool) (bool, error) {
 	if ref == nil {
-		return false, nil
+		return orphans, nil
 	}
 	asg, err := p.instance(ctx, namespace, ref.Name)
 	if err != nil {
 		return false, err
 	}
 	if asg == nil || asg.Labels[runtimeapi.LabelCentralUID] != string(ref.UID) {
-		return false, nil
+		return orphans, nil
 	}
 	if e := asg.Status.Execution; e != nil && e.Epoch > epoch {
 		return true, nil

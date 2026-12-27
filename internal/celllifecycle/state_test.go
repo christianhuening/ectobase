@@ -726,6 +726,57 @@ func TestARefusedVolumeIsSaid(t *testing.T) {
 	}
 }
 
+// An administrator of the cell gave a lost host up: its Host is being deleted by force. The
+// brake does not hold its Machines back, and the Fence has the addresses of the Host, which
+// is still there for that.
+func TestAHostThatIsGivenUp(t *testing.T) {
+	x := execution(6)
+	x.Finalizers = []string{runtimev1alpha1.FinalizerComputelet}
+	h := host(true)
+	h.Finalizers, h.Status.Addresses = []string{runtimev1alpha1.FinalizerHost}, []string{"192.0.2.1"}
+	r := reconciler(assignment(6), base(), x, readyGrant(6), h)
+	r.Brake = func(context.Context) (string, error) { return "3 of 4 hosts are lost", nil }
+	for range 3 {
+		if a, _ := pass(t, r); a.Status.Execution.FenceReason != "" {
+			t.Fatal("the epoch is cut off although the brake holds")
+		}
+	}
+	if err := r.Delete(t.Context(), h); err != nil {
+		t.Fatal(err)
+	}
+	for range 5 {
+		pass(t, r)
+	}
+	fences := &runtimev1alpha1.FenceList{}
+	if err := r.List(t.Context(), fences); err != nil {
+		t.Fatal(err)
+	}
+	if len(fences.Items) != 1 || fences.Items[0].Spec.Reason != runtimev1alpha1.FenceReasonHostLost || !slices.Equal(fences.Items[0].Spec.HostAddresses, h.Status.Addresses) {
+		t.Errorf("fences %+v, want one for the lost host with its address", fences.Items)
+	}
+}
+
+// A host that is still on lets go of its execution as soon as that is deleted, and then a Host
+// that is deleted by force may go. So the Fence, which needs its addresses, comes first.
+func TestTheFenceComesBeforeTheHostLetsGo(t *testing.T) {
+	x := execution(6)
+	x.Finalizers = []string{runtimev1alpha1.FinalizerComputelet}
+	r := reconciler(assignment(6), base(), x, readyGrant(6), host(true))
+	s := readStateOf(t, r)
+	for range 10 {
+		if s.current() == nil || !s.current().DeletionTimestamp.IsZero() {
+			break
+		}
+		if _, err := r.step(t.Context(), s); err != nil {
+			t.Fatal(err)
+		}
+		s = readStateOf(t, r)
+	}
+	if !s.frozen() || s.current() == nil || s.current().DeletionTimestamp.IsZero() || s.fence() == nil {
+		t.Errorf("frozen: %v, execution %+v, Fence %v, want the execution deleted, and the Fence there", s.frozen(), s.current(), s.fence())
+	}
+}
+
 // The end of a delegated Machine does not wait for the brake: its execution is being
 // deleted as soon as the assignment said what holds the epoch, and the brake is asked
 // again.

@@ -86,6 +86,36 @@ func provided(g *runtimeapi.NetworkAttachment) {
 
 func kept(g *runtimeapi.NetworkAttachment) { g.DeletionTimestamp = nil }
 
+// TestControllerManagerOnADeletedHost: of a Host that is deleted by force it takes the
+// finalizer off, and nothing else, and it declares it lost whatever its Lease says.
+func TestControllerManagerOnADeletedHost(t *testing.T) {
+	p := testPlugin(hosts{})
+	leases := p.o.Lease
+	p.o.Lease = func(ctx context.Context, namespace, name string) (*coordinationv1.Lease, error) {
+		if namespace == testHostLeaseNamespace {
+			return nil, nil
+		}
+		return leases(ctx, namespace, name)
+	}
+	going := with(storedHost("a"), func(h *runtimeapi.Host) {
+		h.DeletionTimestamp, h.Finalizers = &metav1.Time{Time: time.Unix(1, 0)}, []string{"example.com/other", runtimev1alpha1.FinalizerHost}
+	})
+	stays := with(going, func(h *runtimeapi.Host) { h.DeletionTimestamp = nil })
+	off := func(h *runtimeapi.Host) { h.Finalizers = h.Finalizers[:1] }
+	lost := func(h *runtimeapi.Host) {
+		h.Status.Conditions = append(h.Status.Conditions, cond(runtimev1alpha1.ConditionLost, metav1.ConditionTrue, runtimev1alpha1.ReasonHostDeleted))
+	}
+	m := controllerManager
+	check(t, p, []row{
+		{"let it go", update(m, "", with(going, off), going), true},
+		{"with a drain", update(m, "", with(going, off, func(h *runtimeapi.Host) { h.Spec.Drain = true }), going), false},
+		{"another's finalizer", update(m, "", with(going, func(h *runtimeapi.Host) { h.Finalizers = h.Finalizers[1:] }), going), false},
+		{"of one that is not deleted", update(m, "", with(stays, off), stays), false},
+		{"declare it lost", update(m, "status", with(going, lost), going), true},
+		{"declare one lost that is not deleted", update(m, "status", with(stays, lost), stays), false},
+	})
+}
+
 // TestControllerManager: the cell controller manager owns loss, drain and
 // the forced release (cell-controllers spec §5.4, plan B D-B3).
 func TestControllerManager(t *testing.T) {

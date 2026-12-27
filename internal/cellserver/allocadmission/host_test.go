@@ -216,6 +216,44 @@ func TestHostDelete(t *testing.T) {
 	}
 }
 
+// TestAForcedHostGoes: a Host that is deleted by force goes once all that it had is cut off,
+// whatever stands of the Fences. What gets no Fence any more does not keep it.
+func TestAForcedHostGoes(t *testing.T) {
+	now := metav1.Now()
+	for name, tc := range map[string]struct {
+		has  func(*onHost)
+		left string
+	}{
+		"nothing on it":                  {has: func(*onHost) {}},
+		"a VM":                           {has: func(o *onHost) { o.withVM() }, left: "the instance tenant-a/web.e1"},
+		"its Fence is not Complete":      {has: func(o *onHost) { o.withVM(); o.withFence(false, runtimev1alpha1.ReasonNotEnforced) }, left: "the instance tenant-a/web.e1"},
+		"it is cut off, and that stands": {has: func(o *onHost) { o.withVM(); o.withFence(true, runtimev1alpha1.ReasonStands) }},
+		"it is still on, and let go of all, but the Fence is not Complete": {has: func(o *onHost) { o.withFence(false, runtimev1alpha1.ReasonNotEnforced) }, left: "the Fence tenant-a/web.e1"},
+		"it let go of all, and is cut off":                                 {has: func(o *onHost) { o.withFence(true, runtimev1alpha1.ReasonStands) }},
+		"a grant whose instance is gone":                                   {has: func(o *onHost) { o.withVM(); o.instances = nil }, left: "VolumeAttachment tenant-a/web.e1.root"},
+		"the assignment is gone":                                           {has: func(o *onHost) { o.withVM(); o.assignment = nil }},
+		"what it has cannot be read":                                       {has: func(o *onHost) { o.broken = "instances" }, left: "could not read"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			o := &onHost{host: &runtimeapi.Host{ObjectMeta: metav1.ObjectMeta{Name: "a", UID: "hu-a", DeletionTimestamp: &now, Finalizers: []string{runtimev1alpha1.FinalizerHost, "example.com/other"}}}}
+			tc.has(o)
+			goes := o.host.DeepCopy()
+			goes.Finalizers = []string{"example.com/other"}
+			if err := o.plugin().Validate(context.Background(), update(controllerManager, "", goes, o.host), nil); (err == nil) != (tc.left == "") || err != nil && !strings.Contains(err.Error(), tc.left) {
+				t.Errorf("got %v, want %q", err, tc.left)
+			}
+			if err := o.plugin().Validate(context.Background(), update(admin, "", goes, o.host), nil); err != nil {
+				t.Errorf("an administrator takes it off by hand: %v", err)
+			}
+			stays := o.host.DeepCopy()
+			stays.Labels = map[string]string{"a": "b"}
+			if err := o.plugin().Validate(context.Background(), update(controllerManager, "", stays, o.host), nil); err != nil {
+				t.Errorf("another write: %v", err)
+			}
+		})
+	}
+}
+
 // TestHostDeleteFailsClosed: what cannot be read may depend on the Host. An operator can still
 // force the deletion.
 func TestHostDeleteFailsClosed(t *testing.T) {

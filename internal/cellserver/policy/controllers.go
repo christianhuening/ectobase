@@ -70,7 +70,8 @@ var matrix = func() map[string][]rule {
 			{group: coordinationv1.GroupName, resource: "leases", verbs: []string{"create", "update", "patch"}, leases: ControllerLeases(GroupCellScheduler)},
 		},
 		GroupCellControllerManager: {
-			rtRule("hosts", "", readVerbs),
+			// It lets a Host go that was deleted by force.
+			rtRule("hosts", "", readVerbs, writeVerbs),
 			rtRule("hostallocations", "", readVerbs),
 			rtRule("hosts", "status", writeVerbs),
 			// A provider's refusal of a host's generation shows there.

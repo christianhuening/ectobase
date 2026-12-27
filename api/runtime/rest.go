@@ -5,6 +5,7 @@ package runtime
 
 import (
 	"context"
+	"slices"
 
 	apiequality "k8s.io/apimachinery/pkg/api/equality"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -89,6 +90,19 @@ func (o *Host) GetSingularName() string           { return "host" }
 func (o *Host) ShortNames() []string              { return []string{"ho"} }
 func (o *Host) GetGroupResource() schema.GroupResource {
 	return SchemeGroupVersion.WithResource("hosts").GroupResource()
+}
+
+// PrepareForUpdate has the finalizer FinalizerHost follow the order to delete the Host by force
+// (apiserver-kit's PrepareForUpdater): both come in one write, so no forced deletion can be
+// without it.
+func (o *Host) PrepareForUpdate(_ context.Context, _ kruntime.Object) {
+	if !o.DeletionTimestamp.IsZero() {
+		return // who takes it off then is the cell's admission's
+	}
+	o.Finalizers = slices.DeleteFunc(o.Finalizers, func(f string) bool { return f == FinalizerHost })
+	if o.UID != "" && o.Annotations[AnnotationForceDelete] == string(o.UID) {
+		o.Finalizers = append(o.Finalizers, FinalizerHost)
+	}
 }
 
 // CopyStatusTo preserves status across spec-only updates (enables /status).

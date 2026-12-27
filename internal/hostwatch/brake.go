@@ -34,8 +34,9 @@ const BrakePoll = 5 * time.Second
 // brake holds until the hosts have renewed once.
 //
 // It lets go by itself when hosts come back, or when a cell admin deletes by force those that do
-// not. It holds nothing back of a host whose generation is over, as nothing is left
-// there to protect: whoever asks looks at that first.
+// not: a Host that is being deleted does not count. It holds nothing back of such a host, or
+// of one whose generation is over, as nothing is left there to protect: whoever asks looks at
+// that first.
 func (r *Reconciler) Brake(ctx context.Context) (string, error) {
 	hosts, leases := &runtimev1alpha1.HostList{}, &coordinationv1.LeaseList{}
 	if err := r.reader().List(ctx, hosts); err != nil {
@@ -48,19 +49,23 @@ func (r *Reconciler) Brake(ctx context.Context) (string, error) {
 	for i := range leases.Items {
 		of[leases.Items[i].Name] = &leases.Items[i]
 	}
-	now, lost := r.now(), 0
+	now, all, lost := r.now(), 0, 0
 	for i := range hosts.Items {
 		h := &hosts.Items[i]
+		if !h.DeletionTimestamp.IsZero() {
+			continue
+		}
+		all++
 		// A host that never renewed a Lease never ran anything.
 		lease := hostlease.Of(h.UID, of[h.Name])
 		if hosteligibility.Lost(h) || lease != nil && !r.leases.Renewed(lease, now) {
 			lost++
 		}
 	}
-	if !massLoss(lost, len(hosts.Items)) {
+	if !massLoss(lost, all) {
 		return "", nil
 	}
-	return fmt.Sprintf("%d of the cell's %d hosts are lost or do not renew their Leases", lost, len(hosts.Items)), nil
+	return fmt.Sprintf("%d of the cell's %d hosts are lost or do not renew their Leases", lost, all), nil
 }
 
 // massLoss: more than one host is lost, and more than half of all.

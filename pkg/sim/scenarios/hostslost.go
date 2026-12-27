@@ -94,7 +94,7 @@ func (w *world) takenForWorking(ctx context.Context, l *lostHosts, h *sim.Host) 
 }
 
 var hostsLostOrder = withLoss("hosts-lost-order",
-	"More than half of the hosts of a cell are cut off, and nobody is recovered. An operator reschedules one Machine of a host, and then one of another. Only that one goes on elsewhere: the other Machine of its host waits on, as those of the other hosts do. Once the Hosts that do not come back are deleted by force, the rest is recovered too. A Machine may first need an operator's word that its deleted host is off: the cell knows no address of that host any more.",
+	"More than half of the hosts of a cell are cut off, and nobody is recovered. An operator reschedules one Machine of a host, and then one of another. Only that one goes on elsewhere: the other Machine of its host waits on, as those of the other hosts do. Once the Hosts that do not come back are deleted by force, the rest is recovered too, and nobody has to confirm that they are off.",
 	func(ctx context.Context, w *world) error {
 		l, err := w.manyLost(ctx)
 		if err != nil {
@@ -126,23 +126,13 @@ var hostsLostOrder = withLoss("hosts-lost-order",
 			if err := w.forceDeleteHost(ctx, c, h); err != nil {
 				return err
 			}
-			// The cell knows nothing of its VMs any more, so if it does come back nobody
-			// ends them: it has to boot.
+			// Once the Host is gone the cell knows nothing of its VMs any more, so if it does
+			// come back nobody ends them: it has to boot.
 			w.atTheEnd(h.Reboot)
 		}
-		var byWord []func() error
 		for _, h := range l.cut {
-			for _, m := range l.on[h.Name()] {
-				if h != last {
-					byWord = append(byWord, func() error { return w.onceItsHostIsOff(ctx, c, h, m) })
-				} else if err := w.elsewhere(ctx, c, h, m); err != nil {
-					return fmt.Errorf("the Hosts %s were deleted, and of those left only %s is lost:\n%w", hostNames(gone), last.Name(), err)
-				}
-			}
-		}
-		for _, recovered := range byWord {
-			if err := recovered(); err != nil {
-				return fmt.Errorf("the Hosts %s were deleted:\n%w", hostNames(gone), err)
+			if err := w.elsewhere(ctx, c, h, l.on[h.Name()]...); err != nil {
+				return fmt.Errorf("the Hosts %s were deleted, and of those left only %s is lost:\n%w", hostNames(gone), last.Name(), err)
 			}
 		}
 		return nil
@@ -155,48 +145,6 @@ type lostHosts struct {
 	cut []*sim.Host
 	// on are the two Machines of each host. An ordered one is taken out.
 	on map[string][]*computev1alpha1.Machine
-}
-
-// onceItsHostIsOff checks that m, which the cell c runs and whose Host h was deleted, says
-// that somebody has to confirm that h is off, and that no other host runs it before. Then
-// it does so as an operator, and m goes on. A backend that cuts off m's attachments without
-// an address needs no word.
-func (w *world) onceItsHostIsOff(ctx context.Context, c *cell, h *sim.Host, m *computev1alpha1.Machine) error {
-	const confirmed = runtimev1alpha1.AnnotationHostExclusionConfirmed
-	f, asks := &runtimev1alpha1.Fence{}, false
-	if err := w.await(ctx, "the Machine "+m.Name+" says that the exclusion of its deleted host "+h.Name()+" is to be confirmed, or is recovered", func() error {
-		if err := w.central.Get(ctx, client.ObjectKeyFromObject(m), m); err != nil {
-			return err
-		}
-		if m.Status.State == computev1alpha1.MachineStateRunning && m.Status.Host != "" && m.Status.Host != h.Name() {
-			return nil
-		}
-		r := meta.FindStatusCondition(m.Status.Conditions, computev1alpha1.ConditionRecovery)
-		if r == nil || r.Status != metav1.ConditionFalse || r.Reason != computev1alpha1.ReasonFencing || !strings.Contains(r.Message, confirmed) {
-			return fmt.Errorf("%s; %s", machineLine(m), condition(m.Status.Conditions, computev1alpha1.ConditionRecovery))
-		}
-		fences := &runtimev1alpha1.FenceList{}
-		if err := c.api.List(ctx, fences, client.InNamespace(w.ns)); err != nil {
-			return err
-		}
-		i := slices.IndexFunc(fences.Items, func(f runtimev1alpha1.Fence) bool { return f.Spec.MachineRef.UID == m.UID })
-		if i < 0 || !strings.Contains(r.Message, fences.Items[i].Name) {
-			return fmt.Errorf("the cell has no Fence that the message names: %s", r.Message)
-		}
-		*f, asks = fences.Items[i], true
-		return nil
-	}, w.inCentral("get machine "+m.Name+" -o yaml"), w.in(c, "get machineinstances,fences -o yaml")); err != nil {
-		return err
-	}
-	if asks {
-		if err := w.ranNowhereElse(ctx, c, h, m); err != nil {
-			return err
-		}
-		if err := w.annotate(ctx, c.api, f, confirmed, "disconnected"); err != nil {
-			return err
-		}
-	}
-	return w.elsewhere(ctx, c, h, m)
 }
 
 // manyLost puts two Machines on each host of a cell, and cuts off more than half of the
@@ -391,25 +339,6 @@ func (w *world) together(ctx context.Context, c *cell, h *sim.Host, machines ...
 	for _, o := range others {
 		if err := w.undrain(ctx, c, o); err != nil {
 			return err
-		}
-	}
-	return nil
-}
-
-// ranNowhereElse checks that no host of c but h was asked to run one of machines.
-func (w *world) ranNowhereElse(ctx context.Context, c *cell, h *sim.Host, machines ...*computev1alpha1.Machine) error {
-	for _, o := range c.Hosts() {
-		if o.Name() == h.Name() {
-			continue
-		}
-		runs, err := o.Runs(ctx)
-		if err != nil {
-			return err
-		}
-		for _, m := range machines {
-			if slices.ContainsFunc(runs, func(r sim.Run) bool { return r.Machine == m.UID }) {
-				return w.unexpected("only "+h.Name()+" runs the Machine "+m.Name, fmt.Errorf("%s was asked to run it", o.Name()), 0)
-			}
 		}
 	}
 	return nil

@@ -164,7 +164,8 @@ func TestControllersMatrix(t *testing.T) {
 		{r(m, "list", rt, "hosts", "", "", ""), allow},
 		{r(m, "patch", rt, "hosts", "status", "", "h"), allow},
 		{r(m, "update", rt, "hosts", "status", "", "h"), allow},
-		{r(m, "patch", rt, "hosts", "", "", "h"), deny},
+		{r(m, "patch", rt, "hosts", "", "", "h"), allow}, // one that is deleted by force: admission
+		{r(m, "create", rt, "hosts", "", "", ""), deny},
 		{r(m, "delete", rt, "hosts", "", "", "h"), deny},
 		{r(m, "get", rt, "machineinstances", "", "t", "i"), allow},
 		{r(m, "patch", rt, "machineinstances", "", "t", "i"), allow},

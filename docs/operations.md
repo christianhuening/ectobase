@@ -389,7 +389,7 @@ down the machines that the message names, through the runtime, and restart the
 host: it takes a new name at once, and releases the attachments that its journal
 still has from before. If you cannot restart it, resolve the entries as above.
 
-**A `Host` that you delete by force while its machine still runs ends up like this too.** The
+**A `Host` that you delete by force while its machine still runs can end up like this too.** The
 computelet registers it again, but what its VMs had there stays attached to the host, and
 the cell no longer knows of it. **If it had VMs, the host takes no new ones until it was
 restarted.** It shows that as `Ready=False/GenerationEnded`, with what it still has in the
@@ -447,15 +447,23 @@ kubectl delete host <host>
 ```
 
 Only a cell admin can do that. The log of the cell's apiserver says who did, and what still
-depended on the host. Make sure that the machine is off. Then:
+depended on the host. Make sure that the machine is off. From the deletion on, the host counts
+as lost, whatever its Lease says, and there is no way back:
 
-- The VMs that it had are recovered on other hosts. A Fence made before the deletion keeps the
-  addresses of the host. **One made after it has none.** A storage that cuts off by address does
-  not take that for done: the VM starts nowhere until you
-  [confirm on the Fence](#confirming-that-a-lost-host-is-off) that the host is off. The
-  Machine says so in `Recovery=False/Fencing`, with the cell and the Fence there.
-- A Fence that blocks the host stays until you [end it](#ending-a-fence-early): nobody can say any more
-  that the host let go.
+- The VMs that it had are cut off and recovered on other hosts, as after any loss of a host.
+  Nobody has to confirm that the host is off, unless a backend would ask for that after any
+  other loss as well. The Machine then shows `Recovery=False/Fencing`, with the cell and the
+  Fence there. That [many hosts are lost](#many-hosts-lost-at-once) holds none of them back.
+- The Host stays until all of them are cut off, as the Fences need its addresses. It is
+  `Lost=True/HostDeleted` meanwhile, and the message says what it waits for. Then it goes by
+  itself. The cell controller manager does all of this, so nothing happens while that is away.
+  To have the Host gone at once all the same, take the finalizer
+  `runtime.ectobase.dev/host-cut-off` off it. A Fence that is made after that has no address,
+  and a storage that cuts off by address waits until you
+  [confirm on the Fence](#confirming-that-a-lost-host-is-off) that the host is off.
+- A Fence that blocks the host stays until you [end it](#ending-a-fence-early): once the Host is
+  gone, nobody can say any more that the host let go. Until then a machine that joins again
+  with that address cannot use the volumes that it had.
 - If the machine was on, or comes back, restart it before it joins again: nobody ends its old
   VMs ([A host whose generation has ended](#a-host-whose-generation-has-ended)).
 
@@ -1029,13 +1037,7 @@ If the hosts do not come back, choose one:
 - **They are gone for good:** delete their Hosts in the cell, [by force](#removing-a-host), as
   nothing of them is cut off yet. Their Machines are
   recovered, and those of the other lost hosts as soon as no more than half of the
-  hosts left are lost.
-
-  A Machine can wait for your word first. Its cell cuts it off itself, and
-  with the Host it lost the host's addresses. A storage that cuts off by address then asks
-  for a confirmation: the Machine shows `Recovery=False/Fencing`, with the cell and the
-  Fence there. Make sure that the host is off, and
-  [confirm it](#confirming-that-a-lost-host-is-off) on that Fence, in the cell.
+  hosts left are lost. A Host that is being deleted does not count.
 
   If such a host comes back after all, boot it before it joins again: the cell knows
   nothing of its old VMs any more, so nobody ends them there

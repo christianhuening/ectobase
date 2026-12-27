@@ -641,6 +641,13 @@ const LabelCentralUID = "runtime.ectobase.dev/central-uid"
 // FinalizerDelegation is described at v1alpha1.FinalizerDelegation.
 const FinalizerDelegation = "runtime.ectobase.dev/delegation"
 
+const (
+	// AnnotationForceDelete is described at v1alpha1.AnnotationForceDelete.
+	AnnotationForceDelete = "runtime.ectobase.dev/force-delete"
+	// FinalizerHost is described at v1alpha1.FinalizerHost.
+	FinalizerHost = "runtime.ectobase.dev/host-cut-off"
+)
+
 // LabelMachineUID carries the UID of the Machine a runtime object realizes.
 const LabelMachineUID = "runtime.ectobase.dev/machine-uid"
 

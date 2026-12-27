@@ -32,8 +32,8 @@ import (
 var hostLossConditions = []string{runtimev1alpha1.ConditionLost, runtimev1alpha1.ConditionDrained}
 
 // controllerManager admits the cell controller manager's writes (spec §5.4, plan B
-// D-B3): a Host's Lost and Drained conditions, and the end of its generation
-// (hostLoss); an instance copy's RecoveryRequested=True/HostLost, an upgrade over
+// D-B3): a Host's Lost and Drained conditions (hostLoss), and that one which was deleted by
+// force goes (allocadmission says when); an instance copy's RecoveryRequested=True/HostLost, an upgrade over
 // any other request for a copy whose Host is gone or Lost, and MigrationRequested
 // with reason Drain (instanceRequests); the forced release (release); its own
 // Leases; and of a delegated Machine the cell's record, the executions, their
@@ -57,6 +57,11 @@ func (p *Plugin) controllerManager(ctx context.Context, a admission.Attributes) 
 	switch cur := a.GetObject().(type) {
 	case *runtimeapi.Host:
 		old, _ := a.GetOldObject().(*runtimeapi.Host)
+		if old != nil && a.GetSubresource() == "" && old.DeletionTimestamp != nil {
+			want := old.DeepCopy()
+			want.Finalizers = slices.DeleteFunc(want.Finalizers, func(f string) bool { return f == runtimev1alpha1.FinalizerHost })
+			return same(want, cur, "the cell controller manager only takes the finalizer "+runtimev1alpha1.FinalizerHost+" off a Host that is being deleted")
+		}
 		if old == nil || a.GetSubresource() != "status" {
 			return errors.New("the cell controller manager writes only a Host's status")
 		}
@@ -372,6 +377,9 @@ func (p *Plugin) lostRevalidated(ctx context.Context, old, cur *runtimeapi.Host)
 	clears := declaresLost(cur, old)
 	if !declaresLost(old, cur) && !clears {
 		return nil
+	}
+	if !clears && old.DeletionTimestamp != nil {
+		return nil // an administrator gave it up, whatever its Lease says, and it never returns
 	}
 	if p.o.Lease == nil {
 		return errors.New("the cell cannot read host Leases: no Host is declared Lost, and no Lost cleared")

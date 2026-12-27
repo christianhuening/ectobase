@@ -77,10 +77,15 @@ const AnnotationForceLiftBy = runtimeapi.AnnotationForceLiftBy
 // AnnotationForceDelete, on a Host, is an order of an administrator of the cell that the Host
 // can be deleted whatever still depends on it. Its value is the Host's metadata.uid, so that it hits no
 // other incarnation by mistake. The apiserver of the cell asks for it when the Host is
-// deleted. Only the Host has the addresses by which a Fence cuts it off: one
-// that is made after that names none, and a backend that needs them waits until somebody
-// confirms that the host is off (AnnotationHostExclusionConfirmed).
-const AnnotationForceDelete = "runtime.ectobase.dev/force-delete"
+// deleted. From the deletion on the host counts as Lost, for good, and what it had is cut off
+// as after any loss. Only the Host has the addresses that this may need, so it goes once that
+// is done (FinalizerHost).
+const AnnotationForceDelete = runtimeapi.AnnotationForceDelete
+
+// FinalizerHost holds a Host that is deleted by force until everything that it had is cut
+// off. The apiserver of the cell sets it with AnnotationForceDelete, and admits that the cell
+// controller manager takes it off.
+const FinalizerHost = runtimeapi.FinalizerHost
 
 // FinalizerComputelet holds an instance copy, the network grant copies its
 // computelet attached, and the volume grant copies its machine uses, until the

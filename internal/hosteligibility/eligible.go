@@ -32,14 +32,15 @@ func Eligible(h *runtimev1alpha1.Host, lease *coordinationv1.Lease, renewed func
 // time: a Lease's renewTime is another process's clock, and a renewTime
 // only found at a start may have been written long ago by a computelet
 // that is gone; a Lease that is missing is not renewed) and h is neither Lost
-// nor draining. The Lease counts only when its holder names h's current
+// nor draining nor being deleted. The Lease counts only when its holder names h's current
 // incarnation (hostlease.Of, cell allocation and fencing design §4.21). A
 // host without a generation to work under takes nothing (Reference).
 func InService(h *runtimev1alpha1.Host, lease *coordinationv1.Lease, renewed func(*coordinationv1.Lease) bool) bool {
 	lease = hostlease.Of(h.UID, lease)
 	return lease != nil && renewed(lease) && Reference(h) != nil &&
 		!Lost(h) &&
-		!h.Spec.Drain
+		!h.Spec.Drain &&
+		h.DeletionTimestamp.IsZero()
 }
 
 // Reference is what a binding to h made now refers to: h's incarnation and

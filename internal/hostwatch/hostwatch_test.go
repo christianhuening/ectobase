@@ -451,6 +451,52 @@ var _ = Describe("hostwatch", func() {
 		Expect(isLost(Default, h)).To(BeTrue(), "and it is lost again if it does not renew")
 	})
 
+	It("takes a Host that is deleted by force for lost, though it renews its Lease, and lets it go once its VM is cut off", func() {
+		h := newHost("given-up")
+		renew(h, 0, 40)
+		x := newExecution(ctx, ns.Name, "web", h)
+		live := &runtimev1alpha1.Host{}
+		Expect(pool.Get(ctx, client.ObjectKey{Name: h}, live)).To(Succeed())
+		order := func(value string) {
+			patch := client.MergeFrom(live.DeepCopy())
+			metav1.SetMetaDataAnnotation(&live.ObjectMeta, runtimev1alpha1.AnnotationForceDelete, value)
+			Expect(pool.Patch(ctx, live, patch)).To(Succeed())
+		}
+		order("of another Host")
+		Expect(live.Finalizers).To(BeEmpty())
+		order(string(live.UID))
+		Expect(live.Finalizers).To(ConsistOf(runtimev1alpha1.FinalizerHost), "with the order, so that no deletion comes before it")
+		Expect(isLost(Default, h)).To(BeFalse(), "the order alone does nothing")
+		Expect(pool.Delete(ctx, live)).To(Succeed())
+
+		Eventually(func(g Gomega) {
+			g.Expect(lostOf(g, h)).To(HaveValue(And(HaveField("Status", metav1.ConditionTrue), HaveField("Reason", runtimev1alpha1.ReasonHostDeleted),
+				HaveField("Message", ContainSubstring("the instance "+ns.Name+"/"+x.inst.Name)))))
+			c, _ := recoveryOf(g, x.inst.Name)
+			g.Expect(c).To(HaveValue(HaveField("Reason", runtimev1alpha1.ReasonHostLost)))
+		}).Should(Succeed())
+		f := &runtimev1alpha1.Fence{}
+		Eventually(func(g Gomega) {
+			fences := &runtimev1alpha1.FenceList{}
+			g.Expect(pool.List(ctx, fences, client.InNamespace(ns.Name))).To(Succeed())
+			g.Expect(fences.Items).To(HaveLen(1))
+			*f = fences.Items[0]
+		}).Should(Succeed())
+		Consistently(func(g Gomega) { g.Expect(isLost(g, h)).To(BeTrue()) }).WithTimeout(time.Second).Should(Succeed(), "it stays, and lost, until its VM is cut off")
+
+		for _, e := range []string{runtimev1alpha1.VolumePoolEnforcer("ssd"), "evpn"} {
+			provider, err := client.New(cellEnv.ProviderConfig(e), client.Options{Scheme: testenv.Scheme()})
+			Expect(err).NotTo(HaveOccurred())
+			Eventually(func(g Gomega) {
+				g.Expect(pool.Get(ctx, client.ObjectKeyFromObject(f), f)).To(Succeed())
+				testenv.SetEnforcement(f, e, runtimev1alpha1.FenceEnforcerEnforced, "blocked")
+				g.Expect(provider.Status().Update(ctx, f)).To(Succeed())
+			}).Should(Succeed())
+		}
+		Eventually(func() error { return pool.Get(ctx, client.ObjectKey{Name: h}, &runtimev1alpha1.Host{}) }).Should(Satisfy(apierrors.IsNotFound))
+		x.cutOff(ctx)
+	})
+
 	// recreate deletes Host h and creates it anew under the same name, at
 	// once, as a computelet's heartbeat does after an operator's delete: the
 	// apiserver never shows the name absent for long. It returns the new UID.
@@ -481,9 +527,9 @@ var _ = Describe("hostwatch", func() {
 			g.Expect(c).NotTo(BeNil())
 			g.Expect(c.Status).To(Equal(metav1.ConditionTrue))
 			g.Expect(c.Reason).To(Equal(runtimev1alpha1.ReasonHostLost))
-			// The suite's hostwatch may see the name absent between the delete
-			// and the create: either message names what was lost.
-			g.Expect(c.Message).To(Or(And(ContainSubstring(string(oldUID)), ContainSubstring(string(newUID))), ContainSubstring("Host absent")))
+			// The suite's hostwatch may see the Host go, or the name absent,
+			// before the create: each message names what was lost.
+			g.Expect(c.Message).To(Or(And(ContainSubstring(string(oldUID)), ContainSubstring(string(newUID))), ContainSubstring("Host absent"), ContainSubstring("deleted the Host by force")))
 			released(g, va)
 		}).Should(Succeed())
 		x.cutOff(ctx)

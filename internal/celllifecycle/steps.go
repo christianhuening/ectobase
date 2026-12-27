@@ -234,14 +234,15 @@ const BrakeEnds = "no recovery starts until at least half of the hosts work. If 
 // lose freezes the epoch of the lost host, and no other Machine's of that host. The brake
 // is asked first, as there is no way back: the Machine waits while too many hosts are lost
 // (Brake). That protects what still runs on this host: nothing any
-// more if its generation is over, as the host started again or is gone.
+// more if its generation is over, as the host started again or is gone, or if an
+// administrator of the cell gave it up (AnnotationForceDelete).
 // wait says why it waits: the caller goes on without the epoch's end.
 func (r *Reconciler) lose(ctx context.Context, s *state, host *runtimev1alpha1.HostReference) (next outcome, wait *metav1.Condition, err error) {
 	h, err := r.host(ctx, host)
 	if err != nil {
 		return waits, nil, err
 	}
-	if !hosteligibility.Over(h, *host) {
+	if !hosteligibility.Over(h, *host) && h.DeletionTimestamp.IsZero() {
 		held, err := r.Brake(ctx)
 		if err != nil {
 			return waits, nil, err
@@ -488,11 +489,12 @@ func bindable(g *runtimev1alpha1.VolumeAttachment, x *runtimev1alpha1.MachineIns
 
 // recover takes a frozen epoch to its end: its Fence, Complete once every
 // enforcer cut the epoch off, and then the next epoch, or the Machine is central's if it
-// left the cell or was given back. The execution goes at once, as
+// left the cell or was given back. The execution goes as soon as the Fence is there, as
 // the epoch is over: a host that is back lets go of it on that word, also while the
-// Fence waits for an enforcer that is away.
+// Fence waits for an enforcer that is away. Not before: a Host that is deleted by force may
+// go once it has nothing left, and the Fence takes its addresses from it.
 func (r *Reconciler) recover(ctx context.Context, s *state) (outcome, error) {
-	if x := s.current(); x != nil && x.DeletionTimestamp.IsZero() {
+	if x := s.current(); x != nil && x.DeletionTimestamp.IsZero() && s.fence() != nil {
 		return done(r.delete(ctx, x), "deleting the execution "+x.Name)
 	}
 	if next, err := r.crossed(ctx, s); err != nil || next != waits {

@@ -106,6 +106,10 @@ func (p *Plugin) Validate(ctx context.Context, a admission.Attributes, _ admissi
 		} else {
 			err = p.recordCreate(ctx, a, cur)
 		}
+	case *runtimeapi.Host:
+		if old, _ := a.GetOldObject().(*runtimeapi.Host); old != nil {
+			err = p.hostGoes(ctx, a, old, cur)
+		}
 	case nil:
 		switch old := a.GetOldObject().(type) {
 		case *runtimeapi.HostAllocation:
