@@ -80,6 +80,8 @@ type Storage struct {
 	Lifetime, LookEvery time.Duration
 
 	open atomic.Int64
+	// stops is closed when the server begins to stop.
+	stops <-chan struct{}
 }
 
 // AddFlags adds the flag of Limit.
@@ -90,7 +92,8 @@ func (s *Storage) AddFlags(fs *pflag.FlagSet) {
 // APIGroup is the kit's hook (Builder.WithAPIGroupFn) that serves s as resource/console of gv,
 // beside what else the group has.
 func (s *Storage) APIGroup(gv schema.GroupVersion, resource string) func(*runtime.Scheme, serializer.CodecFactory, *genericapiserver.CompletedConfig) genericapiserver.APIGroupInfo {
-	return func(scheme *runtime.Scheme, codecs serializer.CodecFactory, _ *genericapiserver.CompletedConfig) genericapiserver.APIGroupInfo {
+	return func(scheme *runtime.Scheme, codecs serializer.CodecFactory, config *genericapiserver.CompletedConfig) genericapiserver.APIGroupInfo {
+		s.stops = config.ShutdownInitiatedNotify()
 		info := genericapiserver.NewDefaultAPIGroupInfo(gv.Group, scheme, metav1.ParameterCodec, codecs)
 		info.VersionedResourcesStorageMap[gv.Version] = map[string]rest.Storage{resource + "/" + Name: s}
 		return info
@@ -162,5 +165,16 @@ func (s *Storage) serve(ctx context.Context, w http.ResponseWriter, req *http.Re
 	}
 	ctx, cancel := context.WithTimeoutCause(ctx, life, console.Ended(runtimev1alpha1.ConsoleExpired, "a session lasts an hour at most"))
 	defer cancel()
+	// A server that stops waits for its requests, and a proxy in front of it for those that
+	// it passed on. The user goes on at another replica meanwhile.
+	ctx, stop := context.WithCancelCause(ctx)
+	defer stop(nil)
+	go func() {
+		select {
+		case <-s.stops:
+			stop(console.Ended(runtimev1alpha1.ConsoleUnreachable, "the API server stops"))
+		case <-ctx.Done():
+		}
+	}()
 	return console.Relay(ctx, user, below.Side, every, below.Judge), nil
 }

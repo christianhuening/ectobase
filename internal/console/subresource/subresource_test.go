@@ -251,3 +251,25 @@ func TestLog(t *testing.T) {
 		t.Errorf("the log has what was typed: %s", log)
 	}
 }
+
+// A server that stops ends its sessions at once, so that nothing waits for them.
+func TestStops(t *testing.T) {
+	s, stops := echoes(), make(chan struct{})
+	s.stops = stops
+	c, err := dial(t, serve(t, s))
+	if err != nil {
+		t.Fatal(err)
+	}
+	close(stops)
+	ended := make(chan error, 1)
+	go func() { _, err := c.Read(); ended <- err }()
+	select {
+	case err = <-ended:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the session goes on")
+	}
+	var end *console.End
+	if !errors.As(err, &end) || end.Reason != runtimev1alpha1.ConsoleUnreachable {
+		t.Errorf("it ended with %v", err)
+	}
+}
