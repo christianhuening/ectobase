@@ -219,3 +219,24 @@ func TestAStopIsTakenBackOrOver(t *testing.T) {
 		})
 	}
 }
+
+// What became of the live attempts of a Machine is forgotten with its assignment, and does
+// not count for another Machine of its name.
+func TestLiveAttemptsAreForgotten(t *testing.T) {
+	r := reconciler(assignment(6), base(), execution(6), readyGrant(6), host(false))
+	s := readStateOf(t, r)
+	fail := func(l *lives) { l.failed++ }
+	if l := r.note(s, fail); l.failed != 1 {
+		t.Fatalf("%+v, want one attempt", l)
+	}
+	again := *s
+	again.asg = s.asg.DeepCopy()
+	again.asg.Labels[runtimev1alpha1.LabelCentralUID] = "another"
+	if l := r.note(&again, nil); l.failed != 0 {
+		t.Errorf("another Machine of the name has %+v, want no attempt", l)
+	}
+	r.note(s, fail)
+	if _, err := r.step(t.Context(), &state{key: s.key}); err != nil || len(r.lives) > 0 {
+		t.Errorf("%v is kept (%v) of an assignment that is gone", r.lives, err)
+	}
+}

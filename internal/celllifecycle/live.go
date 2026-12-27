@@ -28,8 +28,9 @@ import (
 // grants become Active. If the guest stayed for good, the target goes. Without a word
 // nothing is decided, unless the source's host is lost and its epoch cut off.
 
-// lives is what became of the live attempts from epoch.
+// lives is what became of the live attempts of the Machine uid from epoch.
 type lives struct {
+	uid    types.UID
 	epoch  int64
 	failed int // so many times the transfer failed
 	// unplaced: no host was there to receive the guest.
@@ -44,20 +45,21 @@ func (r *Reconciler) note(s *state, change func(*lives)) lives {
 }
 
 func (r *Reconciler) noteLocked(s *state, change func(*lives)) lives {
-	l := r.lives[s.uid()]
-	if l.epoch != s.record().Epoch {
-		l = lives{epoch: s.record().Epoch}
+	none := lives{uid: s.uid(), epoch: s.record().Epoch}
+	l := r.lives[s.key]
+	if l.uid != none.uid || l.epoch != none.epoch {
+		l = none
 	}
 	if change != nil {
 		change(&l)
 	}
 	if r.lives == nil {
-		r.lives = map[types.UID]lives{}
+		r.lives = map[types.NamespacedName]lives{}
 	}
-	if l == (lives{epoch: l.epoch}) {
-		delete(r.lives, s.uid())
+	if l == none {
+		delete(r.lives, s.key)
 	} else {
-		r.lives[s.uid()] = l
+		r.lives[s.key] = l
 	}
 	return l
 }

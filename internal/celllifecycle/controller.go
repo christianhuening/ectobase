@@ -93,9 +93,10 @@ type Reconciler struct {
 	// brakeSince is since when the brake holds planned moves back, zero if it does not,
 	// and brakeAsked when a move last asked it (see roomless).
 	brakeSince, brakeAsked time.Time
-	// lives is what became of the live attempts of a Machine, by the assignment's UID.
+	// lives is what became of the live attempts of a Machine, by the
+	// name of the assignment, which is all that is known of one that is gone (see step).
 	// If that is lost, a Machine tries once more to move live before it stops.
-	lives map[types.UID]lives
+	lives map[types.NamespacedName]lives
 	// waitsSince is when this process first waited for a host (see overdue).
 	waitsSince time.Time
 	// stopping are the VMs that a host was told to stop and has not yet, by the
@@ -236,6 +237,9 @@ func (r *Reconciler) step(ctx context.Context, s *state) (outcome, error) {
 	until := r.stopsBy(s) // the time counts from the first pass that sees the order
 	switch {
 	case s.asg == nil: // only something to clear away
+		r.mu.Lock()
+		delete(r.lives, s.key)
+		r.mu.Unlock()
 	case s.ending():
 		r.asksNoMore(s)
 		next, err = r.end(ctx, s)
