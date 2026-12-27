@@ -59,7 +59,7 @@ make models                      # everything, more than eight hours on 4 CPUs
 
 A new configuration goes into a list of `models/tla/check.sh`: `quick` if it takes less than some two minutes, otherwise `full`. A new safety check gets a mutation. A new module gets the code that it describes in `models/tla/code-paths`. [Continuous integration](ci.md#models) says what runs when.
 
-Add the label `models-full` to a pull request that changes how a protocol works.
+Add the label `models:full` to a pull request that changes how a protocol works.
 
 ## End-to-end tests { #end-to-end-tests }
 

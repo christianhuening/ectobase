@@ -4,7 +4,7 @@
 # - A draft pull request runs the group lint alone, and its job result fails.
 # - A ready pull request and a push to main run every group, and the models that the change touches.
 # - Once a week, main runs every group, the weekly ones, all models with their mutations, and e2e.
-# - The labels models-full, models-mutations and e2e add those to a pull request.
+# - The labels models:full, models:mutations and e2e add those to a pull request.
 #
 # The job result is what branch protection requires, together with the job pull-request of pr.yml.
 # Branches do not have to be up to date with main; the run of the push to main finds the rare
@@ -78,8 +78,8 @@ jobs:
               sets=(lint)
               if [ "$DRAFT" != true ]; then
                 sets+=(pr)
-                if label models-full; then sets+=(models-full); else sets+=(models-changed); fi
-                if label models-mutations; then sets+=(models-mutations); fi
+                if label models:full; then sets+=(models-full); else sets+=(models-changed); fi
+                if label models:mutations; then sets+=(models-mutations); fi
                 if label e2e; then e2e=true; fi
                 # A release needs them.
                 if [ "$HEAD_BRANCH" = release-please--branches--main ] && [ "$HEAD_REPOSITORY" = "$GITHUB_REPOSITORY" ]; then e2e=true; fi

@@ -2,10 +2,10 @@
 - name: e2e
   color: "5319e7"
   description: Run the end-to-end tests on this pull request
-- name: models-full
+- name: models:full
   color: "d4c5f9"
   description: Check every TLA+ configuration on this pull request, more than three hours
-- name: models-mutations
+- name: models:mutations
   color: "d4c5f9"
   description: Run every mutation of the TLA+ models on this pull request
 - name: ci-failure

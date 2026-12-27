@@ -65,7 +65,7 @@ configuration.
 [Continuous integration](../../docs/contribute/ci.md#models) describes it. In short: a pull request runs the
 configurations and mutations that it touches (`select.sh changed`), directly or through the code
 that a model describes (`code-paths`). Everything runs once a week, and on a pull request with the
-label `models-full`, which a change of how a protocol works should have.
+label `models:full`, which a change of how a protocol works should have.
 
 | File | What it is for |
 |---|---|

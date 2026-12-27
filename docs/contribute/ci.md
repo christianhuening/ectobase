@@ -21,7 +21,7 @@ The script enters the development shell by itself. It keeps the data of the test
 | A draft pull request | `lint` |
 | A pull request that is ready, and each push to `main` | `lint`, all groups of the set `pr`, and the [models that the change touches](#models) |
 | Once a week on `main` | the same, the groups of the set `weekly`, all models with their mutations, and the [end-to-end tests](#end-to-end-tests) |
-| The label `models-full`, `models-mutations` or `e2e` on a pull request | that too |
+| The label `models:full`, `models:mutations` or `e2e` on a pull request | that too |
 | By hand: the workflow `ci`, with the names of groups or sets | those |
 
 A group runs all it has, whatever the change touches. Only the models are chosen by the change, as they take hours.
@@ -79,6 +79,7 @@ The [end-to-end tests](https://e2e.ectobase.dev/tests/) start real VMs on Ceph a
 They take one to two hours. A release needs them.
 
 The job has no secrets and only reads the repository, so it is safe for a pull request from a fork. Do not move it to a self-hosted runner: code from a fork would run on that machine.
+
 
 ## The pull request { #the-pull-request }
 

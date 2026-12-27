@@ -4,7 +4,7 @@ squash merge makes it the subject of the commit on main, and the changelog comes
 every commit with git commit -s.
 
 A draft runs only the linters. Mark the pull request ready for review to run everything.
-Label e2e: the end-to-end tests. Label models-full: every TLA+ configuration.
+Label e2e: the end-to-end tests. Label models:full: every TLA+ configuration.
 -->
 
 ## What and why
