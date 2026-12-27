@@ -10,6 +10,8 @@
     {
       # The theme and the build of the documentation sites, for the providers' repositories.
       lib.docs = import ./lib/docs.nix;
+      # The tests with several machines, theirs and ours.
+      lib.vmtest = import ./lib/vmtest.nix;
     } // flake-utils.lib.eachDefaultSystem (system:
       let
         pkgs = import nixpkgs { inherit system; };
@@ -48,6 +50,9 @@
 
         checks.docs = self.packages.${system}.docs;
 
+        # make test-vmtest runs it, with VMs and with containers.
+        checks.vm-library = import ./nix/vmtest { inherit pkgs; inherit (self.lib) vmtest; };
+
         checks.chart = pkgs.callPackage ./nix/chart-check.nix {
           inherit k8sSchemas;
           src = lib.cleanSource ./.;
@@ -79,7 +84,10 @@
             qemu-utils # qemu-img, for the disks they push and pkg/ocidisk/qcow2
             (fromTree "ectoctl")
             (fromTree "ectoctl-sim")
-          ] ++ lib.optional stdenv.hostPlatform.isLinux util-linux; # prlimit, for pkg/ocidisk/qcow2
+          ] ++ lib.optionals stdenv.hostPlatform.isLinux [
+            util-linux # prlimit, for pkg/ocidisk/qcow2
+            (self.lib.vmtest.program { inherit pkgs; })
+          ];
           # hack/test-chart.sh validates against these.
           ECTOBASE_K8S_SCHEMAS = k8sSchemas;
           ECTOBASE_SIM_KUBERNETES_BINARIES = simKubernetes;

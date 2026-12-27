@@ -43,6 +43,7 @@ sim-3            pr     60  third quarter
 sim-4            pr     60  last quarter
 sim-address      pr     60  scenarios that fence by address, and those with four hosts
 sim-default      pr     60  scenarios with the deployed timings, and those with three cells
+vmtest           pr     30  the library for tests with several machines: VMs, and containers
 nix-eri          weekly 40  the Nix build compiles the eri/ of the tree
 kind-smoke       weekly 40  the chart in real clusters, central and a cell
 cert-manager-smoke weekly 40  a real cert-manager issues, renews and re-keys the certificates of a cell
@@ -196,7 +197,7 @@ run_generated() {
 
 run_nix() {
   local targets images
-  targets=$(nix eval --json .#checks.x86_64-linux --apply builtins.attrNames | jq -r '.[] | ".#checks.x86_64-linux." + .')
+  targets=$(nix eval --json .#checks.x86_64-linux --apply builtins.attrNames | jq -r '.[] | select(startswith("vm-") | not) | ".#checks.x86_64-linux." + .')
   targets+=" "$(nix eval --json .#packages.x86_64-linux --apply builtins.attrNames | jq -r '.[] | ".#" + .')
   # shellcheck disable=SC2086 # one argument each
   nix build --no-link --keep-going --print-build-logs $targets
@@ -204,6 +205,12 @@ run_nix() {
   images=$(nix eval --json .#packages.x86_64-linux --apply builtins.attrNames | jq -r '.[] | select(startswith("image-")) | ltrimstr("image-")')
   diff <(sort <<<"$images") <(sed -n 's/^IMAGES := //p' Makefile | tr ' ' '\n' | sort) || { say "IMAGES of the Makefile and the flake's images differ"; return 1; }
   make test-images
+}
+
+run_vmtest() {
+  local machines failed=0
+  for machines in vms containers; do VMTEST_MACHINES=$machines make test-vmtest || failed=1; done
+  return $failed
 }
 
 run_govulncheck() {
@@ -300,7 +307,7 @@ run() {
     models-*) (set -e; TMPDIR=$tmp run_models) ;;
     nix-eri) (set -e; make test-nix-eri) ;;
     *-smoke) (set -e; make "$group" 2>&1 | tee "$logs/$group.log") ;;
-    nix | lint | generated | govulncheck) (set -e; "run_$group") ;;
+    nix | lint | generated | govulncheck | vmtest) (set -e; "run_$group") ;;
     *) (set -e; export TMPDIR=$tmp; "run_${group//-/_}") ;;
   esac
   rc=$?

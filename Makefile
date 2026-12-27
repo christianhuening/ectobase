@@ -57,6 +57,10 @@ test: ## Run tests in every module (under envtest)
 	assets="$$($(GO) run sigs.k8s.io/controller-runtime/tools/setup-envtest use $(ENVTEST_K8S_VERSION) --bin-dir $(LOCALBIN) -p path)"; \
 	for m in $(MODULES); do echo ">> test $$m"; (cd $$m && KUBEBUILDER_ASSETS="$$assets" $(GO) test ./... $(testargs)); done
 
+.PHONY: test-vmtest
+test-vmtest: ## Run the test of lib/vmtest.nix, with VMs, or with VMTEST_MACHINES=containers (needs /dev/kvm, no root)
+	vmtest vm-library
+
 # The package whose vendor directory nix/vendor-hash pins.
 VENDOR_PACKAGE := ectobase
 
