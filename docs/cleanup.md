@@ -37,6 +37,7 @@ interface. A *copy* is the object that a cell has of one of central's.
 | **A cell's Lease, accounts and roles**, made by central | by central, when the [ComputeCell is deleted](deployment.md#cells), which waits until the cell is `Retired` and empty | – | the ComputeCell's `Retired` condition says what is left |
 | **Volume**, made by a user | when the user deletes it: once no Machine has it any more, the provider deletes the data, then the object goes. A Volume outlives its Machines | the Volume waits for the provider | `Ready=False/InUse`: the Machine in the message still has it, or the backend still has a holder, see below |
 | **Holder of a Volume** (`status.holder`), set by central when a Machine takes the Volume | by central, once the Machine is gone, is being deleted or does not name the Volume any more, and no grant of it is left | – | the next Machine says `VolumeInUse` with the holder's name. What it waits for is the holder's grant, see above |
+| **`LastWritesMissing` of a Volume**, set by central when a host did not confirm that every write arrived | by central, once somebody acknowledges the epoch that it names, or with the Volume | – | annotate the Volume: [A host that is not sure of the last writes](operations.md#a-host-that-is-not-sure-of-the-last-writes) |
 
 **A holder that core does not know.** A volume or network backend can have a holder on
 record whose grant no longer exists, for example after central's database was restored.

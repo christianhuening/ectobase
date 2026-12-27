@@ -213,6 +213,12 @@ const AnnotationJournal = "runtime.ectobase.dev/journal"
 // naming an incarnation that is gone.
 const AnnotationLost = "runtime.ectobase.dev/lost"
 
+// AnnotationMissingWritesReported, on the copy of an assignment that is being deleted, says
+// that central has read the last status.execution.missingWrites of it, or is gone. The
+// broker sets it once nothing is on record any more, and the copy stays until then: nothing
+// else says that a volume, which may be kept, lacks its last writes.
+const AnnotationMissingWritesReported = "runtime.ectobase.dev/missing-writes-reported"
+
 // ProviderNamespace is central's namespace of provider identities: a
 // VolumePool's or NetworkPlugin's spec.identityRef names a ServiceAccount
 // of it, by name and UID (cell allocation and fencing design §4.26).

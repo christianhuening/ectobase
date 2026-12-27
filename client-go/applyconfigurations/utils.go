@@ -237,6 +237,8 @@ func ForKind(kind schema.GroupVersionKind) interface{} {
 		return &applyconfigurationsruntimev1alpha1.MachineInstanceStatusApplyConfiguration{}
 	case runtimev1alpha1.SchemeGroupVersion.WithKind("MachineReference"):
 		return &applyconfigurationsruntimev1alpha1.MachineReferenceApplyConfiguration{}
+	case runtimev1alpha1.SchemeGroupVersion.WithKind("MissingWrites"):
+		return &applyconfigurationsruntimev1alpha1.MissingWritesApplyConfiguration{}
 	case runtimev1alpha1.SchemeGroupVersion.WithKind("NetworkAttachment"):
 		return &applyconfigurationsruntimev1alpha1.NetworkAttachmentApplyConfiguration{}
 	case runtimev1alpha1.SchemeGroupVersion.WithKind("NetworkAttachmentSpec"):

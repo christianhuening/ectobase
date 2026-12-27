@@ -103,6 +103,11 @@ func (r *Reconciler) releaseVolumes(ctx context.Context, machine types.Namespace
 		} else if !done {
 			continue
 		}
+		if told, err := r.missingWritesTold(ctx, vol); err != nil {
+			return err
+		} else if !told {
+			continue
+		}
 		// A patch takes the field away whoever set it, by hand too; an apply only takes away
 		// what this controller owns.
 		next := vol.DeepCopy()
@@ -144,6 +149,26 @@ func holderDone(ctx context.Context, reader client.Reader, vol *storagev1alpha1.
 		return false, fmt.Errorf("listing the attachments of volume %s: %w", vol.Name, err)
 	}
 	return len(attached.Items) == 0, nil
+}
+
+// missingWritesTold reports whether vol says itself what the cells of its holder say of its
+// last writes. Nobody else gets it before that: the lifecycle controller writes it, which
+// brings the next pass. The assignments are read after the attachments are gone, as a cell
+// says it before it gives one back.
+func (r *Reconciler) missingWritesTold(ctx context.Context, vol *storagev1alpha1.Volume) (bool, error) {
+	insts := &runtimev1alpha1.MachineInstanceList{}
+	if err := r.APIReader.List(ctx, insts, client.InNamespace(vol.Namespace), client.MatchingLabels{runtimev1alpha1.LabelMachineUID: string(vol.Status.Holder.UID)}); err != nil {
+		return false, fmt.Errorf("listing the assignments of the holder of volume %s: %w", vol.Name, err)
+	}
+	for i := range insts.Items {
+		e := insts.Items[i].Status.Execution
+		if e != nil && slices.ContainsFunc(e.MissingWrites, func(w runtimev1alpha1.MissingWrites) bool {
+			return w.VolumeUID == vol.UID && !storagev1alpha1.TellsMissingWrites(vol, w.Epoch)
+		}) {
+			return false, nil
+		}
+	}
+	return true, nil
 }
 
 // accepted reports whether grant stands, and its backend has what it delegates.

@@ -625,7 +625,7 @@ var _ = Describe("the live migration of a delegated Machine to another cell", fu
 			theTarget(runtimev1alpha1.InstanceStatePending, receiving)
 			Expect(expectMigration(m, computev1alpha1.ReasonMigrating, "").HandedOff).To(Equal(endpoint))
 			lost(true)
-			late := &lifecycle.Reconciler{Client: lagging{Client: indextest.Client(k8sClient, index.Machine, index.MachineUID, index.Provider), machine: before}, APIReader: k8sClient}
+			late := &lifecycle.Reconciler{Client: lagging{Client: indextest.Client(k8sClient, index.Machine, index.MachineUID, index.Provider, index.VolumeHolder), machine: before}, APIReader: k8sClient}
 			pass := func(g Gomega) {
 				_, err := late.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(m)})
 				g.Expect(err).NotTo(HaveOccurred())
@@ -647,7 +647,7 @@ var _ = Describe("the live migration of a delegated Machine to another cell", fu
 				g.Expect(st.Phase).To(Equal(computev1alpha1.MigrationPhaseRollingBack))
 				g.Expect(get(g, 1).Spec.Migration).To(BeNil())
 			}).Should(Succeed())
-			late.Client = lagging{Client: indextest.Client(k8sClient, index.Machine, index.MachineUID, index.Provider), machine: before, cell: connected}
+			late.Client = lagging{Client: indextest.Client(k8sClient, index.Machine, index.MachineUID, index.Provider, index.VolumeHolder), machine: before, cell: connected}
 			Consistently(func(g Gomega) {
 				pass(g)
 				g.Expect(machine(g).Status.Migration.HandedOff).To(BeEmpty())

@@ -31,9 +31,10 @@ type VolumeSpec struct {
 	Source *VolumeSource `json:"source,omitempty"`
 }
 
-// VolumeStatus has three writers, on disjoint fields: the volume scheduler
+// VolumeStatus has four writers, on disjoint fields: the volume scheduler
 // (volumePoolRef, Scheduled), the volumeprovider (phase, capacity, handle,
-// Ready) and the instance controller (holder, attachmentEpoch).
+// Ready), the instance controller (holder, attachmentEpoch) and the lifecycle
+// controller (LastWritesMissing).
 type VolumeStatus struct {
 	// VolumePoolRef is the pool the volume scheduler placed the Volume on. Sticky.
 	// +optional

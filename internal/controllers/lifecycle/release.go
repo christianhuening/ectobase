@@ -17,10 +17,6 @@ import (
 	"github.com/ectobase/ectobase/internal/applyutil"
 )
 
-// ReasonStartedAnew is the reason of the Warning event for a Machine that starts
-// from its volumes after a live migration that was to bring its memory along.
-const ReasonStartedAnew = "StartedAnew"
-
 // HandoverDeadline is how long the guest of a live migration, which stands still at its
 // target, waits for the host that it left to let go of the volumes: a volume provider
 // fences the source then, and between cells the source's cell does. No safety depends on

@@ -280,6 +280,26 @@ type InstanceExecution struct {
 	// broker reports it to central.
 	// +optional
 	Handover *ExecutionHandover `json:"handover,omitempty"`
+	// MissingWrites names the volumes whose last writes may be missing, each with the
+	// latest epoch of the range that ended so. An entry stays as long as the range,
+	// whatever epoch follows, so that central still reads it after it was away. The
+	// broker reports it.
+	// +optional
+	// +listType=map
+	// +listMapKey=volumeUID
+	MissingWrites []MissingWrites `json:"missingWrites,omitempty"`
+}
+
+// MissingWrites is a volume whose guest was told of writes that may not be in it: the host
+// did not confirm that every one arrived, and was cut off.
+type MissingWrites struct {
+	VolumeUID types.UID `json:"volumeUID"`
+	// Epoch is the volume's own epoch that ended so.
+	Epoch int64 `json:"epoch"`
+	// Host is that host, empty if the cell does not know it: the guest came from
+	// another cell.
+	// +optional
+	Host string `json:"host,omitempty"`
 }
 
 // Responsibility says who has a Machine: who may start it, and recovers it.

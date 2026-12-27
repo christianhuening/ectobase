@@ -786,16 +786,12 @@ func (r *Reconciler) nextDelegation(ctx context.Context, m *computev1alpha1.Mach
 		// The next range starts above the epoch that holds its place.
 		over := *st
 		over.Phase, over.Message = computev1alpha1.MigrationPhaseSwitchingOver, ""
-		unsure := cellSaid(a, runtimev1alpha1.ReasonReleaseUnsure)
-		if unsure != nil {
+		if unsure := cellSaid(a, runtimev1alpha1.ReasonReleaseUnsure); unsure != nil {
 			over.Message = unsure.Message
 		}
 		c := MigrationProgress(&over)
 		if res, err := r.setMigration(ctx, m, &over, &c); err != nil || !res.IsZero() {
 			return res, err
-		}
-		if unsure != nil && st.Phase != over.Phase && r.Recorder != nil {
-			r.Recorder.Eventf(m, a, corev1.EventTypeWarning, unsure.Reason, "Fence", "in cell %s: %s", cellName(a), unsure.Message)
 		}
 		return r.advanceTo(ctx, m, next)
 	}
@@ -868,18 +864,16 @@ func (r *Reconciler) endAssignment(ctx context.Context, m *computev1alpha1.Machi
 			return false, end, err
 		}
 	}
-	gone, err := r.letAssignmentGo(ctx, a)
-	if unsure := cellSaid(a, runtimev1alpha1.ReasonReleaseUnsure); gone && err == nil && unsure != nil && r.Recorder != nil {
-		r.Recorder.Eventf(m, a, corev1.EventTypeWarning, unsure.Reason, "Fence", "in cell %s: %s", cellName(a), unsure.Message)
-	}
+	gone, err := r.letAssignmentGo(ctx, m, a)
 	return gone, endState{}, err
 }
 
 // letAssignmentGo releases what is left of a, which is being deleted and
 // whose phase the apiserver shows Revoked: its base grants are deleted and,
 // once released, let go of; and once none is left, a is too. Until then a
-// stays, as the evidence that they may go.
-func (r *Reconciler) letAssignmentGo(ctx context.Context, a *runtimev1alpha1.MachineInstance) (bool, error) {
+// stays, as the evidence that they may go. What a's cell says of writes that may be
+// missing is on the Volumes of m first.
+func (r *Reconciler) letAssignmentGo(ctx context.Context, m *computev1alpha1.Machine, a *runtimev1alpha1.MachineInstance) (bool, error) {
 	grants, err := r.records().BaseGrants(ctx, a)
 	if err != nil {
 		return false, err
@@ -891,6 +885,14 @@ func (r *Reconciler) letAssignmentGo(ctx context.Context, a *runtimev1alpha1.Mac
 	}
 	if len(grants) > 0 {
 		return false, nil
+	}
+	// Its cell gave the grants back after it had said this.
+	live, err := r.records().Assignment(ctx, client.ObjectKeyFromObject(a), a.UID)
+	if err != nil || live == nil {
+		return live == nil, err
+	}
+	if err := r.showMissingWrites(ctx, m, live, true); err != nil {
+		return false, err
 	}
 	if err := applyutil.DropFinalizer(ctx, r.Client, r.APIReader, a, runtimev1alpha1.FinalizerDelegation); err != nil {
 		return false, fmt.Errorf("letting assignment %s go: %w", a.Name, err)
@@ -908,6 +910,11 @@ func (r *Reconciler) releaseEnded(ctx context.Context, m *computev1alpha1.Machin
 	insts := &runtimev1alpha1.MachineInstanceList{}
 	if err := r.List(ctx, insts, client.InNamespace(m.Namespace), index.MachineUID.Is(string(m.UID))); err != nil {
 		return held, fmt.Errorf("listing the assignments of %s: %w", m.Name, err)
+	}
+	for i := range insts.Items {
+		if err := r.showMissingWrites(ctx, m, &insts.Items[i], false); err != nil {
+			return held, err
+		}
 	}
 	for i := range insts.Items {
 		a := &insts.Items[i]

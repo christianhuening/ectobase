@@ -263,6 +263,7 @@ func validateExecutionRecord(inst *MachineInstance, p *field.Path) field.ErrorLi
 		errs = append(errs, validateHostRef(*e.HostRef, p.Child("hostRef"))...)
 	}
 	errs = append(errs, validateHandover(inst, p.Child("handover"))...)
+	errs = append(errs, validateMissingWrites(e.MissingWrites, p.Child("missingWrites"))...)
 	if !isCopy(inst) {
 		f := forbidden{errs: errs, why: "only on the cell's copy: central has the epoch, the host and that the cell gave the Machine back as a report"}
 		f.when(e.FenceReason != "", p.Child("fenceReason"))
@@ -322,6 +323,26 @@ func validateExecutionRecord(inst *MachineInstance, p *field.Path) field.ErrorLi
 	errs = append(errs, validateSubjects(e.Subjects, e.Epoch-inst.Spec.Epoch, p.Child("subjects"))...)
 	if !e.Subjects.empty() && !slices.Contains(inst.Finalizers, FinalizerDelegation) {
 		errs = append(errs, errRecordUnheld())
+	}
+	return errs
+}
+
+// validateMissingWrites checks that each entry names a volume, once, and an epoch.
+func validateMissingWrites(list []MissingWrites, p *field.Path) field.ErrorList {
+	var errs field.ErrorList
+	seen := map[types.UID]bool{}
+	for i, m := range list {
+		switch at := p.Index(i); {
+		case m.VolumeUID == "":
+			errs = append(errs, field.Required(at.Child("volumeUID"), ""))
+		case seen[m.VolumeUID]:
+			errs = append(errs, field.Duplicate(at.Child("volumeUID"), m.VolumeUID))
+		case m.Epoch <= 0:
+			errs = append(errs, field.Invalid(at.Child("epoch"), m.Epoch, "must be greater than zero"))
+		case len(m.Host) > validation.DNS1123SubdomainMaxLength:
+			errs = append(errs, field.TooLong(at.Child("host"), "", validation.DNS1123SubdomainMaxLength))
+		}
+		seen[m.VolumeUID] = true
 	}
 	return errs
 }

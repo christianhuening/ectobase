@@ -12,6 +12,7 @@ import (
 
 	computev1alpha1 "github.com/ectobase/ectobase/api/compute/v1alpha1"
 	runtimev1alpha1 "github.com/ectobase/ectobase/api/runtime/v1alpha1"
+	storagev1alpha1 "github.com/ectobase/ectobase/api/storage/v1alpha1"
 	"github.com/ectobase/ectobase/internal/index"
 )
 
@@ -41,6 +42,9 @@ func addIndexes(cache client.FieldIndexer) error {
 		}
 	}
 	if err := byCell.Add(cache, inst, fence); err != nil {
+		return err
+	}
+	if err := index.VolumeHolder.Add(cache, &storagev1alpha1.Volume{}); err != nil {
 		return err
 	}
 	// Ineligible is the instance controller's, and lists by it.

@@ -659,20 +659,40 @@ itself, and when it is deleted:
    is gone, it gets another. A live migration has failed then: the guest's memory is not
    used. A deleted Machine goes.
 
-**The last writes that the guest was told are done may be missing in its volumes.** The
-Machine says so:
+**The last writes that the guest was told are done may be missing in its volumes.** Each
+Volume says so, with the condition `LastWritesMissing=True`. It names the Volume's epoch,
+the Machine and the host:
+
+```sh
+kubectl get volumes -A -o json | jq -r '.items[] | select(any(.status.conditions[]?; .type == "LastWritesMissing"))
+  | "\(.metadata.namespace)/\(.metadata.name): \(.status.conditions[] | select(.type == "LastWritesMissing").message)"'
+```
+
+It also does if its Machine was deleted and the Volume is kept, and before another Machine
+gets it. Check the guest's data, look on the host why the flush failed, and acknowledge the
+epoch that the message names:
+
+```sh
+kubectl annotate volume <name> --overwrite storage.ectobase.dev/missing-writes-acknowledged=<epoch>
+```
+
+The condition then goes. It comes back only for a later epoch. Nothing waits for it: the
+Machine runs meanwhile.
+
+A Warning event on the Machine, `LastWritesMissing`, says it once. Kubernetes keeps it for
+an hour by default. The Machine itself says how it went on:
 
 | What happened | Where it shows |
 |---|---|
 | an offline move between cells | in the message of `Migration`, which is `Succeeded` or, if the VM got another place, `RolledBack` |
 | a live move between cells | `Migration=False/RolledBack`, though the VM runs where it moved to |
 | a move or a VM that ended, inside the cell | in the message of `Recovery=True/Recovered`, and as `LocalRecovery=True` on the assignment |
-| a deleted Machine | only in the event. A Volume that is kept does not say it, so look for the event before you use that Volume again |
 
-A Warning event on the Machine, `ReleaseUnsure` or `StartedAnew`, says the same and names
-the host. Kubernetes keeps it for an hour by default. Check the guest's data, and look on
-the host why the flush failed. While the Fence waits for a
-backend, the Machine waits as well, and nothing of the new epoch can write.
+If central is away, the cell keeps the word for it, also of a Machine that is deleted
+meanwhile: the copy of its assignment stays in the cell until central knows.
+
+While the Fence waits for a backend, the Machine waits as well, and nothing of the new
+epoch can write.
 
 A host that says nothing at all although it is alive may still write, so it is given its
 10 minutes first, as above. A volume that is detached from a VM that runs on stays with
@@ -794,7 +814,8 @@ when:
 A Machine whose guest's memory a live migration dropped (`Releasing`, reason
 `MemoryDropped` in the message) starts again from its volumes, as nothing
 else can continue it. The Warning event
-`StartedAnew` on the Machine records it.
+`LastWritesMissing` on the Machine records it, and its Volumes
+[say so](#a-host-that-is-not-sure-of-the-last-writes) until somebody acknowledges it.
 
 ### A volume that its last host did not let go of
 

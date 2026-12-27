@@ -331,6 +331,7 @@ func (r *Reconciler) write(ctx context.Context, s *state, e *runtimev1alpha1.Ins
 // complete).
 func (r *Reconciler) writeWhy(ctx context.Context, s *state, e *runtimev1alpha1.InstanceExecution, why *metav1.Condition) (outcome, error) {
 	asg := s.asg.DeepCopy()
+	e.MissingWrites = s.missingWrites(e)
 	asg.Status.Execution, asg.Status.Responsible = e, s.responsible(e)
 	meta.SetStatusCondition(&asg.Status.Conditions, epochsAvailable(s.asg.Spec.Epoch, e.Used()))
 	if why != nil {
@@ -392,12 +393,6 @@ func (s *state) said() *metav1.Condition {
 // nil for nothing that its user has to know: LocalRecovery=True, which central shows. It
 // stays until the next epoch, or until something is waited for.
 func (s *state) lost(e *runtimev1alpha1.InstanceExecution) *metav1.Condition {
-	name := func(ref *runtimev1alpha1.HostReference) string {
-		if ref == nil {
-			return ""
-		}
-		return ref.Name
-	}
 	c := &metav1.Condition{Type: runtimev1alpha1.ConditionLocalRecovery, Status: metav1.ConditionTrue}
 	switch {
 	case e.FenceReason == runtimev1alpha1.FenceReasonReleaseUnsure && !s.left():
@@ -405,13 +400,13 @@ func (s *state) lost(e *runtimev1alpha1.InstanceExecution) *metav1.Condition {
 		if !s.asg.DeletionTimestamp.IsZero() {
 			says = lifecycle.CutOffForGoodMessage // only its Machine's deletion deletes an assignment
 		}
-		c.Reason, c.Message = runtimev1alpha1.ReasonReleaseUnsure, says(name(e.HostRef))
+		c.Reason, c.Message = runtimev1alpha1.ReasonReleaseUnsure, says(hostName(e.HostRef))
 	case e.Release != nil && e.Release.Reason == runtimev1alpha1.ExecutionMemoryDropped:
 		from := ""
 		if p := e.Previous; p != nil && p.Reason == runtimev1alpha1.ExecutionMigration {
-			from = name(p.HostRef)
+			from = hostName(p.HostRef)
 		}
-		c.Reason, c.Message = runtimev1alpha1.ReasonMemoryDropped, lifecycle.NotLiveMessage(from, name(e.HostRef))
+		c.Reason, c.Message = runtimev1alpha1.ReasonMemoryDropped, lifecycle.NotLiveMessage(from, hostName(e.HostRef))
 	default:
 		return nil
 	}
@@ -631,6 +626,11 @@ func (r *Reconciler) end(ctx context.Context, s *state) (outcome, error) {
 			return next, err
 		}
 	}
+	if e := s.record(); e != nil && len(s.missingWrites(e)) > len(e.MissingWrites) {
+		// The guest of a live migration was dropped, and its target's word goes with that.
+		next, writeErr := r.writeWhy(ctx, s, s.kept(), s.said())
+		return next, errors.Join(err, writeErr)
+	}
 	// Whatever else goes wrong, the VM ends.
 	if x != nil && x.DeletionTimestamp.IsZero() {
 		// Its VM may have started a moment ago, and once x is gone only the record
@@ -682,6 +682,9 @@ func (r *Reconciler) end(ctx context.Context, s *state) (outcome, error) {
 	}
 	if len(left)+len(s.executions)+len(s.grants) > 0 || !controllerutil.ContainsFinalizer(s.asg, runtimev1alpha1.FinalizerDelegation) {
 		return outcome{after: poll}, err
+	}
+	if e := s.record(); e != nil && len(e.MissingWrites) > 0 && s.asg.Annotations[runtimev1alpha1.AnnotationMissingWritesReported] == "" {
+		return waits, nil // central has to know first, and only the copy says it
 	}
 	return r.drop(ctx, s.asg.DeepCopy(), runtimev1alpha1.FinalizerDelegation)
 }

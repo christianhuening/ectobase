@@ -188,6 +188,10 @@ func (w *world) detached(ctx context.Context, c *cell, class, name string, fault
 	}, look...); err != nil {
 		return err
 	}
+	// The one that has it now is told, and so is whoever detached it.
+	if err := w.volumeMayLack(ctx, data, was.host, look...); err != nil {
+		return err
+	}
 	note(ctx, "%s: the disk is another's %.0f s after the order", name, time.Since(begun).Seconds())
 	if err := errors.Join(fault(was.host, ctx, false), w.nothingOf(ctx, was.x.Name, c)); err != nil {
 		return err

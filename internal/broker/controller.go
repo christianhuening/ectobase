@@ -271,10 +271,11 @@ func (r *Reconciler) deliverGrants(ctx context.Context, inst, copied *runtimev1a
 			return fmt.Errorf("delivering volume attachment %s: %w", va.Name, err)
 		}
 	}
-	if err := r.pruneGrants(ctx, inst.Namespace, inst.Name, keepNets, keepVols, r.pruneUnwanted); err != nil {
+	// Central reads what the cell says of a volume before it gets the volume's grant back.
+	if err := r.setStatus(ctx, inst, copied); err != nil {
 		return err
 	}
-	return r.setStatus(ctx, inst, copied)
+	return r.pruneGrants(ctx, inst.Namespace, inst.Name, keepNets, keepVols, r.pruneUnwanted)
 }
 
 // deliverable reports whether the copy of the central grant original may be

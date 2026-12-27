@@ -22,7 +22,7 @@ import (
 
 // indexed is c, which has no cache, with the indexes that the controller lists by.
 func indexed(c client.Client) client.Client {
-	return indextest.Client(c, index.Machine, index.MachineUID, index.Provider, byCell)
+	return indextest.Client(c, index.Machine, index.MachineUID, index.Provider, index.VolumeHolder, byCell)
 }
 
 // The Fence of a lost cell reads the instances of that cell, one that lost its label too,

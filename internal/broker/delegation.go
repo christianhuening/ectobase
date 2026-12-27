@@ -98,6 +98,9 @@ func (r *Reconciler) deliverAssignment(ctx context.Context, key client.ObjectKey
 			log.FromContext(ctx).Info("keeping the copy: its central original is live but not on the served cell", "cell", r.CellName)
 			return 0, nil
 		}
+		if err := r.missingWritesReported(ctx, copied); err != nil {
+			return 0, err // nobody is left to tell
+		}
 		return 0, r.retireAssignment(ctx, key, copied)
 	}
 	if central == nil {
@@ -112,6 +115,9 @@ func (r *Reconciler) deliverAssignment(ctx context.Context, key client.ObjectKey
 			return 0, err
 		}
 		if deleting {
+			if err := r.missingWritesReported(ctx, copied); err != nil {
+				return 0, err
+			}
 			return 0, r.retireAssignment(ctx, key, copied)
 		}
 		return 0, r.pruneBaseGrants(ctx, key)
@@ -136,7 +142,10 @@ func (r *Reconciler) deliverAssignment(ctx context.Context, key client.ObjectKey
 func (r *Reconciler) syncAssignment(ctx context.Context, inst, copied *runtimev1alpha1.MachineInstance, grants Grants) (time.Duration, error) {
 	if copied != nil && !copied.DeletionTimestamp.IsZero() {
 		// Deleted in the cell alone: delivered again once it is gone.
-		return 0, r.setStatus(ctx, inst, copied)
+		if err := r.setStatus(ctx, inst, copied); err != nil {
+			return 0, err
+		}
+		return 0, r.missingWritesReported(ctx, copied)
 	}
 	replica, err := InstanceReplica(inst)
 	if err != nil {
@@ -223,6 +232,23 @@ func (r *Reconciler) deliverPhase(ctx context.Context, inst, cached *runtimev1al
 	})
 	if err != nil && !apierrors.IsNotFound(err) {
 		return fmt.Errorf("delivering the phase %s of assignment %s: %w", want, inst.Name, err)
+	}
+	return nil
+}
+
+// missingWritesReported lets the copy of an assignment go that central has read, or that is
+// gone in central: it is being deleted, nothing of it is on record any more, so that no volume
+// is added to those that may lack their last writes, and it names some.
+func (r *Reconciler) missingWritesReported(ctx context.Context, copied *runtimev1alpha1.MachineInstance) error {
+	e := copied.Status.Execution
+	if copied.DeletionTimestamp.IsZero() || e == nil || e.Subjects != nil || len(e.MissingWrites) == 0 ||
+		copied.Annotations[runtimev1alpha1.AnnotationMissingWritesReported] != "" {
+		return nil
+	}
+	said := copied.DeepCopy()
+	metav1.SetMetaDataAnnotation(&said.ObjectMeta, runtimev1alpha1.AnnotationMissingWritesReported, "true")
+	if err := r.Pool.Patch(ctx, said, client.MergeFromWithOptions(copied, client.MergeFromWithOptimisticLock{}), client.FieldOwner(FieldManager)); err != nil && !apierrors.IsNotFound(err) && !apierrors.IsConflict(err) {
+		return fmt.Errorf("letting the copy of assignment %s go: %w", copied.Name, err)
 	}
 	return nil
 }

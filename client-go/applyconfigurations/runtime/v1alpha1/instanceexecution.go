@@ -56,6 +56,11 @@ type InstanceExecutionApplyConfiguration struct {
 	// Handover is the cell's part in a live migration from or to another cell. The
 	// broker reports it to central.
 	Handover *ExecutionHandoverApplyConfiguration `json:"handover,omitempty"`
+	// MissingWrites names the volumes whose last writes may be missing, each with the
+	// latest epoch of the range that ended so. An entry stays as long as the range,
+	// whatever epoch follows, so that central still reads it after it was away. The
+	// broker reports it.
+	MissingWrites []MissingWritesApplyConfiguration `json:"missingWrites,omitempty"`
 }
 
 // InstanceExecutionApplyConfiguration constructs a declarative configuration of the InstanceExecution type for use with
@@ -133,5 +138,18 @@ func (b *InstanceExecutionApplyConfiguration) WithMigration(value *ExecutionMigr
 // If called multiple times, the Handover field is set to the value of the last call.
 func (b *InstanceExecutionApplyConfiguration) WithHandover(value *ExecutionHandoverApplyConfiguration) *InstanceExecutionApplyConfiguration {
 	b.Handover = value
+	return b
+}
+
+// WithMissingWrites adds the given value to the MissingWrites field in the declarative configuration
+// and returns the receiver, so that objects can be build by chaining "With" function invocations.
+// If called multiple times, values provided by each call will be appended to the MissingWrites field.
+func (b *InstanceExecutionApplyConfiguration) WithMissingWrites(values ...*MissingWritesApplyConfiguration) *InstanceExecutionApplyConfiguration {
+	for i := range values {
+		if values[i] == nil {
+			panic("nil value passed to WithMissingWrites")
+		}
+		b.MissingWrites = append(b.MissingWrites, *values[i])
+	}
 	return b
 }

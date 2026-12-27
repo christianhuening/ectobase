@@ -679,7 +679,8 @@ in the condition `LocalRecovery=False`, in the cell and in central:
 `LocalRecovery=True` waits for nothing. It says that the VM started again from its volumes
 and may miss its last writes: `ReleaseUnsure` after an epoch whose host was not sure of
 them, `MemoryDropped` after a live migration that ended without the guest's memory. It
-stays until the next epoch.
+stays until the next epoch. The Volumes say it until somebody acknowledges it
+([operations.md](operations.md#a-host-that-is-not-sure-of-the-last-writes)).
 
 What to do about `Stopping`, `Releasing`, `InUse` and `DelegationEnded` is in
 [A delegated Machine that waits in its cell](operations.md#a-delegated-machine-that-waits-in-its-cell).

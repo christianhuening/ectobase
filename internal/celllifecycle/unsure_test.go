@@ -141,6 +141,13 @@ func TestWhenAnUnsureEpochIsCutOff(t *testing.T) {
 			if f.Spec.Reason != runtimev1alpha1.FenceReasonReleaseUnsure || f.Spec.HostExclusionRequired || len(f.Spec.HostAddresses) > 0 || len(f.Spec.Volumes) != len(tt.grants) {
 				t.Errorf("fence %+v: want every volume of the epoch in it, and nothing of its host, which is alive", f.Spec)
 			}
+			var want []runtimev1alpha1.MissingWrites
+			for _, g := range tt.grants {
+				want = append(want, runtimev1alpha1.MissingWrites{VolumeUID: types.UID(g.Labels[storagev1alpha1.LabelVolumeUID]), Epoch: 8, Host: "h"})
+			}
+			if got := got.Status.Execution.MissingWrites; !slices.Equal(got, want) {
+				t.Errorf("the volumes that may lack their last writes: %+v, want %+v", got, want)
+			}
 		})
 	}
 }
@@ -273,6 +280,9 @@ func TestAnUnsureEpochEndsWithItsFence(t *testing.T) {
 	if e := got.Status.Execution; e.Epoch != 7 || e.Previous == nil || e.Previous.Reason != runtimev1alpha1.ExecutionMigration || e.Previous.HostRef == nil || e.Previous.HostRef.Name != "h" {
 		t.Fatalf("record %+v, previous %+v: want epoch 7, after a move from host h", e, e.Previous)
 	}
+	if e := got.Status.Execution; !slices.Equal(e.MissingWrites, []runtimev1alpha1.MissingWrites{{VolumeUID: "v1", Epoch: 8, Host: "h"}}) {
+		t.Errorf("the volumes that may lack their last writes: %+v, want v1 still, at the epoch that ended so", e.MissingWrites)
+	}
 	c := meta.FindStatusCondition(got.Status.Conditions, runtimev1alpha1.ConditionLocalRecovery)
 	if c == nil || c.Status != metav1.ConditionTrue || c.Reason != runtimev1alpha1.ReasonReleaseUnsure || c.Message != lifecycle.CutOffMessage("h") {
 		t.Errorf("LocalRecovery %+v, want it to say what may be lost", c)
@@ -290,13 +300,16 @@ func TestAGuestWithoutItsMemoryStartsAgainWhereItIs(t *testing.T) {
 	a.Status.Execution.Previous = &runtimev1alpha1.ExecutionEnd{Reason: runtimev1alpha1.ExecutionMigration, HostRef: &runtimev1alpha1.HostReference{Name: "old", UID: "uid-old", Generation: "x"}, EndedAt: metav1.Now(), AdvancedAt: metav1.Now()}
 	x.Status.Conditions = []metav1.Condition{{Type: runtimev1alpha1.ConditionRecoveryRequested, Status: metav1.ConditionTrue, Reason: string(lifecycle.EndingMemoryDropped)}}
 	g.Finalizers = nil
-	r := reconciler(a, base(), x, host(false))
+	r := reconciler(a, base(), x, g, host(false))
 	var got *runtimev1alpha1.MachineInstance
 	for range 8 {
 		got, _ = pass(t, r)
 	}
 	if e := got.Status.Execution; e.Epoch != 7 || e.Previous.Reason != runtimev1alpha1.ExecutionMemoryDropped {
 		t.Fatalf("record %+v, previous %+v: want epoch 7", e, e.Previous)
+	}
+	if e := got.Status.Execution; !slices.Equal(e.MissingWrites, []runtimev1alpha1.MissingWrites{{VolumeUID: "v1", Epoch: 8, Host: "old"}}) {
+		t.Errorf("the volumes that may lack their last writes: %+v, want v1, from the source's host", e.MissingWrites)
 	}
 	next := &runtimev1alpha1.MachineInstance{}
 	if err := r.Get(context.Background(), client.ObjectKey{Namespace: "ns", Name: "web.e7"}, next); err != nil {
@@ -343,5 +356,77 @@ func TestASourceCutOffAtTheHandoverIsNotWaitedFor(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// What the copy of a deleted assignment says of writes that may be missing is nowhere else,
+// so it waits until the broker has told central.
+func TestTheCopyStaysUntilCentralKnowsOfMissingWrites(t *testing.T) {
+	for name, tt := range map[string]struct {
+		missing        []runtimev1alpha1.MissingWrites
+		reported, goes bool
+	}{
+		"nothing is missing":     {goes: true},
+		"central does not know":  {missing: []runtimev1alpha1.MissingWrites{{VolumeUID: "v1", Epoch: 8, Host: "h"}}},
+		"central knows, or left": {missing: []runtimev1alpha1.MissingWrites{{VolumeUID: "v1", Epoch: 8, Host: "h"}}, reported: true, goes: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			a, now := assignment(6), metav1.Now()
+			a.DeletionTimestamp, a.Status.Execution.Subjects, a.Status.Execution.MissingWrites = &now, nil, tt.missing
+			if tt.reported {
+				metav1.SetMetaDataAnnotation(&a.ObjectMeta, runtimev1alpha1.AnnotationMissingWritesReported, "true")
+			}
+			r := reconciler(a)
+			key := client.ObjectKeyFromObject(a)
+			for range 3 {
+				if _, err := r.Reconcile(t.Context(), ctrl.Request{NamespacedName: key}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := r.Get(t.Context(), key, a); apierrors.IsNotFound(err) != tt.goes || client.IgnoreNotFound(err) != nil {
+				t.Errorf("the copy: %v, want it gone: %t", err, tt.goes)
+			}
+		})
+	}
+}
+
+// The word on what arrived comes for each volume on its own. A target names its volumes at
+// once, so that there is one warning, and does not wait for the rest once its epoch ends.
+func TestATargetNamesItsVolumesAtOnce(t *testing.T) {
+	lacks, all := &runtimev1alpha1.VolumeHandover{}, &runtimev1alpha1.VolumeHandover{Complete: true}
+	both := []types.UID{"v1", "v2"}
+	for name, tt := range map[string]struct {
+		words   [2]*runtimev1alpha1.VolumeHandover
+		ends    bool
+		durable bool
+		want    []types.UID
+	}{
+		"no word yet":                          {},
+		"one lacks writes, no word on another": {words: [2]*runtimev1alpha1.VolumeHandover{lacks, nil}},
+		"both lack writes":                     {words: [2]*runtimev1alpha1.VolumeHandover{lacks, lacks}, want: both},
+		"one lacks writes":                     {words: [2]*runtimev1alpha1.VolumeHandover{all, lacks}, want: both[1:]},
+		"every write arrived":                  {words: [2]*runtimev1alpha1.VolumeHandover{all, all}},
+		"the guest was told of none that lack": {words: [2]*runtimev1alpha1.VolumeHandover{lacks, lacks}, durable: true},
+		"the assignment ends meanwhile":        {words: [2]*runtimev1alpha1.VolumeHandover{lacks, nil}, ends: true, want: both[:1]},
+	} {
+		a := assignment(6)
+		more(a)
+		a.Status.Execution.Previous = &runtimev1alpha1.ExecutionEnd{Reason: runtimev1alpha1.ExecutionMigration, HostRef: &runtimev1alpha1.HostReference{Name: "old"}, DurableWrites: tt.durable}
+		if tt.ends {
+			a.Status.Delegation.Phase = runtimev1alpha1.DelegationPhaseRevoking
+		}
+		s := &state{asg: a}
+		for i, v := range both {
+			g := letGo(string(v), "", "")
+			g.DeletionTimestamp, g.Status.Handover = nil, tt.words[i]
+			s.grants = append(s.grants, volumeGrant(g))
+		}
+		var got []types.UID
+		for _, m := range s.missingWrites(a.Status.Execution) {
+			got = append(got, m.VolumeUID)
+		}
+		if !slices.Equal(got, tt.want) {
+			t.Errorf("%s: names %v, want %v", name, got, tt.want)
+		}
 	}
 }

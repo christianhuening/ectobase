@@ -454,11 +454,7 @@ func (r *Reconciler) settle(ctx context.Context, m *computev1alpha1.Machine, ins
 		if c != nil && c.Status == now.Status && c.Message == now.Message {
 			return ctrl.Result{}, nil
 		}
-		res, err := r.setRecovery(ctx, m, m.Status.Epoch, now)
-		if err == nil && res.IsZero() && r.Recorder != nil {
-			r.Recorder.Eventf(m, inst, corev1.EventTypeWarning, ReasonStartedAnew, "Recover", "%s", now.Message)
-		}
-		return res, err
+		return r.setRecovery(ctx, m, m.Status.Epoch, now)
 	}
 	if c == nil || c.Status == metav1.ConditionTrue {
 		return ctrl.Result{}, nil
@@ -888,6 +884,9 @@ func (r *Reconciler) SetupWithManager(mgr ctrl.Manager) error {
 		}
 		return reqs
 	})
+	if err := r.setupAcknowledged(mgr); err != nil {
+		return err
+	}
 	return ctrl.NewControllerManagedBy(mgr).
 		Named("lifecycle").
 		For(&computev1alpha1.Machine{}).

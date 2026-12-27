@@ -369,6 +369,11 @@ func (in MachineReference) OpenAPIModelName() string {
 }
 
 // OpenAPIModelName returns the OpenAPI model name for this type.
+func (in MissingWrites) OpenAPIModelName() string {
+	return "dev.ectobase.runtime.v1alpha1.MissingWrites"
+}
+
+// OpenAPIModelName returns the OpenAPI model name for this type.
 func (in NetworkAttachment) OpenAPIModelName() string {
 	return "dev.ectobase.runtime.v1alpha1.NetworkAttachment"
 }

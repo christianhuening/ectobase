@@ -141,6 +141,7 @@ func GetOpenAPIDefinitions(ref common.ReferenceCallback) map[string]common.OpenA
 		runtimev1alpha1.MachineInstanceSpec{}.OpenAPIModelName():           schema_ectobase_api_runtime_v1alpha1_MachineInstanceSpec(ref),
 		runtimev1alpha1.MachineInstanceStatus{}.OpenAPIModelName():         schema_ectobase_api_runtime_v1alpha1_MachineInstanceStatus(ref),
 		runtimev1alpha1.MachineReference{}.OpenAPIModelName():              schema_ectobase_api_runtime_v1alpha1_MachineReference(ref),
+		runtimev1alpha1.MissingWrites{}.OpenAPIModelName():                 schema_ectobase_api_runtime_v1alpha1_MissingWrites(ref),
 		runtimev1alpha1.NetworkAttachment{}.OpenAPIModelName():             schema_ectobase_api_runtime_v1alpha1_NetworkAttachment(ref),
 		runtimev1alpha1.NetworkAttachmentList{}.OpenAPIModelName():         schema_ectobase_api_runtime_v1alpha1_NetworkAttachmentList(ref),
 		runtimev1alpha1.NetworkAttachmentSpec{}.OpenAPIModelName():         schema_ectobase_api_runtime_v1alpha1_NetworkAttachmentSpec(ref),
@@ -5518,12 +5519,33 @@ func schema_ectobase_api_runtime_v1alpha1_InstanceExecution(ref common.Reference
 							Ref:         ref(runtimev1alpha1.ExecutionHandover{}.OpenAPIModelName()),
 						},
 					},
+					"missingWrites": {
+						VendorExtensible: spec.VendorExtensible{
+							Extensions: spec.Extensions{
+								"x-kubernetes-list-map-keys": []interface{}{
+									"volumeUID",
+								},
+								"x-kubernetes-list-type": "map",
+							},
+						},
+						SchemaProps: spec.SchemaProps{
+							Description: "MissingWrites names the volumes whose last writes may be missing, each with the latest epoch of the range that ended so. An entry stays as long as the range, whatever epoch follows, so that central still reads it after it was away. The broker reports it.",
+							Type:        []string{"array"},
+							Items: &spec.SchemaOrArray{
+								Schema: &spec.Schema{
+									SchemaProps: spec.SchemaProps{
+										Ref: ref(runtimev1alpha1.MissingWrites{}.OpenAPIModelName()),
+									},
+								},
+							},
+						},
+					},
 				},
 				Required: []string{"epoch"},
 			},
 		},
 		Dependencies: []string{
-			runtimev1alpha1.DelegatedSubjects{}.OpenAPIModelName(), runtimev1alpha1.ExecutionEnd{}.OpenAPIModelName(), runtimev1alpha1.ExecutionHandover{}.OpenAPIModelName(), runtimev1alpha1.ExecutionMigrationStatus{}.OpenAPIModelName(), runtimev1alpha1.ExecutionRelease{}.OpenAPIModelName(), runtimev1alpha1.HostReference{}.OpenAPIModelName()},
+			runtimev1alpha1.DelegatedSubjects{}.OpenAPIModelName(), runtimev1alpha1.ExecutionEnd{}.OpenAPIModelName(), runtimev1alpha1.ExecutionHandover{}.OpenAPIModelName(), runtimev1alpha1.ExecutionMigrationStatus{}.OpenAPIModelName(), runtimev1alpha1.ExecutionRelease{}.OpenAPIModelName(), runtimev1alpha1.HostReference{}.OpenAPIModelName(), runtimev1alpha1.MissingWrites{}.OpenAPIModelName()},
 	}
 }
 
@@ -6300,6 +6322,42 @@ func schema_ectobase_api_runtime_v1alpha1_MachineReference(ref common.ReferenceC
 					},
 				},
 				Required: []string{"name", "uid"},
+			},
+		},
+	}
+}
+
+func schema_ectobase_api_runtime_v1alpha1_MissingWrites(ref common.ReferenceCallback) common.OpenAPIDefinition {
+	return common.OpenAPIDefinition{
+		Schema: spec.Schema{
+			SchemaProps: spec.SchemaProps{
+				Description: "MissingWrites is a volume whose guest was told of writes that may not be in it: the host did not confirm that every one arrived, and was cut off.",
+				Type:        []string{"object"},
+				Properties: map[string]spec.Schema{
+					"volumeUID": {
+						SchemaProps: spec.SchemaProps{
+							Default: "",
+							Type:    []string{"string"},
+							Format:  "",
+						},
+					},
+					"epoch": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Epoch is the volume's own epoch that ended so.",
+							Default:     0,
+							Type:        []string{"integer"},
+							Format:      "int64",
+						},
+					},
+					"host": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Host is that host, empty if the cell does not know it: the guest came from another cell.",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
+				},
+				Required: []string{"volumeUID", "epoch"},
 			},
 		},
 	}
@@ -8456,7 +8514,7 @@ func schema_ectobase_api_storage_v1alpha1_VolumeStatus(ref common.ReferenceCallb
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "VolumeStatus has three writers, on disjoint fields: the volume scheduler (volumePoolRef, Scheduled), the volumeprovider (phase, capacity, handle, Ready) and the instance controller (holder, attachmentEpoch).",
+				Description: "VolumeStatus has four writers, on disjoint fields: the volume scheduler (volumePoolRef, Scheduled), the volumeprovider (phase, capacity, handle, Ready), the instance controller (holder, attachmentEpoch) and the lifecycle controller (LastWritesMissing).",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"volumePoolRef": {

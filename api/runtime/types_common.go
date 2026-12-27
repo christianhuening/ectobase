@@ -261,6 +261,22 @@ type InstanceExecution struct {
 	// Handover is the cell's part in a live migration from or to another cell. The
 	// broker reports it to central.
 	Handover *ExecutionHandover
+	// MissingWrites names the volumes whose last writes may be missing, each with the
+	// latest epoch of the range that ended so. An entry stays as long as the range,
+	// whatever epoch follows, so that central still reads it after it was away. The
+	// broker reports it.
+	MissingWrites []MissingWrites
+}
+
+// MissingWrites is a volume whose guest was told of writes that may not be in it: the host
+// did not confirm that every one arrived, and was cut off.
+type MissingWrites struct {
+	VolumeUID types.UID
+	// Epoch is the volume's own epoch that ended so.
+	Epoch int64
+	// Host is that host, empty if the cell does not know it: the guest came from
+	// another cell.
+	Host string
 }
 
 // Responsibility says who has a Machine: who may start it, and recovers it.

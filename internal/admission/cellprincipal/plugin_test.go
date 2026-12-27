@@ -329,6 +329,9 @@ func TestAssignment(t *testing.T) {
 		{"its part in a live migration between cells", running, func(i *runtimeapi.MachineInstance) {
 			i.Status.Execution.Handover = &runtimeapi.ExecutionHandover{AttemptID: "a", State: runtimeapi.HandoverReceiving, Endpoint: "tcp://h:1"}
 		}, true},
+		{"writes that may be missing", running, func(i *runtimeapi.MachineInstance) {
+			i.Status.Execution.MissingWrites = []runtimeapi.MissingWrites{{VolumeUID: "v", Epoch: 3, Host: "h1"}}
+		}, true},
 		{"the end of that", func() *runtimeapi.MachineInstance {
 			i := running()
 			i.Status.Execution.Handover = &runtimeapi.ExecutionHandover{AttemptID: "a", State: runtimeapi.HandoverReceiving}

@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"time"
 
+	corev1 "k8s.io/api/core/v1"
+	eventsv1 "k8s.io/api/events/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -930,6 +932,93 @@ var _ = Describe("a delegated Machine", func() {
 			Expect(active(next + w + 1).Spec.AvoidCells).To(Equal([]string{to.Name}))
 			noFence(Default, fmt.Sprintf("web.e%d", next))
 		})
+	})
+
+	// lacks is an epoch of web.e1 in its cell, whose Volume vol may lack the last writes of
+	// its own epoch at from host n.
+	lacks := func(epoch int64, vol *storagev1alpha1.Volume, at int64, n int) *runtimeac.MachineInstanceStatusApplyConfiguration {
+		st := onHost(epoch, n)
+		st.Execution.WithMissingWrites(runtimeac.MissingWrites().WithVolumeUID(vol.UID).WithEpoch(at).WithHost(host(n)))
+		return st
+	}
+	missing := func(g Gomega, vol *storagev1alpha1.Volume) *metav1.Condition {
+		got := &storagev1alpha1.Volume{}
+		g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(vol), got)).To(Succeed())
+		return meta.FindStatusCondition(got.Status.Conditions, storagev1alpha1.ConditionLastWritesMissing)
+	}
+	acknowledge := func(vol *storagev1alpha1.Volume, epoch string) {
+		GinkgoHelper()
+		Eventually(func(g Gomega) {
+			g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(vol), vol)).To(Succeed())
+			metav1.SetMetaDataAnnotation(&vol.ObjectMeta, storagev1alpha1.AnnotationMissingWritesAcknowledged, epoch)
+			g.Expect(k8sClient.Update(ctx, vol)).To(Succeed())
+		}).Should(Succeed())
+	}
+	warnings := func(g Gomega) []string {
+		list := &eventsv1.EventList{}
+		g.Expect(k8sClient.List(ctx, list, client.InNamespace(ns.Name))).To(Succeed())
+		var notes []string
+		for _, e := range list.Items {
+			if e.Type == corev1.EventTypeWarning && e.Reason == lifecycle.ReasonLastWritesMissing {
+				notes = append(notes, e.Note)
+			}
+		}
+		return notes
+	}
+
+	It("says on the Volume that its last writes may be missing, until somebody acknowledges that epoch", func() {
+		_, vol := machine()
+		active(1)
+		asBroker("web.e1", onHost(2, 1))
+		Consistently(missing).WithArguments(vol).WithTimeout(time.Second).Should(BeNil(), "all writes arrived")
+
+		asBroker("web.e1", lacks(3, vol, 3, 1))
+		Eventually(missing).WithArguments(vol).Should(HaveValue(And(HaveField("Status", metav1.ConditionTrue),
+			HaveField("Message", And(HavePrefix("epoch 3: "), ContainSubstring("host "+host(1)+" of Machine web"))))))
+		Eventually(warnings).Should(ConsistOf(ContainSubstring("may be missing in: " + vol.Name)))
+
+		By("an epoch after it, of which nothing is missing")
+		asBroker("web.e1", lacks(4, vol, 3, 1))
+		acknowledge(vol, "2")
+		Consistently(missing).WithArguments(vol).WithTimeout(time.Second).ShouldNot(BeNil(), "an earlier epoch was acknowledged")
+		acknowledge(vol, "3")
+		Eventually(missing).WithArguments(vol).Should(BeNil())
+		asBroker("web.e1", lacks(5, vol, 3, 1))
+		Consistently(missing).WithArguments(vol).WithTimeout(time.Second).Should(BeNil(), "it is known already")
+
+		asBroker("web.e1", lacks(6, vol, 5, 2))
+		Eventually(missing).WithArguments(vol).Should(HaveValue(HaveField("Message", HavePrefix("epoch 5: "))))
+		Eventually(warnings).Should(HaveLen(2))
+	})
+
+	It("says it on a Volume that is kept, before that is free for another Machine", func() {
+		m, vol := machine()
+		active(1)
+		asBroker("web.e1", onHost(2, 1))
+		volume := &runtimev1alpha1.VolumeAttachment{}
+		Expect(k8sClient.Get(ctx, key("web.e1.root"), volume)).To(Succeed())
+		holdAsBroker(volume)
+		Expect(k8sClient.Delete(ctx, m)).To(Succeed())
+		inPhase(1, runtimev1alpha1.DelegationPhaseRevoking)
+		asBroker("web.e1", lacks(2, vol, 2, 1)) // the cell's word comes, then it lets go
+		Eventually(func(g Gomega) {
+			g.Expect(k8sClient.Get(ctx, key("web.e1.root"), volume)).To(Succeed())
+			controllerutil.RemoveFinalizer(volume, runtimev1alpha1.FinalizerBroker)
+			g.Expect(k8sClient.Update(ctx, volume, client.FieldOwner(broker.FieldManager))).To(Succeed())
+		}).Should(Succeed())
+		Eventually(func(g Gomega) {
+			g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(vol), vol)).To(Succeed())
+			told := meta.FindStatusCondition(vol.Status.Conditions, storagev1alpha1.ConditionLastWritesMissing) != nil
+			if vol.Status.Holder == nil && !told {
+				StopTrying("the Volume is free, and does not say what it may lack").Now()
+			}
+			g.Expect(vol.Status.Holder).To(BeNil())
+		}).Should(Succeed())
+		gone()
+		Expect(missing(Default, vol)).To(HaveValue(HaveField("Message", ContainSubstring("host "+host(1)))))
+		Expect(warnings(Default)).To(HaveLen(1))
+		acknowledge(vol, "2")
+		Eventually(missing).WithArguments(vol).Should(BeNil(), "no Machine has it")
 	})
 
 	Describe("its deletion", func() {

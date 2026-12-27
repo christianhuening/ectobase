@@ -121,8 +121,9 @@ var (
 // report is then kept. runs is the copy's current execution, nil if there is
 // none, and facts are of the host that is bound to:
 //   - status.execution is the epoch, the host, the part in a live migration between
-//     cells and the release for want of room that the cell recorded, never the rest of its record. A cell that came back with an older record has an
-//     epoch central saw it pass: central keeps the later one;
+//     cells, the release for want of room and the volumes that may lack their last writes, as
+//     the cell recorded them, never the rest of its record. A cell that came back with an
+//     older record has an epoch central saw it pass: central keeps the later one;
 //   - host, state, HostScheduled and Ready are the execution's. Those of an
 //     earlier epoch are not kept for the next. The addresses of the last host
 //     are, until there is another: a lost host stays fenceable. Ready is of
@@ -145,7 +146,8 @@ func AssignmentStatus(central, copied, runs *runtimev1alpha1.MachineInstance, fa
 	if recorded != nil {
 		same = execution != nil && execution.Epoch == recorded.Epoch
 		if execution == nil || execution.Epoch <= recorded.Epoch {
-			execution = &runtimev1alpha1.InstanceExecution{Epoch: recorded.Epoch, HostRef: recorded.HostRef, Handover: recorded.Handover}
+			execution = &runtimev1alpha1.InstanceExecution{Epoch: recorded.Epoch, HostRef: recorded.HostRef, Handover: recorded.Handover,
+				MissingWrites: recorded.MissingWrites}
 			if recorded.GivenBack() {
 				execution.Release = recorded.Release
 			}
@@ -274,6 +276,9 @@ func statusApply(central, copied *runtimev1alpha1.MachineInstance, host string, 
 		if h := execution.Handover; h != nil {
 			report.WithHandover(runtimeac.ExecutionHandover().WithAttemptID(h.AttemptID).WithState(h.State).
 				WithEndpoint(h.Endpoint).WithMessage(h.Message))
+		}
+		for _, m := range execution.MissingWrites {
+			report.WithMissingWrites(runtimeac.MissingWrites().WithVolumeUID(m.VolumeUID).WithEpoch(m.Epoch).WithHost(m.Host))
 		}
 		if gave := execution.Release; gave != nil {
 			report.WithRelease(runtimeac.ExecutionRelease().WithReason(gave.Reason).WithSince(gave.Since))

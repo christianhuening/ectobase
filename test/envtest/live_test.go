@@ -277,12 +277,12 @@ var _ = Describe("a live migration inside the cell", func() {
 			Expect(handover).To(Equal(&runtimev1alpha1.VolumeHandover{Source: runtimev1alpha1.HandoverFenced}), "fenced, and nobody vouched for its writes")
 			Expect(promoted).To(Equal(durable), "the guest goes on with its memory only if every write was durable")
 
-			startedAnew := func(g Gomega) []string {
+			warned := func(g Gomega) []string {
 				events := &corev1.EventList{}
 				g.Expect(central.List(ctx, events, client.InNamespace(ns.Name))).To(Succeed())
 				var said []string
 				for _, e := range events.Items {
-					if e.Reason == lifecycle.ReasonStartedAnew && e.InvolvedObject.Name == m.Name {
+					if e.Reason == lifecycle.ReasonLastWritesMissing && e.InvolvedObject.Name == m.Name {
 						said = append(said, e.Message)
 					}
 				}
@@ -290,9 +290,9 @@ var _ = Describe("a live migration inside the cell", func() {
 			}
 			if durable {
 				Expect(m.Status.Host).To(Equal(target.name))
-				Expect(startedAnew(Default)).To(BeEmpty())
+				Expect(warned(Default)).To(BeEmpty())
 			} else {
-				Eventually(startedAnew).Should(ConsistOf(ContainSubstring("did not bring the guest's memory along")), "the operator learns that the memory was dropped")
+				Eventually(warned).Should(ConsistOf(ContainSubstring("may be missing in: ")), "the operator learns that the memory was dropped")
 				pastInCell.expectEndedBefore(m, runEpoch(2), runEpoch(3))
 				// The source says nothing. If the cell comes to what it still has before the
 				// provider does, it cuts that off, for this reason and no other.
