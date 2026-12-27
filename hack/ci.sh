@@ -44,6 +44,8 @@ sim-4            pr     60  last quarter
 sim-address      pr     60  scenarios that fence by address, and those with four hosts
 sim-default      pr     60  scenarios with the deployed timings, and those with three cells
 nix-eri          weekly 40  the Nix build compiles the eri/ of the tree
+kind-smoke       weekly 40  the chart in real clusters, central and a cell
+cert-manager-smoke weekly 40  a real cert-manager issues, renews and re-keys the certificates of a cell
 models-changed   models 20  the models that the change since BASE touches
 models-full      models 75  all models
 models-mutations models 45  models with one check dropped each: every property must fail
@@ -297,6 +299,7 @@ run() {
     sim-[1-9]) (set -e; TMPDIR=$tmp run_sim "${group#sim-}") ;;
     models-*) (set -e; TMPDIR=$tmp run_models) ;;
     nix-eri) (set -e; make test-nix-eri) ;;
+    *-smoke) (set -e; make "$group" 2>&1 | tee "$logs/$group.log") ;;
     nix | lint | generated | govulncheck) (set -e; "run_$group") ;;
     *) (set -e; export TMPDIR=$tmp; "run_${group//-/_}") ;;
   esac
@@ -307,7 +310,7 @@ run() {
 }
 
 case ${1:-} in
-  list) awk 'NF { name = $1; sub(/^[^ ]+ +[^ ]+ +[0-9]+ +/, ""); printf "%-17s %s\n", name, $0 }' <<<"$groups" ;;
+  list) awk 'NF { name = $1; sub(/^[^ ]+ +[^ ]+ +[0-9]+ +/, ""); printf "%-19s %s\n", name, $0 }' <<<"$groups" ;;
   matrix) shift; matrix "$@" ;;
   run) shift; [ $# -gt 0 ] || { say "which group? hack/ci.sh list"; exit 2; }; run "$@" ;;
   *) sed -n '5,/^set /{/^set /d;s/^# \{0,1\}//;p}' "$0" >&2; exit 2 ;;
