@@ -63,7 +63,7 @@ Add the label `models-full` to a pull request that changes how a protocol works.
 
 ## End-to-end tests { #end-to-end-tests }
 
-They need Linux with `/dev/kvm`, Docker, 9 GB of free memory and about 37 GB of free disk. They load kernel modules, so read what they do to your machine in the [README](https://github.com/ectobase/ectobase-e2e#readme) first.
+They need Linux with `/dev/kvm`, Docker, 9 GB of free memory and about 37 GB of free disk. They load kernel modules, so read [what they change on your computer](https://e2e.ectobase.dev/try/your-machine/) first.
 
 ```sh
 git clone https://github.com/ectobase/ectobase-e2e ../ectobase-e2e

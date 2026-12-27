@@ -74,9 +74,9 @@ Once a week all configurations run in 7 jobs and all mutations in 2. The parts c
 
 ## End-to-end tests { #end-to-end-tests }
 
-The [end-to-end tests](https://github.com/ectobase/ectobase-e2e) start real VMs on Ceph and EVPN in a kind cluster. They run on a pull request with the label `e2e`, on the release pull request, and once a week. The job `e2e` checks that repository out beside this one and calls its `hack/ci.sh` with the directory of core.
+The [end-to-end tests](https://e2e.ectobase.dev/tests/) start real VMs on Ceph and EVPN in a kind cluster. They run on a pull request with the label `e2e`, on the release pull request, and once a week. The job `e2e` checks that repository out beside this one and calls its `hack/ci.sh` with the directory of core.
 
-That script does not exist yet. Until it does, the job says that nothing ran, and the release pull request does not pass: a release needs these tests. Run them yourself as [Testing](testing.md#end-to-end-tests) says.
+They take one to two hours. A release needs them.
 
 The job has no secrets and only reads the repository, so it is safe for a pull request from a fork. Do not move it to a self-hosted runner: code from a fork would run on that machine.
 

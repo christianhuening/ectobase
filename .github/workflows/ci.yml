@@ -52,7 +52,6 @@ jobs:
       matrix: ${{ steps.plan.outputs.matrix }}
       base: ${{ steps.plan.outputs.base }}
       e2e: ${{ steps.plan.outputs.e2e }}
-      release: ${{ steps.plan.outputs.release }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -72,19 +71,18 @@ jobs:
         run: |
           set -euo pipefail
           label() { jq -e --arg name "$1" 'any(. == $name)' <<<"$LABELS" >/dev/null; }
-          e2e=false release=false base=$(git rev-parse HEAD^1)
+          e2e=false base=$(git rev-parse HEAD^1)
           case $EVENT in
             pull_request)
               # The checkout is the merge with main, so HEAD^1 is main.
-              if [ "$HEAD_BRANCH" = release-please--branches--main ] && [ "$HEAD_REPOSITORY" = "$GITHUB_REPOSITORY" ]; then
-                release=true
-              fi
               sets=(lint)
               if [ "$DRAFT" != true ]; then
                 sets+=(pr)
                 if label models-full; then sets+=(models-full); else sets+=(models-changed); fi
                 if label models-mutations; then sets+=(models-mutations); fi
-                if label e2e || [ "$release" = true ]; then e2e=true; fi
+                if label e2e; then e2e=true; fi
+                # A release needs them.
+                if [ "$HEAD_BRANCH" = release-please--branches--main ] && [ "$HEAD_REPOSITORY" = "$GITHUB_REPOSITORY" ]; then e2e=true; fi
               fi
               ;;
             push)
@@ -106,7 +104,6 @@ jobs:
             echo "matrix=$matrix"
             echo "base=$base"
             echo "e2e=$e2e"
-            echo "release=$release"
           } >>"$GITHUB_OUTPUT"
 
   group:
@@ -175,8 +172,7 @@ jobs:
 
   # The end-to-end tests of the repository ectobase-e2e with this commit of core: real VMs, Ceph and
   # a kind cluster. That repository says how CI runs them, in its hack/ci.sh, which gets the
-  # directory of core. While it has none, nothing runs, the output ran says so, and the release
-  # pull request does not pass.
+  # directory of core.
   e2e:
     needs: plan
     if: needs.plan.outputs.e2e == 'true'
@@ -184,8 +180,6 @@ jobs:
     timeout-minutes: 180
     permissions:
       contents: read
-    outputs:
-      ran: ${{ steps.run.outputs.ran }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -196,24 +190,12 @@ jobs:
           repository: ectobase/ectobase-e2e
           persist-credentials: false
           path: ectobase-e2e
-      - name: Look for its CI script
-        id: script
-        run: |
-          if [ -x ectobase-e2e/hack/ci.sh ]; then
-            echo "exists=true" >>"$GITHUB_OUTPUT"
-          else
-            echo "::notice title=No end-to-end tests::ectobase-e2e has no hack/ci.sh yet, so nothing ran"
-          fi
       - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
-        if: steps.script.outputs.exists == 'true'
         with:
           # The download server refuses connections at times.
           extra_nix_config: download-attempts = 10
       - name: Run the end-to-end tests
-        id: run
-        if: steps.script.outputs.exists == 'true'
         run: |
-          echo "ran=true" >>"$GITHUB_OUTPUT"
           cd ectobase-e2e
           hack/ci.sh "$GITHUB_WORKSPACE/ectobase"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -239,25 +221,14 @@ jobs:
           GROUP: ${{ needs.group.result }}
           E2E: ${{ needs.e2e.result }}
           E2E_WANTED: ${{ needs.plan.outputs.e2e }}
-          E2E_RAN: ${{ needs.e2e.outputs.ran }}
-          RELEASE: ${{ needs.plan.outputs.release }}
         run: |
-          echo "plan: $PLAN, groups: $GROUP, e2e: $E2E, ran: ${E2E_RAN:-false}"
+          echo "plan: $PLAN, groups: $GROUP, e2e: $E2E"
           if [ "$DRAFT" = true ]; then
             echo "::error title=Draft::a draft runs only lint; mark the pull request ready for review to run everything"
             exit 1
           fi
           if [ "$PLAN" != success ] || [ "$GROUP" != success ]; then exit 1; fi
-          if [ "$E2E_WANTED" = true ]; then
-            if [ "$E2E" != success ]; then exit 1; fi
-            if [ "$E2E_RAN" != true ]; then
-              if [ "$RELEASE" = true ]; then
-                echo "::error title=No end-to-end tests::a release needs the end-to-end tests, and they did not run"
-                exit 1
-              fi
-              echo "::warning title=No end-to-end tests::they were asked for and did not run"
-            fi
-          fi
+          if [ "$E2E_WANTED" = true ] && [ "$E2E" != success ]; then exit 1; fi
 
   # One open issue for failures (label ci-failure) and one for what passed only when run again
   # (label flaky); a further run adds a comment.

@@ -7,7 +7,8 @@ description: "A small ectobase with two cells on your own computer, and a guide 
 
 The repository [ectobase-e2e](https://github.com/ectobase/ectobase-e2e) starts a whole ectobase on one
 computer: central, two cells with three hosts, a small Ceph, an EVPN network and real VMs. It is the
-environment of the end-to-end tests, so what you see is what they check.
+environment of the end-to-end tests, so what you see is what they check. It loads kernel modules:
+[what it changes on your computer](https://e2e.ectobase.dev/try/your-machine/).
 
 ## What you need
 
@@ -38,15 +39,15 @@ kubectl wait machine/web --for=jsonpath='{.status.state}'=Running --timeout=5m
 
 ## Follow the guide
 
-[The guide](https://github.com/ectobase/ectobase-e2e/blob/main/docs/guide.md) takes you through six
-parts, about an hour in all:
+The guide is on the site of ectobase-e2e. It takes about an hour, and after the first VM you can take its
+pages in any order:
 
-1. the first VM, its console and its power switch
-2. disks: keep, add, grow and lose one
-3. moving a VM, off and running, inside a cell and to another one
-4. maintenance: empty a host or a cell
-5. failures: lose a host, central and a cell
-6. what is stored where, and why a VM waits
+- [Your first VM](https://e2e.ectobase.dev/try/first-vm/), its console and its power switch
+- [Disks](https://e2e.ectobase.dev/try/disks/): keep, add, grow and lose one
+- [Move a VM](https://e2e.ectobase.dev/try/move/), off and running, inside a cell and to another one
+- [Maintenance](https://e2e.ectobase.dev/try/maintenance/): empty a host or a cell
+- [Lose a host](https://e2e.ectobase.dev/try/lose-a-host/), and [lose a cell](https://e2e.ectobase.dev/try/lose-a-cell/)
+- [Look inside](https://e2e.ectobase.dev/try/inside/): what is stored where, and why a VM waits
 
 `make demo-down` removes everything again.
 
