@@ -229,25 +229,39 @@ var hostReboot = withLoss("host-reboot",
 	}, TwoHosts)
 
 var sourceReboots = withLoss("source-reboots",
-	"A host reboots while a VM is about to leave it live: before the host is told to send the guest, and just after. Once a drain moves the VM inside its cell, and once an operator moves it to another cell. The guest is lost with the old boot, and nobody waits for it: the VM starts afresh from its disk by itself, only after the disk was blocked for the old boot. Nothing stays where the guest was to go. Nothing is fenced, but where the host was told to send the guest to another cell and cannot say any more whether it did: there central has the backend of the disk decide, by one Fence.",
+	"A host reboots while a VM is about to leave it live: before the order to send the guest, with the order given but not heard by the host yet, and as the host begins to follow it. Once a drain moves the VM inside its cell, and once an operator moves it to another cell. The guest is lost with the old boot, and nobody waits for it: the VM starts afresh from its disk by itself, only after the disk was blocked for the old boot. Nothing stays where the guest was to go. Nothing is fenced, but where the order was to send the guest to another cell and nobody can say any more whether the host did: there central has the backend of the disk decide, by one Fence.",
 	func(ctx context.Context, w *world) error {
 		writers := w.watchWriters(ctx)
 		for _, to := range w.cells[:2] {
-			for _, told := range []bool{false, true} {
-				if err := w.sourceReboots(ctx, to, told); err != nil {
-					return fmt.Errorf("the VM was to go to a host of %s, whose old one was told so (%t):\n%w", to.Name(), told, err)
+			for _, order := range []sendOrder{orderAfter, orderUnheard, orderFollowed} {
+				if err := w.sourceReboots(ctx, to, order); err != nil {
+					return fmt.Errorf("the VM was to go to a host of %s, and the order to send it was %s as its old one rebooted:\n%w", to.Name(), order, err)
 				}
 			}
 		}
 		return writers()
 	}, TwoCells, TwoHosts, LiveNetwork)
 
+// sendOrder is how far the order to send a guest had come as the guest's host rebooted. The
+// scenario holds each part back until it is its turn, as they end differently: a cell that
+// knows of the reboot does not follow the order, and says that the guest stayed. Once the
+// host's record of the VM has the order, nobody can say that any more.
+type sendOrder string
+
+const (
+	// orderAfter: it can only come once the cell knows that the guest's boot is over.
+	orderAfter sendOrder = "not-given"
+	// orderUnheard: the host's record has it, but the host was off before it could read that.
+	orderUnheard sendOrder = "unheard"
+	// orderFollowed: the host wrote down that it is about to send the guest, and did not.
+	orderFollowed sendOrder = "followed"
+)
+
 // sourceReboots begins to move a new Machine live from the first cell to the cell to, by a
-// drain if that is the same one, and reboots its host before it sent the guest. told: it was
-// told to by then.
-func (w *world) sourceReboots(ctx context.Context, to *cell, told bool) error {
+// drain if that is the same one, and reboots its host before it sent the guest.
+func (w *world) sourceReboots(ctx context.Context, to *cell, order sendOrder) error {
 	c := w.cells[0]
-	m := w.machine(fmt.Sprintf("to-%s-%t", to.Name(), told), w.cells[:1])
+	m := w.machine(fmt.Sprintf("to-%s-%s", to.Name(), order), w.cells[:1])
 	grants, err := w.grants(ctx, c)
 	if err != nil {
 		return err
@@ -271,8 +285,8 @@ func (w *world) sourceReboots(ctx context.Context, to *cell, told bool) error {
 		target = copyName(m.Name, prepared+1)
 	}
 
-	// Either the other host keeps to itself where it receives the guest, or the old one
-	// ends just before it sends it.
+	// Nobody orders to send the guest as long as the other host keeps to itself where it
+	// receives it.
 	answers := func(ctx context.Context, lost int) error {
 		var errs []error
 		for _, h := range to.Hosts() {
@@ -282,7 +296,7 @@ func (w *world) sourceReboots(ctx context.Context, to *cell, told bool) error {
 		}
 		return errors.Join(errs...)
 	}
-	if told {
+	if order == orderFollowed {
 		err = from.CrashAt(ctx, sim.CrashBeforeCall)
 	} else {
 		w.atTheEnd(func(ctx context.Context) error { return answers(ctx, 0) })
@@ -301,7 +315,13 @@ func (w *world) sourceReboots(ctx context.Context, to *cell, told bool) error {
 	if err := w.toReceive(ctx, to, target); err != nil {
 		return err
 	}
-	if told {
+	silent := time.Now()
+	if order == orderUnheard {
+		if err := errors.Join(from.PowerOff(ctx), answers(ctx, 0)); err != nil {
+			return err
+		}
+	}
+	if order != orderAfter {
 		if err := w.await(ctx, "the host "+from.Name()+" is told where to send the guest of "+old, func() error {
 			x := &runtimev1alpha1.MachineInstance{}
 			if err := c.api.Get(ctx, w.key(old), x); err != nil {
@@ -319,7 +339,19 @@ func (w *world) sourceReboots(ctx context.Context, to *cell, told bool) error {
 		return err
 	}
 	begun := time.Now()
-	if !told {
+	if order == orderAfter {
+		if err := w.await(ctx, "the cell knows that the guest of "+old+" ended with the boot of "+from.Name(), func() error {
+			x := &runtimev1alpha1.MachineInstance{}
+			if err := c.api.Get(ctx, w.key(old), x); err != nil {
+				return client.IgnoreNotFound(err)
+			}
+			if x.DeletionTimestamp.IsZero() && x.Status.State != runtimev1alpha1.InstanceStateTerminated {
+				return errors.New(line(x))
+			}
+			return nil
+		}, look...); err != nil {
+			return err
+		}
 		if err := answers(ctx, 0); err != nil {
 			return err
 		}
@@ -330,7 +362,14 @@ func (w *world) sourceReboots(ctx context.Context, to *cell, told bool) error {
 		return fmt.Errorf("its host %s rebooted:\n%w", from.Name(), err)
 	}
 	note(ctx, "%s: the VM ran again as %s %.0f s after the reboot", m.Name, now.Name, time.Since(begun).Seconds())
-	if to != c && told { // its journal says that it was about to, and its runtime forgot the VM
+	if lost, err := w.lostSince(ctx, c, from, silent); err != nil {
+		return err
+	} else if lost {
+		// Then its VMs are cut off, which is another scenario.
+		leaveOut(ctx, "not checked: how the storage kept the old boot of %s out, as the order took so long that the cell declared the host lost before it rebooted", m.Name)
+		return w.endsMove(ctx, m, from, to, now.Name, old, target)
+	}
+	if to != c && order != orderAfter {
 		if err := w.decidedOnce(ctx, m, prepared); err != nil {
 			return err
 		}
@@ -518,6 +557,16 @@ func (b *books) isDecision(f *runtimev1alpha1.Fence) bool {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	return b.decided[f.UID]
+}
+
+// lostSince: c declared h lost at since or later, whatever became of it.
+func (w *world) lostSince(ctx context.Context, c *cell, h *sim.Host, since time.Time) (bool, error) {
+	host := &runtimev1alpha1.Host{}
+	if err := c.api.Get(ctx, client.ObjectKey{Name: h.Name()}, host); err != nil {
+		return false, err
+	}
+	lost := meta.FindStatusCondition(host.Status.Conditions, runtimev1alpha1.ConditionLost)
+	return lost != nil && !lost.LastTransitionTime.Time.Before(since.Truncate(time.Second)), nil
 }
 
 // leaves begins to move m live from the host from of the first cell to the cell to, by a
