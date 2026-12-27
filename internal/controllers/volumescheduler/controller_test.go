@@ -79,7 +79,17 @@ var _ = Describe("volume scheduler", func() {
 		}}
 		p.Spec.IdentityRef = providerRef
 		Expect(k8sClient.Create(ctx, p)).To(Succeed())
-		DeferCleanup(k8sClient.Delete, ctx, p)
+		DeferCleanup(func() {
+			// A pool stays while a Volume needs it.
+			vols := &storagev1alpha1.VolumeList{}
+			Expect(k8sClient.List(ctx, vols, client.InNamespace(ns.Name))).To(Succeed())
+			for i := range vols.Items {
+				vols.Items[i].Finalizers = nil
+				Expect(k8sClient.Update(ctx, &vols.Items[i])).To(Succeed())
+				Expect(client.IgnoreNotFound(k8sClient.Delete(ctx, &vols.Items[i]))).To(Succeed())
+			}
+			Expect(k8sClient.Delete(ctx, p)).To(Succeed())
+		})
 		report(name, available, ready)
 	}
 
