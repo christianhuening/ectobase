@@ -47,6 +47,9 @@ jobs:
           permission-contents: write
       - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
         if: steps.check.outputs.update == 'true'
+        with:
+          # The download server refuses connections at times.
+          extra_nix_config: download-attempts = 10
       - name: Set the vendor hash
         if: steps.check.outputs.update == 'true'
         env:
