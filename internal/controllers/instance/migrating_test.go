@@ -32,8 +32,7 @@ var _ = Describe("instance controller and a move", func() {
 	type attempt struct {
 		mode      computev1alpha1.MigrationMode
 		phase     computev1alpha1.MigrationPhase
-		target    int64 // held, if it is the first
-		cell      string
+		target    int64  // held, if it is the first
 		handedOff string // the endpoint handed to the source
 	}
 	const live, offline = computev1alpha1.MigrationModeLive, computev1alpha1.MigrationModeOffline
@@ -54,9 +53,6 @@ var _ = Describe("instance controller and a move", func() {
 			if a.mode == live {
 				st.WithAttemptID(attemptID)
 			}
-		}
-		if a.cell != "" {
-			st.WithTargetCell(a.cell)
 		}
 		if a.handedOff != "" {
 			st.WithHandedOff(a.handedOff)
@@ -106,7 +102,7 @@ var _ = Describe("instance controller and a move", func() {
 		runs()
 		h := holdsAPlace()
 		Expect(h.Spec.MigrationGroup).To(Equal("g1"))
-		Expect(h.Spec.PreviousCellRef).To(Equal(cell), "the source's cell, without a hint")
+		Expect(h.Spec.PreviousCellRef).To(Equal(cell), "the source's cell")
 		Expect(k8sClient.Get(ctx, f.key("web.e1003"), &runtimev1alpha1.MachineInstance{})).To(Satisfy(apierrors.IsNotFound), "it has no place yet")
 
 		f.inCell(held, other)
@@ -166,14 +162,14 @@ var _ = Describe("instance controller and a move", func() {
 		const again = held + 1 // the epoch after the first attempt's
 		migrate(m, attempt{})
 		Expect(k8sClient.Delete(ctx, class)).To(Succeed())
-		migrate(m, attempt{mode: offline, phase: computev1alpha1.MigrationPhasePreparing, target: again, cell: other.Name})
+		migrate(m, attempt{mode: offline, phase: computev1alpha1.MigrationPhasePreparing, target: again})
 		h = placeAt(again)
 		Expect(h.Spec.Class.Name).To(Equal(class.Name))
-		Expect(h.Spec.PreviousCellRef).To(Equal(other), "the hint, by name and UID")
+		Expect(h.Spec.PreviousCellRef).To(Equal(cell), "the source's cell")
 		f.inCell(again, other)
 
 		By("going on at the next range")
-		migrate(m, attempt{mode: offline, phase: computev1alpha1.MigrationPhaseSwitchingOver, target: again, cell: other.Name})
+		migrate(m, attempt{mode: offline, phase: computev1alpha1.MigrationPhaseSwitchingOver, target: again})
 		f.advance(m, again+1)
 		a := f.activeAt(again + 1)
 		Expect(a.Spec.Power).To(Equal(runtimev1alpha1.PowerOn), "it boots with the Machine's own power")

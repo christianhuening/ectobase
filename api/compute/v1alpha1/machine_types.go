@@ -174,9 +174,6 @@ type MachineMigrationStatus struct {
 	OfflineReason string `json:"offlineReason,omitempty"`
 	// +optional
 	Trigger MigrationTrigger `json:"trigger,omitempty"`
-	// TargetCell is the attempt's optional hint.
-	// +optional
-	TargetCell string `json:"targetCell,omitempty"`
 	// SourceCell and SourceHost are where the source epoch ran when the attempt
 	// started.
 	// +optional

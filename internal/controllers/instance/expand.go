@@ -51,8 +51,8 @@ type InstanceOptions struct {
 	// PowerOff overrides the Machine's power while an offline migration stops
 	// the instance.
 	PowerOff bool
-	// PreviousCell is the cell the scheduler prefers, by name and UID: a
-	// migration's hint, or the cell of the epoch before.
+	// PreviousCell is the cell the scheduler prefers, by name and UID: that of
+	// the epoch before.
 	PreviousCell *runtimev1alpha1.CellObjectReference
 	// AvoidCells are the cells the scheduler takes last (see
 	// MachineMigrationStatus.Unplaced).

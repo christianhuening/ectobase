@@ -75,14 +75,6 @@ var _ = Describe("a planned offline move", func() {
 		}
 	}
 
-	It("is rolled back at once when its cell hint names no cell", func() {
-		m := newMachine()
-		source("web.e1")
-		annotateMigrate(m, "1", map[string]string{computev1alpha1.AnnotationMigrateCell: "nowhere"})
-		expectMigration(m, computev1alpha1.ReasonRolledBack, "the target cell nowhere does not exist")
-		poweredOn(Default)
-	})
-
 	It("runs forward once released, though nothing asks for it any more", func() {
 		m := released()
 		annotateMigrate(m, "", nil)

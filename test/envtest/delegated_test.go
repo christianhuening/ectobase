@@ -192,12 +192,13 @@ var _ = Describe("a delegated Machine, on central", Ordered, func() {
 		expectFenced(central, key("far.e1"), runtimev1alpha1.FenceReasonCellLost, []string{"10.77.0.1"}, delegatedPlugin, runtimev1alpha1.VolumePoolEnforcer(delegatedPool))
 		Eventually(central.Get).WithArguments(ctx, key("far.e1.data"), &runtimev1alpha1.VolumeAttachment{}).Should(Satisfy(apierrors.IsNotFound))
 
-		By("moving it to a third cell")
-		third, _, _ := delegatedCell(ctx, ns.Name, "dcell-c-"+ns.Name, "10.77.0.3")
+		By("moving it to a third cell, the only one that its selector still allows")
+		third, _, _ := delegatedCell(ctx, ns.Name+"-third", "dcell-c-"+ns.Name, "10.77.0.3")
 		reported(a, runtimev1alpha1.InstanceStateRunning)
 		Eventually(func(g Gomega) {
 			g.Expect(central.Get(ctx, client.ObjectKeyFromObject(m), m)).To(Succeed())
-			m.Annotations = map[string]string{computev1alpha1.AnnotationMigrate: fmt.Sprint(next), computev1alpha1.AnnotationMigrateCell: third.Name}
+			m.Annotations = map[string]string{computev1alpha1.AnnotationMigrate: fmt.Sprint(next)}
+			m.Spec.CellSelector = &metav1.LabelSelector{MatchLabels: map[string]string{"golden": ns.Name + "-third"}}
 			g.Expect(central.Update(ctx, m)).To(Succeed())
 		}).Should(Succeed())
 		Eventually(func(g Gomega) {

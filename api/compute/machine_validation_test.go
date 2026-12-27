@@ -356,15 +356,6 @@ func TestValidateMachineMigrationStatus(t *testing.T) {
 			wantErr: "status.migration.liveAttempts: Invalid value",
 		},
 		{
-			name: "with its hint", epoch: 2,
-			st: with(attempt(MigrationPhasePreparing, 3), func(s *MachineMigrationStatus) { s.TargetCell = "pool-b" }),
-		},
-		{
-			name: "a target pool that is not a label", epoch: 2,
-			st:      with(attempt(MigrationPhasePreparing, 3), func(s *MachineMigrationStatus) { s.TargetCell = "Pool_B" }),
-			wantErr: "status.migration.targetCell: Invalid value",
-		},
-		{
 			name: "rolling back, waiting for the source's outcome", epoch: 2,
 			st: with(attempt(MigrationPhaseRollingBack, 3), func(s *MachineMigrationStatus) {
 				s.HandedOff, s.AttemptID = "fake://web.e3", "0b7e4f2a-1c3d-4e5f-8a9b-0c1d2e3f4a5b"
@@ -449,7 +440,7 @@ func TestValidateMachineAnnotations(t *testing.T) {
 		{
 			name: "a full migrate request",
 			annotations: map[string]string{
-				AnnotationMigrate: "2", AnnotationMigrateMode: "Live", AnnotationMigrateCell: "pool-b",
+				AnnotationMigrate: "2", AnnotationMigrateMode: "Live",
 			},
 		},
 		{name: "Offline", annotations: map[string]string{AnnotationMigrate: "1", AnnotationMigrateMode: "Offline"}},
@@ -465,10 +456,6 @@ func TestValidateMachineAnnotations(t *testing.T) {
 		{name: "migrate at int64's max", annotations: map[string]string{AnnotationMigrate: "9223372036854775807"}},
 		{name: "unknown mode", annotations: map[string]string{AnnotationMigrate: "2", AnnotationMigrateMode: "live"}, wantErr: "metadata.annotations[compute.ectobase.dev/migrate-mode]: Unsupported value"},
 		{name: "empty mode", annotations: map[string]string{AnnotationMigrateMode: ""}, wantErr: "metadata.annotations[compute.ectobase.dev/migrate-mode]: Unsupported value"},
-		{name: "pool upper case", annotations: map[string]string{AnnotationMigrateCell: "Pool-9"}, wantErr: "metadata.annotations[compute.ectobase.dev/migrate-cell]: Invalid value"},
-		{name: "empty pool", annotations: map[string]string{AnnotationMigrateCell: ""}, wantErr: "metadata.annotations[compute.ectobase.dev/migrate-cell]: Invalid value"},
-		{name: "pool not a label", annotations: map[string]string{AnnotationMigrateCell: "pool_b"}, wantErr: "metadata.annotations[compute.ectobase.dev/migrate-cell]: Invalid value"},
-		{name: "pool longer than a label", annotations: map[string]string{AnnotationMigrateCell: strings.Repeat("p", 64)}, wantErr: "metadata.annotations[compute.ectobase.dev/migrate-cell]: Invalid value"},
 		{name: "recover zero", annotations: map[string]string{AnnotationRecover: "0"}, wantErr: "metadata.annotations[compute.ectobase.dev/recover]: Invalid value"},
 		{name: "recover leading zero", annotations: map[string]string{AnnotationRecover: "03"}, wantErr: "metadata.annotations[compute.ectobase.dev/recover]: Invalid value"},
 		{name: "recover not a number", annotations: map[string]string{AnnotationRecover: "yes"}, wantErr: "metadata.annotations[compute.ectobase.dev/recover]: Invalid value"},

@@ -32,8 +32,6 @@ type MachineMigrationStatusApplyConfiguration struct {
 	// the attempt ends; the Migration condition it ended with names it.
 	OfflineReason *string                           `json:"offlineReason,omitempty"`
 	Trigger       *computev1alpha1.MigrationTrigger `json:"trigger,omitempty"`
-	// TargetCell is the attempt's optional hint.
-	TargetCell *string `json:"targetCell,omitempty"`
 	// SourceCell and SourceHost are where the source epoch ran when the attempt
 	// started.
 	SourceCell *string  `json:"sourceCell,omitempty"`
@@ -115,14 +113,6 @@ func (b *MachineMigrationStatusApplyConfiguration) WithOfflineReason(value strin
 // If called multiple times, the Trigger field is set to the value of the last call.
 func (b *MachineMigrationStatusApplyConfiguration) WithTrigger(value computev1alpha1.MigrationTrigger) *MachineMigrationStatusApplyConfiguration {
 	b.Trigger = &value
-	return b
-}
-
-// WithTargetCell sets the TargetCell field in the declarative configuration to the given value
-// and returns the receiver, so that objects can be built by chaining "With" function invocations.
-// If called multiple times, the TargetCell field is set to the value of the last call.
-func (b *MachineMigrationStatusApplyConfiguration) WithTargetCell(value string) *MachineMigrationStatusApplyConfiguration {
-	b.TargetCell = &value
 	return b
 }
 

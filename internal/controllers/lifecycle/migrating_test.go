@@ -74,7 +74,7 @@ func condition(name, t, reason string) *metav1ac.ConditionApplyConfiguration {
 }
 
 // annotateMigrate asks m to migrate away from epoch value, with the given
-// further annotations (mode, hints); an empty value removes every migrate
+// further annotations (the mode); an empty value removes every migrate
 // annotation.
 func annotateMigrate(m *computev1alpha1.Machine, value string, extra map[string]string) {
 	Eventually(func(g Gomega) {
@@ -83,8 +83,7 @@ func annotateMigrate(m *computev1alpha1.Machine, value string, extra map[string]
 		if got.Annotations == nil {
 			got.Annotations = map[string]string{}
 		}
-		for _, k := range []string{computev1alpha1.AnnotationMigrate, computev1alpha1.AnnotationMigrateMode,
-			computev1alpha1.AnnotationMigrateCell} {
+		for _, k := range []string{computev1alpha1.AnnotationMigrate, computev1alpha1.AnnotationMigrateMode} {
 			delete(got.Annotations, k)
 		}
 		if value != "" {

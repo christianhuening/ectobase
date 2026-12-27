@@ -482,10 +482,11 @@ A Machine that runs keeps its volumes, whatever the condition says.
 A Machine moves because its host is drained (`spec.drain` of the Host), or because
 somebody asks for it. Inside its cell the cell moves it by itself. Central moves it to
 another cell: if its own has no place for it, or if you ask with the annotation
-`compute.ectobase.dev/migrate`. `compute.ectobase.dev/migrate-cell` can name the cell. No
-annotation names a host: the cell picks it. To get a VM off a certain host, drain that
-host. (`compute.ectobase.dev/migrate-host` is gone: it is ignored.) Live or offline, the
-course is the same, inside a cell and between cells:
+`compute.ectobase.dev/migrate`. No annotation names a cell or a host. To send a Machine to
+a certain cell, [say so in its selector](#a-new-place-for-machines). To get a VM off a
+certain host, drain that host. (`compute.ectobase.dev/migrate-cell` and `migrate-host` are
+gone: they are ignored.) Live or offline, the course is the same, inside a cell and between
+cells:
 
 1. The next instance is made first (`<machine>.e<next epoch>`). It only holds a
    place, on a host with room: `spec.reservation` says what its network and
@@ -577,6 +578,15 @@ off, and without a time limit. If it cannot leave, nothing forces it. All of the
 Machines move at once, and each takes room twice meanwhile, so choose a selector that
 fits the room that is left. If the cells hold the recovery back because
 [many hosts are lost](#many-hosts-lost-at-once), a new value is your go-ahead.
+
+To send Machines to a certain cell, first change `spec.cellSelector` so that it allows only
+that cell. Nothing moves by that alone. Then ask for a new place as above. The selector also
+counts for a recovery later, so widen it again once the Machines are there:
+
+```sh
+kubectl -n <namespace> patch machine <name> --type merge \
+  -p '{"spec":{"cellSelector":{"matchLabels":{"<label>":"<value of that cell>"}}}}'
+```
 
 ### Machines that their own controller replaces
 

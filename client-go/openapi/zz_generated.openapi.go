@@ -1577,13 +1577,6 @@ func schema_ectobase_api_compute_v1alpha1_MachineMigrationStatus(ref common.Refe
 							Format: "",
 						},
 					},
-					"targetCell": {
-						SchemaProps: spec.SchemaProps{
-							Description: "TargetCell is the attempt's optional hint.",
-							Type:        []string{"string"},
-							Format:      "",
-						},
-					},
 					"sourceCell": {
 						SchemaProps: spec.SchemaProps{
 							Description: "SourceCell and SourceHost are where the source epoch ran when the attempt started.",

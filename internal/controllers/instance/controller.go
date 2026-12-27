@@ -443,22 +443,6 @@ func (r *Reconciler) initEpoch(ctx context.Context, m *computev1alpha1.Machine, 
 	return nil
 }
 
-// cellNamed returns the ComputeCell name (a migration's hint) by name and
-// UID, read past the cache (the first expansion records it, and keeps it:
-// a cache that has not seen the cell yet would drop the hint for good),
-// nil for no name or no such cell: a hint naming no cell prefers none (the
-// lifecycle controller rolls such an offline attempt back).
-func (r *Reconciler) cellNamed(ctx context.Context, name string) (*runtimev1alpha1.CellObjectReference, error) {
-	if name == "" {
-		return nil, nil
-	}
-	cc := &computev1alpha1.ComputeCell{}
-	if err := r.APIReader.Get(ctx, client.ObjectKey{Name: name}, cc); err != nil {
-		return nil, client.IgnoreNotFound(err)
-	}
-	return &runtimev1alpha1.CellObjectReference{Name: cc.Name, UID: cc.UID}, nil
-}
-
 // pruneEpochs deletes m's instances and grants of other epochs than epoch,
 // each guarded by its UID (migration spec §3.7.6, §3.8):
 //   - below epoch, what the lifecycle controller advanced the Machine past,

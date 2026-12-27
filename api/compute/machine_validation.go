@@ -221,9 +221,6 @@ func validateMigrationStatus(m *Machine) field.ErrorList {
 		errs = append(errs, field.Invalid(p.Child("liveAttempts"), st.LiveAttempts, "must not be negative"))
 	}
 	// The hint names a ComputeCell: a DNS-1123 label.
-	if st.TargetCell != "" {
-		errs = append(errs, validateLabelName(st.TargetCell, p.Child("targetCell"))...)
-	}
 	if st.Phase == "" {
 		if st.TargetEpoch != 0 {
 			errs = append(errs, field.Invalid(p.Child("targetEpoch"), st.TargetEpoch, "must be 0 while no migration is in progress"))

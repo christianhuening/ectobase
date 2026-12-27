@@ -154,8 +154,6 @@ type MachineMigrationStatus struct {
 	// the attempt ends; the Migration condition it ended with names it.
 	OfflineReason string
 	Trigger       MigrationTrigger
-	// TargetCell is the attempt's optional hint.
-	TargetCell string
 	// SourceCell and SourceHost are where the source epoch ran when the attempt
 	// started.
 	SourceCell string

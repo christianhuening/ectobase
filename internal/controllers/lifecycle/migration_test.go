@@ -55,10 +55,9 @@ func TestRequested(t *testing.T) {
 		t.Errorf("nothing asks: %+v", got)
 	}
 	got := Requested(migratingMachine(map[string]string{
-		computev1alpha1.AnnotationMigrate:     "2",
-		computev1alpha1.AnnotationMigrateCell: "cell-b",
+		computev1alpha1.AnnotationMigrate: "2",
 	}), nil)
-	want := Request{Trigger: computev1alpha1.MigrationTriggerManual, Mode: auto, Cell: "cell-b"}
+	want := Request{Trigger: computev1alpha1.MigrationTriggerManual, Mode: auto}
 	if got == nil || *got != want {
 		t.Errorf("the annotation at the epoch: %+v, want %+v", got, want)
 	}
@@ -110,11 +109,6 @@ func TestRequestedBlocksInvalidAnnotations(t *testing.T) {
 		{name: "no number", annotations: map[string]string{computev1alpha1.AnnotationMigrate: "two"}, want: computev1alpha1.AnnotationMigrate},
 		{name: "empty", annotations: map[string]string{computev1alpha1.AnnotationMigrate: ""}, want: computev1alpha1.AnnotationMigrate},
 		{
-			name:        "a cell hint that is no label",
-			annotations: map[string]string{computev1alpha1.AnnotationMigrate: "2", computev1alpha1.AnnotationMigrateCell: "Cell_B"},
-			want:        computev1alpha1.AnnotationMigrateCell,
-		},
-		{
 			name:        "an unknown mode",
 			annotations: map[string]string{computev1alpha1.AnnotationMigrate: "2", computev1alpha1.AnnotationMigrateMode: "Fast"},
 			want:        computev1alpha1.AnnotationMigrateMode,
@@ -136,11 +130,11 @@ func TestRequestedBlocksInvalidAnnotations(t *testing.T) {
 			}
 		})
 	}
-	if got := Requested(migratingMachine(map[string]string{computev1alpha1.AnnotationMigrate: "1", computev1alpha1.AnnotationMigrateCell: "Cell_B"}), nil); got != nil {
-		t.Errorf("an annotation naming an earlier epoch means nothing, its hints included: %+v", got)
+	if got := Requested(migratingMachine(map[string]string{computev1alpha1.AnnotationMigrate: "1", computev1alpha1.AnnotationMigrateMode: "Fast"}), nil); got != nil {
+		t.Errorf("an annotation naming an earlier epoch means nothing, its mode included: %+v", got)
 	}
-	if got := Requested(migratingMachine(map[string]string{computev1alpha1.AnnotationMigrateCell: "Cell_B"}), draining); got == nil || got.Trigger != computev1alpha1.MigrationTriggerDrain || got.Blocked != "" {
-		t.Errorf("a drain takes no hints, so a stray one blocks nothing: %+v", got)
+	if got := Requested(migratingMachine(map[string]string{computev1alpha1.AnnotationMigrateMode: "Fast"}), draining); got == nil || got.Trigger != computev1alpha1.MigrationTriggerDrain || got.Blocked != "" {
+		t.Errorf("a drain takes no mode, so a stray one blocks nothing: %+v", got)
 	}
 }
 
@@ -345,12 +339,12 @@ func TestStartAndEnd(t *testing.T) {
 	now := metav1.NewTime(time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC))
 	m := migratingMachine(nil)
 	m.Status.Migration = &computev1alpha1.MachineMigrationStatus{LastAttemptEpoch: 4, SourceEpoch: 2, LiveAttempts: 1, TargetTimedOut: true}
-	req := Request{Trigger: computev1alpha1.MigrationTriggerManual, Mode: auto, Cell: "cell-b"}
+	req := Request{Trigger: computev1alpha1.MigrationTriggerManual, Mode: auto}
 
 	st := Start(m, req, live, "", "cell-a", "host-1", now)
 	want := computev1alpha1.MachineMigrationStatus{
 		TargetEpoch: 5, LastAttemptEpoch: 6 + runtimev1alpha1.DelegatedEpochs, Phase: computev1alpha1.MigrationPhasePreparing, Mode: live,
-		Trigger: computev1alpha1.MigrationTriggerManual, TargetCell: "cell-b", SourceCell: "cell-a", SourceHost: "host-1",
+		Trigger: computev1alpha1.MigrationTriggerManual, SourceCell: "cell-a", SourceHost: "host-1",
 		StartTime: &now, SourceEpoch: 2, LiveAttempts: 1, TargetTimedOut: true,
 	}
 	// A live attempt mints its id ([af] §4.22.1): a fresh one each time.
@@ -633,7 +627,6 @@ func TestOfflineRollbackCause(t *testing.T) {
 		{name: "no answer about a place", a: attempt(preparing, 5*time.Minute, nil), want: "no compatible target became Ready within 5m0s"},
 		{name: "recovered", a: attempt(stopping, 0, func(a *Attempt) { a.SourceRecovery = EndingCellLost }), want: "being recovered (CellLost)"},
 		{name: "taken back", a: attempt(stopping, 0, func(a *Attempt) { a.Requested = false }), want: "cancelled"},
-		{name: "a hint that names nothing", a: attempt(preparing, 0, func(a *Attempt) { a.MissingCell = "cell-x" }), want: "the target cell cell-x does not exist"},
 		{name: "the place lost while the guest stops", a: attempt(stopping, 0, func(a *Attempt) { a.TargetLost = "the target's host host-2 is lost" }), want: "host-2 is lost"},
 	} {
 		got, ok := RollbackCause(tt.a)

@@ -28,29 +28,26 @@ type Request struct {
 	// Mode is the mode asked for: Live, Offline or Auto, or an unknown value,
 	// which ChooseMode blocks.
 	Mode computev1alpha1.MigrationMode
-	// Cell is a manual request's optional hint.
-	Cell string
 	// Blocked, when set, says why the request cannot start: a manual
 	// request whose annotations the apiserver would reject. The Machine is
-	// Blocked with it; Mode and Cell are then unset.
+	// Blocked with it; Mode is then unset.
 	Blocked string
 }
 
 // Requested returns what asks m, at epoch N whose instance is inst (nil if
 // none), to migrate, or nil (migration spec §2):
 //  1. the annotation compute.ectobase.dev/migrate naming N: Manual, in the
-//     mode compute.ectobase.dev/migrate-mode names (Auto without it), with
-//     the migrate-cell hint
+//     mode compute.ectobase.dev/migrate-mode names (Auto without it)
 //  2. the annotation compute.ectobase.dev/reschedule, as it was recorded for what
-//     runs now (RescheduleAsked): Manual, Auto, without hints
+//     runs now (RescheduleAsked): Manual, Auto
 //  3. inst's MigrationRequested, which its cell sets while its host drains:
-//     Drain, Auto, without hints
+//     Drain, Auto
 //
 // The apiserver rejects malformed migrate annotations; one met anyway is
 // never ignored. A migrate annotation that names no epoch, or one naming N
-// with an invalid mode or hint, is a Manual request Blocked with the reason,
+// with an invalid mode, is a Manual request Blocked with the reason,
 // which keeps a drain from starting under it too. An annotation naming
-// another epoch means nothing, its hints included.
+// another epoch means nothing, its mode included.
 func Requested(m *computev1alpha1.Machine, inst *runtimev1alpha1.MachineInstance) *Request {
 	if v, ok := m.Annotations[computev1alpha1.AnnotationMigrate]; ok {
 		if err := computev1alpha1.InvalidAnnotations(map[string]string{computev1alpha1.AnnotationMigrate: v}); err != nil {
@@ -68,7 +65,6 @@ func Requested(m *computev1alpha1.Machine, inst *runtimev1alpha1.MachineInstance
 		return &Request{
 			Trigger: computev1alpha1.MigrationTriggerManual,
 			Mode:    mode,
-			Cell:    m.Annotations[computev1alpha1.AnnotationMigrateCell],
 		}
 	}
 	if RescheduleAsked(m, inst) {
@@ -89,8 +85,7 @@ func blockedRequest(err error) *Request {
 // recover's included: they do not ask for a migration.
 func migrateAnnotations(m *computev1alpha1.Machine) map[string]string {
 	out := map[string]string{}
-	for _, key := range []string{computev1alpha1.AnnotationMigrate, computev1alpha1.AnnotationMigrateMode,
-		computev1alpha1.AnnotationMigrateCell} {
+	for _, key := range []string{computev1alpha1.AnnotationMigrate, computev1alpha1.AnnotationMigrateMode} {
 		if v, ok := m.Annotations[key]; ok {
 			out[key] = v
 		}
@@ -307,7 +302,6 @@ func Start(m *computev1alpha1.Machine, req Request, mode computev1alpha1.Migrati
 		Mode:             mode,
 		OfflineReason:    offlineReason,
 		Trigger:          req.Trigger,
-		TargetCell:       req.Cell,
 		SourceCell:       sourceCell,
 		SourceHost:       sourceHost,
 		StartTime:        &now,
@@ -364,8 +358,6 @@ type Attempt struct {
 	Requested bool
 	// SourceRecovery is the source epoch's recovery trigger, "" if none.
 	SourceRecovery Ending
-	// MissingCell is the cell hint that names no cell, "" without one.
-	MissingCell string
 	// TargetLost says why the target is lost (see TargetLost), "" if it is not.
 	TargetLost string
 	// TargetAway says that the cell which holds a place for an offline attempt cannot
@@ -489,8 +481,6 @@ func RollbackCause(a Attempt) (Cause, bool) {
 		return Cause{Message: a.TargetRefused}, true
 	case !a.Requested:
 		return Cause{Message: "cancelled: nothing asks for the migration any more"}, true
-	case a.MissingCell != "":
-		return Cause{Message: fmt.Sprintf("the target cell %s does not exist", a.MissingCell)}, true
 	case a.sourceReports(runtimev1alpha1.InstanceMigrationFailed) && NeverHandedOver(a.Source):
 		return Cause{Message: "Migrate failed: " + a.Source.Message, MigrateFailed: true}, true
 	case a.sourceReports(runtimev1alpha1.InstanceMigrationCancelled) && NeverHandedOver(a.Source):

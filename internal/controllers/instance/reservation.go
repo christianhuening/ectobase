@@ -62,8 +62,8 @@ func (r *Reconciler) reservation(ctx context.Context, m *computev1alpha1.Machine
 // anywhere is known before anything is done to the guest. The place never becomes a run:
 // the first one of the next assignment takes it over (see placeHeld).
 //
-// What its first expansion decided stays: what it asks for, the cell to prefer, which is
-// the one that the move names, the cells to take last, and for a live move the migration
+// What its first expansion decided stays: what it asks for, the cell to prefer, the
+// cells to take last, and for a live move the migration
 // group of the source's host. Nothing is expanded until that is known: its reflection
 // enqueues the Machine.
 func (r *Reconciler) expandPlace(ctx context.Context, m *computev1alpha1.Machine, target int64, a *runtimev1alpha1.MachineInstance) (*ctrl.Result, error) {
@@ -94,10 +94,7 @@ func (r *Reconciler) expandPlace(ctx context.Context, m *computev1alpha1.Machine
 		if st.Unplaced != nil {
 			opts.AvoidCells = st.Unplaced.AvoidCells
 		}
-		if opts.PreviousCell, err = r.cellNamed(ctx, st.TargetCell); err != nil {
-			return nil, err
-		}
-		if opts.PreviousCell == nil && st.Trigger != computev1alpha1.MigrationTriggerDrain {
+		if st.Trigger != computev1alpha1.MigrationTriggerDrain {
 			// In a drain the cell has no place for it, and the scheduler does not ask it for one.
 			opts.PreviousCell = a.Spec.CellRef
 		}

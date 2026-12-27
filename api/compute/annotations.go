@@ -7,7 +7,6 @@ import (
 	"regexp"
 	"strconv"
 
-	"k8s.io/apimachinery/pkg/util/validation"
 	"k8s.io/apimachinery/pkg/util/validation/field"
 )
 
@@ -15,7 +14,6 @@ import (
 // v1alpha1 package re-exports them; their meaning is documented there.
 const (
 	AnnotationMigrate     = "compute.ectobase.dev/migrate"
-	AnnotationMigrateCell = "compute.ectobase.dev/migrate-cell"
 	AnnotationMigrateMode = "compute.ectobase.dev/migrate-mode"
 	AnnotationRecover     = "compute.ectobase.dev/recover"
 	AnnotationReschedule  = "compute.ectobase.dev/reschedule"
@@ -33,9 +31,8 @@ var epochValue = regexp.MustCompile(`^[1-9][0-9]*$`)
 
 // ValidateMachineAnnotations checks the annotations a Machine asks the lifecycle
 // controller with: migrate and recover name an epoch (a positive integer without
-// leading zeros), migrate-mode is Live, Offline or Auto, reschedule is not empty
-// and not too long, and the migrate-cell hint is a DNS-1123 label, as a ComputeCell's
-// name is. Other annotations are not looked at.
+// leading zeros), migrate-mode is Live, Offline or Auto, and reschedule is not empty
+// and not too long. Other annotations are not looked at.
 func ValidateMachineAnnotations(annotations map[string]string, p *field.Path) field.ErrorList {
 	var errs field.ErrorList
 	for _, key := range []string{AnnotationMigrate, AnnotationRecover} {
@@ -59,9 +56,6 @@ func ValidateMachineAnnotations(annotations map[string]string, p *field.Path) fi
 			errs = append(errs, field.NotSupported(p.Key(AnnotationMigrateMode), v, modes))
 		}
 	}
-	if v, ok := annotations[AnnotationMigrateCell]; ok {
-		errs = append(errs, validateLabelName(v, p.Key(AnnotationMigrateCell))...)
-	}
 	return errs
 }
 
@@ -73,13 +67,4 @@ func validateEpochValue(v string, p *field.Path) field.ErrorList {
 		return field.ErrorList{field.Invalid(p, v, "must be an epoch: a positive 64-bit integer")}
 	}
 	return nil
-}
-
-// validateLabelName checks a ComputeCell name: a DNS-1123 label.
-func validateLabelName(name string, p *field.Path) field.ErrorList {
-	var errs field.ErrorList
-	for _, msg := range validation.IsDNS1123Label(name) {
-		errs = append(errs, field.Invalid(p, name, msg))
-	}
-	return errs
 }

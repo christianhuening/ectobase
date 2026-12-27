@@ -144,16 +144,11 @@ func (r *Reconciler) attempt(ctx context.Context, m *computev1alpha1.Machine, so
 		}
 		away = TargetAway(c)
 	}
-	missing, err := r.missingCell(ctx, st.TargetCell)
-	if err != nil {
-		return Attempt{}, nil, err
-	}
 	a := Attempt{
 		Phase:            st.Phase,
 		Mode:             st.Mode,
 		Requested:        StillRequested(m, source, st.Trigger),
 		SourceRecovery:   trigger,
-		MissingCell:      missing,
 		TargetLost:       lost,
 		TargetAway:       away,
 		TargetUnplaced:   TargetUnplaced(target),
@@ -445,21 +440,6 @@ func (r *Reconciler) targetLost(ctx context.Context, target *runtimev1alpha1.Mac
 		return "", err
 	}
 	return TargetLost(target, c), nil
-}
-
-// missingCell returns name when it names no ComputeCell, as the apiserver
-// shows it, and "" otherwise.
-func (r *Reconciler) missingCell(ctx context.Context, name string) (string, error) {
-	if name == "" {
-		return "", nil
-	}
-	if err := r.APIReader.Get(ctx, client.ObjectKey{Name: name}, &computev1alpha1.ComputeCell{}); err != nil {
-		if apierrors.IsNotFound(err) {
-			return name, nil
-		}
-		return "", err
-	}
-	return "", nil
 }
 
 // handOff hands the target's endpoint to the source (migration spec §3.5),
