@@ -761,17 +761,8 @@ func (r *instanceReconciler) updatePower(ctx context.Context, inst *runtimev1alp
 }
 
 // existingMachine reads the host's machine of ref, nil when it has none.
-// The read is an observation, as the heartbeat's probe is: one that times
-// out counts toward the runtime's stall, one that returns does not clear
-// it, so a hanging CreateMachine after it is still noticed (see
-// endpoints.stalled).
 func (r *instanceReconciler) existingMachine(ctx context.Context, ref *machinev1alpha1.MachineRef) (*machinev1alpha1.Machine, error) {
-	callCtx, cancel := context.WithTimeout(ctx, r.callTimeout)
-	defer cancel()
-	got, err := r.machines.GetMachine(callCtx, &machinev1alpha1.GetMachineRequest{Id: ref.GetId()})
-	if errors.Is(callCtx.Err(), context.DeadlineExceeded) && ctx.Err() == nil {
-		r.eps.called(endpointMachineRuntime, true)
-	}
+	got, err := eriCall(ctx, r, endpointMachineRuntime, r.machines.GetMachine, &machinev1alpha1.GetMachineRequest{Id: ref.GetId()})
 	switch {
 	case status.Code(err) == codes.NotFound:
 		return nil, nil
@@ -1013,12 +1004,12 @@ func (r *instanceReconciler) migratedAway(ctx context.Context, inst *runtimev1al
 }
 
 // sayTransient returns err, a transient error of a pass for inst, having shown
-// it on inst if its host answered UNAVAILABLE and its guest does not run: the
-// answer may say what the start waits for, as requests from before that the
+// it on inst if its host answered UNAVAILABLE, or not in time, and its guest does not
+// run: this may say what the start waits for, as requests from before that the
 // storage has not answered, and nothing else shows it. A guest that runs is left
 // Ready: a plugin or a runtime that restarts does it no harm.
 func (r *instanceReconciler) sayTransient(ctx context.Context, inst *runtimev1alpha1.MachineInstance, err error) error {
-	if s := inst.Status.State; status.Code(err) != codes.Unavailable || s == runtimev1alpha1.InstanceStateRunning || s == runtimev1alpha1.InstanceStatePaused {
+	if s, code := inst.Status.State, status.Code(err); code != codes.Unavailable && code != codes.DeadlineExceeded || s == runtimev1alpha1.InstanceStateRunning || s == runtimev1alpha1.InstanceStatePaused {
 		return err
 	}
 	return errors.Join(err, r.setStatus(ctx, inst, inst.Status.State, metav1.Condition{
@@ -1784,21 +1775,16 @@ func isGone(err error) bool {
 // eriCall makes one ERI call of the instance reconciler, bounded by its
 // callTimeout, so a wedged endpoint cannot hold a reconcile (and with one
 // worker, every instance of the host) forever. A call that timed out is
-// DeadlineExceeded, which is Transient. Each call's end is recorded on the
-// endpoints, whose heartbeat reports the host not Ready once calls keep
-// timing out (see endpoints.stalled).
+// DeadlineExceeded, which is Transient. It is about one VM, so it says nothing of
+// the endpoint; an answer shows that the MachineRuntime works (see
+// endpoints.stalled).
 func eriCall[Req, Resp any](ctx context.Context, r *instanceReconciler, endpoint string, call func(context.Context, Req, ...grpc.CallOption) (Resp, error), req Req) (Resp, error) {
 	ctx, cancel := context.WithTimeout(ctx, r.callTimeout)
 	defer cancel()
 	resp, err := call(ctx, req)
-	switch {
-	case errors.Is(ctx.Err(), context.DeadlineExceeded):
-		r.eps.called(endpoint, true)
-	case ctx.Err() == nil:
-		r.eps.called(endpoint, false)
+	if endpoint == endpointMachineRuntime && ctx.Err() == nil {
+		r.eps.answered()
 	}
-	// A call cancelled with the reconcile's own context says nothing about
-	// the endpoint.
 	return resp, err
 }
 

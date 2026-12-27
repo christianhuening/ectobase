@@ -13,16 +13,20 @@ import (
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/status"
+	coordinationv1 "k8s.io/api/coordination/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
+	coordinationv1ac "k8s.io/client-go/applyconfigurations/coordination/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	crfake "sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
 	runtimev1alpha1 "github.com/ectobase/ectobase/api/runtime/v1alpha1"
+	runtimeac "github.com/ectobase/ectobase/client-go/applyconfigurations/runtime/v1alpha1"
 	"github.com/ectobase/ectobase/eri/fake"
 	corev1alpha1 "github.com/ectobase/ectobase/eri/gen/ectobase/eri/core/v1alpha1"
 	identityv1alpha1 "github.com/ectobase/ectobase/eri/gen/ectobase/eri/identity/v1alpha1"
+	machinev1alpha1 "github.com/ectobase/ectobase/eri/gen/ectobase/eri/machine/v1alpha1"
 )
 
 func TestLeaseSeconds(t *testing.T) {
@@ -64,11 +68,11 @@ func TestNetworkPluginsProbesEachSocketOnItsOwn(t *testing.T) {
 	healthy.Provider = "healthy.test"
 	wedged1, wedged2 := fake.NewNetworkPlugin(), fake.NewNetworkPlugin()
 	wedged1.Provider, wedged2.Provider = "wedged1.test", "wedged2.test"
-	// Each socket's budget is lease/4. Two wedged sockets probed one after
-	// the other would take twice that, lease/2; probed at once, about one
-	// budget. The bound leaves a budget's slack for a loaded -race run.
-	const lease = 2 * time.Second
-	h := &heartbeat{opts: Options{LeaseDuration: lease, CallTimeout: lease}, journal: OpenJournal(""), eps: &endpoints{}, sockets: newPluginSockets("", []PluginEndpoint{
+	// Two wedged sockets probed one after the other would take twice the
+	// budget; probed at once, about one. The bound leaves a budget's slack
+	// for a loaded -race run.
+	const budget = 500 * time.Millisecond
+	h := &heartbeat{opts: Options{ProbeTimeout: budget}, journal: OpenJournal(""), eps: &endpoints{}, sockets: newPluginSockets("", []PluginEndpoint{
 		{Endpoint: "wedged1", Conn: wedgedInfo{fake.Serve(t, wedged1.Register)}},
 		{Endpoint: "healthy", Conn: fake.Serve(t, healthy.Register)},
 		{Endpoint: "wedged2", Conn: wedgedInfo{fake.Serve(t, wedged2.Register)}},
@@ -78,8 +82,8 @@ func TestNetworkPluginsProbesEachSocketOnItsOwn(t *testing.T) {
 	start := time.Now()
 	found := h.checkPlugins(t.Context(), caps, nil)
 	plugins, ready := found.network, found.networkReady
-	if took := time.Since(start); took >= lease/2 {
-		t.Errorf("the beat's probes took %v, as long as two wedged sockets probed one after the other (%v): they are not probed at once", took, lease/2)
+	if took := time.Since(start); took >= 2*budget {
+		t.Errorf("the beat's probes took %v, as long as two wedged sockets probed one after the other (%v): they are not probed at once", took, 2*budget)
 	}
 	if len(plugins) != 1 || plugins[0].Name != "healthy.test" {
 		t.Errorf("plugins %+v, want healthy.test alone", plugins)
@@ -140,7 +144,7 @@ func TestAFailedBeatKeepsTheHostsPlugins(t *testing.T) {
 			c := crfake.NewClientBuilder().WithScheme(scheme).WithInterceptorFuncs(tt.funcs).Build()
 			h := &heartbeat{
 				client: c, reader: c,
-				opts: Options{HostName: testHost, LeaseDuration: 400 * time.Millisecond, MachineRuntime: runtimeConn,
+				opts: Options{HostName: testHost, LeaseDuration: 400 * time.Millisecond, ProbeTimeout: 100 * time.Millisecond, RuntimeStallThreshold: 1, MachineRuntime: runtimeConn,
 					StorageAddresses: []string{"10.0.0.1"}},
 				eps:     eps,
 				runtime: runtimeSocket(runtimeConn),
@@ -162,5 +166,71 @@ func TestAFailedBeatKeepsTheHostsPlugins(t *testing.T) {
 				t.Errorf("device kinds %v after a failed beat, want TAP kept", kinds)
 			}
 		})
+	}
+}
+
+// TestAStallNeedsTheThresholdOfLists: a runtime that passes its probe and does not list
+// its machines makes the host not Ready, and ends its Lease's renewals, only once the
+// threshold of lists in a row timed out. The first list that is answered ends that, also
+// on a host without a VM.
+func TestAStallNeedsTheThresholdOfLists(t *testing.T) {
+	scheme := runtime.NewScheme()
+	if err := errors.Join(runtimev1alpha1.AddToScheme(scheme), coordinationv1.AddToScheme(scheme)); err != nil {
+		t.Fatal(err)
+	}
+	conn := &hangingConn{ClientConnInterface: fake.Serve(t, fake.NewMachineRuntime().Register), only: machinev1alpha1.MachineRuntime_ListMachines_FullMethodName}
+	leases, ready := 0, metav1.ConditionUnknown
+	c := crfake.NewClientBuilder().WithScheme(scheme).WithInterceptorFuncs(interceptor.Funcs{
+		Apply: func(_ context.Context, _ client.WithWatch, obj runtime.ApplyConfiguration, _ ...client.ApplyOption) error {
+			switch o := obj.(type) {
+			case *runtimeac.HostApplyConfiguration:
+				o.WithUID("uid-h").WithResourceVersion("1").WithStatus(runtimeac.HostStatus().WithHostGeneration(runtimeac.HostGeneration().WithName("g1").WithBootID("boot-1")))
+			case *coordinationv1ac.LeaseApplyConfiguration:
+				leases++
+			}
+			return nil
+		},
+		SubResourceApply: func(_ context.Context, _ client.Client, _ string, obj runtime.ApplyConfiguration, _ ...client.SubResourceApplyOption) error {
+			if h, ok := obj.(*runtimeac.HostApplyConfiguration); ok {
+				for _, c := range h.Status.Conditions {
+					if *c.Type == runtimev1alpha1.ConditionReady {
+						ready = *c.Status
+					}
+				}
+			}
+			return nil
+		},
+	}).Build()
+	journal := OpenJournal("")
+	h := &heartbeat{client: c, reader: c, eps: &endpoints{}, runtime: runtimeSocket(conn), sockets: newPluginSockets("", nil), session: "s1", hostUID: "uid-h",
+		opts: Options{HostName: testHost, BootID: "boot-1", LeaseDuration: time.Minute, ProbeTimeout: time.Minute, CallTimeout: 50 * time.Millisecond, RuntimeStallThreshold: 2,
+			MachineRuntime: conn, StorageAddresses: []string{"10.0.0.1"}},
+		eri: NewSession(journal), journal: journal, machines: machinev1alpha1.NewMachineRuntimeClient(conn)}
+	for i, step := range []struct {
+		hangs, answered bool // answered: a call about a VM, after the beat
+		ready           bool
+	}{
+		{ready: true},
+		{hangs: true, answered: true, ready: true},
+		{hangs: true, ready: true}, // the first in a row
+		{hangs: true, ready: true}, // the second: the next beat knows
+		{hangs: true},
+		{}, // lists again: the next beat knows
+		{ready: true},
+	} {
+		conn.hang.Store(step.hangs)
+		leases = 0
+		if err := h.beat(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		if (ready == metav1.ConditionTrue) != step.ready || (leases > 0) != step.ready {
+			t.Errorf("beat %d: Ready is %s, and the Lease was renewed %d times; want ready: %t", i, ready, leases, step.ready)
+		}
+		if !h.eps.Ready() {
+			t.Errorf("beat %d: the instance reconciler does not go on, though the runtime passed its probe", i)
+		}
+		if step.answered {
+			h.eps.answered()
+		}
 	}
 }

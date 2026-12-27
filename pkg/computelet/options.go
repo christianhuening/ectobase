@@ -22,7 +22,7 @@ const (
 	// DefaultResyncInterval is how often a bound instance's machine is observed.
 	DefaultResyncInterval = 10 * time.Second
 	// DefaultLeaseDuration is how long a Host stays live without a renewal.
-	// The computelet renews every quarter of it.
+	// The computelet renews it every ProbePeriod.
 	DefaultLeaseDuration = 40 * time.Second
 	// DefaultCallTimeout is how long one ERI call of the instance reconciler may take.
 	DefaultCallTimeout = 30 * time.Second
@@ -32,6 +32,9 @@ const (
 	// DefaultMigrationPollInterval is how often a source's machine is
 	// observed while its live migration runs.
 	DefaultMigrationPollInterval = 500 * time.Millisecond
+	// DefaultRuntimeStallThreshold is how many ListMachines calls must time out in a
+	// row before the host is not Ready.
+	DefaultRuntimeStallThreshold = 3
 )
 
 // Options configure one computelet, the agent of one host.
@@ -76,9 +79,22 @@ type Options struct {
 	MigrationPollInterval time.Duration
 	// LeaseDuration is the Host's Lease duration. Default DefaultLeaseDuration.
 	LeaseDuration time.Duration
-	// CallTimeout bounds every ERI call the instance reconciler makes, so a
-	// wedged endpoint cannot hold a reconcile forever. Default
-	// DefaultCallTimeout.
+	// ProbePeriod is how often the computelet probes the MachineRuntime and the
+	// plugins, and renews the Lease if the MachineRuntime passes. Default a
+	// quarter of LeaseDuration.
+	ProbePeriod time.Duration
+	// ProbeTimeout is how long an endpoint may take to pass its probe. The
+	// MachineRuntime is probed first, then every plugin at once, so the Lease is
+	// renewed at the latest ProbePeriod and twice ProbeTimeout after the last
+	// time: together they must be shorter than LeaseDuration. Default ProbePeriod.
+	ProbeTimeout time.Duration
+	// RuntimeStallThreshold is how many ListMachines calls must time out in a row
+	// before the host is not Ready although the MachineRuntime passes its probe
+	// (see endpoints.stalled). Default DefaultRuntimeStallThreshold.
+	RuntimeStallThreshold int
+	// CallTimeout bounds every ERI call the instance reconciler makes, and
+	// ListMachines, so a wedged endpoint cannot hold a reconcile forever.
+	// Default DefaultCallTimeout.
 	CallTimeout time.Duration
 	// TerminatedGrace is how long a machine must stay TERMINATED while it
 	// should run (see Terminated) before the computelet asks central to recover
@@ -179,6 +195,21 @@ func (o *Options) complete() error {
 	}
 	if o.LeaseDuration < time.Second {
 		return errors.New("computelet options: LeaseDuration must be at least a second")
+	}
+	if o.ProbePeriod < 0 || o.ProbeTimeout < 0 || o.RuntimeStallThreshold < 0 {
+		return errors.New("computelet options: ProbePeriod, ProbeTimeout and RuntimeStallThreshold must not be negative")
+	}
+	if o.ProbePeriod == 0 {
+		o.ProbePeriod = o.LeaseDuration / 4
+	}
+	if o.ProbeTimeout == 0 {
+		o.ProbeTimeout = o.ProbePeriod
+	}
+	if o.ProbePeriod+2*o.ProbeTimeout >= o.LeaseDuration {
+		return fmt.Errorf("computelet options: ProbePeriod (%s) and twice ProbeTimeout (%s) must together be shorter than LeaseDuration (%s): the Lease could run out between two renewals", o.ProbePeriod, o.ProbeTimeout, o.LeaseDuration)
+	}
+	if o.RuntimeStallThreshold == 0 {
+		o.RuntimeStallThreshold = DefaultRuntimeStallThreshold
 	}
 	if o.CallTimeout < 0 {
 		return errors.New("computelet options: CallTimeout must not be negative")

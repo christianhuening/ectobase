@@ -103,9 +103,7 @@ func (h *heartbeat) report(ctx context.Context) error {
 	}
 	// Before the list is asked for: it says nothing of a call given up later.
 	given := j.Unresolved()
-	callCtx, cancel := context.WithTimeout(ctx, h.opts.CallTimeout)
-	resp, err := h.machines.ListMachines(callCtx, &machinev1alpha1.ListMachinesRequest{})
-	cancel()
+	resp, err := h.listMachines(ctx)
 	switch {
 	case j.Err() != nil:
 		r.incompleteReason = JournalReason(j.Err())

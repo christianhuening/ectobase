@@ -43,7 +43,7 @@ func newRuntimeHost(t *testing.T, dir string, j *Journal) *runtimeHost {
 	}
 	sock := runtimeSocket(conn)
 	t.Cleanup(sock.retire)
-	return &runtimeHost{hb: &heartbeat{opts: Options{LeaseDuration: 8 * time.Second}, runtime: sock, journal: j},
+	return &runtimeHost{hb: &heartbeat{opts: Options{ProbeTimeout: 2 * time.Second}, runtime: sock, journal: j},
 		machines: machinev1alpha1.NewMachineRuntimeClient(NewSession(j).runtimeConn(sock))}
 }
 

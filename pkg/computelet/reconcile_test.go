@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"path"
 	"slices"
 	"strings"
 	"sync"
@@ -546,58 +547,69 @@ func TestReleaseDetachesAHeldGrantCopyTheInstanceNoLongerNames(t *testing.T) {
 
 // hangingConn is a client connection whose calls, while hang is set, never
 // reach the host: they block until their context is done, as a wedged
-// endpoint's would.
+// endpoint's would. With only set, it is the calls of that method.
 type hangingConn struct {
 	grpc.ClientConnInterface
 	hang atomic.Bool
+	only string
 }
 
 func (c *hangingConn) Invoke(ctx context.Context, method string, args, reply any, opts ...grpc.CallOption) error {
-	if c.hang.Load() {
+	if c.hang.Load() && (c.only == "" || c.only == method) {
 		<-ctx.Done()
 		return status.FromContextError(ctx.Err()).Err()
 	}
 	return c.ClientConnInterface.Invoke(ctx, method, args, reply, opts...)
 }
 
+// TestEveryERICallHasADeadline: a call of the instance reconciler that hangs is given up.
+// However often that happens, the MachineRuntime does not count as stalled: the call is
+// about one VM. An answered one ends a stall, whichever call it is.
 func TestEveryERICallHasADeadline(t *testing.T) {
-	h := newHarness(t, boundInstance(), boundGrant())
-	conn := &hangingConn{ClientConnInterface: fake.Serve(t, h.network.Register)}
-	conn.hang.Store(true)
-	h.r.servePlugins(map[string]pluginConn{"evpn": tapPlugin("evpn", conn)})
-	h.r.callTimeout = 100 * time.Millisecond
+	for _, method := range []string{attachMethod,
+		machinev1alpha1.MachineRuntime_GetMachine_FullMethodName, machinev1alpha1.MachineRuntime_CreateMachine_FullMethodName} {
+		t.Run(path.Base(method), func(t *testing.T) {
+			h := newHarness(t, boundInstance(), boundGrant())
+			network := &hangingConn{ClientConnInterface: fake.Serve(t, h.network.Register), only: method}
+			machines := &hangingConn{ClientConnInterface: h.machineConn, only: method}
+			network.hang.Store(true)
+			machines.hang.Store(true)
+			h.r.servePlugins(map[string]pluginConn{"evpn": tapPlugin("evpn", network)})
+			h.r.machines = machinev1alpha1.NewMachineRuntimeClient(machines)
+			h.r.callTimeout = 100 * time.Millisecond
 
-	for i := range stalledAfter {
-		if err := h.r.eps.stalled("evpn", time.Now(), time.Hour); err != nil {
-			t.Fatalf("after %d timed-out calls the endpoints are stalled already: %v", i, err)
-		}
-		done := make(chan error, 1)
-		go func() {
-			_, err := h.reconcile(t)
-			done <- err
-		}()
-		select {
-		case err := <-done:
-			if status.Code(err) != codes.DeadlineExceeded {
-				t.Fatalf("reconcile: %v, want DeadlineExceeded", err)
+			for range DefaultRuntimeStallThreshold + 1 {
+				done := make(chan error, 1)
+				go func() {
+					_, err := h.reconcile(t)
+					done <- err
+				}()
+				select {
+				case err := <-done:
+					if status.Code(err) != codes.DeadlineExceeded {
+						t.Fatalf("reconcile: %v, want DeadlineExceeded", err)
+					}
+				case <-time.After(5 * time.Second):
+					t.Fatal("the hanging call held the reconcile for more than 5s")
+				}
 			}
-		case <-time.After(5 * time.Second):
-			t.Fatalf("a hanging Attach held the reconcile for more than 5s")
-		}
-	}
-	if err := h.r.eps.stalled("evpn", time.Now(), time.Hour); err == nil {
-		t.Fatalf("after %d timed-out calls in a row the endpoints are not stalled", stalledAfter)
-	}
-	if err := h.r.eps.stalled("evpn", time.Now().Add(2*time.Hour), time.Hour); err != nil {
-		t.Errorf("a stall outlived its ttl without another timeout: %v", err)
-	}
+			if err := h.r.eps.stalled(1); err != nil {
+				t.Fatalf("calls about one VM count: %v", err)
+			}
 
-	conn.hang.Store(false)
-	if _, err := h.reconcile(t); err != nil {
-		t.Fatalf("reconcile: %v", err)
-	}
-	if err := h.r.eps.stalled("evpn", time.Now(), time.Hour); err != nil {
-		t.Errorf("a call that returned did not clear the stall: %v", err)
+			network.hang.Store(false)
+			machines.hang.Store(false)
+			h.r.eps.listTimedOut()
+			if err := h.r.eps.stalled(1); err == nil {
+				t.Fatal("a list that timed out does not count")
+			}
+			if _, err := h.reconcile(t); err != nil {
+				t.Fatalf("reconcile: %v", err)
+			}
+			if err := h.r.eps.stalled(1); err != nil {
+				t.Errorf("a call that was answered did not end the stall: %v", err)
+			}
+		})
 	}
 }
 

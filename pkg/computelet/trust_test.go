@@ -69,7 +69,7 @@ func TestAHostWithoutTheCellsCAsIsNotReady(t *testing.T) {
 	journal := OpenJournal("")
 	eps := &endpoints{}
 	h := &heartbeat{client: c, reader: c, eps: eps, runtime: runtimeSocket(conn), sockets: newPluginSockets("", nil),
-		opts: Options{HostName: testHost, BootID: "boot-1", LeaseDuration: time.Minute, CallTimeout: time.Minute, MachineRuntime: conn, StorageAddresses: []string{"10.0.0.1"}},
+		opts: Options{HostName: testHost, BootID: "boot-1", LeaseDuration: time.Minute, ProbeTimeout: time.Minute, RuntimeStallThreshold: 1, CallTimeout: time.Minute, MachineRuntime: conn, StorageAddresses: []string{"10.0.0.1"}},
 		eri:  NewSession(journal), journal: journal, machines: machinev1alpha1.NewMachineRuntimeClient(conn), hostUID: types.UID("uid-h")}
 	for _, step := range []struct {
 		name        string

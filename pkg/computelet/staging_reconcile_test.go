@@ -193,26 +193,18 @@ func TestStageHasADeadline(t *testing.T) {
 	h.r.serveVolumes(volumesOn(h.r.journal, fakeVolumes, conn))
 	h.r.callTimeout = 100 * time.Millisecond
 
-	for range stalledAfter {
-		done := make(chan error, 1)
-		go func() {
-			_, err := h.reconcile(t)
-			done <- err
-		}()
-		select {
-		case err := <-done:
-			if status.Code(err) != codes.DeadlineExceeded {
-				t.Fatalf("reconcile: %v, want DeadlineExceeded", err)
-			}
-		case <-time.After(5 * time.Second):
-			t.Fatal("a hanging Stage held the reconcile for more than 5s")
+	done := make(chan error, 1)
+	go func() {
+		_, err := h.reconcile(t)
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if status.Code(err) != codes.DeadlineExceeded {
+			t.Fatalf("reconcile: %v, want DeadlineExceeded", err)
 		}
-	}
-	if err := h.r.eps.stalled(fakeVolumes, time.Now(), time.Hour); err == nil {
-		t.Fatal("the volume plugin's socket is not stalled")
-	}
-	if err := h.r.eps.stalled(endpointMachineRuntime, time.Now(), time.Hour); err != nil {
-		t.Fatalf("the MachineRuntime is taken for stalled: %v", err)
+	case <-time.After(5 * time.Second):
+		t.Fatal("a hanging Stage held the reconcile for more than 5s")
 	}
 }
 

@@ -35,16 +35,12 @@ import (
 	"github.com/ectobase/ectobase/internal/hostlease"
 )
 
-// stalledAfter is how many ERI calls of the instance reconciler must time out
-// in a row before the heartbeat reports the host's endpoints unusable.
-const stalledAfter = 3
-
-// endpointMachineRuntime is the MachineRuntime endpoint, as stalled names
-// it. A plugin's is its socket.
+// endpointMachineRuntime is the MachineRuntime endpoint, as eriCall names it. A
+// plugin's is its socket.
 const endpointMachineRuntime = "MachineRuntime"
 
 // endpoints is what the heartbeat last learned about the host's ERI
-// endpoints, and how the instance reconciler's calls to them fared.
+// endpoints, and how the calls to the MachineRuntime fared.
 type endpoints struct {
 	mu    sync.RWMutex
 	ready bool
@@ -63,52 +59,44 @@ type endpoints struct {
 	// HostPlugins), and volumes its volume plugins (see HostVolumePlugins).
 	plugins map[string]pluginConn
 	volumes map[string]volumeConn
-	// timeouts counts, per endpoint, the instance reconciler's ERI calls that
-	// timed out since the last one that returned.
-	timeouts map[string]timeouts
+	// timeouts counts the lists of the MachineRuntime's machines that timed out since
+	// it last answered a call (see stalled).
+	timeouts int
 	// liveKnown: a check of the MachineRuntime passed; liveMissing are the
 	// live-migration capabilities the last one lacked (see setRuntime).
 	liveKnown   bool
 	liveMissing []string
 }
 
-// timeouts are an endpoint's ERI calls that timed out in a row, and when the
-// last one did.
-type timeouts struct {
-	n    int
-	last time.Time
-}
-
-// called records how an ERI call of the instance reconciler to endpoint
-// ended: timedOut if its own deadline expired. Any other end, an error
-// included, shows the endpoint answers.
-func (e *endpoints) called(endpoint string, timedOut bool) {
+// answered records that the MachineRuntime answered a call, whichever it was. An error
+// is an answer too.
+func (e *endpoints) answered() {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	if !timedOut {
-		delete(e.timeouts, endpoint)
-		return
-	}
-	if e.timeouts == nil {
-		e.timeouts = map[string]timeouts{}
-	}
-	t := e.timeouts[endpoint]
-	e.timeouts[endpoint] = timeouts{n: t.n + 1, last: time.Now()}
+	e.timeouts = 0
 }
 
-// stalled returns an error while the last stalledAfter ERI calls of the
-// instance reconciler to endpoint have all timed out, the last of them
-// within ttl before now. A probe can pass while every real call hangs. The
-// heartbeat then reports the host not Ready and stops renewing its Lease
-// when it is the MachineRuntime, and a plugin not ready when it is its
-// socket. The first call to the endpoint that returns clears the stall. So
-// does ttl passing without another timeout: a stalled endpoint may get no
-// more calls that could clear it.
-func (e *endpoints) stalled(endpoint string, now time.Time, ttl time.Duration) error {
+// listTimedOut records that the MachineRuntime did not list its machines in time.
+func (e *endpoints) listTimedOut() {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.timeouts++
+}
+
+// stalled returns an error once the last threshold lists of the MachineRuntime's
+// machines all timed out, and it answered nothing else meanwhile: a probe can pass while
+// the runtime does nothing. The heartbeat then reports the host not Ready and stops
+// renewing its Lease.
+//
+// Only the list counts, as it is about the whole runtime. Each call of the instance
+// reconciler is about one VM, which may be all that hangs. It holds that VM, or closes
+// the host by the record's rule (HostAllocationSpec.HoldsHost), as a CreateMachine does.
+// A plugin serves no call about the whole of it but its probe, so nothing is counted there.
+func (e *endpoints) stalled(threshold int) error {
 	e.mu.RLock()
 	defer e.mu.RUnlock()
-	if t := e.timeouts[endpoint]; t.n >= stalledAfter && now.Sub(t.last) < ttl {
-		return fmt.Errorf("the last %d ERI calls timed out", t.n)
+	if e.timeouts >= threshold {
+		return fmt.Errorf("the last %d ListMachines calls timed out", e.timeouts)
 	}
 	return nil
 }
@@ -296,20 +284,18 @@ func (e *endpoints) VolumePluginFor(driver string) (volumeConn, error) {
 	return e.VolumePlugin(claim[0])
 }
 
-// heartbeat registers the Host and keeps it current. Every beat (a quarter of
-// the Lease duration) it:
+// heartbeat registers the Host and keeps it current. Every beat
+// (Options.ProbePeriod) it:
 //   - checks the MachineRuntime and every plugin socket (see pluginSockets)
 //   - applies the Host, its Ready condition, its storage addresses, and its
 //     network and volume plugins with their conditions
 //   - renews the Lease, but only while the MachineRuntime is usable: it
-//     passes its check, and the instance reconciler's calls to it are not
-//     stalled
+//     passes its check, and it lists its machines (see endpoints.stalled)
 //
 // A host whose MachineRuntime fails therefore goes stale, and the host
 // scheduler stops binding instances to it.
 //
-// A plugin that fails its check, or whose real calls keep timing out (see
-// endpoints.stalled), is only listed not ready: the host stays Ready for
+// A plugin that fails its check is only listed not ready: the host stays Ready for
 // everything that does not need it, and keeps its running machines. Nothing
 // is called through it meanwhile, so a wedged socket does not hold the
 // instance reconciler's single worker either.
@@ -420,7 +406,7 @@ func (s *since) of(c metav1.Condition) metav1.Time {
 // A host that was declared lost goes on: it says that it has returned (see
 // ensureGeneration), and renews its Lease once the hostwatch took the marker off.
 func (h *heartbeat) Start(ctx context.Context) error {
-	ticker := time.NewTicker(h.opts.LeaseDuration / 4)
+	ticker := time.NewTicker(h.opts.ProbePeriod)
 	defer ticker.Stop()
 	for {
 		if err := h.beat(ctx); errors.Is(err, ErrHostReplaced) {
@@ -450,7 +436,7 @@ func (h *heartbeat) beat(ctx context.Context) error {
 	caps, checkErr := h.check(ctx)
 	usableErr := checkErr
 	if usableErr == nil {
-		if err := h.eps.stalled(endpointMachineRuntime, time.Now(), h.opts.LeaseDuration); err != nil {
+		if err := h.eps.stalled(h.opts.RuntimeStallThreshold); err != nil {
 			usableErr = fmt.Errorf("MachineRuntime endpoint: %w", err)
 		}
 	}
@@ -497,8 +483,8 @@ func (h *heartbeat) beat(ctx context.Context) error {
 	if err := h.applyRuntimeReport(ctx, HostReady(usableErr), caps); err != nil {
 		log.Error(err, "reporting the machine runtime's readiness")
 	}
-	// Only the check gates the instance reconciler: stalled calls do not, so
-	// it keeps calling, and the first call that returns clears the stall.
+	// Only the check gates the instance reconciler: a stall does not, so
+	// it keeps calling, and the first call that is answered clears the stall.
 	network, volumes := h.pluginConns(plugins)
 	h.eps.set(checkErr == nil, DeviceKinds(caps), network, volumes)
 	if checkErr == nil {
@@ -506,6 +492,10 @@ func (h *heartbeat) beat(ctx context.Context) error {
 	}
 	if usableErr != nil {
 		log.Info("the host's ERI endpoints are not usable", "reason", usableErr.Error())
+		if checkErr == nil {
+			// A stall: an answer ends it, also on a host without a VM.
+			_, _ = h.listMachines(ctx)
+		}
 		return nil
 	}
 	renewErr := h.renew(ctx)
@@ -617,12 +607,9 @@ func (h *heartbeat) checkPlugins(ctx context.Context, caps map[string]string, ch
 		for i, s := range sockets {
 			found.sockets[s.endpoint] = s
 			wg.Go(func() {
-				ctx, cancel := context.WithTimeout(ctx, h.opts.LeaseDuration/4)
+				ctx, cancel := context.WithTimeout(ctx, h.opts.ProbeTimeout)
 				defer cancel()
 				probes[i] = s.check(ctx)
-				if probes[i].Err == nil {
-					probes[i].Err = h.eps.stalled(s.endpoint, time.Now(), h.opts.LeaseDuration)
-				}
 			})
 		}
 		wg.Wait()
@@ -682,7 +669,7 @@ func (h *heartbeat) pluginConns(plugins hostPlugins) (map[string]pluginConn, map
 // capabilities: the device kinds it consumes, and its live migration
 // capability and group, which label the Host.
 func (h *heartbeat) check(ctx context.Context) (map[string]string, error) {
-	ctx, cancel := context.WithTimeout(ctx, h.opts.LeaseDuration/4)
+	ctx, cancel := context.WithTimeout(ctx, h.opts.ProbeTimeout)
 	defer cancel()
 	info, probe, err := CheckEndpointInfo(ctx, h.runtime, machinev1alpha1.MachineRuntime_ServiceDesc.ServiceName)
 	if err == nil {
@@ -696,6 +683,22 @@ func (h *heartbeat) check(ctx context.Context) (map[string]string, error) {
 	}
 	h.trust = probe.GetTrustNumber()
 	return info.GetCapabilities(), nil
+}
+
+// listMachines asks the MachineRuntime for its machines. It is the call about the whole
+// runtime whose timeouts count (see endpoints.stalled).
+func (h *heartbeat) listMachines(ctx context.Context) (*machinev1alpha1.ListMachinesResponse, error) {
+	callCtx, cancel := context.WithTimeout(ctx, h.opts.CallTimeout)
+	defer cancel()
+	resp, err := h.machines.ListMachines(callCtx, &machinev1alpha1.ListMachinesRequest{})
+	switch {
+	case ctx.Err() != nil: // says nothing about the runtime
+	case errors.Is(callCtx.Err(), context.DeadlineExceeded):
+		h.eps.listTimedOut()
+	default:
+		h.eps.answered()
+	}
+	return resp, err
 }
 
 // behind is why the host, whose migration labels are migration, takes nothing new, "" if it

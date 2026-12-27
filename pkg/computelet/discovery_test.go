@@ -156,7 +156,7 @@ func discover(t *testing.T, dir string, journal *Journal, objs ...client.Object)
 	t.Helper()
 	h := newHarness(t, objs...)
 	h.r.journal = journal
-	return &discovering{harness: h, hb: &heartbeat{opts: Options{LeaseDuration: 8 * time.Second, PluginDir: dir},
+	return &discovering{harness: h, hb: &heartbeat{opts: Options{ProbeTimeout: 2 * time.Second, PluginDir: dir},
 		eps: h.r.eps, eri: NewSession(journal), journal: journal, sockets: newPluginSockets(dir, nil)}}
 }
 

@@ -739,32 +739,64 @@ var _ = Describe("instance reconciler", func() {
 		expectState("web.e2", runtimev1alpha1.InstanceStateRunning)
 	})
 
-	It("gives up a hanging ERI call after CallTimeout, and reports its Host not Ready while its calls keep timing out", func() {
-		h := newFakeHost()
-		create := machinev1alpha1.MachineRuntime_CreateMachine_FullMethodName
-		h.calls.hang(create, true)
-		h.start(func(o *computelet.Options) { o.CallTimeout = 200 * time.Millisecond })
-		newGrants(newInstance("web", h.name), fakes.VolumeContext)
+	hostReady := func(g Gomega, h *fakeHost) *metav1.Condition {
+		host := &runtimev1alpha1.Host{}
+		g.Expect(pool.Get(ctx, client.ObjectKey{Name: h.name}, host)).To(Succeed())
+		c := meta.FindStatusCondition(host.Status.Conditions, runtimev1alpha1.ConditionReady)
+		g.Expect(c).NotTo(BeNil())
+		return c
+	}
 
-		Eventually(func() int { return h.calls.count(create) }).Should(BeNumerically(">=", 3), "each hanging call is given up")
-		hostReady := func(g Gomega) *metav1.Condition {
-			host := &runtimev1alpha1.Host{}
-			g.Expect(pool.Get(ctx, client.ObjectKey{Name: h.name}, host)).To(Succeed())
-			c := meta.FindStatusCondition(host.Status.Conditions, runtimev1alpha1.ConditionReady)
-			g.Expect(c).NotTo(BeNil())
-			return c
-		}
+	It("gives up a hanging call about one VM after CallTimeout, and its Host stays Ready and takes another VM", func() {
+		h := newFakeHost()
+		h.start(func(o *computelet.Options) { o.CallTimeout, o.RuntimeStallThreshold = 200*time.Millisecond, 1 })
+		newGrants(newInstance("web", h.name), fakes.VolumeContext)
+		expectState("web.e2", runtimev1alpha1.InstanceStateRunning)
+		setPower("web.e2", runtimev1alpha1.PowerOff)
+		expectState("web.e2", runtimev1alpha1.InstanceStateStopped)
+
+		power := machinev1alpha1.MachineRuntime_UpdatePower_FullMethodName
+		h.calls.hang(power, true)
+		before := h.calls.count(power)
+		setPower("web.e2", runtimev1alpha1.PowerOn)
 		Eventually(func(g Gomega) {
-			c := hostReady(g)
+			g.Expect(hostReady(g, h).Status).To(Equal(metav1.ConditionTrue))
+			g.Expect(h.calls.count(power)-before).To(BeNumerically(">=", 4), "each hanging call is given up")
+		}).Should(Succeed())
+		Eventually(func(g Gomega) {
+			c := ready(g, "web.e2")
+			g.Expect(c.Status).To(Equal(metav1.ConditionFalse))
+			g.Expect(c.Message).To(ContainSubstring("updating power"))
+		}).Should(Succeed(), "the VM says what it waits for")
+		newGrants(newInstance("db", h.name), fakes.VolumeContext)
+		expectState("db.e2", runtimev1alpha1.InstanceStateRunning)
+		// A beat is a second.
+		Consistently(func(g Gomega) {
+			g.Expect(hostReady(g, h).Status).To(Equal(metav1.ConditionTrue))
+		}).WithTimeout(3 * time.Second).Should(Succeed())
+
+		h.calls.hang(power, false)
+		expectState("web.e2", runtimev1alpha1.InstanceStateRunning)
+	})
+
+	It("reports its Host not Ready while the runtime does not list its machines, until it answers again", func() {
+		h := newFakeHost()
+		h.start(func(o *computelet.Options) { o.CallTimeout = 200 * time.Millisecond })
+		Eventually(func(g Gomega) {
+			g.Expect(hostReady(g, h).Status).To(Equal(metav1.ConditionTrue))
+		}).Should(Succeed())
+		list := machinev1alpha1.MachineRuntime_ListMachines_FullMethodName
+		h.calls.hang(list, true)
+		Eventually(func(g Gomega) {
+			c := hostReady(g, h)
 			g.Expect(c.Status).To(Equal(metav1.ConditionFalse))
 			g.Expect(c.Reason).To(Equal(runtimev1alpha1.ReasonEndpointsUnavailable))
-			g.Expect(c.Message).To(ContainSubstring("timed out"))
+			g.Expect(c.Message).To(ContainSubstring("ListMachines calls timed out"))
 		}).Should(Succeed())
 
-		h.calls.hang(create, false)
-		expectState("web.e2", runtimev1alpha1.InstanceStateRunning)
+		h.calls.hang(list, false)
 		Eventually(func(g Gomega) {
-			g.Expect(hostReady(g).Status).To(Equal(metav1.ConditionTrue))
+			g.Expect(hostReady(g, h).Status).To(Equal(metav1.ConditionTrue))
 		}).Should(Succeed())
 	})
 

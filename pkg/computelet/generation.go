@@ -189,9 +189,7 @@ func (h *heartbeat) holding(ctx context.Context) string {
 	if err := h.journal.Err(); err != nil {
 		return "what is not known: " + err.Error()
 	}
-	ctx, cancel := context.WithTimeout(ctx, h.opts.CallTimeout)
-	defer cancel()
-	resp, err := h.machines.ListMachines(ctx, &machinev1alpha1.ListMachinesRequest{})
+	resp, err := h.listMachines(ctx)
 	if err != nil {
 		return "what is not known, as listing its machines failed: " + err.Error()
 	}
