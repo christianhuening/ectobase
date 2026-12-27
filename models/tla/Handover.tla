@@ -121,9 +121,13 @@ Withdraw(d) ==
     /\ Asks("C") /\ next[d] # 0 /\ Over(next[d]) /\ loan[d] = 0 /\ ~Mut("notWithdrawn")
     /\ past' = [past EXCEPT ![d] = Max(@, next[d])] /\ next' = [next EXCEPT ![d] = 0]
     /\ UNCHANGED <<loan, hold, records, guest, world>>
-\* The same call where the target has taken over. The backend gives no help here: it
-\* ends the loan that the call names, as networks do today. So central has to know.
+\* The same call where the target has taken over. The contract has every backend refuse it
+\* (only_prepared). Most configurations do without that, so that central has to know by
+\* itself; HandoverRefused has the backends keep to it, and central not know.
+BackendsRefuse == FALSE
+Yes == TRUE
 WithdrawTaken(d, k) ==
+    /\ ~BackendsRefuse
     /\ Asks("C") /\ Over(k) /\ loan[d] = k
     /\ loan' = [loan EXCEPT ![d] = -1] /\ hold' = [hold EXCEPT ![d] = {}]
     /\ UNCHANGED <<next, past, records, guest, world>>

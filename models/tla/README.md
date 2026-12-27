@@ -232,7 +232,7 @@ TLC 2.18, 16 workers. "Distinct" is the number of distinct states.
 | `HandoverReachUntold`, `HandoverReachLost` | quick | reachability: the old cell starts the VM again although its host never said a word, as it was never told; central starts it anew after the old cell lost it on its way, with every host alive | fail: the invariant of the same name without `Handover` | up to 431 (to the violation) | < 1 s |
 | `HandoverCentralAway` | quick | central goes for good at any moment: the move ends without it | pass | 428 | < 1 s |
 | `HandoverMany` | quick | the same with four faults, central lost for good among them; safety only | pass | 2,394,351 | 38 s with other load beside it |
-| `HandoverInterface` | quick | the same for a VM that has one grant, whose backend gives no help: it ends whatever loan a release names, as networks do today | pass | 868,041 | 10 s with other load beside it |
+| `HandoverRefused` | quick | the same with three faults, a central that errs (it gives an attempt up by an old read) and backends that keep to the contract: they do not take back a loan that is valid. Without that refusal it fails (`giveUpOldRead` in `HandoverMany`) | pass | 1,934,410 | 64 s with other load beside it |
 | `HandoverReachMoved`, `HandoverReachBack`, `HandoverReachCentralAway`, `HandoverReachAnew`, `HandoverReachSecond`, `HandoverReachLateTake`, `HandoverReachNextCell` | quick | reachability: the guest runs in the new cell; the old one starts it again after its process ended; the new cell takes over while central is away; central starts the VM anew; the second attempt moves it; and it does so while a promotion of the first may still arrive; the first new cell is Lost before the order, and the second attempt moves it | fail: the invariant of the same name without `Handover` | up to 2,362 (to the violation) | < 1 s |
 | `DelegationReachLocal` | quick | reachability: a local move with central down (the invariant that denies it must fail; so for all five) | fails: `NeverMovedWithoutCentral` | 2,795 (to the violation) | 1 s |
 | `DelegationReachRevoke` | quick | reachability: central crashes with one of two backends revoked | fails: `NeverCrashedHalfRevoked` | 235 (to the violation) | 1 s |
@@ -417,7 +417,7 @@ name the property; the table names the one the configuration checks.
 | `backWithoutWord`: the old cell takes the VM back without the source's word | section 10 | `HandoverMany` | `OnlyTheResponsibleStarts` fails |
 | `backAfterLeft`: it takes the VM back after it said that the guest left | section 10 | `HandoverMany` | `OneResponsible` fails |
 | `stayedThoughTold`: the old cell says that the guest stayed, without a word of its host, although that host was told to send it | section 10 | `HandoverMany` | `OnlyTheResponsibleStarts` fails: the guest had arrived |
-| `orderOutlivesRun`: an order that comes late reaches the next run of the VM in the old cell | section 10 | `HandoverInterface` | `OnlyTheResponsibleStarts` fails: that run is sent, and the old cell knows nothing of it |
+| `orderOutlivesRun`: an order that comes late reaches the next run of the VM in the old cell | section 10 | `HandoverMany` | `OnlyTheResponsibleStarts` fails: that run is sent, and the old cell knows nothing of it |
 | `decideWithoutWord`: central decides while the old cell may still go on | section 10 | `HandoverMany` | `SparesTheLiving` fails |
 | `decideBlind`: central's decision ends the new cell's valid loan too | section 10 | `HandoverMany` | `SparesTheLiving` fails |
 | `preparedStays`: central's decision ends only the old loan | section 10 | `HandoverMany` | `AllOrNothing` fails |
@@ -426,9 +426,9 @@ name the property; the table names the one the configuration checks.
 | `centralStep`: the promotion ends the old loan, and central makes the new one valid later | section 10 | `HandoverCentralAway` | liveness (`EndsWithoutCentral`) fails |
 | `resumeEarly`: the guest runs before every disk is promoted | section 10 | `HandoverMany` | `OnlyTheResponsibleStarts` fails |
 | `ownBeforeAnswer`: the new cell notes that it is responsible before the backend answered | section 10 | `HandoverMany` | `OneResponsible` fails |
-| `giveUpUnrecorded`: central gives an attempt up without that keeping it from giving the order later | section 10 | `HandoverMany`, `HandoverInterface` | `SparesTheLiving` fails: the release ends the loan of a new cell that took over |
-| `giveUpOldRead`: central gives an attempt up by an old read, from before the order | section 10 | `HandoverMany`, `HandoverInterface` | `SparesTheLiving` fails, the same way |
-| `fencePrepared`: the loss of the new cell is answered by a Fence although its loan is only prepared | section 10 | `HandoverMany`, `HandoverInterface` | `SparesTheLiving` fails: the Fence ends the old cell's loan as well |
+| `giveUpUnrecorded`: central gives an attempt up without that keeping it from giving the order later | section 10 | `HandoverMany` | `SparesTheLiving` fails: the release ends the loan of a new cell that took over |
+| `giveUpOldRead`: central gives an attempt up by an old read, from before the order | section 10 | `HandoverMany` | `SparesTheLiving` fails, the same way. With backends that refuse it (`HandoverRefused`) nothing fails |
+| `fencePrepared`: the loss of the new cell is answered by a Fence although its loan is only prepared | section 10 | `HandoverMany` | `SparesTheLiving` fails: the Fence ends the old cell's loan as well |
 | `targetSaysNothing`: the guest's process ends in the new cell before the promotion, and the cell doesn't say so | section 10 | `Handover` | liveness (`Ends`) fails: nobody ever decides |
 | `targetNotCutOff`: the host of the new cell is lost before the takeover, and the cell waits for it instead of cutting it off | section 10 | `HandoverTargetHost` | liveness (`Ends`) fails: central never starts the VM anew |
 | `outIsFinal`: the new cell said that it has no guest, and stays with that although a promotion of its own came late | section 10 | `Handover` | liveness (`Ends`) fails: nobody is responsible |
@@ -1422,9 +1422,13 @@ corrected wording.
   loss with a Fence of the prepared loan, which would have cut off the healthy VM
   in the old cell. `GiveUp` and `fencePrepared` are there since.
 - A backend is a disk, and gives no help: `WithdrawTaken` ends a valid loan if it
-  is asked to. Volume backends refuse that while somebody holds the disk; the
-  design does not count on it. A delegated VM always has a disk that decides;
-  `HandoverInterface` is the case of one grant for its own sake.
+  is asked to. The contract has every backend refuse that since 2026-12-27
+  (`only_prepared`), and the model checks the two safeguards one by one: all other
+  configurations have a central that errs in nothing, and backends that obey;
+  `HandoverRefused` has a central that errs (`giveUpOldRead`), and backends that refuse.
+  A Fence is not refused that way (`fencePrepared`). `HandoverInterface`, a VM that has one
+  grant whose backend obeys, went with the rule: no backend may obey any more, and
+  every mutation that it had fails on `HandoverMany`, too.
 - **What it missed later.** The new cell had nothing before its promotion, and
   central's decision ended every loan at once. In core central waits there until the
   new cell let go of the interface. So the model did not show that a cell whose host
