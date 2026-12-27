@@ -5,7 +5,7 @@
 {
   $schema: 'https://docs.renovatebot.com/renovate-schema.json',
   extends: ['config:recommended', 'helpers:pinGitHubActionDigests'],
-  enabledManagers: ['gomod', 'github-actions'],
+  enabledManagers: ['gomod', 'github-actions', 'helm-values'],
   timezone: 'Europe/Berlin',
   schedule: ['before 6am on monday'],
   prHourlyLimit: 0,
@@ -83,6 +83,19 @@
       groupName: 'the GitHub Actions',
       groupSlug: 'github-actions',
       automerge: true,
+    },
+    {
+      // The chart's own images are those of its release. Only etcd comes from somewhere else. A new minor
+      // version changes the format of its data, so it is moved by hand.
+      matchManagers: ['helm-values'],
+      matchPackageNames: ['!registry.k8s.io/etcd'],
+      enabled: false,
+    },
+    {
+      matchManagers: ['helm-values'],
+      matchPackageNames: ['registry.k8s.io/etcd'],
+      matchUpdateTypes: ['major', 'minor'],
+      enabled: false,
     },
     {
       // The actions in jobs that can sign as the release workflow (id-token: write) or that hold

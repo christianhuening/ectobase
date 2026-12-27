@@ -63,7 +63,7 @@ kind create cluster --name "$cluster" --image "$node_image" --wait 120s
 node=$cluster-control-plane
 ip=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$node")
 server=https://$ip:30443
-for image in ectobase-etcd ectobase-apiserver ectobase-cell-scheduler ectobase-cell-controller-manager; do
+for image in ectobase-apiserver ectobase-cell-scheduler ectobase-cell-controller-manager; do
   kind load docker-image --name "$cluster" "ghcr.io/ectobase/$image:$tag"
 done
 

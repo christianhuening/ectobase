@@ -82,14 +82,4 @@ lib.genAttrs binaries bin
     '';
     meta.mainProgram = "ectobase-sim";
   });
-  # The chart's etcd (etcd.enabled).
-  image-ectobase-etcd = pkgs.dockerTools.buildLayeredImage {
-    name = "ghcr.io/ectobase/ectobase-etcd";
-    tag = rev;
-    config = {
-      Entrypoint = [ "${pkgs.etcd}/bin/etcd" ];
-      User = "65532:65532";
-      Labels = removeAttrs labels [ "org.opencontainers.image.licenses" ]; # etcd is under its own
-    };
-  };
 }

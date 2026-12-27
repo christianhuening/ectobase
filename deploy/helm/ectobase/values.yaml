@@ -12,7 +12,8 @@ image:
 # apiserver.etcdTLS.
 etcd:
   enabled: true
-  image: ectobase-etcd
+  # The official image, by tag and digest. It does not follow the values of image.
+  image: registry.k8s.io/etcd:v3.7.5@sha256:330f243d2836a7d6af3d0468c64d308b7db17cc932e0836fabb0f2e28518c58b
   persistence:
     # false keeps the data in an emptyDir, which is for tests only: a new pod
     # loses every object.

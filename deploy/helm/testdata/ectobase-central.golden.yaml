@@ -860,7 +860,8 @@ spec:
           type: RuntimeDefault
       containers:
         - name: etcd
-          image: ghcr.io/ectobase/ectobase-etcd:dev
+          image: registry.k8s.io/etcd:v3.7.5@sha256:330f243d2836a7d6af3d0468c64d308b7db17cc932e0836fabb0f2e28518c58b
+          command: [/usr/local/bin/etcd]
           imagePullPolicy: IfNotPresent
           args:
             - --name=etcd

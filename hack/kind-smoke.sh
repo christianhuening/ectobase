@@ -73,10 +73,10 @@ until_ok() {
 kind create cluster --name "$central" --image "$node_image" --kubeconfig "$central_kc" \
   --config hack/kind-central.yaml --wait 120s
 kind create cluster --name "$cell_cluster" --image "$node_image" --kubeconfig "$cell_kc" --wait 120s
-for image in ectobase-etcd ectobase-apiserver ectobase-controller-manager; do
+for image in ectobase-apiserver ectobase-controller-manager; do
   kind load docker-image --name "$central" "ghcr.io/ectobase/$image:$tag"
 done
-for image in ectobase-etcd ectobase-apiserver ectobase-broker ectobase-cell-scheduler ectobase-cell-controller-manager ectobase-computelet; do
+for image in ectobase-apiserver ectobase-broker ectobase-cell-scheduler ectobase-cell-controller-manager ectobase-computelet; do
   kind load docker-image --name "$cell_cluster" "ghcr.io/ectobase/$image:$tag"
 done
 
@@ -93,9 +93,10 @@ ck --namespace kube-system get configmap extension-apiserver-authentication \
   -o jsonpath='{.data.requestheader-uid-headers}' | grep -q X-Remote-Uid \
   || fail "extension-apiserver-authentication lists no requestheader-uid-headers"
 
-# etcd: TLS with client certificates only. etcdctl is next to etcd in its
-# image.
-etcdctl=$(dirname "$(docker image inspect -f '{{index .Config.Entrypoint 0}}' "ghcr.io/ectobase/ectobase-etcd:$tag")")/etcdctl
+# etcd: TLS with client certificates only. etcdctl is next to etcd in the
+# image of the chart.
+etcd_image=$(sed -n 's|^  image: \(.*/etcd:.*\)$|\1|p' "$chart/values.yaml")
+etcdctl=/usr/local/bin/etcdctl
 etcd_url=https://ectobase-etcd-0.ectobase-etcd.$ns.svc:2379
 in_etcd() { ck --namespace "$ns" exec ectobase-etcd-0 -- "$etcdctl" --dial-timeout=5s --command-timeout=5s "$@"; }
 in_etcd --endpoints=https://127.0.0.1:2379 --cacert=/etc/etcd/tls/ca.crt \
@@ -115,7 +116,7 @@ etcd_probe() { # NAME COMPONENT
 {"spec": {
   "securityContext": {"runAsUser": 65532, "runAsNonRoot": true, "fsGroup": 65532},
   "containers": [{
-    "name": "$1", "image": "ghcr.io/ectobase/ectobase-etcd:$tag",
+    "name": "$1", "image": "$etcd_image",
     "command": ["$etcdctl", "--endpoints=$etcd_url", "--dial-timeout=5s", "--command-timeout=5s",
       "--cacert=/tls/ca.crt", "--cert=/tls/tls.crt", "--key=/tls/tls.key", "endpoint", "health"],
     "volumeMounts": [{"name": "tls", "mountPath": "/tls", "readOnly": true}]
@@ -124,7 +125,7 @@ etcd_probe() { # NAME COMPONENT
 }}
 EOF
 )
-  ck --namespace "$ns" run "$1" --image="ghcr.io/ectobase/ectobase-etcd:$tag" --restart=Never \
+  ck --namespace "$ns" run "$1" --image="$etcd_image" --restart=Never \
     --labels="app.kubernetes.io/instance=ectobase,app.kubernetes.io/component=$2" \
     --overrides="$overrides" --rm --attach --quiet --pod-running-timeout=60s
 }

@@ -137,6 +137,8 @@ What applies to every component:
 Every API server has an etcd of its own. By default the chart runs it: one member, with a volume of
 4 GiB.
 
+- **Its image.** `etcd.image` is the official `registry.k8s.io/etcd`, by tag and digest. It does not follow
+  `image.registry`. If your nodes pull from a registry of yours, copy it there and set `etcd.image`.
 - **Its space.** At `etcd.quotaBackendBytes` (2 GiB) etcd raises an alarm and refuses writes, so that its
   volume does not fill up. If you raise it, raise `etcd.persistence.size` too, and keep the quota below
   it.

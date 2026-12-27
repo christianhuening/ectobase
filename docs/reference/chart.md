@@ -24,8 +24,10 @@ A single etcd for the apiserver. It serves TLS only, to clients with a certifica
 
 To use an etcd of your own, disable it and set [`apiserver.etcdServers`](#apiserver-etcdservers) and [`apiserver.etcdTLS`](#apiserver-etcdtls).
 
-`etcd.enabled`{ #etcd-enabled } default `true`<br>
-`etcd.image`{ #etcd-image } default `ectobase-etcd`
+`etcd.enabled`{ #etcd-enabled } default `true`
+
+`etcd.image`{ #etcd-image } default `registry.k8s.io/etcd:v3.7.5@sha256:330f243d2836a7d6af3d0468c64d308b7db17cc932e0836fabb0f2e28518c58b`
+:   The official image, by tag and digest. It does not follow the values of image.
 
 `etcd.persistence.enabled`{ #etcd-persistence-enabled } default `true`
 :   false keeps the data in an `emptyDir`, which is for tests only: a new pod loses every object.

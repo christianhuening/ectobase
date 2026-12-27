@@ -9,12 +9,12 @@ A release is a tag `v<version>` with a GitHub release, the images and the chart.
 
 | What | Where |
 |---|---|
-| The images of all components, and etcd | `ghcr.io/ectobase/<name>:v<version>`, x86-64 |
+| The images of all components | `ghcr.io/ectobase/<name>:v<version>`, x86-64 |
 | The chart | `oci://ghcr.io/ectobase/charts/ectobase`, version `<version>` |
 
 Each is signed by its digest with [cosign](https://docs.sigstore.dev/cosign/), without a key: the signature names the workflow `release.yml` on `main`. GitHub has an attestation of where each was built, and for an image one of its SBOM (SPDX). The notes of a release list the digests and the commands that verify them.
 
-The chart uses the images of its release. `deploy/helm/ectobase/Chart.yaml` keeps `0.1.0` and `dev`: the release sets both versions when it packages the chart. The version of the last release is in `version.txt`.
+The chart uses the images of its release, and the official image of etcd. `deploy/helm/ectobase/Chart.yaml` keeps `0.1.0` and `dev`: the release sets both versions when it packages the chart. The version of the last release is in `version.txt`.
 
 ## The release pull request
 
