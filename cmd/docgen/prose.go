@@ -101,7 +101,7 @@ func (p prose) markdown(comment string) []string {
 			if i == 0 || blocks[i-1].kind != preformatted {
 				lines = append(lines, "```text")
 			}
-			lines = append(lines, b.text)
+			lines = append(lines, strings.TrimPrefix(b.text, "\t"))
 			if i == len(blocks)-1 || blocks[i+1].kind != preformatted {
 				lines = append(lines, "```")
 			}
