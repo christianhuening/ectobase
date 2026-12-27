@@ -19,7 +19,7 @@ import (
 	"github.com/ectobase/ectobase/pkg/sim"
 )
 
-const ctlUsage = `ectobase-sim ctl --dir DIR breaks parts of the environment that runs in DIR, and
+const ctlUsage = `ectoctl-sim ctl --dir DIR breaks parts of the environment that runs in DIR, and
 repairs them:
 
   host kill|start|pause|resume|reboot|power-off|stall HOST
@@ -30,9 +30,9 @@ repairs them:
 `
 
 func ctl(args []string) int {
-	fs := pflag.NewFlagSet("ectobase-sim ctl", pflag.ContinueOnError)
+	fs := pflag.NewFlagSet("ectoctl-sim ctl", pflag.ContinueOnError)
 	fs.Usage = func() { fmt.Fprint(os.Stderr, ctlUsage+fs.FlagUsages()) }
-	dir := fs.String("dir", "", "The environment's directory, as ectobase-sim up prints it.")
+	dir := fs.String("dir", "", "The environment's directory, as ectoctl-sim up prints it.")
 	if done, code := parse(fs, args); done {
 		return code
 	}
@@ -97,7 +97,7 @@ func action(env *sim.Env, args []string) (func(context.Context) error, error) {
 	}
 	act, ok := verbs[verb]
 	if !ok {
-		return nil, fmt.Errorf("a %s cannot %s; see ectobase-sim ctl --help", kind, verb)
+		return nil, fmt.Errorf("a %s cannot %s; see ectoctl-sim ctl --help", kind, verb)
 	}
 	return act, nil
 }

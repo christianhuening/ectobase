@@ -20,4 +20,4 @@ the deployed ones.
 | [`ectobase-computelet`](ectobase-computelet.md) | Runs the Machines of one host. |
 | [`ectobase-volumeprovider`](ectobase-volumeprovider.md) | Connects a storage backend's VolumeRuntime to central and the cells. |
 | [`ectobase-networkprovider`](ectobase-networkprovider.md) | Connects a network backend's NetworkRuntime to central and the cells. |
-| [`ectobase-sim`](ectobase-sim.md) | Runs a simulated environment on your machine. |
+| [`ectoctl-sim`](ectoctl-sim.md) | Runs a simulated environment on your machine. |

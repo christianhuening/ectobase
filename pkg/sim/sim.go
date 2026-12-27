@@ -20,11 +20,11 @@
 // Every ComputeCell has the label "cell" with its own name, for a Machine's
 // cellSelector.
 //
-// An environment is a process of its own, the command ectobase-sim, so
+// An environment is a process of its own, the command ectoctl-sim, so
 // several can run side by side. A consumer's go.mod names it, which also
 // pins its version:
 //
-//	tool github.com/ectobase/ectobase/cmd/ectobase-sim
+//	tool github.com/ectobase/ectobase/cmd/ectoctl-sim
 //
 // It ends with the process that started it, however that ends.
 package sim
@@ -92,11 +92,11 @@ const (
 
 	// lockFile marks a directory as an environment's, and is locked while
 	// one runs in it.
-	lockFile = ".ectobase-sim"
+	lockFile = ".ectoctl-sim"
 
 	envBinary             = "ECTOBASE_SIM_BINARY"
 	envKubernetesBinaries = "ECTOBASE_SIM_KUBERNETES_BINARIES"
-	tool                  = "github.com/ectobase/ectobase/cmd/ectobase-sim"
+	tool                  = "github.com/ectobase/ectobase/cmd/ectoctl-sim"
 )
 
 // Options describe an environment. The zero value is two cells with two
@@ -112,7 +112,7 @@ type Options struct {
 	// error of Start or Env.Wait says where.
 	Dir string
 
-	// Binary is the ectobase-sim executable. Empty means
+	// Binary is the ectoctl-sim executable. Empty means
 	// $ECTOBASE_SIM_BINARY, or else the tool of the module in the current
 	// directory, which Go builds if necessary.
 	Binary string
@@ -327,7 +327,7 @@ func (o *Options) complete(ctx context.Context) error {
 		cmd.Stderr = &stderr
 		out, err := cmd.Output()
 		if err != nil {
-			return fmt.Errorf("no ectobase-sim: set Options.Binary or $%s, or add \"tool %s\" to go.mod: go tool: %w: %s",
+			return fmt.Errorf("no ectoctl-sim: set Options.Binary or $%s, or add \"tool %s\" to go.mod: go tool: %w: %s",
 				envBinary, tool, err, strings.TrimSpace(stderr.String()))
 		}
 		o.Binary = strings.TrimSpace(string(out))
@@ -411,7 +411,7 @@ func (e *Env) launch(o Options) error {
 // empty, and returns its lock.
 func (e *Env) openDir(dir string) (*os.File, error) {
 	if dir == "" {
-		dir, err := os.MkdirTemp("", "ectobase-sim-")
+		dir, err := os.MkdirTemp("", "ectoctl-sim-")
 		if err != nil {
 			return nil, err
 		}
@@ -487,7 +487,7 @@ func (e *Env) socketDirs(o Options) (hosts, control string, err error) {
 		return dir, e.dir, nil
 	}
 	for _, parent := range []string{os.TempDir(), "/tmp"} {
-		dir, err := os.MkdirTemp(parent, "ectobase-sim-")
+		dir, err := os.MkdirTemp(parent, "ectoctl-sim-")
 		if err != nil {
 			return "", "", err
 		}

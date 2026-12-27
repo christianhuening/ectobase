@@ -58,7 +58,7 @@ controllers=(./internal/controllers/lifecycle/stale ./internal/controllers/insta
 hosts=(./internal/hostscheduler ./internal/hostwatch)
 node=(./pkg/computelet ./test/autonomy)
 cells=(./test/centralcell ./test/cellprovider)
-simulator=(./pkg/sim ./pkg/sim/scenarios ./cmd/ectobase-sim)
+simulator=(./pkg/sim ./pkg/sim/scenarios ./cmd/ectoctl-sim)
 split=(./test/cell ./test/envtest ./pkg/simtest)
 # The spec files of the first parts of ./test/cell and ./test/envtest. The last part has all others.
 cell_1="lifecycle ha gate"
@@ -144,7 +144,7 @@ scenarios() {
   left=("$@"); [ ${#left[@]} -gt 0 ] || { say "no scenario for ${flags[*]}"; return 1; }
   for i in 1 2 3; do
     suites=$((suites + 1)); json=$logs/$group-$suites.json
-    say "ectobase-sim run ${flags[*]} ${left[*]}"
+    say "ectoctl-sim run ${flags[*]} ${left[*]}"
     ECTOBASE_SIM_LOGS=$logs/$group-$suites "$sim" run --output=json "${flags[@]}" "${left[@]}" > "$json" || true
     jq -e '.results | length > 0' "$json" > /dev/null || { say "the simulator gave no result"; return 1; }
     jq -r '.results[] | [.outcome, .scenario, (.reason // "")[0:400]] | @tsv' "$json"
@@ -290,7 +290,7 @@ run() {
       KUBEBUILDER_ASSETS=$(go run sigs.k8s.io/controller-runtime/tools/setup-envtest use "$(sed -n 's/^ENVTEST_K8S_VERSION ?= //p' Makefile)" --bin-dir "$root/bin" -p path)
       export KUBEBUILDER_ASSETS
       ;;
-    sim-*) sim=$tmp/ectobase-sim; go build -o "$sim" ./cmd/ectobase-sim ;;
+    sim-*) sim=$tmp/ectoctl-sim; go build -o "$sim" ./cmd/ectoctl-sim ;;
   esac
   local rc=0
   # The function runs outside of a condition, so that set -e holds in it.

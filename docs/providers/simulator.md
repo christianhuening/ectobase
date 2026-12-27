@@ -5,7 +5,7 @@ description: "A whole ectobase without virtual machines, to test a provider and 
 
 # The simulator
 
-`ectobase-sim` runs a whole ectobase on one computer, as an ordinary user, without KVM, root or a
+`ectoctl-sim` runs a whole ectobase on one computer, as an ordinary user, without KVM, root or a
 Kubernetes cluster. Central, the cells, the brokers and the computelets are the real ones. The machine
 runtimes, networks and storage behind them are
 [simulated](https://github.com/ectobase/ectobase/blob/main/eri/fake), so no VM really boots. Use it to test a
@@ -20,14 +20,14 @@ certificates of its API servers end then.
 In a checkout of ectobase, in its development shell (`nix develop`):
 
 ```console
-$ go run ./cmd/ectobase-sim up
+$ go run ./cmd/ectoctl-sim up
 starting 2 cells with 2 hosts each
-central  export KUBECONFIG=/tmp/ectobase-sim-1/central.kubeconfig
-cell-1   export KUBECONFIG=/tmp/ectobase-sim-1/cell-1.kubeconfig
+central  export KUBECONFIG=/tmp/ectoctl-sim-1/central.kubeconfig
+cell-1   export KUBECONFIG=/tmp/ectoctl-sim-1/cell-1.kubeconfig
 …
 ```
 
-Ctrl-C stops it. `up --help` and [the reference](../reference/cli/ectobase-sim.md) list the flags. With `--dir`, the log (`sim.log`) and the hosts' files stay
+Ctrl-C stops it. `up --help` and [the reference](../reference/cli/ectoctl-sim.md) list the flags. With `--dir`, the log (`sim.log`) and the hosts' files stay
 after the end. The kubeconfigs that it prints are an administrator's.
 
 Every environment has the classes that a Machine needs. In another terminal, with
@@ -73,17 +73,17 @@ A Machine with a `standard` disk can move live, inside its cell and between cell
 
 The simulator needs `etcd`, `kube-apiserver` and `kube-controller-manager` in one directory,
 `--kubernetes-binaries` or `$ECTOBASE_SIM_KUBERNETES_BINARIES`. The development shell sets the variable.
-Nothing is downloaded. Without Go, on x86_64 Linux, use the Nix package `ectobase-sim` of the repository,
+Nothing is downloaded. Without Go, on x86_64 Linux, use the Nix package `ectoctl-sim` of the repository,
 which brings them along.
 
 ## Break something
 
-`ectobase-sim ctl` breaks parts of a running environment, and repairs them:
+`ectoctl-sim ctl` breaks parts of a running environment, and repairs them:
 
 ```console
-$ ectobase-sim ctl --dir /tmp/ectobase-sim-1 host kill cell-1-host-1
-$ ectobase-sim ctl --dir /tmp/ectobase-sim-1 cell cut cell-2
-$ ectobase-sim ctl --help
+$ ectoctl-sim ctl --dir /tmp/ectoctl-sim-1 host kill cell-1-host-1
+$ ectoctl-sim ctl --dir /tmp/ectoctl-sim-1 cell cut cell-2
+$ ectoctl-sim ctl --help
 ```
 
 - **A host** that was declared lost returns by itself after `host start`. **A cell** does not after
@@ -134,14 +134,14 @@ func TestMachineRuns(t *testing.T) {
 A module outside of the ectobase repository needs these lines in its `go.mod`:
 
 ```
-tool github.com/ectobase/ectobase/cmd/ectobase-sim
+tool github.com/ectobase/ectobase/cmd/ectoctl-sim
 
 require github.com/ectobase/ectobase <version>
 
 replace go.opendefense.cloud/kit => github.com/trevex/apiserver-kit <the version in core's go.mod>
 ```
 
-The `tool` line builds the simulator at the required version of core. There `go tool ectobase-sim` runs the
+The `tool` line builds the simulator at the required version of core. There `go tool ectoctl-sim` runs the
 command. `$ECTOBASE_SIM_BINARY` names another binary.
 
 ## Test your network provider
@@ -220,9 +220,9 @@ A scenario is a story with an expected end, such as "a host is lost, and its VM 
 them, which look only at the APIs of central and the cells. `run --list` says what each one checks and needs.
 
 ```console
-$ ectobase-sim run                          # all, in an environment of their own
-$ ectobase-sim run host-loss --output=json
-$ ectobase-sim run --attach /tmp/ectobase-sim-1 lifecycle
+$ ectoctl-sim run                          # all, in an environment of their own
+$ ectoctl-sim run host-loss --output=json
+$ ectoctl-sim run --attach /tmp/ectoctl-sim-1 lifecycle
 ```
 
 They need an environment without other Machines: they fill hosts, stop central and lose cells.
@@ -337,7 +337,7 @@ ectobase's code. If a host or a cell was declared lost although no fault explain
 A failure without such a loss stays a FAIL. Its text says so if the computer was slow. Nothing runs again by
 itself.
 
-The witness knows the faults that were asked for through the simulator, also those of `ectobase-sim ctl`. If
+The witness knows the faults that were asked for through the simulator, also those of `ectoctl-sim ctl`. If
 you stop or freeze a process of the environment yourself, the loss counts as unexplained. An API server that is
 slow while the witness is on time does not make a scenario INCONCLUSIVE either, because ectobase may be what
 keeps it busy.

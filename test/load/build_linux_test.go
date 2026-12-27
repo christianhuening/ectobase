@@ -90,7 +90,7 @@ func build(dir string, withCallers bool) error {
 	if err != nil {
 		return err
 	}
-	for _, name := range []string{"ectobase-sim", "ectobase-controller-manager"} {
+	for _, name := range []string{"ectoctl-sim", "ectobase-controller-manager"} {
 		cmd := exec.Command("go", "build", "-overlay", list, "-o", filepath.Join(dir, name), "./cmd/"+name)
 		cmd.Dir = root
 		if out, err := cmd.CombinedOutput(); err != nil {
@@ -105,5 +105,5 @@ func build(dir string, withCallers bool) error {
 	if err := os.Setenv("ECTOBASE_LOAD_MANAGER", filepath.Join(dir, "ectobase-controller-manager")); err != nil {
 		return err
 	}
-	return os.Setenv("ECTOBASE_SIM_BINARY", filepath.Join(dir, "ectobase-sim"))
+	return os.Setenv("ECTOBASE_SIM_BINARY", filepath.Join(dir, "ectoctl-sim"))
 }

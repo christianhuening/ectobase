@@ -26,12 +26,12 @@ var binary string
 
 func TestMain(m *testing.M) {
 	os.Exit(func() int {
-		dir, err := os.MkdirTemp("", "ectobase-sim-binary-")
+		dir, err := os.MkdirTemp("", "ectoctl-sim-binary-")
 		if err != nil {
 			panic(err)
 		}
 		defer func() { _ = os.RemoveAll(dir) }()
-		binary = filepath.Join(dir, "ectobase-sim")
+		binary = filepath.Join(dir, "ectoctl-sim")
 		if out, err := exec.Command("go", "build", "-o", binary, ".").CombinedOutput(); err != nil {
 			panic(fmt.Sprintf("%v: %s", err, out))
 		}
@@ -47,7 +47,7 @@ func temporary(t *testing.T) string {
 	return tmp
 }
 
-// command is ectobase-sim with its own directory for temporary files, tmp, where it also
+// command is ectoctl-sim with its own directory for temporary files, tmp, where it also
 // keeps its logs.
 func command(tmp string, args ...string) (cmd *exec.Cmd, stdout, stderr *bytes.Buffer) {
 	stdout, stderr = &bytes.Buffer{}, &bytes.Buffer{}

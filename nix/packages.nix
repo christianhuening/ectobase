@@ -73,13 +73,13 @@ lib.genAttrs binaries bin
 // {
   inherit ectobase;
   # The simulator, for providers that are not in Go (docs/providers/simulator.md).
-  ectobase-sim = ectobase.overrideAttrs (old: {
-    pname = "ectobase-sim";
-    subPackages = [ "cmd/ectobase-sim" ];
+  ectoctl-sim = ectobase.overrideAttrs (old: {
+    pname = "ectoctl-sim";
+    subPackages = [ "cmd/ectoctl-sim" ];
     nativeBuildInputs = old.nativeBuildInputs ++ [ pkgs.makeWrapper ];
     postInstall = ''
-      wrapProgram $out/bin/ectobase-sim --set-default ECTOBASE_SIM_KUBERNETES_BINARIES ${simKubernetes}
+      wrapProgram $out/bin/ectoctl-sim --set-default ECTOBASE_SIM_KUBERNETES_BINARIES ${simKubernetes}
     '';
-    meta.mainProgram = "ectobase-sim";
+    meta.mainProgram = "ectoctl-sim";
   });
 }

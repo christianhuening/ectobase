@@ -29,7 +29,7 @@ import (
 // meanwhile to stderr.
 func runScenarios(args []string) (code int) {
 	var o scenarios.Options
-	fs := pflag.NewFlagSet("ectobase-sim run", pflag.ContinueOnError)
+	fs := pflag.NewFlagSet("ectoctl-sim run", pflag.ContinueOnError)
 	env := environmentFlags(fs)
 	attach := fs.String("attach", "", "Use the environment that runs in this directory, and leave it running, instead of starting one.")
 	output := fs.String("output", "text", `"text" or "json".`)
@@ -93,7 +93,7 @@ func runScenarios(args []string) (code int) {
 		if options.Dir == "" {
 			// Not the library's temporary directory, which goes with
 			// the environment: the log of a failure is still needed.
-			if options.Dir, err = os.MkdirTemp("", "ectobase-sim-"); err != nil {
+			if options.Dir, err = os.MkdirTemp("", "ectoctl-sim-"); err != nil {
 				return fail(1, err)
 			}
 			defer func() {

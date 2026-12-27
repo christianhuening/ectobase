@@ -121,7 +121,7 @@ levels.
 
     ---
 
-    `ectobase-sim` runs the real central and the real cells on one machine, without KVM. More than 60
+    `ectoctl-sim` runs the real central and the real cells on one machine, without KVM. More than 60
     scenarios lose hosts, cells and answers at the worst moment. It is a command and a Go library, so
     you can run your own provider in it.
 

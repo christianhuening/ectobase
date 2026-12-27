@@ -3,7 +3,7 @@
 // Copyright ectobase contributors
 // SPDX-License-Identifier: Apache-2.0
 
-// Command ectobase-sim runs a simulated Ectobase environment on this
+// Command ectoctl-sim runs a simulated Ectobase environment on this
 // machine; see pkg/sim.
 package main
 
@@ -25,14 +25,14 @@ import (
 	"github.com/ectobase/ectobase/pkg/sim"
 )
 
-const usage = `ectobase-sim runs a simulated Ectobase environment: the real central, cells and
+const usage = `ectoctl-sim runs a simulated Ectobase environment: the real central, cells and
 computelets, with simulated machine runtimes, networks and storage. It is
 experimental.
 
 Usage:
-  ectobase-sim up [flags]              start an environment, and stop it on Ctrl-C
-  ectobase-sim run [flags] [SCENARIO]  start one, check it with scenarios, and stop it
-  ectobase-sim ctl --dir DIR ...       break and repair parts of a running one
+  ectoctl-sim up [flags]              start an environment, and stop it on Ctrl-C
+  ectoctl-sim run [flags] [SCENARIO]  start one, check it with scenarios, and stop it
+  ectoctl-sim ctl --dir DIR ...       break and repair parts of a running one
 
 `
 
@@ -64,7 +64,7 @@ func run(args []string) int {
 }
 
 func up(args []string) int {
-	fs := pflag.NewFlagSet("ectobase-sim up", pflag.ContinueOnError)
+	fs := pflag.NewFlagSet("ectoctl-sim up", pflag.ContinueOnError)
 	options := environmentFlags(fs)
 	external := fs.StringArray("external", nil, `"network/PLUGIN": you run the provider of this NetworkPlugin, with provider-PLUGIN.kubeconfig for central and provider-PLUGIN-cells for the cells in the environment's directory. `+
 		`",simulated-host-plugin" after it gives each host a plugin that makes no device, ",capability=KEY=VALUE" adds to what that plugin says of itself, and ",service-account=NAME" names its identity (PLUGIN if left out). May be repeated.`)
@@ -176,12 +176,12 @@ func describe(w io.Writer, env *sim.Env) {
 		_, _ = fmt.Fprintf(w, "%-7s  export KUBECONFIG=%s\n", c.Name(), wire.CellKubeconfig(env.Dir(), c.Name()))
 	}
 	_, _ = fmt.Fprintf(w, "log      %s\n", filepath.Join(env.Dir(), wire.LogFile))
-	_, _ = fmt.Fprintf(w, "faults   ectobase-sim ctl --dir %s\n", env.Dir())
+	_, _ = fmt.Fprintf(w, "faults   ectoctl-sim ctl --dir %s\n", env.Dir())
 	_, _ = fmt.Fprintf(w, "classes  machine %s, network %s, volume %s or %s\nCtrl-C stops the environment.\n",
 		sim.MachineClass, sim.NetworkClass, sim.VolumeClass, sim.LocalEphemeralVolumeClass)
 }
 
 func fail(code int, err error) int {
-	fmt.Fprintln(os.Stderr, "ectobase-sim:", err)
+	fmt.Fprintln(os.Stderr, "ectoctl-sim:", err)
 	return code
 }

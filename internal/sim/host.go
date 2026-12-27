@@ -74,7 +74,7 @@ func (b *builder) startHost(c *simulatedCell, name, address string) *host {
 	succeed(os.MkdirAll(dir, 0o700))
 	succeed(os.MkdirAll(wire.PluginDir(b.SocketDir, name), 0o700))
 	journal := filepath.Join(dir, "journal")
-	_, err := computelet.InitJournal(journal, "", "ectobase-sim", "boot-1")
+	_, err := computelet.InitJournal(journal, "", "ectoctl-sim", "boot-1")
 	succeed(err)
 
 	config := c.env.HostConfig(name, net.ParseIP(address))

@@ -103,8 +103,8 @@ func says(t *testing.T, what string, err error, want string) {
 
 // TestLeaks: the check after a scenario fails for what is left on purpose.
 func TestLeaks(t *testing.T) {
-	binary := filepath.Join(t.TempDir(), "ectobase-sim")
-	if out, err := exec.Command("go", "build", "-o", binary, "github.com/ectobase/ectobase/cmd/ectobase-sim").CombinedOutput(); err != nil {
+	binary := filepath.Join(t.TempDir(), "ectoctl-sim")
+	if out, err := exec.Command("go", "build", "-o", binary, "github.com/ectobase/ectobase/cmd/ectoctl-sim").CombinedOutput(); err != nil {
 		t.Fatalf("%v: %s", err, out)
 	}
 	// The scenarios' clients complain without one.

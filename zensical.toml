@@ -99,7 +99,7 @@ nav = [
       { "ectobase-computelet" = "reference/cli/ectobase-computelet.md" },
       { "ectobase-volumeprovider" = "reference/cli/ectobase-volumeprovider.md" },
       { "ectobase-networkprovider" = "reference/cli/ectobase-networkprovider.md" },
-      { "ectobase-sim" = "reference/cli/ectobase-sim.md" },
+      { "ectoctl-sim" = "reference/cli/ectoctl-sim.md" },
     ] },
     { "Chart values" = "reference/chart.md" },
   ] },

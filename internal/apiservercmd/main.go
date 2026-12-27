@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Package apiservercmd is cmd/ectobase-apiserver's command. The simulator
-// (cmd/ectobase-sim) runs it too, so that it needs no second binary.
+// (cmd/ectoctl-sim) runs it too, so that it needs no second binary.
 package apiservercmd
 
 import (

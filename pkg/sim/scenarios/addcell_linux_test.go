@@ -21,8 +21,8 @@ import (
 // provider. It recovers a Machine by itself, and the Machine of another cell runs on. It is
 // no Scenario, as it does not leave the environment as it was.
 func TestAddCell(t *testing.T) {
-	binary := filepath.Join(t.TempDir(), "ectobase-sim")
-	if out, err := exec.Command("go", "build", "-o", binary, "github.com/ectobase/ectobase/cmd/ectobase-sim").CombinedOutput(); err != nil {
+	binary := filepath.Join(t.TempDir(), "ectoctl-sim")
+	if out, err := exec.Command("go", "build", "-o", binary, "github.com/ectobase/ectobase/cmd/ectoctl-sim").CombinedOutput(); err != nil {
 		t.Fatalf("%v: %s", err, out)
 	}
 	log.SetLogger(logr.Discard())

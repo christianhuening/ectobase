@@ -23,7 +23,7 @@ import (
 	"time"
 )
 
-// ServeCommand is the hidden command of ectobase-sim that serves a Config.
+// ServeCommand is the hidden command of ectoctl-sim that serves a Config.
 const ServeCommand = "serve"
 
 // LockFD is the simulator's file descriptor of the directory's lock, which
@@ -273,7 +273,7 @@ const (
 	TransfersUnanswered = "unanswered"
 )
 
-// What a Request can ask for. The faults of "ectobase-sim ctl" have their
+// What a Request can ask for. The faults of "ectoctl-sim ctl" have their
 // names there.
 const (
 	// AttachRequest is answered with the ready Status. The connection then

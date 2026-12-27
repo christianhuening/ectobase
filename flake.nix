@@ -15,9 +15,9 @@
         pkgs = import nixpkgs { inherit system; };
         lib = pkgs.lib;
         k8sSchemas = pkgs.callPackage ./nix/k8s-schemas.nix { };
-        # What the simulator (cmd/ectobase-sim) runs of Kubernetes, without the
+        # What the simulator (cmd/ectoctl-sim) runs of Kubernetes, without the
         # rest of it.
-        simKubernetes = pkgs.runCommand "ectobase-sim-kubernetes" { } ''
+        simKubernetes = pkgs.runCommand "ectoctl-sim-kubernetes" { } ''
           mkdir $out
           ln -s ${pkgs.etcd}/bin/etcd ${pkgs.kubernetes}/bin/kube-{apiserver,controller-manager} $out
         '';

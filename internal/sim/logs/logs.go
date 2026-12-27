@@ -37,7 +37,7 @@ func Keep(root string, more map[string][]byte) (kept string, err error) {
 			return "", err
 		}
 	}
-	if kept, err = os.MkdirTemp(parent, "ectobase-sim-logs-"); err != nil {
+	if kept, err = os.MkdirTemp(parent, "ectoctl-sim-logs-"); err != nil {
 		return "", err
 	}
 	for _, path := range found {

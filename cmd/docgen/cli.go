@@ -62,13 +62,13 @@ var binaries = []binary{
 		about: "It serves one NetworkPlugin, without anything to allocate, and is meant for tests. A network\n" +
 			"provider uses the package `pkg/networkprovider`, with hooks of its own.",
 		commands: []command{{}}},
-	{name: "ectobase-sim", description: "Runs a simulated environment on your machine",
+	{name: "ectoctl-sim", description: "Runs a simulated environment on your machine",
 		about: "It starts the real central, cells and computelets, with simulated machine runtimes, networks and\n" +
 			"storage. It is experimental.",
 		commands: []command{
 			{name: "up", about: "Starts an environment, and stops it on Ctrl-C."},
 			{name: "run", about: "Starts an environment, checks it with scenarios, and stops it. Without a SCENARIO it runs all of them.",
-				usage: "ectobase-sim run [flags] [SCENARIO...]"},
+				usage: "ectoctl-sim run [flags] [SCENARIO...]"},
 			{name: "ctl", about: "Breaks and repairs parts of a running environment."}}},
 }
 
@@ -80,7 +80,7 @@ type cliFlag struct {
 // cliPages renders the page of every program in root/cmd. bin has the programs,
 // charts the renders of the chart.
 func cliPages(root, bin, charts string) ([]*page, error) {
-	dirs, err := filepath.Glob(filepath.Join(root, "cmd", "ectobase-*"))
+	dirs, err := filepath.Glob(filepath.Join(root, "cmd", "ecto*"))
 	if err != nil {
 		return nil, err
 	}

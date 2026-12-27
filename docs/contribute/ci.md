@@ -33,7 +33,7 @@ A branch does not have to be up to date with `main`. If two changes break only t
 ## No test is left out
 
 - `unit` runs every Go package that no other group names. A new package is in it without a change of the script.
-- `sim-1` to `sim-4` run every scenario that `ectobase-sim run --list` names, except those that need an environment of their own. A scenario that is skipped counts as failed.
+- `sim-1` to `sim-4` run every scenario that `ectoctl-sim run --list` names, except those that need an environment of their own. A scenario that is skipped counts as failed.
 - `test/cell` and `test/envtest` are split by files. The last part takes all files that the others do not name.
 - `nix` builds all checks and packages of the flake.
 - `models/tla/select.sh check`, in `lint`, fails for a configuration that is in no list, and for a module without an entry in `code-paths`.
