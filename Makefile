@@ -64,18 +64,23 @@ VENDOR_PACKAGE := ectobase
 # the targets enter it. TLC_HEAP and TLC_OFFHEAP size TLC's memory (check.sh).
 MODELS_SHELL := $(if $(shell command -v tlc 2>/dev/null),,nix develop .#models --command)
 
+# What CI runs, in groups (hack/ci.sh): make ci lists them, make ci GROUP=unit runs one.
+.PHONY: ci
+ci: ## Run a group of CI, GROUP=NAME, or list the groups
+	hack/ci.sh $(if $(GROUP),run $(GROUP),list)
+
 .PHONY: models models-quick models-mutations
-models: ## Model-check every TLA+ configuration, or MODELS=quick|mutations (models/tla; nightly and before a cutover)
+models: ## Model-check every TLA+ configuration, or MODELS=quick|mutations (models/tla)
 	$(MODELS_SHELL) models/tla/check.sh $(or $(MODELS),full)
 
-models-quick: ## Model-check the quick set (a PR that touches a modelled protocol)
+models-quick: ## Model-check the quick set (models/tla)
 	$(MODELS_SHELL) models/tla/check.sh quick
 
 models-mutations: ## Run the model mutation checks (a change to a safety mechanism)
 	$(MODELS_SHELL) models/tla/check.sh mutations
 
 .PHONY: eri-version check-eri-version
-eri-version: ## Require the last commit of eri/ in go.mod, for the modules that depend on core (after committing a change of eri/, before the push)
+eri-version: ## Require the last commit of eri/ in go.mod, for the modules that depend on core (on main, after a change of eri/; the workflow eri-version does it)
 	hack/eri-version.sh set
 	$(MAKE) vendor-hash
 

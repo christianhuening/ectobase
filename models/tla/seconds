@@ -1,0 +1,56 @@
+# How long the configurations take that need more than a minute, in seconds, on GitHub's runners
+# with 4 CPUs (December 2026). select.sh balances the shards with it and takes 8 seconds for all
+# others. A missing or wrong number only makes the shards uneven.
+#
+#   CONFIGURATION[/MUTATION] SECONDS
+
+WriterHandoffTwoVolumes 155
+HandoffSigned 480
+HandoffSignedTwoSmall 400
+HandoffSignedDrop 64
+HandoffSignedTwo 1680
+HandoffSignedAfterCommit 196
+Handover 276
+HandoverTargetHostLarge 347
+TicketRule 328
+TicketRuleLive 347
+TicketRuleRestart 268
+TicketRuleCalls 105
+ByBindingEpochs 694
+ByBindingAgain 153
+ReleaseRecord 10940
+MCAllocation 100
+MCAllocationLiveIncarnation 216
+MCAllocationOneHost 380
+MCAllocationIncarnation 1000
+MCAllocationShrink 932
+MCAllocationBoot 306
+MCAllocationLive 1166
+MigrationFixedPaused 339
+MigrationFixedTwo 1700
+ScnLateOldRequestFixed 1374
+HostLostRun 64
+DelegationCell 107
+DelegationVolume 111
+DelegationRogue 94
+DelegationOffsets 70
+DelegationLateWrite 232
+DelegationVolumeRecordOnly 150
+DelegationCellForgetsFixed 380
+DelegationCellForgetsLiveHosts 76
+DelegationRestore 1351
+DelegationRogueRestore 1940
+CellAnswersPrepared 100
+CellAnswersGonePrepared 220
+WriterHandoff/hostWideBlocklist 73
+HandoffSignedTwoSmall/partialResume 134
+HandoffSignedTwoSmall/unknownIsComplete 205
+HandoffSignedTwoSmall/durableExcusesUnknown 205
+HandoffSignedTwoSmall/anyIsComplete 209
+Handover/targetSaysNothing 67
+Handover/outIsFinal 67
+TicketRuleCallsHarm/givenAgain 84
+TicketRuleSharedHarm/oneForAll 65
+TicketRuleSharedHarm/removedAgain 140
+TicketRuleLive/purgedAsked 310
+TicketRuleRestart/nKept 160

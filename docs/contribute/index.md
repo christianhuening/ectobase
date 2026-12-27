@@ -42,6 +42,14 @@ make build test lint
 
 `nix run .#docs-serve` serves this site while you edit it.
 
+| To know | Read |
+|---|---|
+| how code, comments and commits look | [Conventions](conventions.md) |
+| which test a change needs | [Testing](testing.md) |
+| what CI runs, and why a job is red | [Continuous integration](ci.md) |
+| how a dependency is updated | [Dependencies](dependencies.md) |
+| how a release is made | [Release](releasing.md) |
+
 [Work across the repositories](repositories.md) sets up one workspace for core and the providers,
 [Read objects in a controller](controllers.md) has the rules for lists and watches, and the
 [Roadmap](roadmap.md) says what comes next.

@@ -44,7 +44,7 @@
           src = lib.cleanSource ./.;
           chart = "deploy/helm/ectobase";
           namespace = "ectobase-system";
-          golden = "central pool";
+          golden = "central cell";
         };
 
         # docs/reference is what make docs-reference writes.

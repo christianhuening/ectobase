@@ -1,0 +1,107 @@
+# Which models the code follows: select.sh runs those whose code a change touches.
+#
+#   PATH MODULE...    a file or a directory of the repository, and the modules that model it
+#
+# The longest path wins, so a file that is not listed follows its directory, also a new one. A
+# module is named without its MC wrapper. "-" is for a path that no model describes, and, as a
+# path, for a module whose code is in another repository. select.sh check fails if a module is
+# missing here or a path does not exist. Go tests are left out.
+
+api/internal/delegation                            Delegation
+api/runtime/delegation_validation.go               Delegation
+internal/admission                                 Allocation Delegation
+internal/admission/networkclass                    -
+internal/admission/namespaceending                 -
+internal/binding                                   Allocation Delegation
+internal/binding/statements.go                     AttachmentRelease WriterHandoff
+internal/broker                                    Delegation
+internal/broker/capacity.go                        -
+internal/broker/profiles.go                        -
+internal/broker/fences.go                          Delegation HostLost
+internal/cellserver                                Allocation Delegation HostLost
+internal/cellserver/allocadmission                 Allocation
+internal/cellserver/allocadmission/quarantine.go   Allocation JournalResolution
+internal/cellserver/allocadmission/record.go       Allocation SubjectRecord
+internal/cellserver/cellcontrollers                Delegation
+internal/cellserver/delegation                     Delegation SubjectRecord
+internal/cellserver/hvadmission                    Allocation Delegation
+internal/cellserver/hvadmission/lease.go           HostLost
+internal/cellserver/lease                          HostLost
+internal/celllifecycle                             AttachmentRelease CellLive Delegation Handover PlannedMove PlannedMoveCells
+internal/celllifecycle/central.go                  Handover
+internal/celllifecycle/drain.go                    PlannedMove PlannedMoveCells
+internal/celllifecycle/fences.go                   Delegation HostLost
+internal/celllifecycle/handover.go                 Handover Migration
+internal/celllifecycle/live.go                     CellLive Migration
+internal/celllifecycle/release.go                  AttachmentRelease HostLost
+internal/controllers/cell                          Delegation
+internal/controllers/cell/trust.go                 -
+internal/controllers/instance                      Delegation SubjectRecord
+internal/controllers/instance/expand.go            -
+internal/controllers/instance/networks.go          -
+internal/controllers/instance/prepare.go           Handover
+internal/controllers/instance/release.go           AttachmentRelease SubjectRecord
+internal/controllers/instance/reservation.go       PlannedMove PlannedMoveCells
+internal/controllers/lifecycle                     AttachmentRelease Delegation Handover PlannedMoveCells
+internal/controllers/lifecycle/attempt.go          Migration PlannedMove
+internal/controllers/lifecycle/delegationlive.go   Handover Migration
+internal/controllers/lifecycle/delegationmove.go   PlannedMoveCells
+internal/controllers/lifecycle/fence.go            Delegation HostLost
+internal/controllers/lifecycle/fenceend.go         Delegation HostLost
+internal/controllers/lifecycle/losthost.go         HostLost
+internal/controllers/lifecycle/migration.go        Handover Migration
+internal/controllers/lifecycle/migrationstatus.go  -
+internal/controllers/lifecycle/release.go          AttachmentRelease WriterHandoff
+internal/controllers/scheduler                     PlannedMoveCells
+internal/fence                                     Allocation HostLost
+internal/fencingtoken                              Allocation
+internal/hosteligibility                           Allocation
+internal/hostlease                                 HostLost
+internal/hostrange                                 Delegation
+internal/hostscheduler                             Allocation
+internal/hostscheduler/network.go                  -
+internal/hostscheduler/reservation.go              Allocation PlannedMove PlannedMoveCells
+internal/hostscheduler/returned.go                 HostLost
+internal/hostscheduler/sweep.go                    Allocation JournalResolution
+internal/hostwatch                                 HostLost
+internal/liveness                                  HostLost
+pkg/computelet                                     Allocation JournalResolution
+pkg/computelet/completion.go                       CellLive Handover Migration
+pkg/computelet/execution.go                        Allocation Delegation
+pkg/computelet/generation.go                       ByBinding PowerOrder
+pkg/computelet/heartbeat.go                        HostLost
+pkg/computelet/instance.go                         Allocation AttachmentRelease PowerOrder
+pkg/computelet/journal.go                          JournalResolution PowerOrder
+pkg/computelet/letgo.go                            AttachmentRelease WriterHandoff
+pkg/computelet/migration.go                        CellLive Handover Migration WriterHandoff
+pkg/computelet/options.go                          -
+pkg/computelet/receive.go                          Migration
+pkg/computelet/staging.go                          AttachmentRelease ByBinding
+pkg/networkprovider                                CellAnswers Delegation
+pkg/networkprovider/registration.go                -
+pkg/networkprovider/status.go                      -
+pkg/volumeprovider                                 CellAnswers Delegation
+pkg/volumeprovider/grant.go                        ByBinding ReleaseRecord WriterHandoff
+pkg/volumeprovider/handover.go                     Handover ReleaseRecord WriterHandoff
+pkg/volumeprovider/pool.go                         -
+pkg/volumeprovider/registryauth.go                 -
+pkg/volumeprovider/source.go                       -
+pkg/volumeprovider/status.go                       -
+pkg/volumeprovider/volume.go                       -
+eri/conformance                                    CellAnswers ReleaseRecord WriterHandoff
+eri/conformance/ephemeral.go                       -
+eri/conformance/kms.go                             -
+eri/conformance/machine.go                         JournalResolution PowerOrder
+eri/conformance/migration.go                       Migration
+eri/conformance/pausedreceive.go                   Migration
+eri/conformance/saferetry.go                       JournalResolution
+eri/eristatus                                      JournalResolution
+eri/proto/ectobase/eri/machine                     JournalResolution Migration PowerOrder
+eri/proto/ectobase/eri/networkruntime              CellAnswers Delegation
+eri/proto/ectobase/eri/volumeplugin                AttachmentRelease ByBinding WriterHandoff
+eri/proto/ectobase/eri/volumeruntime               CellAnswers Delegation ReleaseRecord WriterHandoff
+eri/statement                                      AttachmentRelease WriterHandoff
+eri/subject                                        CellAnswers ReleaseRecord
+
+# The ticket rule is about Ceph's blocklist: ectobase-provider-ceph.
+-                                                  TicketRule
