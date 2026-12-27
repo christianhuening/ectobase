@@ -74,7 +74,7 @@ certManager:
 # key of its own, in the Secret ectobase-provider-ca-<name> of the namespace
 # ectobase-providers. With certManager.enabled the chart makes them, and the
 # Issuer ectobase-provider-ca signs with signer; otherwise the Secrets are yours,
-# with a tls.crt at least. For a new key see docs/deployment.md, "A new key for
+# with a tls.crt at least. For a new key see docs/operate/certificates.md, "A new key for
 # the providers' CA".
 providerCA:
   names: [a]
@@ -222,7 +222,7 @@ cell:
   # ca is the cell's CA, with certManager.enabled. Each of names is a CA with
   # a key of its own, in the Secret ectobase-cell-ca-<name>; signer is the one
   # that signs. One is enough. For a new key add a second one, change signer,
-  # then drop the first, with an upgrade each (docs/deployment.md, "A new key
+  # then drop the first, with an upgrade each (docs/operate/certificates.md, "A new key
   # for the cell's CA").
   ca:
     names: [a]
@@ -245,7 +245,7 @@ cell:
   controllerManagerSecret: ectobase-cell-controller-manager
   # A provider that serves the cell directly has a client certificate too (CN
   # system:provider:<enforcer>, O ectobase:cell-providers), of the providers' CA
-  # and not of this one. It is the provider's, in central (docs/deployment.md,
+  # and not of this one. It is the provider's, in central (docs/operate/providers.md,
   # "A provider that serves cells directly").
   #
   # hosts are the cell's hosts: one computelet Deployment each, pinned to

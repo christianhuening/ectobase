@@ -34,7 +34,7 @@
 // volume-pool.<pool> and that of its leader election, are in the namespace
 // ectobase-election. The cell's API has the rights built in.
 //
-// A Volume with a source is imported (docs/oci-disk-artifact.md): its pull
+// A Volume with a source is imported (docs/providers/disk-artifact.md): its pull
 // Secret is read past the cache from the Volume's namespace, so in central
 // the volumeprovider needs get on Secrets, besides its storage and runtime
 // objects. Central's chart has the rights on those as ClusterRole

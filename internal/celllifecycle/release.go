@@ -589,7 +589,7 @@ func (r *Reconciler) tooSoon(s *state, ended time.Time) time.Duration {
 // While a live migration has the say about the guest, its host powers nothing off
 // (computelet.MigrationHolds, NeedsPromote). A guest that left, or that was not taken over
 // here, just goes. So does any other one if the assignment is deleted: its Machine is too, or
-// the VM is another cell's, and nobody waits for the migration (docs/operations.md, "Deleting
+// the VM is another cell's, and nobody waits for the migration (docs/operate/machines.md, "Deleting
 // a Machine"). If central only ends it, as for an offline move, the VM goes on elsewhere, and
 // it may run here after all, as central goes by what the cell said last. So the migration is
 // settled first: the order to send the guest is taken back, or the host promotes the guest

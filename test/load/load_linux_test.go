@@ -5,7 +5,7 @@
 // while they start, at rest, and when hosts, a cell or central fail. It judges nothing but
 // that every Machine runs in the end. Without -load.out every measurement is skipped:
 //
-//	export ECTOBASE_SIM_KUBERNETES_BINARIES=... # see docs/simulator.md
+//	export ECTOBASE_SIM_KUBERNETES_BINARIES=... # see docs/providers/simulator.md
 //	go test ./test/load -run '^TestGrowth$' -count=1 -v -timeout 2h -load.out growth.jsonl
 //
 // The environments have the timings of the deployed binaries. The API servers, etcd,

@@ -17,7 +17,7 @@
 #      open watches go on until their connection ends.
 #
 # Only then may the Host be replaced or the machine decommissioned
-# (docs/deployment.md, "Host incarnations and retiring a host's credential"). A
+# (docs/operate/hosts.md, "Host incarnations and retiring a host's credential"). A
 # provider's certificate is good in every cell, so run it once in each. Run it as a cell
 # admin: KUBECONFIG names the cell-apiserver and an admin's credentials.
 #

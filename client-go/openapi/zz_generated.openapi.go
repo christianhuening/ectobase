@@ -8410,7 +8410,7 @@ func schema_ectobase_api_storage_v1alpha1_VolumeSource(ref common.ReferenceCallb
 				Properties: map[string]spec.Schema{
 					"image": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Image imports an OCI disk artifact (docs/oci-disk-artifact.md in the core repo). Only a VolumePool with the oci-disk capability takes it.",
+							Description: "Image imports an OCI disk artifact (docs/providers/disk-artifact.md in the core repo). Only a VolumePool with the oci-disk capability takes it.",
 							Ref:         ref(storagev1alpha1.OCIImageSource{}.OpenAPIModelName()),
 						},
 					},

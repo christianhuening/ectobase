@@ -120,7 +120,7 @@ subjects:
 {{- if and .Values.certManager.enabled $ca.names }}
 {{- if not (has $ca.signer $ca.names) }}{{ fail (printf "providerCA.signer: %q is not in providerCA.names" (toString $ca.signer)) }}{{ end }}
 {{- /*
-A new key, step by step (docs/deployment.md, "A new key for the providers' CA"):
+A new key, step by step (docs/operate/certificates.md, "A new key for the providers' CA"):
 it signs nothing before every cell has it, also one that is cut off now, as a
 provider reaches that cell without central; and the old one stays while a
 provider's certificate is from it.

@@ -1,4 +1,9 @@
-# The ectobase OCI disk artifact
+---
+title: "OCI disk artifacts"
+description: "The format of disk images in a registry, and how a volume is imported from one"
+---
+
+# OCI disk artifacts
 
 Status: normative for every VolumeRuntime that advertises `oci-disk` in its
 `eri.ectobase.dev/volume-sources` capability.

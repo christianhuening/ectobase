@@ -282,7 +282,7 @@ var _ = Describe("broker", func() {
 
 	// Central is authoritative: a copy without its original is retired, also
 	// when central was restored from an older backup, which the broker cannot
-	// tell and does not try to (docs/operations.md, "Restoring central's
+	// tell and does not try to (docs/operate/restore.md, "Restoring central's
 	// database"). This shows that the copy goes, and that it stays until the cell let go
 	// of it, not that the cell stopped the VM.
 	It("retires the copy of an assignment that central does not know, as after a restore from an older backup", func() {

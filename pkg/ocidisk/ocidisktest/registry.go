@@ -3,7 +3,7 @@
 
 // Package ocidisktest runs an OCI registry for tests (CNCF distribution's
 // `registry`, from the dev shell) and pushes ectobase disk artifacts
-// (docs/oci-disk-artifact.md) to it with oras-go.
+// (docs/providers/disk-artifact.md) to it with oras-go.
 package ocidisktest
 
 import (

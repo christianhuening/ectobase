@@ -1,13 +1,9 @@
-# The cell PoC
+---
+title: "Status and limits"
+description: "What works today, what does not, and what is not built yet"
+---
 
-Ectobase is a proof of concept. It runs the
-[cell architecture](architecture.md) end to end: one central control
-plane and two compute cells, with the real charts and providers (Ceph
-for volumes, evpn for networks, Cloud Hypervisor for VMs). Central gives each
-Machine to a cell, and the cell runs it: it starts, recovers and drains the VM by
-itself, also while central is away. This page says
-what works, how to run it, and what does not work yet. The
-[roadmap](roadmap.md) says what comes next.
+# Status and limits
 
 ## What works
 
@@ -30,94 +26,12 @@ is the PoC's acceptance test. Its scenarios run in order on one environment:
 | CellDisconnect | An offline move across cells to cell-b, after which the moved instance and its grants are cell-b's alone and the retired ones are gone for cell-a; then cell-b is partitioned from central past its grace: it is Lost, its VM runs on, nothing recovers until an operator confirms the loss, and after a readmission central places Machines on cell-b again. |
 | Cleanup | No leaked holders in central, the cells' allocation records, Ceph or the hosts. |
 
-Live migration has scenarios of its own ([Moves](#moves)).
+Live migration has scenarios of its own ([Moving a Machine](../how-it-works/migration.md)).
 
 Central selects a `ComputeCell` by its labels,
 the Machine's `cellSelector`, its grants' allowed topology, the cell's
 network profiles and its capacity per class, and commits the Machine's
 instance and grants to it by name and UID; the cell selects the host.
-
-## Cell assignment and the delivery boundary
-
-The committed `spec.cellRef` of a Machine's instance (name and UID) is
-its cell assignment ([architecture, Section 7.3](architecture.md#cell-assignment)).
-Central alone commits it, and nobody changes it: a move to another cell is a new
-instance at a later epoch. The instance's grants follow it to the same cell. A cell
-reaches in central exactly what is committed to it, reads its instances
-and writes only their status, and a cell recreated under a name inherits
-nothing. An assignment starts nothing by itself: with it the cell gets a range of
-epochs, and makes an execution at one of them, with grants of its own, bound to a host.
-What the broker delivers to a cell and reflects back is the table in
-[Section 4.2](architecture.md#delivery-boundary). There is no separate
-assignment resource.
-
-## Running it
-
-Follow the [ectobase-e2e README](https://github.com/ectobase/ectobase-e2e#readme).
-It needs Linux with KVM, rootful Docker and Nix; no sudo. In short:
-
-```
-nix develop
-make e2e        # make the environment, run the scenarios, remove it
-make e2e-up     # make the environment and leave it running
-make e2e-down   # remove it
-```
-
-A full `make e2e` takes more than half an hour; a first run also builds the
-images. With `make e2e-up` you can create a Machine of your own (a Network, a Volume imported from the
-guest artifact and a Machine; the README's *A Machine of your own* has
-the manifests), reach its serial console, move it and power it off.
-
-## Topology
-
-Both cells and central run in one kind cluster, each in its own
-namespace:
-
-- **Central** (`ectobase-system`): the ectobase apiserver (all API
-  groups, aggregated into the kube-apiserver), the controller manager and
-  etcd. The central providers run in `ectobase-providers`.
-- **cell-a** (`ectobase-cell-a`, two hosts) and **cell-b**
-  (`ectobase-cell-b`, one host): each has its own cell-apiserver
-  and etcd, broker, cell scheduler and cell controller manager on the
-  infra node, and a computelet, the Cloud Hypervisor runtime, the krbd
-  volume plugin and the evpn agent on each of its hosts.
-
-A cell reaches central only through central's external endpoint, and a
-NetworkPolicy keeps it away from the hosting Kubernetes, which stands in for separate
-clusters. Only the broker reaches that, for the Secret with the cell's certificate for
-central. See [Deploying ectobase](deployment.md#a-cell) for a cell's
-processes and credentials.
-
-## Provider identities
-
-Central admits a provider's facts only from the identity an operator
-registered for it ([Provider
-identities](deployment.md#provider-identities)): a ServiceAccount in
-`ectobase-providers`, by name and UID, named in the `spec.identityRef`
-of the provider's VolumePool (Ceph) or NetworkPlugin
-(`evpn.ectobase.dev`). Core's chart brings the namespace and the
-providers' rights. Each provider's chart brings its
-ServiceAccount and registers it with a post-install hook Job, which
-makes the VolumePool or NetworkPlugin; core's central chart is installed
-first. In the cells a provider is known by one
-certificate of the [providers' CA](deployment.md#the-providers-ca), and serves each cell
-directly. The computelets find the hosts' plugins by their sockets in
-`--plugin-dir`. The Cloud Hypervisor runtime runs inside the cell, on
-each host, and has no central identity.
-
-## Moves
-
-By default every move is offline: it stops the VM, waits until its host let go of it and
-starts it on the target, in the same cell or in another one. A local disk, a Volume of
-the class `local-ephemeral`, begins empty there. An explicit `Live` request is `Blocked`,
-and `Auto` moves offline.
-
-Live migration is part of the product, but experimental and not stable. An operator turns
-it on in Cloud Hypervisor and in Ceph
-([Live migration capabilities](deployment.md#live-migration-capabilities)). A VM
-with a Ceph volume and an evpn network then moves with its memory and its address, between
-two hosts of a cell or between two cells. `make e2e-live-migration` shows both with real
-VMs; in two runs on 2026-12-26 the VM was down for 1.4 s within a cell, and for 1.7 s and 2.8 s between cells: there the target asks once a second whether the source let go.
 
 ## Known limitations
 
@@ -131,7 +45,7 @@ VMs; in two runs on 2026-12-26 the VM was down for 1.4 s within a cell, and for 
 - **Core and the providers change together.** There is no compatibility with older
   providers: a provider must serve the cells directly and implement
   `AssessHosts`, or nothing that uses it is placed
-  ([Provider readiness and placement](deployment.md#provider-readiness-and-placement)),
+  ([Provider readiness and placement](../operate/providers.md#provider-readiness-and-placement)),
   and a volume provider must implement `AuthorizeHost` and return no
   credential from `Publish`. Each provider's repository says which core
   it needs.
@@ -141,7 +55,7 @@ VMs; in two runs on 2026-12-26 the VM was down for 1.4 s within a cell, and for 
   reaches the storage only after the new cell cut that host off. There are never
   two hosts that can write. The volume is free once that host is back. If it never
   comes back, an operator orders the recovery of the Machine, which is still being deleted
-  ([how](operations.md#a-volume-that-its-last-host-did-not-let-go-of)).
+  ([how](../operate/volumes.md#a-volume-that-its-last-host-did-not-let-go-of)).
 - **A refusal does not always name the provider.** When a provider answers
   but is ready for no host of a cell, central refuses the cell without
   saying which one it is.
@@ -154,10 +68,10 @@ VMs; in two runs on 2026-12-26 the VM was down for 1.4 s within a cell, and for 
   `AttachVolume` holds its VM, until it resolves on its own
   or an operator runs
   `ectobase-computelet journal resolve`
-  ([Uncertain operations](operations.md#uncertain-operations-and-foreign-machines)).
+  ([Uncertain operations](../operate/repair-host.md#uncertain-operations-and-foreign-machines)).
 - **An authorized host keeps its credential.** The volume credential is
   issued only for the host an instance is bound to
-  ([Host authorization](deployment.md#host-authorization)). A later
+  ([Host authorization](../operate/providers.md#host-authorization)). A later
   refusal takes it out of the API, not away from a host that already used
   it: only the storage backend's exclusion does that. What Ceph does is in
   the Ceph provider's operations guide.
@@ -183,11 +97,46 @@ VMs; in two runs on 2026-12-26 the VM was down for 1.4 s within a cell, and for 
 - **evpn needs the Kubernetes under central.** Its controller keeps its state there by
   default. While that cluster is away, it neither cuts an interface off nor announces one,
   so a cell cannot recover a VM with an evpn interface then
-  ([A provider that serves cells directly](deployment.md#a-provider-that-serves-cells-directly)).
+  ([A provider that serves cells directly](../operate/providers.md#a-provider-that-serves-cells-directly)).
 - **A cell's loss needs an operator.** Without central a cell runs, starts,
   drains and recovers what is assigned to it ([A cell's
-  loss](deployment.md#a-cells-loss)), and takes nothing new. Nothing
+  loss](../operate/lost-cell.md#a-cells-loss)), and takes nothing new. Nothing
   recovers across a cell's loss on its own: an operator confirms the
   cell's exclusion for that loss, and later readmits it ([A Lost
-  cell](operations.md#a-lost-cell-confirming-exclusion-and-readmitting)).
+  cell](../operate/lost-cell.md#a-lost-cell-confirming-exclusion-and-readmitting)).
   The confirmation is the operator's claim: nothing checks it.
+
+## What is built, and what is not
+
+| Part | Built | Not built |
+|---|---|---|
+| Networking (6.2) | Classes, dispatch per plugin and class-aware placement. The control plane's [test](https://github.com/ectobase/ectobase/blob/main/test/envtest/plugins_test.go) uses two plugins at once | A second network provider: evpn is the only one, the next is planned on OVN |
+| Standalone cell (4.1) | A cell-apiserver with its own etcd, authentication, authorization, host-scoped watches and Leases. The computelet journals the calls whose outcome it does not know | |
+| Deployment profiles (3.1) | The chart installs central and each cell as releases of their own | A profile as a resource, and tests of one profile against another |
+| Allocation (5) | Reservations in the host's `HostAllocation`, under the cell-apiserver's admission. A place in another cell is held before a move. A cell without room gives the Machine back | Reserve and Commit between central and a cell. Topology, NUMA, GPUs and other device claims |
+| Local lifecycle (7.1–7.4) | A cell starts, drains and recovers its Machines within its range of epochs, without central. Providers serve each cell directly and enforce the range | |
+| HA capacity and policy (7.5, 7.6) | | Protected reserves, and an availability policy per VM |
+| Moves between cells (7.7) | Offline, and live as an [experiment](../operate/live-migration.md) that is off by default | Migration resources of their own |
+| Partitioning (8) | | More than one API shard or cell database |
+
+### Required failure-injection tests
+
+These run in core's test suites, in the [simulator](../providers/simulator.md) with the real control planes and simulated backends, or in the [end-to-end suite](#what-works) with real providers and VMs:
+
+- Central is away while VMs run, and a cell recovers a VM from a lost host meanwhile (end-to-end).
+- A host is partitioned from its cell, and a cell from central (end-to-end). The VM left on the host is cut off at the network and the disk.
+- A provider is out, and comes back (end-to-end).
+- A scheduler dies or stalls right after its reservation, and its successor goes on ([test](https://github.com/ectobase/ectobase/blob/main/test/cell/contended_test.go)).
+- The cell's lifecycle controller changes its leader at any write of a live move ([test](https://github.com/ectobase/ectobase/blob/main/test/cell/lifecycle_live_test.go)).
+- A source or target host, or the source cell, is lost during a live move, before and after the takeover (simulator).
+- Hosts reboot, most hosts of a cell are lost at once, a cell loses its power (simulator).
+- A cell's etcd is restored to an older state ([test](https://github.com/ectobase/ectobase/blob/main/test/cell/restore_test.go)), and certificates are renewed ([test](https://github.com/ectobase/ectobase/blob/main/test/cell/renewal_test.go)).
+
+These are still missing:
+
+- 24 hours without central, with a drain and a lost host in that time, and past the renewal of DHCP, volume sessions and credentials ([Autonomy acceptance matrix (distributed profile)](../how-it-works/failure.md#autonomy-acceptance-matrix-distributed-profile)).
+- With real VMs: a host or a cell lost during a live move, a cancellation, and a guest whose memory changes too fast for the transfer to end.
+- With real VMs: many hosts lost at once, all hosts of a cell booting at once, and two network providers on one host.
+- A host that loses the EVPN reflectors, or Ceph itself, for longer than their grace, and comes back.
+- Load on real hosts: LIST and WATCH, update bursts and hosts that reconnect all at once. Cell size and etcd headroom follow from what is measured.
+- What [Hierarchical placement and devices](../how-it-works/placement.md) and [Reserve compatible HA and maintenance capacity](../how-it-works/failure.md#reserve-compatible-ha-and-maintenance-capacity) need once they are built: fragmented GPUs and CPUs, and a full recovery reserve.

@@ -10,7 +10,7 @@ package v1alpha1
 //
 // VolumeSource populates a Volume when it is created. Image is its only kind.
 type VolumeSourceApplyConfiguration struct {
-	// Image imports an OCI disk artifact (docs/oci-disk-artifact.md in the
+	// Image imports an OCI disk artifact (docs/providers/disk-artifact.md in the
 	// core repo). Only a VolumePool with the oci-disk capability takes it.
 	Image *OCIImageSourceApplyConfiguration `json:"image,omitempty"`
 }

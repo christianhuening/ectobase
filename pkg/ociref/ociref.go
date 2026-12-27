@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Package ociref parses the OCI references that name a Volume's source, an
-// OCI disk artifact (docs/oci-disk-artifact.md). The API validates a
+// OCI disk artifact (docs/providers/disk-artifact.md). The API validates a
 // source's reference with it; the volumeprovider sends the backend the
 // reference it normalizes, and looks up registry credentials by its
 // registry. It wraps github.com/distribution/reference, the reference

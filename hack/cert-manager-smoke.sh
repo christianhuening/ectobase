@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 # hack/cert-manager-smoke.sh: a cell's certificates from a real cert-manager
-# (docs/deployment.md, "A cell"), in a new kind cluster that is deleted again,
+# (docs/operate/cell.md), in a new kind cluster that is deleted again,
 # also when a step fails. The chart tests issue what cert-manager would; this
 # checks that cert-manager does. It installs the chart with certManager.enabled
 # and runs the cell-apiserver, the cell scheduler and the cell controller

@@ -1,0 +1,57 @@
+---
+title: "Try it"
+description: "A small ectobase with two cells on your own computer, and a guide through it"
+---
+
+# Try it
+
+The repository [ectobase-e2e](https://github.com/ectobase/ectobase-e2e) starts a whole ectobase on one
+computer: central, two cells with three hosts, a small Ceph, an EVPN network and real VMs. It is the
+environment of the end-to-end tests, so what you see is what they check.
+
+## What you need
+
+- Linux on x86_64 with KVM. Your user can read and write `/dev/kvm`.
+- Docker as root (not rootless) on cgroup v2, and your user in the group `docker`. The environment
+  uses privileged containers, so it has the rights of root on your computer.
+- [Nix](https://nixos.org/download/) with flakes. It brings every other tool.
+- About 40 GiB of free disk space and 9 GiB of free memory.
+
+## Start it
+
+```sh
+git clone https://github.com/ectobase/ectobase-e2e
+cd ectobase-e2e
+nix develop
+make demo-up
+```
+
+This takes about 10 minutes, and much longer the first time, as it also builds every image. Then
+connect your terminal, and create a network and a VM:
+
+```sh
+. hack/demo-env.sh
+kubectl apply -f examples/network.yaml
+kubectl apply -f examples/web.yaml
+kubectl wait machine/web --for=jsonpath='{.status.state}'=Running --timeout=5m
+```
+
+## Follow the guide
+
+[The guide](https://github.com/ectobase/ectobase-e2e/blob/main/docs/guide.md) takes you through six
+parts, about an hour in all:
+
+1. the first VM, its console and its power switch
+2. disks: keep, add, grow and lose one
+3. moving a VM, off and running, inside a cell and to another one
+4. maintenance: empty a host or a cell
+5. failures: lose a host, central and a cell
+6. what is stored where, and why a VM waits
+
+`make demo-down` removes everything again.
+
+## Without virtual machines
+
+[The simulator](../providers/simulator.md) runs the real central and the real cells against simulated
+hosts, disks and networks. It needs no KVM and no root, and is made for testing providers and
+failures.

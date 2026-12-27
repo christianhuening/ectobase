@@ -349,7 +349,7 @@ subjects:
 # that group: nobody approves a certificate with O=ectobase:cells but the
 # controller manager, and no authenticator (OIDC, a webhook) may map an
 # identity to it; central denies any member whose name is not the present one
-# of a cell (docs/deployment.md).
+# of a cell (docs/operate/central.md).
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
 metadata:

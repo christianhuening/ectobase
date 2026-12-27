@@ -275,7 +275,7 @@ func (p *Plugin) host(ctx context.Context, name, what string) (*runtimeapi.Host,
 // The provider's finalizer is taken off by the provider alone (providerGrant), and off a
 // grant that a computelet holds only under a Complete Fence that covers it
 // (networkprovider, finish). No other identity may, but a cell admin, whose word it then
-// is that the interface is off the network (docs/operations.md). It cannot come back on a
+// is that the interface is off the network (docs/operate/fences.md). It cannot come back on a
 // grant that is being deleted.
 //
 // Revoked is central's word, which only the broker writes here (brokerInstance). Central

@@ -27,7 +27,7 @@ const CapabilityVolumeDrivers = capability.VolumeDrivers
 const CapabilityVolumeSources = capability.VolumeSources
 
 // SourceOCIDisk is the volume source of an OCI disk artifact
-// (docs/oci-disk-artifact.md).
+// (docs/providers/disk-artifact.md).
 const SourceOCIDisk = "oci-disk"
 
 // VolumeDrivers parses the CapabilityVolumeDrivers capability out of caps.

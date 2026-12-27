@@ -65,7 +65,7 @@ lib.genAttrs binaries bin
 // lib.listToAttrs (map (b: lib.nameValuePair "image-${b}" (image b)) binaries)
 // {
   inherit ectobase;
-  # The simulator, for providers that are not in Go (docs/simulator.md).
+  # The simulator, for providers that are not in Go (docs/providers/simulator.md).
   ectobase-sim = ectobase.overrideAttrs (old: {
     pname = "ectobase-sim";
     subPackages = [ "cmd/ectobase-sim" ];

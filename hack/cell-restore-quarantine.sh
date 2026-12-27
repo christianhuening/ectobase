@@ -4,7 +4,7 @@
 #
 # hack/cell-restore-quarantine.sh REASON: step 1 of the mandatory restore
 # procedure after any restore of a cell's etcd (cell allocation and fencing
-# design §4.17; docs/operations.md, "Restoring a cell's etcd"). Run it with
+# design §4.17; docs/operate/restore.md, "Restoring a cell's etcd"). Run it with
 # only the cell-apiserver up, before the cell scheduler, the cell controller
 # manager, the broker and the computelets run again. It:
 #

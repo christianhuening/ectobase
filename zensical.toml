@@ -10,13 +10,69 @@ docs_dir = "docs"
 site_dir = "site"
 nav = [
   { "Home" = "index.md" },
+  { "Get started" = [
+    { "What is ectobase" = "get-started/index.md" },
+    { "Try it" = "get-started/try-it.md" },
+    { "Status and limits" = "get-started/status.md" },
+  ] },
   { "How it works" = [
-    { "Architecture" = "architecture.md" },
-    { "Roadmap" = "roadmap.md" },
+    { "Overview" = "how-it-works/index.md" },
+    { "The parts" = [
+      { "Central, cells and hosts" = "how-it-works/topology.md" },
+      { "Who owns which state" = "how-it-works/state.md" },
+      { "A cell and its processes" = "how-it-works/cell.md" },
+      { "The computelet and ERI" = "how-it-works/computelet.md" },
+    ] },
+    { "Machines" = [
+      { "The life of a Machine" = "how-it-works/lifecycle.md" },
+      { "Placement and devices" = "how-it-works/placement.md" },
+      { "Moving a Machine" = "how-it-works/migration.md" },
+      { "Failure and recovery" = "how-it-works/failure.md" },
+    ] },
+    { "Background" = [
+      { "Trust and security" = "how-it-works/security.md" },
+      { "Scale" = "how-it-works/scale.md" },
+      { "Goals and alternatives" = "how-it-works/goals.md" },
+    ] },
   ] },
   { "Operate" = [
-    { "Deployment" = "deployment.md" },
-    { "Operations" = "operations.md" },
+    { "Overview" = "operate/index.md" },
+    { "Set up" = [
+      { "Install overview" = "operate/install.md" },
+      { "Install central" = "operate/central.md" },
+      { "Install a cell" = "operate/cell.md" },
+      { "Certificates" = "operate/certificates.md" },
+      { "Hosts" = "operate/hosts.md" },
+      { "Connect providers" = "operate/providers.md" },
+      { "The first Machine" = "operate/first-machine.md" },
+      { "Live migration" = "operate/live-migration.md" },
+      { "Access rights" = "operate/rbac.md" },
+    ] },
+    { "Something waits" = [
+      { "Machines that wait" = "operate/machines.md" },
+      { "Volumes that wait" = "operate/volumes.md" },
+      { "Recovery and fences" = "operate/fences.md" },
+      { "Repair a host's records" = "operate/repair-host.md" },
+      { "A lost cell" = "operate/lost-cell.md" },
+    ] },
+    { "Planned work" = [
+      { "Remove or lose a host" = "operate/remove-host.md" },
+      { "Change a provider" = "operate/change-providers.md" },
+      { "Restore a database" = "operate/restore.md" },
+      { "Who cleans up what" = "operate/cleanup.md" },
+    ] },
+  ] },
+  { "Build a provider" = [
+    { "Overview" = "providers/index.md" },
+    { "The simulator" = "providers/simulator.md" },
+    { "Clean up after yourself" = "providers/cleanup.md" },
+    { "OCI disk artifacts" = "providers/disk-artifact.md" },
+  ] },
+  { "Contribute" = [
+    { "Overview" = "contribute/index.md" },
+    { "Work across the repositories" = "contribute/repositories.md" },
+    { "Read objects in a controller" = "contribute/controllers.md" },
+    { "Roadmap" = "contribute/roadmap.md" },
   ] },
 ]
 

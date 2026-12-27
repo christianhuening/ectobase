@@ -83,7 +83,7 @@ type VolumeList struct {
 
 // VolumeSource populates a Volume when it is created. Image is its only kind.
 type VolumeSource struct {
-	// Image imports an OCI disk artifact (docs/oci-disk-artifact.md).
+	// Image imports an OCI disk artifact (docs/providers/disk-artifact.md).
 	Image *OCIImageSource
 }
 

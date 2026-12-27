@@ -321,6 +321,13 @@
   color: inherit;
 }
 
+/* Four cards as two and two. */
+@media screen and (min-width: 44em) {
+  .md-typeset .grid.cards.ectobase-two {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 /* The home page's hero */
 .md-typeset .ectobase-hero {
   display: grid;
@@ -381,13 +388,34 @@
   color: var(--ectobase-button-text);
 }
 
+/* The home page's features: a text and a picture side by side. */
+.md-typeset .ectobase-feature {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+  align-items: center;
+  gap: clamp(1rem, 4vw, 3rem);
+  margin: 2.4rem 0;
+}
+
+.md-typeset .ectobase-feature h2 {
+  margin-top: 0;
+}
+
+.md-typeset .ectobase-feature--turned > :first-child {
+  order: 1;
+}
+
 @media screen and (max-width: 44em) {
-  .md-typeset .ectobase-hero {
+  .md-typeset :is(.ectobase-hero, .ectobase-feature) {
     grid-template-columns: minmax(0, 1fr);
   }
 
   .md-typeset .ectobase-hero__logo {
     order: -1;
+  }
+
+  .md-typeset .ectobase-feature--turned > :first-child {
+    order: 0;
   }
 
   .md-typeset .ectobase-hero__logo img {

@@ -2,7 +2,7 @@
 A cell's certificates, issued by cert-manager (certManager.enabled): the
 cell's CA, an Issuer of this namespace for it, and one Certificate for every
 Secret a process of the cell mounts, named like the Secret. Without
-cert-manager another PKI fills the same Secrets (docs/deployment.md, "A cell").
+cert-manager another PKI fills the same Secrets (docs/operate/cell.md).
 
 A CA keeps its key when it is renewed: what either certificate signed then
 verifies against both. Another key takes another name in cell.ca.names.
@@ -46,7 +46,7 @@ both in their CertificateRequests, for hack/cell-retire-credential.sh.
 {{- end }}
 
 {{- /*
-A new CA key, step by step (docs/deployment.md, "A new key for the cell's
+A new CA key, step by step (docs/operate/certificates.md, "A new key for the cell's
 CA"): nothing is signed by a CA that is not in the bundle of the upgrade
 before, nor by one that another cell or a provider may not have yet, by the
 broker's copy of central's trust bundle; and none leaves the bundle while a

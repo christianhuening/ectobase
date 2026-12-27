@@ -144,7 +144,7 @@ func TestResolveIndex(t *testing.T) {
 		t.Fatalf("resolved %s, want the index %s", art.Resolved.Digest, one.Descriptor.Digest)
 	}
 	// An index entry without an artifactType: the manifest's own decides
-	// (core docs/oci-disk-artifact.md).
+	// (core docs/providers/disk-artifact.md).
 	bare, bareOther := disk, other
 	bare.Descriptor.ArtifactType, bareOther.Descriptor.ArtifactType = "", ""
 	untyped, err := registry.PushIndex(t.Context(), "disks/indexed", "untyped", bareOther, bare)

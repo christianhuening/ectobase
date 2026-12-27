@@ -16,7 +16,7 @@
 // What passes here is system conformance. That one provider service keeps
 // ERI's rules is for eri/conformance to check, and that a fence really cuts a
 // writer off, or that packets arrive, only real infrastructure shows. See
-// docs/simulator.md.
+// docs/providers/simulator.md.
 //
 // The package is experimental: it may change with any version. A test uses
 // it through pkg/simtest.
@@ -354,7 +354,7 @@ func (r Report) Failed() bool { return r.Count(Fail) > 0 || len(r.Missing) > 0 }
 func (r Report) OK() bool { return !r.Failed() && r.Count(Inconclusive) == 0 }
 
 // level is what a run proves, for whoever reads only its output.
-const level = "The machine runtimes, networks and storage were simulated. This is system conformance:\nit says nothing about packets, disks, guests or a real fence. See docs/simulator.md."
+const level = "The machine runtimes, networks and storage were simulated. This is system conformance:\nit says nothing about packets, disks, guests or a real fence. See docs/providers/simulator.md."
 
 // Summary is the counts, what is missing, and what the run does not prove.
 func (r Report) Summary() string {

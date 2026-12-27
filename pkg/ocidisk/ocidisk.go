@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Package ocidisk reads an ectobase OCI disk artifact
-// (docs/oci-disk-artifact.md): it resolves a reference, validates the
+// (docs/providers/disk-artifact.md): it resolves a reference, validates the
 // artifact, and streams its disk image, decompressed and verified against
 // the layer's digest.
 //

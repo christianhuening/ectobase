@@ -791,7 +791,7 @@ func (r *Reconciler) unsettled(ctx context.Context, inst *runtimev1alpha1.Machin
 }
 
 // restoring: the cell's etcd was restored, and an admin has not ended the procedure yet
-// (docs/operations.md). Until then an execution without a host may run on one all the
+// (docs/operate/restore.md). Until then an execution without a host may run on one all the
 // same: it was bound after the backup. So its cell cannot say that it never ran, which
 // giving the Machine back does.
 func restoring(cfg runtimev1alpha1.CellConfigurationSpec, records map[string]*runtimev1alpha1.HostAllocation) bool {

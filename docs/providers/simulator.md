@@ -1,8 +1,13 @@
+---
+title: "The simulator"
+description: "A whole installation without hypervisors, to test providers and try failures"
+---
+
 # The simulator
 
 Status: experimental. The command and the Go packages may change with any version.
 
-`ectobase-sim` runs an Ectobase environment on one machine, as an ordinary user, without KVM or a Kubernetes cluster. Central, the cells, the brokers and the computelets are the real ones. The machine runtimes, networks and storage behind them are [fakes](../eri/fake), so no Machine really boots.
+`ectobase-sim` runs an Ectobase environment on one machine, as an ordinary user, without KVM or a Kubernetes cluster. Central, the cells, the brokers and the computelets are the real ones. The machine runtimes, networks and storage behind them are [fakes](https://github.com/ectobase/ectobase/blob/main/eri/fake), so no Machine really boots.
 
 It is not a deployment: every environment is new, and nothing in it lasts longer than its process. An environment runs for up to a week: the certificates of its Kubernetes API servers end then.
 
@@ -54,7 +59,7 @@ Central picks the cell, and the cell runs the Machine, recovers it and moves it 
 
 ## In a Go test
 
-[`pkg/simtest`](../pkg/simtest) starts an environment for a test, [`pkg/sim`](../pkg/sim) for a program or a `TestMain`:
+[`pkg/simtest`](https://github.com/ectobase/ectobase/blob/main/pkg/simtest) starts an environment for a test, [`pkg/sim`](https://github.com/ectobase/ectobase/blob/main/pkg/sim) for a program or a `TestMain`:
 
 ```go
 func TestMachineRuns(t *testing.T) {
@@ -96,7 +101,7 @@ With `SimulatedHostPlugin`, each host has a plugin for it that makes no device, 
 
 On the command line this is `up --external network/net.example.com,service-account=net-controller,simulated-host-plugin,capability=net.example.com/uplink=eth1`, and the kubeconfig is `provider-net.example.com.kubeconfig` in the environment's directory. A storage provider can only come from Go.
 
-A cell runs each Machine, so your provider has to [serve the cells](deployment.md#a-provider-that-serves-cells-directly) as well, and finds them in central. The simulator gives it a certificate for them and the ConfigMap of the cells that it knows:
+A cell runs each Machine, so your provider has to [serve the cells](../operate/providers.md#a-provider-that-serves-cells-directly) as well, and finds them in central. The simulator gives it a certificate for them and the ConfigMap of the cells that it knows:
 
 ```go
 opts.Cells = providercell.New(env.Provider("evpn.ectobase.dev").Cells())
@@ -122,7 +127,7 @@ opts.Cells = providercell.New(env.Provider("store").Cells())
 
 The simulator registers the VolumePool. You give the ServiceAccount the rights of your chart, make the VolumeClass, and serve your volume plugin on a socket in each `Host.PluginDir()`. A `Fixture` with your `Volume` has the scenarios use it.
 
-Your plugin runs in your test and has to share the fate of its host. `Host.BootID` is another one after each reboot, and empty while the host is off: then everything ends that your plugin keeps in the kernel. `Host.VolumePluginCertificate` is what it signs its [release statements](deployment.md#release-statements) with.
+Your plugin runs in your test and has to share the fate of its host. `Host.BootID` is another one after each reboot, and empty while the host is off: then everything ends that your plugin keeps in the kernel. `Host.VolumePluginCertificate` is what it signs its [release statements](../operate/certificates.md#release-statements) with.
 
 `ectobase-sim run` has no flag for either, because the scenarios must know how a Machine uses your network or storage. Run them from Go, with `simtest.Run` and a `scenarios.Fixture`: its `Network` makes your network in the scenario's namespace and returns the attachment of an interface. In a program, use `scenarios.Run`.
 
@@ -136,17 +141,17 @@ $ ectobase-sim ctl --dir /tmp/ectobase-sim-1 cell cut cell-2
 $ ectobase-sim ctl --help
 ```
 
-A program does the same with the methods of [`pkg/sim`](../pkg/sim/faults.go): `Host.Kill`, `Cell.Disconnect`, `Central.Stop`, `Provider.Stop` and their counterparts. Some exist only there. `Env.AddCell` starts one more cell while the others run. Three are about the CAs of [live migration](deployment.md#live-migration-and-paused-receive): `Host.KeepsCAs` has a host keep those it has, whatever its cell gets, and `Cell.AddCA` and `Cell.UseNewCA` change the CA of a cell. Two are about a host's plugins: with `Host.FailsCheck` one fails its check for a while, and with `Host.LacksDriver` the host has none for the simulated storage. Two ask a provider to release a prepared range, as a central that errs would: `Provider.TakesBack` as one that was only prepared, which it refuses once the other cell took over, and `Provider.Releases` without that condition. Three are about calls without an answer: `Host.LoseAnswers` has the machine runtime do what it is asked for and lose the answer, `Host.DelaysCalls` has a call arrive only after its caller gave up, and `Host.CrashAt` ends the computelet between a call to a provider and the record of its result. `Host.EndMachine` ends a running machine as the death of its VM's process does. `Host.FullOfDisks` leaves a host no room for another local ephemeral disk, and `Host.EphemeralDisks` lists those it has. `Host.Transfers` keeps the live moves from a host under way, or has the guest arrive without the host ever learning it. `Provider.LosesBackend` takes the backend away from a provider whose controller runs on. `Host.PowerOff` ends a host as the loss of its power does, until `Start` or `Reboot`. `Provider.HalfPromotes` has a storage give the target of a live move the right to write, and stop before that is on record. `sim.Attach` gives a program an environment that another process started.
+A program does the same with the methods of [`pkg/sim`](https://github.com/ectobase/ectobase/blob/main/pkg/sim/faults.go): `Host.Kill`, `Cell.Disconnect`, `Central.Stop`, `Provider.Stop` and their counterparts. Some exist only there. `Env.AddCell` starts one more cell while the others run. Three are about the CAs of [live migration](../operate/live-migration.md#live-migration-and-paused-receive): `Host.KeepsCAs` has a host keep those it has, whatever its cell gets, and `Cell.AddCA` and `Cell.UseNewCA` change the CA of a cell. Two are about a host's plugins: with `Host.FailsCheck` one fails its check for a while, and with `Host.LacksDriver` the host has none for the simulated storage. Two ask a provider to release a prepared range, as a central that errs would: `Provider.TakesBack` as one that was only prepared, which it refuses once the other cell took over, and `Provider.Releases` without that condition. Three are about calls without an answer: `Host.LoseAnswers` has the machine runtime do what it is asked for and lose the answer, `Host.DelaysCalls` has a call arrive only after its caller gave up, and `Host.CrashAt` ends the computelet between a call to a provider and the record of its result. `Host.EndMachine` ends a running machine as the death of its VM's process does. `Host.FullOfDisks` leaves a host no room for another local ephemeral disk, and `Host.EphemeralDisks` lists those it has. `Host.Transfers` keeps the live moves from a host under way, or has the guest arrive without the host ever learning it. `Provider.LosesBackend` takes the backend away from a provider whose controller runs on. `Host.PowerOff` ends a host as the loss of its power does, until `Start` or `Reboot`. `Provider.HalfPromotes` has a storage give the target of a live move the right to write, and stop before that is on record. `sim.Attach` gives a program an environment that another process started.
 
 A fault in a part that is not simulated, such as a provider of yours, returns `sim.ErrExternal`.
 
-A host that was declared lost returns by itself after `host start`. A cell does not after `cell join`: an operator readmits it, and [operations.md](operations.md#the-cell-is-healthy-again-readmit-it) says how.
+A host that was declared lost returns by itself after `host start`. A cell does not after `cell join`: an operator readmits it, and [operations.md](../operate/lost-cell.md#the-cell-is-healthy-again-readmit-it) says how.
 
 When central or a cell's connection comes back, it can take up to two minutes until all controllers go on, above all after a second interruption within two minutes. Kubernetes clients wait longer after each failed attempt, up to a minute, and may have to do that twice. The brokers do not: they are back within about 10 seconds. Allow for it in a test.
 
 ## The scenarios
 
-[`pkg/sim/scenarios`](../pkg/sim/scenarios) checks that the whole system behaves, through the APIs of central and the cells only. `ectobase-sim run --list` says what each scenario checks and needs.
+[`pkg/sim/scenarios`](https://github.com/ectobase/ectobase/blob/main/pkg/sim/scenarios) checks that the whole system behaves, through the APIs of central and the cells only. `ectobase-sim run --list` says what each scenario checks and needs.
 
 ```console
 $ ectobase-sim run                          # all, in an environment of their own
@@ -234,7 +239,7 @@ There are three levels, and each needs the ones before it:
 
 | Level | Runs against | Proves |
 |---|---|---|
-| ERI conformance ([`eri/conformance`](../eri/conformance)) | one provider service | the protocol: identity, retries, errors |
+| ERI conformance ([`eri/conformance`](https://github.com/ectobase/ectobase/blob/main/eri/conformance)) | one provider service | the protocol: identity, retries, errors |
 | System conformance (the scenarios) | the simulator, with your provider in it | scheduling, reconciliation, authorization, recovery, the lifecycle of Machines |
 | Infrastructure qualification | real infrastructure | that storage excludes a fenced host, that networks carry packets, guests, real failures |
 
