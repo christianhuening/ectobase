@@ -1,6 +1,4 @@
 GO ?= go
-LOCALBIN := $(CURDIR)/bin
-ENVTEST_K8S_VERSION ?= 1.33.0
 # proto-breaking compares against origin/main, or against the local main
 # branch while the repository has no remote.
 BREAKING_AGAINST ?= .git\#branch=$(shell git rev-parse --verify --quiet origin/main >/dev/null 2>&1 && echo origin/main || echo main)
@@ -53,9 +51,7 @@ tidy: ## Tidy every module
 
 .PHONY: test
 test: ## Run tests in every module (under envtest)
-	@set -e; \
-	assets="$$($(GO) run sigs.k8s.io/controller-runtime/tools/setup-envtest use $(ENVTEST_K8S_VERSION) --bin-dir $(LOCALBIN) -p path)"; \
-	for m in $(MODULES); do echo ">> test $$m"; (cd $$m && KUBEBUILDER_ASSETS="$$assets" $(GO) test ./... $(testargs)); done
+	@set -e; for m in $(MODULES); do echo ">> test $$m"; (cd $$m && $(GO) test ./... $(testargs)); done
 
 .PHONY: test-vmtest
 test-vmtest: ## Run the test of lib/vmtest.nix, with VMs, or with VMTEST_MACHINES=containers (needs /dev/kvm, no root)

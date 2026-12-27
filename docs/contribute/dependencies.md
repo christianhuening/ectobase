@@ -14,7 +14,7 @@ description: "How the Go modules, the GitHub Actions and the tools are pinned an
 | The etcd of the chart | `deploy/helm/ectobase/values.yaml`, by digest | Renovate, a new minor version by hand |
 | The cert-manager of the tests, `ectobase-e2e`'s too | `nix/cert-manager.json` | Renovate, its hashes `renovate-fixup` or `make cert-manager-hashes` |
 | Go, the linters, TLC, the etcd of the tests, the tools of CI | `flake.lock` (nixpkgs) | the workflow `update-flake` |
-| The Kubernetes version of the tests | `ENVTEST_K8S_VERSION` in the `Makefile`, `nix/k8s-schemas.nix` | by hand |
+| The Kubernetes version of the tests | `nix/envtest.nix`, `nix/k8s-schemas.nix` | by hand |
 | The fork of the API server kit | `replace` in `go.mod` | by hand |
 | Core, in the providers and in `ectobase-e2e` | `go.mod`, `flake.nix` or `flake.lock` | their workflows [`bump-core`](repositories.md#move-a-provider) and [`bump-inputs`](https://e2e.ectobase.dev/contribute/#follow) |
 

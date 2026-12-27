@@ -14,6 +14,8 @@
       lib.vmtest = import ./lib/vmtest.nix;
       # The cert-manager that the tests install, ours and those of ectobase-e2e.
       lib.certManager = import ./nix/cert-manager.nix;
+      # The API server and etcd of the tests (KUBEBUILDER_ASSETS).
+      lib.envtest = import ./nix/envtest.nix;
     } // flake-utils.lib.eachDefaultSystem (system:
       let
         pkgs = import nixpkgs { inherit system; };
@@ -97,6 +99,7 @@
           ];
           # hack/test-chart.sh validates against these.
           ECTOBASE_K8S_SCHEMAS = k8sSchemas;
+          KUBEBUILDER_ASSETS = self.lib.envtest { inherit pkgs; };
           ECTOBASE_SIM_KUBERNETES_BINARIES = simKubernetes;
           shellHook = ''
             export ECTOBASE_SOURCE=$(git rev-parse --show-toplevel 2> /dev/null)

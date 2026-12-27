@@ -31,10 +31,9 @@ ectoctl sim run host-loss                                  # one scenario
 ectoctl sim run --list                                     # all scenarios
 ```
 
-A test that needs an API server reads `KUBEBUILDER_ASSETS`. `make test` and `make ci` set it. To run one package by itself, set it once:
+A test that needs an API server finds it through `KUBEBUILDER_ASSETS`, which the shell of `nix develop` sets. So one package can also run by itself:
 
 ```sh
-export KUBEBUILDER_ASSETS=$(go run sigs.k8s.io/controller-runtime/tools/setup-envtest use 1.33.0 --bin-dir $PWD/bin -p path)
 go test ./internal/controllers/instance -ginkgo.focus='a part of the name'
 ```
 

@@ -293,10 +293,6 @@ run() {
   trap 'chmod -R u+w "$tmp" 2>/dev/null; rm -rf "$tmp"' EXIT
   logs=${CI_LOGS:-$(mktemp -d -t ectobase-ci.XXXX)}; mkdir -p "$logs"; logs=$(cd "$logs" && pwd)
   case $group in
-    unit | lifecycle | controllers | hosts | node | cells | simulator | cell-* | envtest-*)
-      KUBEBUILDER_ASSETS=$(go run sigs.k8s.io/controller-runtime/tools/setup-envtest use "$(sed -n 's/^ENVTEST_K8S_VERSION ?= //p' Makefile)" --bin-dir "$root/bin" -p path)
-      export KUBEBUILDER_ASSETS
-      ;;
     sim-*) sim=$tmp/ectoctl-sim; go build -o "$sim" ./cmd/ectoctl-sim ;;
   esac
   local rc=0
