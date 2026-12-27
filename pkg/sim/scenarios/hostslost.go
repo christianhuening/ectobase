@@ -94,7 +94,7 @@ func (w *world) takenForWorking(ctx context.Context, l *lostHosts, h *sim.Host) 
 }
 
 var hostsLostOrder = withLoss("hosts-lost-order",
-	"More than half of the hosts of a cell are cut off, and nobody is recovered. An operator reschedules one Machine of a host, and then one of another. Only that one goes on elsewhere: the other Machine of its host waits on, as those of the other hosts do. Once the Hosts that do not come back are deleted, the rest is recovered too. A Machine may first need an operator's word that its deleted host is off: the cell knows no address of that host any more.",
+	"More than half of the hosts of a cell are cut off, and nobody is recovered. An operator reschedules one Machine of a host, and then one of another. Only that one goes on elsewhere: the other Machine of its host waits on, as those of the other hosts do. Once the Hosts that do not come back are deleted by force, the rest is recovered too. A Machine may first need an operator's word that its deleted host is off: the cell knows no address of that host any more.",
 	func(ctx context.Context, w *world) error {
 		l, err := w.manyLost(ctx)
 		if err != nil {
@@ -123,7 +123,7 @@ var hostsLostOrder = withLoss("hosts-lost-order",
 		gone, last := l.cut[:2], l.cut[2]
 		w.hostsDeleted = true
 		for _, h := range gone {
-			if err := c.api.Delete(ctx, &runtimev1alpha1.Host{ObjectMeta: metav1.ObjectMeta{Name: h.Name()}}); err != nil {
+			if err := w.forceDeleteHost(ctx, c, h); err != nil {
 				return err
 			}
 			// The cell knows nothing of its VMs any more, so if it does come back nobody
