@@ -1,20 +1,66 @@
-# go.mod requires the eri/ of this commit, so that a module that depends on
-# core gets the matching eri without naming it (hack/eri-version.sh).
+# Keeps the version of eri/ that go.mod requires at the eri/ of main. The two Go modules are in this
+# repository, and go.mod must name a commit whose eri/ is the one in main: a module that depends on
+# core gets that version. A pull request cannot name its own commit, as the squash merge makes
+# another one. So a change of eri/ leaves go.mod alone, and after its merge this workflow opens a
+# pull request that moves it (make eri-version). No release is made before that is merged.
 name: eri-version
 
 on:
-  pull_request:
   push:
     branches: [main]
+  workflow_dispatch:
 
-permissions:
-  contents: read
+concurrency:
+  group: eri-version
+  cancel-in-progress: true
+
+permissions: {}
 
 jobs:
-  check:
+  update:
+    if: github.repository == 'ectobase/ectobase' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 0
-      - run: hack/eri-version.sh check
+      - name: Compare go.mod with eri/
+        id: check
+        env:
+          APP_ID: ${{ secrets.RELEASE_APP_ID }}
+          APP_KEY: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+        run: |
+          if hack/eri-version.sh check; then exit 0; fi
+          if [ -n "$APP_ID" ] && [ -n "$APP_KEY" ]; then
+            echo "update=true" >>"$GITHUB_OUTPUT"
+          else
+            echo "::notice title=go.mod requires an older eri::the secrets RELEASE_APP_ID and RELEASE_APP_PRIVATE_KEY are not set, so open the pull request by hand: run make eri-version on main and commit go.mod and nix/vendor-hash"
+          fi
+      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        if: steps.check.outputs.update == 'true'
+        id: app
+        with:
+          client-id: ${{ secrets.RELEASE_APP_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+        if: steps.check.outputs.update == 'true'
+      - name: Open or update the pull request
+        if: steps.check.outputs.update == 'true'
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          SLUG: ${{ steps.app.outputs.app-slug }}
+        run: |
+          set -euo pipefail
+          nix develop --command make eri-version
+          version=$(sed -n 's#.*github.com/ectobase/ectobase/eri \(v[^ ]*\).*#\1#p' go.mod | head -n 1)
+          title="build(eri): require the eri of main"
+          .github/scripts/app-identity.sh "$SLUG"
+          git commit -s -am "$title"
+          printf 'go.mod requires eri %s, the last commit that changed eri/. Made by the workflow eri-version with make eri-version. No release is made before this is merged.\n' "$version" >"$RUNNER_TEMP/body.md"
+          .github/scripts/open-pull-request.sh bot/eri-version "$GITHUB_SHA" "$title" "$RUNNER_TEMP/body.md"
