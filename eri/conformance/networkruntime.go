@@ -37,8 +37,7 @@ type NetworkRuntimeFixture struct {
 	// address: the same bytes every time. The suite commits with it in place of
 	// SourceBinding and TargetBinding, on hosts assessed with those addresses,
 	// and checks that a cell's Commit with another host's binding is refused.
-	// Required of a backend that advertises subject-fencing, unless its bindings
-	// are empty.
+	// Required unless the backend's bindings are empty.
 	BindingAt func(t *testing.T, subject *corev1alpha1.NetworkSubject, address string) []byte
 	// Restart restarts the backend's process on the same storage and returns
 	// once it serves again; the suite dials again after it. Required.
@@ -68,7 +67,7 @@ func (n network) commitReq(id string, epoch int64, mode corev1alpha1.GrantMode) 
 // NetworkRuntime checks a NetworkRuntime endpoint against ERI spec §3, as
 // revised by §7. It is backend tier: Commit acquires, Withdraw cleans up, and
 // Fence fences, and all of them are a cell's. A backend that does not report the
-// delegation capability fails.
+// delegation and the subject-fencing capability fails.
 func NetworkRuntime(t *testing.T, f NetworkRuntimeFixture) {
 	required(t, "NetworkRuntimeFixture", "Dial", f.Dial == nil)
 	required(t, "NetworkRuntimeFixture", "NewContext", f.NewContext == nil)
@@ -92,15 +91,12 @@ func NetworkRuntime(t *testing.T, f NetworkRuntimeFixture) {
 	networkDelegation{f: f, tm: tm, client: client, newNetwork: newNetwork}.rows(t)
 }
 
-// subjectFencingRow checks a backend that declares subject-fencing: a Fence that
-// names no host cuts off the active holder and a live migration's target, for
+// subjectFencingRow checks that a Fence, which names no host, cuts off the active holder and a live migration's target, for
 // good, and nothing else on their hosts. What the hosts then do with the traffic
 // the suite cannot see: that is the provider's to test.
-func subjectFencingRow(t *testing.T, s delegationSuite, advertised bool, onHostsOf func(t *testing.T, one *delegated) *delegated) {
+func subjectFencingRow(t *testing.T, s delegationSuite, onHostsOf func(t *testing.T, one *delegated) *delegated) {
 	t.Run("a Fence that names no host cuts off the subject's holders for good, and nobody beside them", func(t *testing.T) {
-		if !advertised {
-			t.Skipf("the NetworkRuntime does not advertise %s", capability.SubjectFencing)
-		}
+		requireDuty(t, advertises(t, s.dial, s.tm, capability.SubjectFencing), capability.SubjectFencing, "NetworkRuntime")
 		sub := s.subject(t)
 		beside := onHostsOf(t, sub)
 		d, theirs := sub.give(newDelegation(delegatedBase, delegatedEnd)), beside.give(newDelegation(delegatedBase, delegatedEnd))

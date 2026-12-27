@@ -62,10 +62,10 @@ type NetworkRuntimeClient interface {
 	Withdraw(ctx context.Context, in *WithdrawRequest, opts ...grpc.CallOption) (*WithdrawResponse, error)
 	Promote(ctx context.Context, in *PromoteRequest, opts ...grpc.CallOption) (*PromoteResponse, error)
 	// Fence cuts off every attachment of a subject up to an epoch, for good: the
-	// backend withdraws them (FenceResponse says what OK means at the hosts). A
-	// provider that declares eri.ectobase.dev/subject-fencing promises with OK that
-	// none of them has a way into the network any more, on whatever host it is, and
-	// needs no host to be named for that (identity.proto).
+	// backend withdraws them (FenceResponse says what OK means at the hosts). OK
+	// promises that none of them has a way into the network any more, on whatever
+	// host it is, also if that is lost. No host is named for that. Every provider
+	// declares it (eri.ectobase.dev/subject-fencing, identity.proto).
 	Fence(ctx context.Context, in *FenceRequest, opts ...grpc.CallOption) (*FenceResponse, error)
 	// AssessHosts reports the provider's readiness and fence integrity for
 	// each host incarnation (core.HostReadiness; added for provider
@@ -174,10 +174,10 @@ type NetworkRuntimeServer interface {
 	Withdraw(context.Context, *WithdrawRequest) (*WithdrawResponse, error)
 	Promote(context.Context, *PromoteRequest) (*PromoteResponse, error)
 	// Fence cuts off every attachment of a subject up to an epoch, for good: the
-	// backend withdraws them (FenceResponse says what OK means at the hosts). A
-	// provider that declares eri.ectobase.dev/subject-fencing promises with OK that
-	// none of them has a way into the network any more, on whatever host it is, and
-	// needs no host to be named for that (identity.proto).
+	// backend withdraws them (FenceResponse says what OK means at the hosts). OK
+	// promises that none of them has a way into the network any more, on whatever
+	// host it is, also if that is lost. No host is named for that. Every provider
+	// declares it (eri.ectobase.dev/subject-fencing, identity.proto).
 	Fence(context.Context, *FenceRequest) (*FenceResponse, error)
 	// AssessHosts reports the provider's readiness and fence integrity for
 	// each host incarnation (core.HostReadiness; added for provider

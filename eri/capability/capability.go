@@ -72,10 +72,11 @@ const (
 	// and SafeRetryAttachVolume on a MachineRuntime, SafeRetryAttach on a
 	// NetworkPlugin, SafeRetryStage on a VolumePlugin.
 	SafeRetry = "eri.ectobase.dev/safe-retry"
-	// SubjectFencing is "true" when OK to a NetworkRuntime's Fence says that no
-	// attachment of the subject up to the epoch has a way into the network any
-	// more, on whatever host it is, without a host being named. Any other value,
-	// or none, is false.
+	// SubjectFencing is a duty of every NetworkRuntime: "true" says that after OK to
+	// its Fence no attachment of the subject up to the epoch has a way into the
+	// network any more, on whatever host it is, without a host being named. So a VM
+	// starts elsewhere although its host is lost. With any other value, or none,
+	// nobody uses the endpoint.
 	SubjectFencing = "eri.ectobase.dev/subject-fencing"
 	// VolumeDrivers lists, comma-separated, the VolumeConnection drivers an
 	// endpoint publishes (a VolumeRuntime) or consumes (a VolumePlugin, a

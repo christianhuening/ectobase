@@ -35,10 +35,10 @@ service NetworkRuntime {
   rpc Withdraw(WithdrawRequest) returns (WithdrawResponse);
   rpc Promote(PromoteRequest) returns (PromoteResponse);
   // Fence cuts off every attachment of a subject up to an epoch, for good: the
-  // backend withdraws them (FenceResponse says what OK means at the hosts). A
-  // provider that declares eri.ectobase.dev/subject-fencing promises with OK that
-  // none of them has a way into the network any more, on whatever host it is, and
-  // needs no host to be named for that (identity.proto).
+  // backend withdraws them (FenceResponse says what OK means at the hosts). OK
+  // promises that none of them has a way into the network any more, on whatever
+  // host it is, also if that is lost. No host is named for that. Every provider
+  // declares it (eri.ectobase.dev/subject-fencing, identity.proto).
   rpc Fence(FenceRequest) returns (FenceResponse);
   // AssessHosts reports the provider's readiness and fence integrity for
   // each host incarnation (core.HostReadiness; added for provider

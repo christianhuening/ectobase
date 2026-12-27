@@ -378,8 +378,7 @@ message HostIncarnation {
 
 // HostTarget is a host incarnation a provider is asked to assess, with the
 // storage-network addresses it reports: a VolumeRuntime judges a host-wide fence
-// against them, a NetworkRuntime a Commit's binding. A NetworkRuntime gets them
-// only if it declares eri.ectobase.dev/subject-fencing.
+// against them, a NetworkRuntime a Commit's binding.
 message HostTarget {
   HostIncarnation host = 1;
   repeated string addresses = 2;

@@ -10,7 +10,6 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
-	"github.com/ectobase/ectobase/eri/capability"
 	"github.com/ectobase/ectobase/eri/conformance"
 	"github.com/ectobase/ectobase/eri/eristatus"
 	"github.com/ectobase/ectobase/eri/fake"
@@ -44,16 +43,6 @@ func TestNetworkRuntimeConformance(t *testing.T) {
 // NetworkPlugin answers no binding passes the suite as it is.
 func TestNetworkRuntimeConformanceWithoutBindings(t *testing.T) {
 	f := fake.NewNetworkRuntime()
-	conformance.NetworkRuntime(t, conformance.NetworkRuntimeFixture{Dial: dialer(fake.Serve(t, f.Register)), NewContext: fakeNetworkContext,
-		Restart: func(*testing.T) { f.Restart() }})
-	expectClean(t, f)
-}
-
-// TestNetworkRuntimeConformanceWithoutHostFencing: a provider that promises nothing
-// about a lost host, and is given no addresses, passes the rest.
-func TestNetworkRuntimeConformanceWithoutHostFencing(t *testing.T) {
-	f := fake.NewNetworkRuntime()
-	f.SetCapability(capability.SubjectFencing, "")
 	conformance.NetworkRuntime(t, conformance.NetworkRuntimeFixture{Dial: dialer(fake.Serve(t, f.Register)), NewContext: fakeNetworkContext,
 		Restart: func(*testing.T) { f.Restart() }})
 	expectClean(t, f)

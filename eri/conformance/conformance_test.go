@@ -91,13 +91,13 @@ func (r *recorder) Errorf(f string, args ...any) {
 
 func (r *recorder) Fatalf(f string, args ...any) { r.fatal = fmt.Sprintf(f, args...) }
 
-// TestDelegationIsADuty: the suite of a VolumeRuntime or NetworkRuntime fails at an
-// endpoint that does not report delegation. It skips nothing for it.
-func TestDelegationIsADuty(t *testing.T) {
+// TestADutyIsRequired: the suite fails at an endpoint that does not report a capability that
+// is a duty. It skips nothing for it.
+func TestADutyIsRequired(t *testing.T) {
 	for _, reported := range []bool{true, false} {
 		r := &recorder{}
-		requireDelegation(r, reported)
-		if failed := strings.Contains(r.fatal, capability.Delegation); failed == reported {
+		requireDuty(r, reported, capability.SubjectFencing, "NetworkRuntime")
+		if failed := strings.Contains(r.fatal, capability.SubjectFencing); failed == reported {
 			t.Errorf("reported %v: failed with %q", reported, r.fatal)
 		}
 	}

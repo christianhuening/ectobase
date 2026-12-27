@@ -336,7 +336,7 @@ func advertises(t *testing.T, dial Dialer, tm timing, key string) bool {
 // are the service's own.
 func delegationRows(t *testing.T, s delegationSuite, extra func(t *testing.T)) {
 	t.Run("delegation", func(t *testing.T) {
-		requireDelegation(t, advertises(t, s.dial, s.tm, capability.Delegation))
+		requireDuty(t, advertises(t, s.dial, s.tm, capability.Delegation), capability.Delegation, "VolumeRuntime and NetworkRuntime")
 		epochRows(t, s)
 		delegateRows(t, s)
 		cellRows(t, s)
@@ -350,14 +350,14 @@ func delegationRows(t *testing.T, s delegationSuite, extra func(t *testing.T)) {
 	})
 }
 
-// requireDelegation fails a backend that does not report the capability: it is a duty.
-func requireDelegation(t interface {
+// requireDuty fails a backend that does not report the capability key, a duty of every who.
+func requireDuty(t interface {
 	Helper()
 	Fatalf(format string, args ...any)
-}, advertised bool) {
+}, advertised bool, key, who string) {
 	t.Helper()
 	if !advertised {
-		t.Fatalf("the endpoint does not report %s, which every VolumeRuntime and NetworkRuntime has to", capability.Delegation)
+		t.Fatalf("the endpoint does not report %s, which every %s has to", key, who)
 	}
 }
 

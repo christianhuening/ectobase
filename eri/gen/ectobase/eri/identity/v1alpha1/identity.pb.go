@@ -98,15 +98,15 @@ type GetInfoResponse struct {
 	//     disk artifact (core's docs/oci-disk-artifact.md), named by
 	//     VolumeSource.oci. A source of a kind not listed is refused with
 	//     reason UNSUPPORTED; a VolumeRuntime without the key imports none.
-	//   eri.ectobase.dev/subject-fencing: on a NetworkRuntime, "true" when its
-	//     Fence needs no host to be named: after OK no attachment of the subject
-	//     up to up_to_epoch has a way into the network any more, for good, on
-	//     whatever host it is. Two things are excepted: a host that does not follow
+	//   eri.ectobase.dev/subject-fencing: a duty of every NetworkRuntime: "true"
+	//     says that its Fence cuts off a lost host, and needs no host to be named:
+	//     after OK no attachment of the subject up to up_to_epoch has a way into
+	//     the network any more, for good, on whatever host it is. Two things are excepted: a host that does not follow
 	//     the backend keeps its last state until it is back
 	//     (FenceResponse), and guests on the old holder's own host
 	//     may reach it there until it is detached. It gets the hosts' addresses
-	//     (core.HostTarget.addresses), to hold a Commit's binding against. Any other
-	//     value, or no key, is false.
+	//     (core.HostTarget.addresses), to hold a Commit's binding against. With any
+	//     other value, or no key, nobody uses the endpoint.
 	//   eri.ectobase.dev/delegation: a duty of every VolumeRuntime and
 	//     NetworkRuntime: "true" says that it implements Delegate and every rule
 	//     of core.Delegation. A VolumeRuntime promises with it also that a fenced

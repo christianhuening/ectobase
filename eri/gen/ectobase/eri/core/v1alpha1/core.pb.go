@@ -1412,8 +1412,7 @@ func (x *HostIncarnation) GetGeneration() string {
 
 // HostTarget is a host incarnation a provider is asked to assess, with the
 // storage-network addresses it reports: a VolumeRuntime judges a host-wide fence
-// against them, a NetworkRuntime a Commit's binding. A NetworkRuntime gets them
-// only if it declares eri.ectobase.dev/subject-fencing.
+// against them, a NetworkRuntime a Commit's binding.
 type HostTarget struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Host          *HostIncarnation       `protobuf:"bytes,1,opt,name=host,proto3" json:"host,omitempty"`

@@ -13,7 +13,6 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/protobuf/proto"
 
-	"github.com/ectobase/ectobase/eri/capability"
 	"github.com/ectobase/ectobase/eri/eristatus"
 	corev1alpha1 "github.com/ectobase/ectobase/eri/gen/ectobase/eri/core/v1alpha1"
 	networkruntimev1alpha1 "github.com/ectobase/ectobase/eri/gen/ectobase/eri/networkruntime/v1alpha1"
@@ -508,7 +507,6 @@ func (n network) delegatedCommit(g grantCall) *networkruntimev1alpha1.CommitRequ
 func (s networkDelegation) rows(t *testing.T) {
 	var subject network
 	var shared *[2]*corev1alpha1.HostTarget // the next subject's hosts; nil: new ones
-	addressed := advertises(t, s.f.Dial, s.tm, capability.SubjectFencing)
 	suite := delegationSuite{
 		dial: s.f.Dial, tm: s.tm, acquireVerb: "Commit", releaseVerb: "Withdraw", maxEpoch: s.f.MaxEpoch, restart: s.f.Restart, noAddressFences: true,
 		newSubject: func(t *testing.T) func(*testing.T) delegable {
@@ -521,10 +519,6 @@ func (s networkDelegation) rows(t *testing.T) {
 				}
 				if s.f.BindingAt != nil {
 					n.bindings[i] = s.f.BindingAt(t, n.subject, n.hosts[i].GetAddresses()[0])
-				}
-				if !addressed {
-					// Core gives addresses to no other backend.
-					n.hosts[i].Addresses = nil
 				}
 			}
 			subject = n
@@ -540,7 +534,7 @@ func (s networkDelegation) rows(t *testing.T) {
 		return sub, subject, d, holder
 	}
 
-	subjectFencingRow(t, suite, addressed, func(t *testing.T, _ *delegated) *delegated {
+	subjectFencingRow(t, suite, func(t *testing.T, _ *delegated) *delegated {
 		t.Helper()
 		hosts := subject.hosts
 		shared = &hosts
@@ -686,11 +680,11 @@ func (s networkDelegation) rows(t *testing.T) {
 
 		t.Run("a cell's Commit with the binding of another cell's host is CONFLICT", func(t *testing.T) {
 			switch {
-			case s.f.BindingAt != nil && addressed:
-			case addressed && len(s.newNetwork(t).bindings[0]) > 0:
-				t.Fatalf("the backend advertises %s and has bindings, so the fixture's BindingAt is required", capability.SubjectFencing)
+			case s.f.BindingAt != nil:
+			case len(s.newNetwork(t).bindings[0]) > 0:
+				t.Fatal("the backend has bindings, so the fixture's BindingAt is required")
 			default:
-				t.Skip("the backend's bindings are empty, or it is given no address to hold them against")
+				t.Skip("the backend's bindings are empty")
 			}
 			sub, n, d, req := fresh(t)
 			foreign := testHost()
