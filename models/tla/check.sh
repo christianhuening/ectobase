@@ -453,7 +453,19 @@ for r in "${runs[@]}"; do
   name=$cfg
   if [[ -n "${mut:-}" ]]; then
     name="$cfg/$mut"
-    sed "s/Mutation = \"none\"/Mutation = \"$mut\"/" "$cfg.cfg" > "Mut_$cfg.cfg"
+    # Only the property that has to fail is checked, if it is an invariant. The others may fail too, and
+    # it would be chance which one TLC, with several workers, reports first.
+    awk -v mut="$mut" -v want="$want" '
+      { sub(/Mutation = "none"/, "Mutation = \"" mut "\""); line[NR] = $0 }
+      /^[A-Z]/ { block = $1 }
+      { of[NR] = block; if (block == "INVARIANTS" && $1 == want) alone = 1 }
+      END {
+        for (i = 1; i <= NR; i++) {
+          if (alone && of[i] == "PROPERTIES") continue
+          if (alone && of[i] == "INVARIANTS" && line[i] ~ /^ / && line[i] !~ "^ +" want "$") continue
+          print line[i]
+        }
+      }' "$cfg.cfg" > "Mut_$cfg.cfg"
     cfg="Mut_$cfg"
   fi
   out=$(tlc -workers auto -noGenerateSpecTE -cleanup -metadir "${TMPDIR:-/tmp}/tlc-$cfg-$$" \

@@ -246,7 +246,8 @@ TLC 2.18, 16 workers. "Distinct" is the number of distinct states.
 ### Model validation by mutation
 
 Each row drops one check, as [af] §7 #10 does for the specs, and must make a
-property fail (`make models-mutations` runs every row). A mutation that still
+property fail (`make models-mutations` runs every row). If that is an invariant,
+the run checks it alone, so that it names no other that fails too. A mutation that still
 passes means the check is not load-bearing for the modelled invariants
 (stated as a finding where it matters). For a liveness failure TLC does not
 name the property; the table names the one the configuration checks.
