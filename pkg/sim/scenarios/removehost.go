@@ -23,7 +23,7 @@ import (
 )
 
 var removeHost = withLoss("remove-host",
-	"An operator takes a host out of a cell. The cell refuses to delete its Host while it is in service, and while a VM is still on it, which the refusal names. Once the host is drained and off, the Host goes. A lost host cannot be drained: its Host goes once its VM was cut off and nothing blocks the host any more, and until then the refusal names the Fence. An operator who cannot wait forces it, for this registration of the host alone: the host is lost from then on, whether it is off or still on. Its VM is cut off by the address of the host and starts elsewhere, nobody has to confirm anything, and the Host goes. A machine that comes back, or was never off, registers as a new host.",
+	"An operator takes a host out of a cell. The cell refuses to delete its Host while it is in service, and while a VM is still on it, which the refusal names. Once the host is drained and off, the Host goes. A lost host cannot be drained: its Host goes once its VM was cut off and nothing blocks the host any more, and until then the refusal names the Fence. An operator who cannot wait forces it, for this registration of the host alone: the host is lost from then on, whether it is off or still on. Its VM is cut off by the address of the host and starts elsewhere, nobody has to confirm anything, and the Host goes. A machine that comes back, or was never off, registers as a new host. One that was never off may still have what the cell no longer knows of, and is restarted.",
 	func(ctx context.Context, w *world) error {
 		if w.fixture.Volume != nil {
 			leaveOut(ctx, "not checked: how a Host is deleted whose Fence blocks it, as the Machines do not use the simulated storage")
@@ -46,7 +46,7 @@ var removeHost = withLoss("remove-host",
 			{"forced", func(ctx context.Context, c *cell, h *sim.Host, m *computev1alpha1.Machine) error {
 				return errors.Join(h.PowerOff(ctx), w.removesByForce(ctx, c, h, m)) // nobody waits until the cell found out that it is off
 			}},
-			{"forced-on", w.removesByForce},
+			{"forced-on", w.removesRunning},
 		} {
 			m := w.machine(round.name, []*cell{c}, ofClass(class))
 			if err := w.together(ctx, c, h, m); err != nil {
@@ -177,6 +177,28 @@ func (w *world) removesByForce(ctx context.Context, c *cell, h *sim.Host, m *com
 	return w.await(ctx, "an operator ended the Fence of the deleted host", func() error {
 		return isGone(ctx, c.api, client.ObjectKeyFromObject(f), &runtimev1alpha1.Fence{})
 	}, w.in(c, "get fence "+f.Name+" -o yaml"))
+}
+
+// removesRunning: the machine runs on, and registers as a new host at once. What it had of m it lets go
+// of only if it gets to that before the cell forgets m. So it is restarted, as the guide for operators says.
+func (w *world) removesRunning(ctx context.Context, c *cell, h *sim.Host, m *computev1alpha1.Machine) error {
+	was, err := w.hostOf(ctx, c, h)
+	if err != nil {
+		return err
+	}
+	if err := w.removesByForce(ctx, c, h, m); err != nil {
+		return err
+	}
+	if err := w.await(ctx, "the host "+h.Name()+", which was never off, registered as a new one", func() error {
+		now, err := w.hostOf(ctx, c, h)
+		if err == nil && now.UID == was.UID {
+			return errors.New("the old Host is there")
+		}
+		return err
+	}, w.in(c, "get host "+h.Name()+" -o yaml")); err != nil {
+		return err
+	}
+	return h.Reboot(ctx)
 }
 
 func (w *world) hostOf(ctx context.Context, c *cell, h *sim.Host) (*runtimev1alpha1.Host, error) {
