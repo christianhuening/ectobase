@@ -1650,8 +1650,8 @@ type ReleaseStatement struct {
 	// one of the host's addresses, or, if the credential has an address of its own, at
 	// that one. The credential belongs to one attachment, binding and host, so another
 	// host behind the same address is not among them unless its key was stolen. A
-	// backend that excludes a whole credential, not single clients, ends that by this
-	// word only: names say nothing of a client that nobody saw.
+	// backend that excludes a whole credential, not single clients, ends that by no
+	// other word: names say nothing of a client that nobody saw.
 	NoClientLeft bool `protobuf:"varint,10,opt,name=no_client_left,json=noClientLeft,proto3" json:"no_client_left,omitempty"`
 	// unsure_reason goes with UNSURE only: a statement with it and another outcome
 	// is invalid. The plugin gives CUT_OFF only if no flush of the attachment had

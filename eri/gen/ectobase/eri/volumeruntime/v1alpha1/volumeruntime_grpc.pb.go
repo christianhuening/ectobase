@@ -200,7 +200,8 @@ type VolumeRuntimeClient interface {
 	//     clients it names, or covers by no_client_left, and only what it keeps
 	//     for this attachment: the names are the host's to choose, and what
 	//     another attachment or a host-wide fence keeps stays. One that is not
-	//     settled ends nothing;
+	//     settled ends nothing. A backend that finds out by itself when a client can
+	//     write no more may keep it all the same: Unfence then says what is left;
 	//   - never authorized on a host: OK;
 	//   - a MIGRATION_TARGET that was never given the right to write, and that
 	//     the backend never began to give it: OK, with any statement or none. A
@@ -630,7 +631,8 @@ type VolumeRuntimeServer interface {
 	//     clients it names, or covers by no_client_left, and only what it keeps
 	//     for this attachment: the names are the host's to choose, and what
 	//     another attachment or a host-wide fence keeps stays. One that is not
-	//     settled ends nothing;
+	//     settled ends nothing. A backend that finds out by itself when a client can
+	//     write no more may keep it all the same: Unfence then says what is left;
 	//   - never authorized on a host: OK;
 	//   - a MIGRATION_TARGET that was never given the right to write, and that
 	//     the backend never began to give it: OK, with any statement or none. A
