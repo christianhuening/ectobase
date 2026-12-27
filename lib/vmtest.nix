@@ -108,6 +108,9 @@ in
           modprobe --all "''${modules[@]}"
           # Each container has a systemd, and the default is 128.
           sysctl --quiet fs.inotify.max_user_instances=8192
+          # A network namespace begins with the settings that the machine has now, and Docker has made it
+          # a router. With 2 it begins with the defaults of the kernel, as a VM does.
+          sysctl --quiet net.core.devconf_inherit_init_net=2
           # The bridge between the containers is the machine's, and Docker drops what the machine
           # forwards. The containers have a setting of their own.
           if [ -e /proc/sys/net/bridge ]; then
@@ -129,6 +132,8 @@ in
         nodes.runner = {
           imports = [ common vm ];
           virtualisation = lib.genAttrs [ "cores" "memorySize" "diskSize" ] sum // { vlans = [ ]; };
+          # Docker does this on a hosted runner.
+          boot.kernel.sysctl."net.ipv4.ip_forward" = 1;
           # Where modprobe looks on other systems.
           systemd.tmpfiles.rules = [ "L+ /lib/modules - - - - /run/booted-system/kernel-modules/lib/modules" ];
           environment.systemPackages = [ inContainers ];

@@ -42,7 +42,7 @@ Four rules make a test run both ways:
 - **Name every kernel module that the test needs** in `boot.kernelModules`. VMs load them when they boot, and a runner gets the same list. KVM is always there.
 - **Containers share one kernel.** They see the block devices and the kernel log of each other, and the kernel names processes by the ids of the runner. Its `/proc` is `/run/host/proc` in a container. Give a device-mapper device a name that no other machine uses.
 - **There is no udev in a container.** Use `/dev/dm-0`, not a name below `/dev/mapper`. A program that waits for udev waits for ever: `rbd device map` needs the option `noudev`, and `dmsetup create` needs `--noudevsync`.
-- **Only settings `net.*` of `boot.kernel.sysctl` work in a container.** Each has its own. All others belong to the runner.
+- **Only settings `net.*` of `boot.kernel.sysctl` work in a container.** Each has its own, and begins with the defaults of the kernel. All others belong to the runner.
 
 If a test needs real machines, give the reason:
 
