@@ -14,7 +14,7 @@ Every VM needs at least one disk, so you need at least one storage provider. The
 all its settings and the operation of its backend:
 [ceph](https://github.com/ectobase/ectobase-provider-ceph/blob/main/docs/operations.md),
 [evpn](https://github.com/ectobase/ectobase-provider-evpn/blob/main/docs/operations.md),
-[local-ephemeral](https://github.com/ectobase/ectobase-provider-local-ephemeral/blob/main/docs/operations.md).
+[local-ephemeral](https://local-ephemeral.ectobase.dev/).
 
 What holds for all of them:
 

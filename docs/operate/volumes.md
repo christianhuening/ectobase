@@ -120,8 +120,9 @@ the VM's next start, and another Machine can use it then. The last writes to it 
 
 2. The volume is free when its `status.holder` is empty (`kubectl get volumes`).
 
-A restart from inside the guest does not count. A disk of the class `local-ephemeral` begins empty after
-this, as after a move.
+A restart from inside the guest does not count. Either way the VM begins a new run, so its disks of the class
+`local-ephemeral` are made again from their image. Without a detached volume they stay when the VM is powered
+off and on.
 
 ### A host that never lets go although it is healthy
 
