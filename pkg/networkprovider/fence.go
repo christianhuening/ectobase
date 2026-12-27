@@ -171,16 +171,18 @@ func (r *fenceReconciler) report(ctx context.Context, f *runtimev1alpha1.Fence, 
 	return nil
 }
 
+// options cap the wait after a failed call at the resync interval: what the Fence covers starts
+// nowhere else before it is enforced, however long the backend was away.
+func (r *fenceReconciler) options() controller.Options {
+	return controller.Options{MaxConcurrentReconciles: fenceWorkers, RateLimiter: cellconn.Backoff(r.resync)}
+}
+
 // SetupWithManager registers the reconciler. Fences are few; the cache holds
 // them all, and Fences that do not name the plugin are left alone.
 func (r *fenceReconciler) SetupWithManager(mgr ctrl.Manager) error {
-	options := controller.Options{MaxConcurrentReconciles: fenceWorkers}
-	if r.inCell {
-		options.RateLimiter = cellconn.Backoff(r.resync)
-	}
 	return ctrl.NewControllerManagedBy(mgr).
 		Named("networkprovider-fence").
 		For(&runtimev1alpha1.Fence{}).
-		WithOptions(options).
+		WithOptions(r.options()).
 		Complete(r)
 }

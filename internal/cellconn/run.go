@@ -115,9 +115,9 @@ func (l *lapsingLock) write(do func() error) error {
 // reconciles.
 const gracefulShutdown = 15 * time.Second
 
-// Backoff is the rate limiter of a cell's controllers: a failed pass is
-// repeated at the latest after resync. Nobody restarts the provider in an
-// outage, and controller-runtime's own reaches a quarter of an hour.
+// Backoff is the rate limiter of a cell's controllers, and of central's for Fences: a failed
+// pass is repeated at the latest after resync. Nobody restarts the provider in an outage,
+// and controller-runtime's own reaches a quarter of an hour.
 func Backoff(resync time.Duration) workqueue.TypedRateLimiter[reconcile.Request] {
 	return workqueue.NewTypedItemExponentialFailureRateLimiter[reconcile.Request](5*time.Millisecond, resync)
 }
