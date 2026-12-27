@@ -46,6 +46,12 @@ let
     # make test runs the tests (envtest); the sandbox has no apiserver.
     doCheck = false;
   };
+  # The registry shows these, and links the image to its repository.
+  labels = {
+    "org.opencontainers.image.source" = "https://github.com/ectobase/ectobase";
+    "org.opencontainers.image.licenses" = "Apache-2.0";
+    "org.opencontainers.image.revision" = rev;
+  };
   # One binary per package, so that an image holds only its own.
   bin = name: pkgs.runCommand name { meta.mainProgram = name; } ''
     install -Dm755 ${ectobase}/bin/${name} $out/bin/${name}
@@ -58,6 +64,7 @@ let
       Entrypoint = [ "${bin name}/bin/${name}" ];
       User = if builtins.elem name root then "0:0" else "65532:65532";
       Env = [ "SSL_CERT_FILE=/etc/ssl/certs/ca-bundle.crt" ];
+      Labels = labels;
     };
   };
 in
@@ -82,6 +89,7 @@ lib.genAttrs binaries bin
     config = {
       Entrypoint = [ "${pkgs.etcd}/bin/etcd" ];
       User = "65532:65532";
+      Labels = removeAttrs labels [ "org.opencontainers.image.licenses" ]; # etcd is under its own
     };
   };
 }
