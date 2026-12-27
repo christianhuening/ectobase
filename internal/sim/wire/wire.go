@@ -84,7 +84,7 @@ const (
 	DefaultTimings = "default"
 )
 
-// FastReleaseTimeout is how long a host that is alive may take to let go of a VM that is
+// FastReleaseTimeout is how long a host that is alive may take to stop a VM, and to let go of one that is
 // over, with FastTimings (see --release-timeout of the cell controller manager).
 const FastReleaseTimeout = 15 * time.Second
 

@@ -224,7 +224,7 @@ The scenarios `ephemeral-disk…` check the local ephemeral disks of the simulat
 
 `fence-ends`, `remove-host` and `silent-host-by-address` need a storage that cuts a lost host off by its addresses. `--block-by-address` makes the simulated one do so (`sim.Options.BlockByAddress`): `ectobase-sim run --block-by-address fence-ends remove-host silent-host-by-address`. Without it all three are SKIPPED. `host-loss`, `source-cell-lost`, `new-host-lost` and `cell-loss` are tested in such an environment too, the others only without.
 
-With the fast timings a host has 15 seconds to let go of a VM that is over, and not 10 minutes (`--release-timeout`). `silent-host` shows what happens then.
+With the fast timings a host has 15 seconds to stop a VM, and to let go of one that is over, and not 10 minutes (`--release-timeout`). `silent-host` shows what happens then.
 
 The scenarios need the fast timings, except `silent-connection` and `no-cell-fits`, which need `--timings default` and are SKIPPED without; name only them then: `ectobase-sim run --timings default silent-connection no-cell-fits` takes about seven minutes. All of them need an environment without other Machines: they fill hosts, stop central and lose cells.
 

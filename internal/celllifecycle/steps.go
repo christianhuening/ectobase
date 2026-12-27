@@ -146,6 +146,13 @@ func (r *Reconciler) run(ctx context.Context, s *state) (outcome, error) {
 	if why == nil {
 		why = s.refused()
 	}
+	if said := s.said(); said != nil && said.Reason == runtimev1alpha1.ReasonStopping && power != runtimev1alpha1.PowerOff && x.Spec.Power == runtimev1alpha1.PowerOff {
+		// The stop is taken back, on record first: from then on nobody who read it before,
+		// say a deposed leader, can still end the epoch because the time for it is over.
+		if next, err := r.write(ctx, s, s.kept(), why); err != nil || next != waits {
+			return next, err
+		}
+	}
 	var errs []error
 	if x.DeletionTimestamp.IsZero() {
 		// Its power first, and none waits for the other: a power off waits for
@@ -300,6 +307,11 @@ func (r *Reconciler) writeWhy(ctx context.Context, s *state, e *runtimev1alpha1.
 		meta.SetStatusCondition(&asg.Status.Conditions, *asked)
 	} else {
 		meta.RemoveStatusCondition(&asg.Status.Conditions, runtimev1alpha1.ConditionEvictionRequested)
+	}
+	if over := r.stopOverdue(s, e); over != nil {
+		meta.SetStatusCondition(&asg.Status.Conditions, *over)
+	} else {
+		meta.RemoveStatusCondition(&asg.Status.Conditions, runtimev1alpha1.ConditionStopOverdue)
 	}
 	if why != nil && why.Reason == runtimev1alpha1.ReasonNoPlaceInCell {
 		// Central is asked for a place in another cell, for as long as that holds.

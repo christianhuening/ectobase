@@ -634,11 +634,13 @@ central is away. How the old epoch ends depends on its host alone:
   the epoch. It deletes the execution and its grants, and the next execution
   starts once the host let go of all of it. The release is final from the moment
   `status.execution.release` is set on the copy.
-- **The host is alive, and has not let go within `--release-timeout`** (10 minutes
-  unless you set it): the cell cuts that epoch off (a Fence with the reason
-  `ReleaseUnsure`), and the next execution starts once that is `Complete`. The time counts
-  from when the host was told to let go of the last thing, which is after the guest had
-  its time to stop. It counts anew when the cell controller manager starts. A
+- **The host is alive, and has not stopped the VM or not let go within
+  `--release-timeout`** (10 minutes unless you set it): the cell cuts that epoch off (a Fence
+  with the reason `ReleaseUnsure`), and the next execution starts once that is `Complete`.
+  The host has that time to stop the VM, counted from the order to stop. Once the VM is off,
+  it has the same time to let go of the rest, counted from when it was told to let go of the
+  last thing. Both count anew when the cell controller manager starts. A VM that its user
+  only powered off is not cut off: its assignment says `StopOverdue=True`. A
   storage backend that can only cut off whole hosts, by their addresses, cannot tell
   whether this one still writes. The Machine then waits until the host lets go after all,
   or an operator confirms that it is off.
@@ -669,7 +671,7 @@ in the condition `LocalRecovery=False`, in the cell and in central:
 | `AwaitingOperator` | the Machine is to leave a drained host, and cannot by itself: it may only move live, which is refused, or its guest stands still. The message says which |
 | `CentralUnavailable` | the Machine does not run, no healthy host of the cell has room for it, and the cell cannot reach central. The cell starts it as soon as a host has room, or gives it back once central is reached. The message has the cell scheduler's reasons |
 | `NoPlaceInCell` | no other host of the cell takes the Machine, which is to leave a drained host. Its VM runs on, and the cell tries again. The message has the cell scheduler's reasons, or says that most of the cell's hosts are lost |
-| `Stopping` | the guest, on a host that is drained, has not stopped yet |
+| `Stopping` | the guest, on a host that is drained or of an assignment that ends, has not stopped yet. The message says when the cell cuts it off by itself |
 | `Releasing` | the host has not let go yet of what the message names. The message says when the cell cuts it off by itself |
 | `InUse` | a backend still has another holder of the volume or interface, which neither let go nor was cut off |
 | `DelegationEnded` | an operator, who orders the Machine's recovery: a backend has ended the cell's right to a volume or interface, and central knows nothing of that |
@@ -845,7 +847,7 @@ the chart sets `--cell-kubeconfig`):
 | `--leader-election-namespace` | `ectobase-election` | must stay `ectobase-election` |
 | `--progress-stall-bound` | `2m` | how long one reconcile may run before the progress Lease stops being renewed |
 | `--drain-concurrency` | `1` | controller manager only: how many delegated Machines of the cell leave a drained host at once. The drained hosts of a cell share it |
-| `--release-timeout` | `10m` | controller manager only: how long a host that is alive may take to let go of a VM that is over there. Then the cell cuts that VM off by itself, and its last writes may be missing. A storage outage counts too, so set it to more than the outages that you expect. `0`: no limit |
+| `--release-timeout` | `10m` | controller manager only: how long a host that is alive may take to stop a VM that is to leave it, and then to let go of it. Then the cell cuts that VM off by itself, and its last writes may be missing. Set it well above the grace period of the runtime provider (Cloud Hypervisor: `--graceful-stop-timeout`, 60 seconds), after which that ends the guest by force. A storage outage counts too, so set it to more than the outages that you expect. `0`: no limit |
 | `--cell-api-qps`, `--cell-api-burst` | scheduler `100`, `200`; controller manager `50`, `100` | the client-side rate limit of the process's cell-apiserver clients; a placement costs the scheduler about 8 requests |
 | `--metrics-bind-address`, `--health-probe-bind-address` | `:8080`, `:8081` | |
 

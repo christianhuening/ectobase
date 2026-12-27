@@ -293,7 +293,7 @@ var instanceConditions = append([]string{runtimev1alpha1.ConditionDelivered}, ru
 // the drain of a host is the cell's own to act on).
 var assignmentConditions = []string{runtimev1alpha1.ConditionDelivered, runtimev1alpha1.ConditionHostScheduled, runtimev1alpha1.ConditionReady,
 	runtimev1alpha1.ConditionLocalEpochsAvailable, runtimev1alpha1.ConditionLocalRecovery, runtimev1alpha1.ConditionMigrationRequested,
-	runtimev1alpha1.ConditionVolumesAuthorized, runtimev1alpha1.ConditionEvictionRequested}
+	runtimev1alpha1.ConditionVolumesAuthorized, runtimev1alpha1.ConditionEvictionRequested, runtimev1alpha1.ConditionStopOverdue}
 
 // instanceStatus admits the reflected fields of an instance's status; of an
 // assignment also which execution the cell runs (its epoch and its host), the cell's

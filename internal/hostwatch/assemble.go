@@ -40,8 +40,9 @@ type Options struct {
 	// DrainConcurrency is how many delegated Machines leave a drained host at once;
 	// zero means lifecycle.DefaultDrainConcurrency.
 	DrainConcurrency int
-	// ReleaseTimeout is how long a host that is alive may take to let go of an epoch
-	// that is over, before the cell cuts that off; zero means without a limit.
+	// ReleaseTimeout is how long a host that is alive may take to stop a VM whose epoch is
+	// to end, and then to let go of that epoch, before the cell cuts that off; zero means
+	// without a limit.
 	ReleaseTimeout time.Duration
 }
 

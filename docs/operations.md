@@ -530,12 +530,10 @@ cell, not for the host: if two hosts of a cell are drained at once, they share i
 The others show `Migration=False/Queued`. Each of them takes room twice while it
 moves, so a higher value needs more free room in the cells.
 
-A guest that is told to stop may take its time: no limit ends that. Such a move keeps its
-turn, and at the default of 1 no other Machine leaves a drained host of that cell
-meanwhile. The runtime ends a guest that does not react to the power button after its
-graceful timeout. Once the VM is off, its host has 10 minutes to let go of it
-([below](#a-machine-that-waits-for-its-last-host-to-let-go)). What is left is a backend
-that does not answer.
+A guest that is told to stop gets a grace period, and the host ends it by force after that.
+A host that does not even manage that is cut off after 10 minutes, and the move goes on
+([below](#a-machine-that-waits-for-its-last-host-to-let-go)). Such a move keeps its turn
+meanwhile, and at the default of 1 no other Machine leaves a drained host of that cell.
 
 If central goes away while an offline move is `Stopping`, the VM stays off for as long
 as that lasts, although the Machine's `spec.power` says `On`. This holds for a
@@ -626,8 +624,20 @@ host had of it is deleted, and the Machine goes on to its next epoch once the
 host let go of all of it. That is how an offline move, a VM that terminated, a
 host that answered another network binding, and a deleted Machine end their
 epoch. An offline move can be taken back (remove its annotations)
-until its guest is off, also while that shuts down, which has no time limit. After that
-the end is final.
+until its guest is off, also while that shuts down, but no longer than its host has for
+that (10 minutes, see below). After that the end is final.
+
+A VM gets to shut down in order. There are two limits for it:
+
+1. **The grace period of the guest** is the runtime provider's. The one for Cloud Hypervisor
+   presses the power button, waits for `--graceful-stop-timeout` (60 seconds), and then ends
+   the VM by force.
+2. **The limit of the host** is core's: `--release-timeout` of the cell controller manager
+   (10 minutes, [deployment.md](deployment.md)). It is for a host that is alive, but whose
+   hard stop does not work either.
+
+Keep the first well below the second. Else healthy hosts are cut off from VMs that were
+still shutting down, and their last writes may be missing.
 
 Meanwhile the Machine says which host it waits for, and for what:
 `Recovery=False/Releasing`, or the message of `Migration` for a move. The wait ends by
@@ -638,20 +648,29 @@ itself:
 - When the host let go of everything but
   [does not know whether every write arrived](#a-host-that-is-not-sure-of-the-last-writes),
   the epoch is fenced by itself as well.
-- When the host is alive and has not let go after 10 minutes, the cell fences the epoch
+- When the host is alive and does not do its part in 10 minutes, the cell fences the epoch
   by itself, at the storage and at the network, and the Machine goes on, or goes if it is
-  being deleted. As long as the Machine stays in its cell, the message says when. The last
+  being deleted. The host has that time to stop the VM, counted from the order to stop, and
+  once more to let go of the rest after the VM is off. The cell's `LocalRecovery` on the
+  assignment says when the time is over. The last
   writes [may be missing](#a-host-that-is-not-sure-of-the-last-writes), as after the loss
-  of a host. `--release-timeout` of the cell controller manager sets the time
-  ([deployment.md](deployment.md)). The old VM may even still run on that host: it reaches
+  of a host. The old VM may even still run on that host: it reaches
   neither its disks nor its network any more. So look at the host's computelet and at
   the plugin of the volume or interface, or restart the host.
 
-Two things have no limit. A guest that is told to stop may take as long as it needs, and the
-10 minutes begin after that. And a storage that can only cut off whole hosts, by their
+The times count anew when the cell controller manager starts, as the cell's API may have been
+away before that.
+
+One thing has no limit. A storage that can only cut off whole hosts, by their
 addresses, cannot tell whether a host that is alive still writes: the Machine then says that
 the host "is alive and has not let go". It goes on by itself once the host lets go. If you
 switched the host off, say so on the Fence that the message names.
+
+A Machine that its user only powers off (`spec.power: "Off"`) keeps its host and its epoch,
+and nothing waits for it. So nobody is cut off, however long that takes. After the 10 minutes
+the assignment says `StopOverdue=True` and names the host: look at that. If the Machine is
+then moved or deleted, or its host is drained and another one has a place for it, its host
+has had its time, and the epoch is cut off at once.
 
 To give up on a host earlier, order the recovery of the Machine's current epoch (below), also
 for a Machine that is being deleted.

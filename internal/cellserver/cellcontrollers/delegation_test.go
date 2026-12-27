@@ -277,6 +277,9 @@ func TestManagerDelegation(t *testing.T) {
 		{"that its controller is to evict it", update(m, "status", with(asg, func(i *runtimeapi.MachineInstance) {
 			i.Status.Conditions = append(i.Status.Conditions, cond(runtimev1alpha1.ConditionEvictionRequested, metav1.ConditionTrue, runtimev1alpha1.ReasonHostDrain))
 		}), asg), true},
+		{"that its host does not stop it", update(m, "status", with(asg, func(i *runtimeapi.MachineInstance) {
+			i.Status.Conditions = append(i.Status.Conditions, cond(runtimev1alpha1.ConditionStopOverdue, metav1.ConditionTrue, runtimev1alpha1.ReasonStopOverdue))
+		}), asg), true},
 		{"another condition of it", update(m, "status", with(asg, func(i *runtimeapi.MachineInstance) {
 			i.Status.Conditions = append(i.Status.Conditions, cond(runtimev1alpha1.ConditionRecoveryRequested, metav1.ConditionTrue, runtimev1alpha1.ReasonHostLost))
 		}), asg), false},

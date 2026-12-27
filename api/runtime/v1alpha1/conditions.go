@@ -376,6 +376,17 @@ const (
 	ReasonHostDrain = "HostDrain"
 )
 
+// ConditionStopOverdue is True, on an assignment, while the host of the Machine was told to
+// stop its VM, had its time for that (--release-timeout), and the VM is still not off. It is
+// absent otherwise. The cell's controller manager writes it and the broker reflects it. If the
+// VM is to stop for an offline move to another cell, central ends the epoch on that word, and
+// the cell cuts it off. If its user powered it off, nothing follows.
+const (
+	ConditionStopOverdue = "StopOverdue"
+	// ReasonStopOverdue is its only reason. The message names the host.
+	ReasonStopOverdue = "StopOverdue"
+)
+
 // ConditionLocalRecovery says, on an assignment, why its cell has not moved
 // the Machine yet although something asks for it. It is absent while there is
 // nothing to say, and goes once the next execution exists. While the assignment ends,
@@ -400,7 +411,8 @@ const (
 	// reported Enforced. The message names them.
 	ReasonWaitingForFence = "WaitingForFence"
 	// ReasonStopping (False): the Machine is to leave a host that is drained, or its
-	// assignment ends, and its guest has not stopped yet. The guest may take its time.
+	// assignment ends, and its guest has not stopped yet. The message says when the cell
+	// stops waiting, and cuts the epoch off.
 	ReasonStopping = "Stopping"
 	// ReasonNoPlaceInCell (False): the Machine is to leave a host that is drained,
 	// and no other host of the cell takes it, for what the message says. Its guest

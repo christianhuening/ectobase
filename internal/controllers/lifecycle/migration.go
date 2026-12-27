@@ -463,8 +463,8 @@ func (a Attempt) Deadline() time.Time {
 // hand-off while it holds), the trigger gone (cancel), a cell hint that names no
 // cell, Migrate Failed or Cancelled
 // (only on positive evidence, see NeverHandedOver), no place for the target, the
-// prepare timeout, the migration timeout. That last one is a live attempt's: a
-// guest that is stopped may take as long as it needs. A source that reports its
+// prepare timeout, the migration timeout. That last one is a live attempt's: an
+// offline one whose guest does not stop in time goes on (StopOverdue). A source that reports its
 // transfer Succeeded is never rolled back: the switchover follows.
 func RollbackCause(a Attempt) (Cause, bool) {
 	if a.SourceSucceeded() {

@@ -113,7 +113,7 @@ func PlaceStatus(central, copied *runtimev1alpha1.MachineInstance, facts *HostFa
 var (
 	executionConditions  = []string{runtimev1alpha1.ConditionHostScheduled, runtimev1alpha1.ConditionReady}
 	assignmentConditions = []string{runtimev1alpha1.ConditionLocalEpochsAvailable, runtimev1alpha1.ConditionLocalRecovery,
-		runtimev1alpha1.ConditionMigrationRequested, runtimev1alpha1.ConditionVolumesAuthorized, runtimev1alpha1.ConditionEvictionRequested}
+		runtimev1alpha1.ConditionMigrationRequested, runtimev1alpha1.ConditionVolumesAuthorized, runtimev1alpha1.ConditionEvictionRequested, runtimev1alpha1.ConditionStopOverdue}
 )
 
 // AssignmentStatus is PlaceStatus for an assignment (M5 contracts,
@@ -129,8 +129,8 @@ var (
 //     are, until there is another: a lost host stays fenceable. Ready is of
 //     central's present spec only once the execution has the power that asks for:
 //     until then its state may change yet, whatever it is now;
-//   - LocalEpochsAvailable, LocalRecovery, MigrationRequested, VolumesAuthorized
-//     and EvictionRequested are the copy's, and go when it no longer has them.
+//   - LocalEpochsAvailable, LocalRecovery, MigrationRequested, VolumesAuthorized,
+//     EvictionRequested and StopOverdue are the copy's, and go when it no longer has them.
 func AssignmentStatus(central, copied, runs *runtimev1alpha1.MachineInstance, facts *HostFacts, now metav1.Time) *runtimeac.MachineInstanceApplyConfiguration {
 	conditions := []metav1.Condition{deliveredCondition(central, now)}
 	host, state, execution := central.Status.Host, central.Status.State, central.Status.Execution

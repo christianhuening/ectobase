@@ -36,7 +36,7 @@ const drainPoll, brakePoll = 5 * time.Second, 5 * time.Second
 type move struct {
 	next  outcome           // it did a step
 	off   bool              // the VM is to be off
-	leave bool              // it is, and has a place to go to: the epoch can be left
+	leave bool              // it is, or its host had its time, and has a place to go to: the epoch can be left
 	why   *metav1.Condition // what it waits for, if that has a name
 	after time.Duration     // look again
 }
@@ -98,10 +98,11 @@ func (s *state) keepsTarget() bool {
 }
 
 // drain says what the drain of x's host asks for now. The next execution gets its
-// place first. Then the VM stops, so that its guest can end in order. No time ends
-// that wait: a host whose guests do not stop is an operator's to look at. Before
+// place first. Then the VM stops, so that its guest can end in order. If its host does not
+// stop it in time (stopsBy), the epoch is given up all the same, and cut off. Before
 // the stop everything the next epoch needs has to be there; until the release the
-// drain can be taken back, and the VM is powered on again.
+// drain can be taken back, and the VM is powered on again. The record decides which of the
+// two comes first (run).
 func (r *Reconciler) drain(ctx context.Context, s *state, x *runtimev1alpha1.MachineInstance) (move, error) {
 	if s.record().Migration != nil {
 		return r.live(ctx, s, x, "")
@@ -147,11 +148,12 @@ func (r *Reconciler) drain(ctx context.Context, s *state, x *runtimev1alpha1.Mac
 	if x.Spec.Power != runtimev1alpha1.PowerOff {
 		return move{off: true}, nil
 	}
-	if instance.GuestStopped(x) {
+	until := r.stopsBy(s)
+	if instance.GuestStopped(x) || expired(until) {
 		return move{off: true, leave: true}, nil
 	}
-	return move{off: true, why: waiting(runtimev1alpha1.ReasonStopping, "epoch %d is to move from host %s to host %s once its guest has stopped%s",
-		x.Spec.Epoch, x.Spec.HostRef.Name, t.Spec.HostRef.Name, s.wayOut())}, nil
+	return move{off: true, why: waiting(runtimev1alpha1.ReasonStopping, "epoch %d is to move from host %s to host %s once its guest has stopped%s%s",
+		x.Spec.Epoch, x.Spec.HostRef.Name, t.Spec.HostRef.Name, s.wayOut(), s.cutsOffAt(until))}, nil
 }
 
 // attempt is what is known of the move to t, for the reasons to give it up that

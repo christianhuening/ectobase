@@ -72,8 +72,8 @@ func MigrationWaiting(st *computev1alpha1.MachineMigrationStatus, target *runtim
 }
 
 // StoppingMessage says what the offline attempt st waits for before it releases
-// the epoch: the guest's own shutdown, which has no limit. Until then the
-// migration can be taken back.
+// the epoch: the guest's own shutdown, for which its host has a time (StopOverdue).
+// Until then the migration can be taken back.
 func StoppingMessage(st *computev1alpha1.MachineMigrationStatus) string {
 	msg := "waiting for the guest to shut down"
 	if st.SourceHost != "" {

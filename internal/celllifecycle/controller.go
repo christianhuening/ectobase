@@ -80,8 +80,9 @@ type Reconciler struct {
 	// lifecycle's defaults.
 	DrainConcurrency         int
 	NoFitTimeout, RetryDelay time.Duration
-	// ReleaseTimeout is how long a host that is alive may take to let go of an epoch that
-	// is over, before that is cut off (see overdue). Zero means that nothing limits it.
+	// ReleaseTimeout is how long a host that is alive may take to stop a VM whose epoch is
+	// to end, and then to let go of that epoch, before that is cut off (see stopsBy and
+	// overdue). Zero means that nothing limits it.
 	ReleaseTimeout time.Duration
 
 	// mu guards what follows and the start of a move (see reserve). asking are the
@@ -97,6 +98,9 @@ type Reconciler struct {
 	lives map[types.UID]lives
 	// waitsSince is when this process first waited for a host (see overdue).
 	waitsSince time.Time
+	// stopping are the VMs that a host was told to stop and has not yet, by the
+	// assignment's UID (see stopsBy).
+	stopping map[types.UID]stopping
 	// central times the renewals of the broker's Lease by the local clock.
 	central liveness.Observer
 }
@@ -229,6 +233,7 @@ var wrote, waits = outcome{wrote: true}, outcome{}
 func (r *Reconciler) step(ctx context.Context, s *state) (outcome, error) {
 	var next outcome
 	var err error
+	until := r.stopsBy(s) // the time counts from the first pass that sees the order
 	switch {
 	case s.asg == nil: // only something to clear away
 	case s.ending():
@@ -242,6 +247,9 @@ func (r *Reconciler) step(ctx context.Context, s *state) (outcome, error) {
 		next, err = r.released(ctx, s)
 	default:
 		next, err = r.run(ctx, s)
+	}
+	if !until.IsZero() && !expired(until) && (next.after == 0 || next.after > lookAgain(until)) {
+		next.after = lookAgain(until)
 	}
 	cleared, clearErr := r.clear(ctx, s)
 	next.wrote = next.wrote || cleared

@@ -22,7 +22,7 @@ import (
 )
 
 var silentHost = withLoss("silent-host",
-	"A host is well, but never lets go of the disks of a VM that is over there. A cell moves a VM offline away from it, inside the cell and to another cell: when the host's time is over, the cell cuts it off by itself, the VM starts where it moved to, and its Machine says what may be missing. A Machine that is deleted there goes as well. Then a disk is detached from a VM that runs, and the host is not sure of the last writes, or says nothing. The VM runs on, and nobody is cut off. The disk is free for another Machine once the VM is powered off and on, or is rescheduled.",
+	"A host is well, but never lets go of the disks of a VM that is over there. A cell moves a VM offline away from it, inside the cell and to another cell: when the host's time is over, the cell cuts it off by itself, the VM starts where it moved to, and its Machine says what may be missing. A Machine that is deleted there goes as well. All of that is so too if the host is told to stop the VM and never does. If the stop is taken back in time, or a user only powered the VM off, nobody is cut off. Then a disk is detached from a VM that runs, and the host is not sure of the last writes, or says nothing. The VM runs on, and nobody is cut off. The disk is free for another Machine once the VM is powered off and on, or is rescheduled.",
 	func(ctx context.Context, w *world) error { return w.silentHost(ctx) }, TwoCells, TwoHosts)
 
 func (w *world) silentHost(ctx context.Context) error {
@@ -34,7 +34,7 @@ func (w *world) silentHost(ctx context.Context) error {
 	for _, c := range w.cells {
 		for _, h := range c.Hosts() {
 			w.atTheEnd(func(ctx context.Context) error {
-				return errors.Join(h.LosesWrites(ctx, false), h.KeepsDisks(ctx, false), w.setDrain(ctx, c, h, false))
+				return errors.Join(h.LosesWrites(ctx, false), h.KeepsDisks(ctx, false), h.IgnoreStops(ctx, false), w.setDrain(ctx, c, h, false))
 			})
 		}
 	}
@@ -65,31 +65,122 @@ func (w *world) silentHost(ctx context.Context) error {
 	if err := w.create(ctx, m); err != nil {
 		return err
 	}
-	if err := w.movesUnsure(ctx, m, here, func(h *sim.Host) error { return w.setDrain(ctx, here, h, true) }, keepsDisks, false,
-		func(h *sim.Host) error { return w.undrain(ctx, here, h) }); err != nil {
-		return fmt.Errorf("the VM moves inside %s:\n%w", here.Name(), err)
+	if err := w.keepsItsEpoch(ctx, m, here); err != nil {
+		return err
 	}
-	if err := w.movesUnsure(ctx, m, there, func(*sim.Host) error {
-		return errors.Join(w.allow(ctx, m, there), w.migrate(ctx, m, computev1alpha1.MigrationModeOffline))
-	}, keepsDisks, false, nil); err != nil {
-		return fmt.Errorf("the VM moves to %s:\n%w", there.Name(), err)
+	from, to := here, there
+	for _, fault := range []struct {
+		name string
+		has  func(*sim.Host, context.Context, bool) error
+	}{{"does not let go of the disk", keepsDisks}, {"never stops the VM", neverStops}} {
+		if err := w.movesUnsure(ctx, m, from, func(h *sim.Host) error { return w.setDrain(ctx, from, h, true) }, fault.has, false,
+			func(h *sim.Host) error { return w.undrain(ctx, from, h) }); err != nil {
+			return fmt.Errorf("the VM moves inside %s, and its host %s:\n%w", from.Name(), fault.name, err)
+		}
+		if err := w.movesUnsure(ctx, m, to, func(*sim.Host) error {
+			return errors.Join(w.allow(ctx, m, to), w.migrate(ctx, m, computev1alpha1.MigrationModeOffline))
+		}, fault.has, false, nil); err != nil {
+			return fmt.Errorf("the VM moves to %s, and its host %s:\n%w", to.Name(), fault.name, err)
+		}
+		from, to = to, from
 	}
+	if err := w.volume(ctx, "never-off"); err != nil {
+		return err
+	}
+	neverOff := w.machine("never-off", w.cells[:1], withVolume("never-off"), ofClass(class))
+	for _, way := range []struct {
+		m   *computev1alpha1.Machine
+		has func(*sim.Host, context.Context, bool) error
+	}{{m, keepsDisks}, {neverOff, neverStops}} {
+		gone, has := way.m, way.has
+		if gone == neverOff {
+			if err := w.create(ctx, gone); err != nil {
+				return err
+			}
+		}
+		was, err := w.placeOf(ctx, gone)
+		if err != nil {
+			return err
+		}
+		if err := errors.Join(has(was.host, ctx, true), w.central.Delete(ctx, gone)); err != nil {
+			return err
+		}
+		if err := w.await(ctx, "the deleted Machine "+gone.Name+" is gone, although host "+was.host.Name()+" still has its VM or its disk", func() error {
+			return isGone(ctx, w.central, w.key(gone.Name), &computev1alpha1.Machine{})
+		}, w.lookBetween(here, there)...); err != nil {
+			return err
+		}
+		if err := errors.Join(has(was.host, ctx, false), w.nothingOf(ctx, was.x.Name, was.cell)); err != nil {
+			return err
+		}
+	}
+	return writers()
+}
+
+// keepsItsEpoch: the VM of m in c is told to stop on a host that does not do it, and is to run
+// on before the host's time is over, or was only powered off. It runs on where it is.
+func (w *world) keepsItsEpoch(ctx context.Context, m *computev1alpha1.Machine, c *cell) error {
 	was, err := w.placeOf(ctx, m)
 	if err != nil {
 		return err
 	}
-	if err := errors.Join(was.host.KeepsDisks(ctx, true), w.central.Delete(ctx, m)); err != nil {
+	look := []string{w.in(c, "get machineinstances,fences -o yaml"), w.inCentral("get machines,machineinstances -o yaml")}
+	is := func(power runtimev1alpha1.Power) func() error {
+		return func() error {
+			x := &runtimev1alpha1.MachineInstance{}
+			if err := c.api.Get(ctx, w.key(was.x.Name), x); err != nil {
+				return err
+			}
+			if x.UID != was.x.UID || !x.DeletionTimestamp.IsZero() || x.Status.State != runtimev1alpha1.InstanceStateRunning || (x.Spec.Power == runtimev1alpha1.PowerOff) != (power == runtimev1alpha1.PowerOff) {
+				return errors.New(line(x))
+			}
+			return isGone(ctx, c.api, w.key(fenceName(m, was.x.Spec.Epoch)), &runtimev1alpha1.Fence{})
+		}
+	}
+	const past = wire.FastReleaseTimeout + 3*time.Second
+	if err := errors.Join(was.host.IgnoreStops(ctx, true), w.setDrain(ctx, c, was.host, true)); err != nil {
 		return err
 	}
-	if err := w.await(ctx, "the deleted Machine is gone, although host "+was.host.Name()+" still has its disk", func() error {
-		return isGone(ctx, w.central, w.key(m.Name), &computev1alpha1.Machine{})
-	}, w.lookBetween(here, there)...); err != nil {
+	if err := w.await(ctx, "host "+was.host.Name()+" is told to stop the VM", is(runtimev1alpha1.PowerOff), look...); err != nil {
 		return err
 	}
-	if err := errors.Join(keepsDisks(was.host, ctx, false), w.nothingOf(ctx, was.x.Name, was.cell)); err != nil {
+	if err := errors.Join(sleep(ctx, wire.FastReleaseTimeout/3), w.undrain(ctx, c, was.host)); err != nil {
 		return err
 	}
-	return writers()
+	if err := w.await(ctx, "the stop is taken back", is(runtimev1alpha1.PowerOn), look...); err != nil {
+		return err
+	}
+	if err := w.stays(ctx, past, "the VM runs on with its epoch, as the drain was taken back in time", is(runtimev1alpha1.PowerOn), look...); err != nil {
+		return err
+	}
+	if err := w.power(ctx, m, computev1alpha1.PowerOff); err != nil {
+		return err
+	}
+	if err := w.await(ctx, "central hears that host "+was.host.Name()+" does not stop the VM", func() error {
+		a := &runtimev1alpha1.MachineInstance{}
+		if err := w.central.Get(ctx, w.key(copyName(m.Name, m.Status.Epoch)), a); err != nil {
+			return err
+		}
+		if !meta.IsStatusConditionTrue(a.Status.Conditions, runtimev1alpha1.ConditionStopOverdue) {
+			return errors.New(conditions(a.Status.Conditions))
+		}
+		return nil
+	}, look...); err != nil {
+		return err
+	}
+	if err := w.stays(ctx, 3*time.Second, "nobody is cut off for a VM that its user powered off", is(runtimev1alpha1.PowerOff), look...); err != nil {
+		return err
+	}
+	if err := errors.Join(was.host.IgnoreStops(ctx, false), w.isAt(ctx, m, computev1alpha1.MachineStateStopped, 1), w.power(ctx, m, computev1alpha1.PowerOn)); err != nil {
+		return err
+	}
+	return w.runsAt(ctx, m, 1)
+}
+
+// neverStops has h never stop a VM, and not let go of its disks either, as a VMM does that
+// hangs.
+func neverStops(h *sim.Host, ctx context.Context, never bool) error {
+	return errors.Join(h.IgnoreStops(ctx, never), keepsDisks(h, ctx, never))
 }
 
 // detached takes a disk from a Machine whose VM runs in c, on a host that has fault, and

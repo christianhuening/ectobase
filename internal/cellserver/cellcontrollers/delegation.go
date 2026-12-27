@@ -51,7 +51,7 @@ func cellsOwn(obj runtime.Object) bool {
 // find the Machine a place in another cell, that a volume of it is refused, and that its
 // controller is to evict it.
 var assignmentConditions = []string{runtimev1alpha1.ConditionLocalEpochsAvailable, runtimev1alpha1.ConditionLocalRecovery,
-	runtimev1alpha1.ConditionMigrationRequested, runtimev1alpha1.ConditionVolumesAuthorized, runtimev1alpha1.ConditionEvictionRequested}
+	runtimev1alpha1.ConditionMigrationRequested, runtimev1alpha1.ConditionVolumesAuthorized, runtimev1alpha1.ConditionEvictionRequested, runtimev1alpha1.ConditionStopOverdue}
 
 // managerAssignment: on an assignment's copy, the finalizer that holds the
 // record, and in its status the record and the conditions of its own.

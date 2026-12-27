@@ -204,7 +204,7 @@ func (r *Reconciler) machinePastCache(ctx context.Context, m *computev1alpha1.Ma
 }
 
 // stopForPlace takes an offline attempt to where its source, which has a place to go
-// to, has stopped; until then stopped is false.
+// to, has stopped, or had its time to; until then stopped is false.
 func (r *Reconciler) stopForPlace(ctx context.Context, m *computev1alpha1.Machine, source *runtimev1alpha1.MachineInstance, trigger Ending) (stopped bool, res ctrl.Result, err error) {
 	st := m.Status.Migration
 	a, target, err := r.attempt(ctx, m, source, trigger)
@@ -230,12 +230,20 @@ func (r *Reconciler) stopForPlace(ctx context.Context, m *computev1alpha1.Machin
 			return false, res, err
 		}
 	}
-	if !instance.GuestStopped(source) && !GaveBack(source) {
+	if !instance.GuestStopped(source) && !GaveBack(source) && !StopOverdue(source) {
 		// The source's report enqueues m. So does taking back the request.
 		res, err := r.moveMessage(ctx, m, StoppingMessage(m.Status.Migration))
 		return false, res, err
 	}
 	return true, ctrl.Result{}, nil
+}
+
+// StopOverdue reports whether the host of the assignment a had its time to stop its VM, as a's
+// cell says of a as it is now. For a move nobody waits any longer: from Revoking on, which
+// central writes then, the move cannot be taken back, and the cell cuts the epoch off.
+func StopOverdue(a *runtimev1alpha1.MachineInstance) bool {
+	c := meta.FindStatusCondition(a.Status.Conditions, runtimev1alpha1.ConditionStopOverdue)
+	return a.Spec.Power == runtimev1alpha1.PowerOff && c != nil && c.Status == metav1.ConditionTrue && c.ObservedGeneration == a.Generation
 }
 
 // placed reports whether target has a host.

@@ -345,6 +345,7 @@ func TestAssignment(t *testing.T) {
 		{"LocalRecovery", assignment, cond(runtimev1alpha1.ConditionLocalRecovery), true},
 		{"VolumesAuthorized", assignment, cond(runtimev1alpha1.ConditionVolumesAuthorized), true},
 		{"EvictionRequested", assignment, cond(runtimev1alpha1.ConditionEvictionRequested), true},
+		{"StopOverdue", assignment, cond(runtimev1alpha1.ConditionStopOverdue), true},
 		{"Ready", assignment, func(i *runtimeapi.MachineInstance) { i.Status.Conditions[1].Status = metav1.ConditionTrue }, true},
 		{"another condition", assignment, cond(runtimev1alpha1.ConditionLost), false},
 		{"a recovery the cell does itself", assignment, cond(runtimev1alpha1.ConditionRecoveryRequested), false},

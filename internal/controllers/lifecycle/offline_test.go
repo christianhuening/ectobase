@@ -96,6 +96,24 @@ var _ = Describe("a planned offline move", func() {
 		poweredOnAgain()
 	})
 
+	It("ends the epoch of a VM that its host does not stop in time, once the cell says so of this order", func() {
+		m := moving()
+		overdue := condition("web.e1", runtimev1alpha1.ConditionStopOverdue, runtimev1alpha1.ReasonStopOverdue)
+		says := func(r *reflection) { r.conditions = append(r.conditions, overdue) }
+		source("web.e1", says) // of an order before this one
+		place(placeName)
+		toldToStop("web.e1")
+		Consistently(func(g Gomega) {
+			g.Expect(assignment(g, 1).Status.Delegation.Phase).To(Equal(runtimev1alpha1.DelegationPhaseActive))
+		}).WithTimeout(time.Second).Should(Succeed())
+		overdue = condition("web.e1", runtimev1alpha1.ConditionStopOverdue, runtimev1alpha1.ReasonStopOverdue)
+		source("web.e1", says)
+		inPhase(1, runtimev1alpha1.DelegationPhaseRevoking)
+		annotateMigrate(m, "", nil) // too late: the order that the cell cuts it off by stands
+		active(next)
+		runsOn(m)
+	})
+
 	It("goes on when the host of its place is lost after the release, and is placed anew", func() {
 		m := released()
 		placeLost(placeName, 2)

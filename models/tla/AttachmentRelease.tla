@@ -139,7 +139,7 @@ Lost(e) ==
     /\ UNCHANGED <<ep, host>>
 \* An operator fences a source that does not let go: excluded, verified. So does the owner
 \* of the epoch by itself, central or a cell, if the source says that it does not know
-\* whether every write arrived, or has not let go in time (--release-timeout). Both need more
+\* whether every write arrived, or has not stopped it or let go in time (--release-timeout). Both need more
 \* than this step does (its statement, or time), so the step covers them: it may come at any
 \* moment, whatever the host does. "operator" in FaultKinds stands for all of them.
 Fence(e) ==

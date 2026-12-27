@@ -31,10 +31,9 @@ const ineligibleRetry = 15 * time.Second
 // it on another host (NoPlaceInCell). It takes the same course as
 // any: an instance above the epoch only holds the next place, beside the
 // assignment. A live one goes on as moveLive says. For an offline one the machine is
-// then stopped, by the assignment's
-// power; once it reports that, stopped is true, and the caller ends the
-// delegation, which its cell then releases. Until then, for as long as it takes,
-// the attempt can be given up, for one of RollbackCause's reasons. After it the
+// then stopped, by the assignment's power; once it reports that, or that its host had its
+// time for it, stopped is true, and the caller ends the delegation, which its cell then
+// releases, or cuts off. Until then the attempt can be given up, for one of RollbackCause's reasons. After it the
 // Machine takes its next range, whose first run gets the place that is held.
 //
 // handled is false when the pass goes on. recovery is why the epoch must end

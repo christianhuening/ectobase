@@ -620,7 +620,7 @@ func TestWhenAVolumeIsTakenFromAnExecution(t *testing.T) {
 	}
 }
 
-// A guest whose assignment ends gets to stop, however long it takes, unless its
+// A guest whose assignment ends gets to stop (its time: stoplimit_test.go), unless its
 // host is lost or central cut the range off.
 func TestAnEndLetsTheGuestStop(t *testing.T) {
 	for name, tc := range map[string]struct {

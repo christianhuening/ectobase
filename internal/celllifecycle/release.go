@@ -12,6 +12,7 @@ import (
 
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/types"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
@@ -224,10 +225,7 @@ func (r *Reconciler) released(ctx context.Context, s *state) (outcome, error) {
 			return done(r.delete(ctx, g.Object), "deleting the grant "+g.GetName())
 		}
 	}
-	says := s.waitsFor(x, left)
-	if !until.IsZero() && !s.lastEpoch() {
-		says += fmt.Sprintf(". If nothing changes, the cell cuts it off by itself at %s", until.UTC().Format(time.RFC3339))
-	}
+	says := s.waitsFor(x, left) + s.cutsOffAt(until)
 	next, err := r.write(ctx, s, s.kept(), waiting(runtimev1alpha1.ReasonReleasing, "epoch %d has ended (%s); %s", e.Epoch, e.Release.Reason, says))
 	if next == waits {
 		next.after = lookAgain(until)
@@ -239,6 +237,9 @@ func (r *Reconciler) released(ctx context.Context, s *state) (outcome, error) {
 // over, its execution x (nil if it is gone) and the grants left. After that the epoch is cut
 // off (see expired). It is zero if nothing limits the wait.
 func (r *Reconciler) patience(s *state, x *runtimev1alpha1.MachineInstance, left []*grant) time.Time {
+	if until := r.stopsBy(s); expired(until) && x != nil && !x.DeletionTimestamp.IsZero() {
+		return until // it was told of all, and had its time for the first thing already
+	}
 	if until := s.silent(left); !until.IsZero() {
 		return until
 	}
@@ -254,6 +255,74 @@ func lookAgain(until time.Time) time.Duration {
 		return 0
 	}
 	return max(time.Until(until), time.Millisecond)
+}
+
+// cutsOffAt says that the cell cuts the current epoch off at until, "" if it does not.
+func (s *state) cutsOffAt(until time.Time) string {
+	if until.IsZero() || s.lastEpoch() {
+		return ""
+	}
+	return fmt.Sprintf(". If nothing changes, the cell cuts it off by itself at %s", until.UTC().Format(time.RFC3339))
+}
+
+// stopping is a VM that its host was told to stop.
+type stopping struct {
+	execution types.UID
+	since     time.Time // when this process first saw the order
+}
+
+// stopsBy is until when the host of the current execution may take to stop its VM: it has
+// ReleaseTimeout from the order, whoever gave that. It is zero if there is no limit, or no such
+// order that is still open: the VM is off, or is to run again.
+//
+// If the epoch is to end, its execution is deleted after that, and it is cut off at once (see
+// drain, stop and patience): the cell's API takes the word that a host does not let go only of
+// one that was told to let go of everything. If only its user powered the VM off, nothing has
+// to be free, and it is only said (see stopOverdue).
+//
+// Nothing on record says when the order was given. The time that this process first saw it is
+// enough: it is never earlier, and it is later only by the time before the process started,
+// which does not count anyway (see overdue).
+func (r *Reconciler) stopsBy(s *state) time.Time {
+	if s.asg == nil {
+		return time.Time{}
+	}
+	x := s.current()
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.ReleaseTimeout <= 0 || x == nil || x.Spec.Power != runtimev1alpha1.PowerOff || x.Spec.HostRef == nil {
+		delete(r.stopping, s.uid())
+		return time.Time{}
+	}
+	o := r.stopping[s.uid()]
+	// The order stands while the execution is being deleted, but none begins then: overdue
+	// counts from the deletion.
+	stands := o.execution == x.UID && !x.DeletionTimestamp.IsZero() &&
+		x.Status.State != runtimev1alpha1.InstanceStateStopped && x.Status.State != runtimev1alpha1.InstanceStateTerminated
+	if !stands && !instance.GuestStops(x) {
+		delete(r.stopping, s.uid())
+		return time.Time{}
+	}
+	if o.execution != x.UID {
+		o = stopping{execution: x.UID, since: time.Now()}
+		if r.stopping == nil {
+			r.stopping = map[types.UID]stopping{}
+		}
+		r.stopping[s.uid()] = o
+	}
+	return o.since.Add(r.ReleaseTimeout)
+}
+
+// stopOverdue is StopOverdue=True once the host of the epoch of e had its time to stop the VM,
+// and the epoch goes on, else nil. An offline move to another cell stops the VM by the
+// Machine's power, as its user does, so the cell cannot tell the two apart. Central can, and
+// ends the epoch for the move (lifecycle.StopOverdue).
+func (r *Reconciler) stopOverdue(s *state, e *runtimev1alpha1.InstanceExecution) *metav1.Condition {
+	if s.ending() || e.Release != nil || e.FenceReason != "" || !expired(r.stopsBy(s)) {
+		return nil
+	}
+	return &metav1.Condition{Type: runtimev1alpha1.ConditionStopOverdue, Status: metav1.ConditionTrue, Reason: runtimev1alpha1.ReasonStopOverdue, ObservedGeneration: s.asg.Generation,
+		Message: fmt.Sprintf("host %s was told to stop the VM, and has not within %s", s.current().Spec.HostRef.Name, r.ReleaseTimeout)}
 }
 
 // silent: the guest left for another cell and stands still there, and its old host was told
@@ -278,7 +347,7 @@ func (s *state) silent(left []*grant) time.Time {
 // that. It is zero if there is no limit, if the host was not told of everything yet, or if
 // it let go and the wait is for a provider. The deletions tell the host, that of x of all
 // that x names (an assignment that ends deletes the grants only once x is gone). A guest that
-// is to stop had its time for that before them (see stop and drain). They count, and not
+// is to stop has the same time for that before them (see stopsBy). They count, and not
 // status.execution.release, which an assignment that ends may lack. Each process counts anew:
 // the cell's API may have been away before it, and then no host could say anything.
 func (r *Reconciler) overdue(s *state, x *runtimev1alpha1.MachineInstance, left []*grant) time.Time {
@@ -504,9 +573,10 @@ func (r *Reconciler) tooSoon(s *state, ended time.Time) time.Duration {
 
 // stop powers off x, whose assignment ends, if its guest is to stop first. The
 // volumes outlive the Machine, so the guest gets to write what it holds in
-// memory. It reports whether that is still to be waited for, which the assignment says: no
-// time ends the wait, but the loss of the host does, and the end of the revocation, which
-// central's Fence of the whole range brings.
+// memory. It reports whether that is still to be waited for, which the assignment says. The
+// wait ends with the loss of the host, with the end of the revocation, which central's Fence of
+// the whole range brings, and once the host had its time (stopsBy): then x is deleted, and the
+// epoch is cut off (see patience).
 //
 // While a live migration has the say about the guest, its host powers nothing off
 // (computelet.MigrationHolds, NeedsPromote). A guest that left, or that was not taken over
@@ -539,9 +609,13 @@ func (r *Reconciler) stop(ctx context.Context, s *state, x *runtimev1alpha1.Mach
 		if s.record() == nil || x.Spec.HostRef == nil {
 			return true, waits, nil
 		}
+		until := r.stopsBy(s)
+		if expired(until) && !s.lastEpoch() {
+			return false, waits, nil
+		}
 		next, err = r.writeWhy(ctx, s, s.kept(), waiting(runtimev1alpha1.ReasonStopping,
-			"epoch %d ends, and waits for its guest on host %s to stop. The host ends it if it does not shut down in time%s",
-			x.Spec.Epoch, x.Spec.HostRef.Name, s.wayOut()))
+			"epoch %d ends, and waits for its guest on host %s to stop. The host ends it if it does not shut down in time%s%s",
+			x.Spec.Epoch, x.Spec.HostRef.Name, s.wayOut(), s.cutsOffAt(until)))
 		return true, next, err
 	}
 	x = x.DeepCopy()
