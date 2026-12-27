@@ -150,7 +150,7 @@ func (w *world) removesByForce(ctx context.Context, c *cell, h *sim.Host, m *com
 		return err
 	}
 	const confirmed = runtimev1alpha1.AnnotationHostExclusionConfirmed
-	if err := w.await(ctx, "central shows on the assignment of "+m.Name+" that the exclusion of its deleted host is to be confirmed, and on which Fence", func() error {
+	if err := w.await(ctx, "central shows on "+m.Name+" and on its assignment that the exclusion of its deleted host is to be confirmed, and on which Fence", func() error {
 		a := &runtimev1alpha1.MachineInstance{}
 		if err := w.central.Get(ctx, w.key(copyName(m.Name, m.Status.Epoch)), a); err != nil {
 			return err
@@ -159,8 +159,15 @@ func (w *world) removesByForce(ctx context.Context, c *cell, h *sim.Host, m *com
 		if said == nil || said.Reason != runtimev1alpha1.ReasonWaitingForFence || !strings.Contains(said.Message, f.Name) || !strings.Contains(said.Message, confirmed) {
 			return errors.New(conditions(a.Status.Conditions))
 		}
+		if err := w.central.Get(ctx, client.ObjectKeyFromObject(m), m); err != nil {
+			return err
+		}
+		r := meta.FindStatusCondition(m.Status.Conditions, computev1alpha1.ConditionRecovery)
+		if r == nil || r.Status != metav1.ConditionFalse || r.Reason != computev1alpha1.ReasonFencing || !strings.Contains(r.Message, said.Message) {
+			return fmt.Errorf("%s; %s", machineLine(m), condition(m.Status.Conditions, computev1alpha1.ConditionRecovery))
+		}
 		return nil
-	}, w.inCentral("get machineinstances -o yaml"), w.in(c, "get machineinstances,fences -o yaml")); err != nil {
+	}, w.inCentral("get machines,machineinstances -o yaml"), w.in(c, "get machineinstances,fences -o yaml")); err != nil {
 		return err
 	}
 	if err := w.ranNowhereElse(ctx, c, h, m); err != nil {
@@ -176,7 +183,10 @@ func (w *world) removesByForce(ctx context.Context, c *cell, h *sim.Host, m *com
 	if err := w.annotate(ctx, c.api, got, confirmed, "powered off"); err != nil {
 		return err
 	}
-	return w.elsewhere(ctx, c, h, m)
+	if err := w.elsewhere(ctx, c, h, m); err != nil {
+		return err
+	}
+	return w.recoveryIsOver(ctx, m)
 }
 
 func (w *world) hostOf(ctx context.Context, c *cell, h *sim.Host) (*runtimev1alpha1.Host, error) {

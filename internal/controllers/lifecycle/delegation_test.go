@@ -554,6 +554,20 @@ var _ = Describe("a delegated Machine", func() {
 			runsOn(cc, 3, 2, false)
 			Eventually(func(g Gomega) { g.Expect(recoveryOf(g, m).Reason).To(Equal(computev1alpha1.ReasonRecovered)) }).Should(Succeed())
 		})
+
+		It("shows that its cell waits for the last host to be cut off, though no recovery was reported before, and each time anew", func() {
+			m, _, cc := start()
+			for epoch := int64(2); epoch < 4; epoch++ {
+				runsOn(cc, epoch, 1, false, metav1ac.Condition().WithType(runtimev1alpha1.ConditionLocalRecovery).WithStatus(metav1.ConditionFalse).
+					WithReason(runtimev1alpha1.ReasonWaitingForFence).WithMessage(fmt.Sprintf("waiting for the fence of epoch %d", epoch)).WithLastTransitionTime(metav1.Now()))
+				Eventually(func(g Gomega) {
+					g.Expect(recoveryOf(g, m)).To(HaveValue(And(HaveField("Status", metav1.ConditionFalse), HaveField("Reason", computev1alpha1.ReasonFencing),
+						HaveField("Message", fmt.Sprintf("in cell %s: waiting for the fence of epoch %d", cc.Name, epoch)))))
+				}).Should(Succeed())
+				runsOn(cc, epoch+1, 2, false)
+				Eventually(func(g Gomega) { g.Expect(recoveryOf(g, m).Reason).To(Equal(computev1alpha1.ReasonRecovered)) }).Should(Succeed())
+			}
+		})
 	})
 
 	Describe("a planned move", func() {

@@ -437,11 +437,12 @@ func (r *Reconciler) applyConditions(ctx context.Context, f *runtimev1alpha1.Fen
 	return nil
 }
 
-// settle reports Recovered once the Machine's current epoch runs as its
-// power asks, if a recovery was reported before and is not Recovered yet. While the cell of
-// a delegated one says that the backends have not cut its lost host off, what it says of
-// the VM is old, and the Machine shows the cell's word instead. What the VM may have lost in
-// its cell is shown in any case, as nobody else tells its user.
+// settle shows what the cell of a delegated Machine says of its recoveries, and reports
+// Recovered once the current epoch runs as its power asks, if a recovery was reported before and
+// is not Recovered yet. While the cell waits for a backend to cut the last host off, whatever
+// ended the epoch there, what it says of the VM is old, and the Machine shows the cell's word
+// instead. What the VM may have lost in its cell is shown in any case. Nobody else tells its user
+// either.
 func (r *Reconciler) settle(ctx context.Context, m *computev1alpha1.Machine, inst *runtimev1alpha1.MachineInstance) (ctrl.Result, error) {
 	c := meta.FindStatusCondition(m.Status.Conditions, computev1alpha1.ConditionRecovery)
 	if lost := cellSaid(inst, runtimev1alpha1.ReasonReleaseUnsure, runtimev1alpha1.ReasonMemoryDropped); lost != nil && Reached(inst) {
@@ -452,14 +453,11 @@ func (r *Reconciler) settle(ctx context.Context, m *computev1alpha1.Machine, ins
 		}
 		return r.setRecovery(ctx, m, m.Status.Epoch, now)
 	}
-	if c == nil || c.Status == metav1.ConditionTrue {
-		return ctrl.Result{}, nil
-	}
 	if fencing := localRecovery(inst, runtimev1alpha1.ReasonWaitingForFence); fencing != nil {
 		return r.setRecovery(ctx, m, m.Status.Epoch, metav1.Condition{Status: metav1.ConditionFalse, Reason: computev1alpha1.ReasonFencing,
 			Message: fmt.Sprintf("in cell %s: %s", cellName(inst), fencing.Message)})
 	}
-	if !Reached(inst) {
+	if c == nil || c.Status == metav1.ConditionTrue || !Reached(inst) {
 		return ctrl.Result{}, nil
 	}
 	return r.setRecovery(ctx, m, m.Status.Epoch, Recovered(m.Status.Epoch))

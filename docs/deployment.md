@@ -663,7 +663,9 @@ central is away. How the old epoch ends depends on its host alone:
 This guarantees that only one execution can write the volumes and has the
 network. It does not guarantee that only one VM runs: a lost host may run the old
 one until somebody reaches it. While the Machine waits, the assignment says why
-in the condition `LocalRecovery=False`, in the cell and in central:
+in the condition `LocalRecovery=False`, in the cell and in central. While it is
+`WaitingForFence`, the Machine shows the same as `Recovery=False/Fencing`, whatever ended the
+old epoch, and `Recovery=True/Recovered` once it runs again:
 
 | Reason | What it waits for |
 |---|---|

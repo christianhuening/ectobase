@@ -453,8 +453,7 @@ depended on the host. Make sure that the machine is off. Then:
   addresses of the host. **One made after it has none.** A storage that cuts off by address does
   not take that for done: the VM starts nowhere until you
   [confirm on the Fence](#confirming-that-a-lost-host-is-off) that the host is off. The
-  assignment says so in `LocalRecovery=False/WaitingForFence` and names the Fence, in the cell
-  and in central. The Machine itself still shows `Running` meanwhile.
+  Machine says so in `Recovery=False/Fencing`, with the cell and the Fence there.
 - A Fence that blocks the host stays until you [end it](#ending-a-fence-early): nobody can say any more
   that the host let go.
 - If the machine was on, or comes back, restart it before it joins again: nobody ends its old
