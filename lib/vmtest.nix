@@ -61,8 +61,15 @@ let
           mount --rbind dev /dev
         '';
       };
-      # The devices belong to the udevd of the machine.
+      # The devices belong to the udevd of the machine. A container would start systemd's own udevd
+      # when /sys is writable in time, and one that starts now and then hides what depends on it.
       services.udev.enable = false;
+      systemd.suppressedSystemUnits = [
+        "systemd-udevd.service"
+        "systemd-udevd-control.socket"
+        "systemd-udevd-kernel.socket"
+        "systemd-udevd-varlink.socket"
+      ];
       # A VM has a default route, and kube-apiserver takes its address from there.
       networking.defaultGateway = { address = "192.168.1.254"; interface = "eth1"; };
     };
