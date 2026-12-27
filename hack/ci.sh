@@ -58,7 +58,7 @@ controllers=(./internal/controllers/lifecycle/stale ./internal/controllers/insta
 hosts=(./internal/hostscheduler ./internal/hostwatch)
 node=(./pkg/computelet ./test/autonomy)
 cells=(./test/centralcell ./test/cellprovider)
-simulator=(./pkg/sim ./pkg/sim/scenarios ./cmd/ectoctl-sim)
+simulator=(./pkg/sim ./pkg/sim/scenarios ./cmd/ectoctl-sim ./test/ectoctl)
 split=(./test/cell ./test/envtest ./pkg/simtest)
 # The spec files of the first parts of ./test/cell and ./test/envtest. The last part has all others.
 cell_1="lifecycle ha gate"

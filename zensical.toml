@@ -13,6 +13,7 @@ nav = [
   { "Get started" = [
     { "What is ectobase" = "get-started/index.md" },
     { "Try it" = "get-started/try-it.md" },
+    { "Use ectoctl" = "get-started/ectoctl.md" },
     { "Status and limits" = "get-started/status.md" },
   ] },
   { "How it works" = [
@@ -99,6 +100,7 @@ nav = [
       { "ectobase-computelet" = "reference/cli/ectobase-computelet.md" },
       { "ectobase-volumeprovider" = "reference/cli/ectobase-volumeprovider.md" },
       { "ectobase-networkprovider" = "reference/cli/ectobase-networkprovider.md" },
+      { "ectoctl" = "reference/cli/ectoctl.md" },
       { "ectoctl-sim" = "reference/cli/ectoctl-sim.md" },
     ] },
     { "Chart values" = "reference/chart.md" },

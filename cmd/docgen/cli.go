@@ -23,6 +23,8 @@ type binary struct {
 	// own are the flags to list of a program that also has those of a library,
 	// next to the ones that the chart sets.
 	own []string
+	// cobra is a program made with that: its help says all that the page has.
+	cobra bool
 }
 
 // command is a subcommand, or the program itself if it has no name.
@@ -62,6 +64,8 @@ var binaries = []binary{
 		about: "It serves one NetworkPlugin, without anything to allocate, and is meant for tests. A network\n" +
 			"provider uses the package `pkg/networkprovider`, with hooks of its own.",
 		commands: []command{{}}},
+	{name: "ectoctl", description: "Shows and changes VMs, cells and hosts from the command line", cobra: true,
+		about: "[Use ectoctl](../../get-started/ectoctl.md) shows it by task."},
 	{name: "ectoctl-sim", description: "Runs a simulated environment on your machine",
 		about: "It starts the real central, cells and computelets, with simulated machine runtimes, networks and\n" +
 			"storage. It is experimental.",
@@ -98,6 +102,11 @@ func cliPages(root, bin, charts string) ([]*page, error) {
 		p := newPage("cli/"+b.name+".md", b.name, b.description)
 		p.text("%s.", b.description)
 		p.text("%s", b.about)
+		if b.cobra {
+			if err := cobraSections(p, b, bin); err != nil {
+				return nil, fmt.Errorf("%s: %w", b.name, err)
+			}
+		}
 		for _, c := range b.commands {
 			if err := commandSection(p, b, c, bin, charts); err != nil {
 				return nil, fmt.Errorf("%s: %w", strings.TrimSpace(b.name+" "+c.name), err)

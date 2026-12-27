@@ -21,14 +21,23 @@
           mkdir $out
           ln -s ${pkgs.etcd}/bin/etcd ${pkgs.kubernetes}/bin/kube-{apiserver,controller-manager} $out
         '';
+        packages = import ./nix/packages.nix {
+          inherit pkgs simKubernetes;
+          rev = self.shortRev or self.dirtyShortRev or "unknown";
+        };
+        # A program of the working tree, for this repository's own shell: Nix would build it
+        # anew before each shell after a change of any file.
+        fromTree = name: pkgs.writeShellScriptBin name ''
+          root=$(git -C "''${ECTOBASE_SOURCE:-.}" rev-parse --show-toplevel) || exit 1
+          go build -C "$root" -o "$root/bin/" ./cmd/${name} || exit 1
+          exec "$root/bin/${name}" "$@"
+        '';
       in
       {
         # The binaries and their images (nix/packages.nix), x86_64-linux
         # only, tagged with the revision; a dirty tree's ends in -dirty.
-        packages = lib.optionalAttrs (system == "x86_64-linux") (import ./nix/packages.nix {
-          inherit pkgs simKubernetes;
-          rev = self.shortRev or self.dirtyShortRev or "unknown";
-        }) // {
+        # ectoctl is for every machine that somebody sits at.
+        packages = (if system == "x86_64-linux" then packages else { inherit (packages) ectoctl; }) // {
           docs = import ./nix/docs { inherit pkgs; docsLib = self.lib.docs; };
         };
 
@@ -68,10 +77,15 @@
             tlaplus18 # TLC for make models (models/tla)
             distribution # the registry of pkg/ocidisk's tests
             qemu-utils # qemu-img, for the disks they push and pkg/ocidisk/qcow2
+            (fromTree "ectoctl")
+            (fromTree "ectoctl-sim")
           ] ++ lib.optional stdenv.hostPlatform.isLinux util-linux; # prlimit, for pkg/ocidisk/qcow2
           # hack/test-chart.sh validates against these.
           ECTOBASE_K8S_SCHEMAS = k8sSchemas;
           ECTOBASE_SIM_KUBERNETES_BINARIES = simKubernetes;
+          shellHook = ''
+            export ECTOBASE_SOURCE=$(git rev-parse --show-toplevel 2> /dev/null)
+          '';
         };
 
         # The protocol models alone (make models, CI): TLC, pinned by flake.lock.

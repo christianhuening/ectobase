@@ -72,6 +72,19 @@ lib.genAttrs binaries bin
 // lib.listToAttrs (map (b: lib.nameValuePair "image-${b}" (image b)) binaries)
 // {
   inherit ectobase;
+  # The command line program (docs/get-started/ectoctl.md). It has no image.
+  ectoctl = ectobase.overrideAttrs (old: {
+    pname = "ectoctl";
+    subPackages = [ "cmd/ectoctl" ];
+    nativeBuildInputs = old.nativeBuildInputs ++ [ pkgs.installShellFiles ];
+    postInstall = ''
+      for shell in bash zsh fish; do
+        $out/bin/ectoctl completion $shell > ectoctl.$shell
+      done
+      installShellCompletion ectoctl.{bash,zsh,fish}
+    '';
+    meta.mainProgram = "ectoctl";
+  });
   # The simulator, for providers that are not in Go (docs/providers/simulator.md).
   ectoctl-sim = ectobase.overrideAttrs (old: {
     pname = "ectoctl-sim";
