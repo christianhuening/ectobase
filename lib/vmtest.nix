@@ -114,7 +114,12 @@ in
             sysctl --quiet net.bridge.bridge-nf-call-iptables=0 net.bridge.bridge-nf-call-ip6tables=0
           fi
           state=$(mktemp -d /tmp/vmt.XXXX)
-          XDG_RUNTIME_DIR=$state exec ${containers.driver}/bin/nixos-test-driver -o "$state"
+          # On a hosted runner the error output is a pipe that some program has made non-blocking. A long
+          # text does not fit into it when the reader is slow, and the driver ends with an error. A file
+          # takes everything.
+          XDG_RUNTIME_DIR=$state ${containers.driver}/bin/nixos-test-driver -o "$state" > "$state/log" 2>&1 &
+          tail --pid=$! --lines=+1 --follow "$state/log"
+          wait $!
         '';
       };
 

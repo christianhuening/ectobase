@@ -17,6 +17,10 @@ with subtest("Each has a systemd of its own, and is a run of its own"):
     boots = {h.succeed("cat /proc/sys/kernel/random/boot_id") for h in hosts}
     assert len(boots) == 2, f"the machines have the boot IDs {boots}"
 
+with subtest("The log takes a long text, whatever a program does to its error output"):
+    hosta.succeed("python3 -c 'import os; os.set_blocking(2, False)'")
+    hosta.log("." * 2**20)
+
 with subtest("The settings of its network are its own"):
     forwards = [h.succeed("cat /proc/sys/net/ipv4/ip_forward").strip() for h in hosts]
     assert forwards == ["1", "0"], f"net.ipv4.ip_forward is {forwards}"
