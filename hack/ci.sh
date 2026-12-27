@@ -165,7 +165,8 @@ usual() { needs | grep -vE " ($own)( |\$)" | cut -d' ' -f1 | awk -v i="$1" -v n=
 run_lint() {
   local scripts
   make vet lint
-  hack/eri-version.sh known "$BASE"
+  # On main the commits of the push itself are there to stay.
+  if [ "${GITHUB_REF:-}" = refs/heads/main ]; then hack/eri-version.sh known HEAD; else hack/eri-version.sh known "$BASE"; fi
   models/tla/select.sh check
   mapfile -t scripts < <(git ls-files --cached --others --exclude-standard '*.sh')
   tool shellcheck shellcheck "${scripts[@]}"
