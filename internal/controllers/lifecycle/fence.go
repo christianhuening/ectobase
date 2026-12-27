@@ -97,14 +97,6 @@ func Complete(f *runtimev1alpha1.Fence) bool {
 	return meta.IsStatusConditionTrue(f.Status.Conditions, runtimev1alpha1.ConditionComplete)
 }
 
-// HostIsLost reports whether reason alone says that the Fence's host is lost
-// as a whole (HostLost, CellLost), and so fenced at its addresses. A Manual one
-// may fence a live host's epoch too: it carries addresses if the host was lost
-// when it was made (see hostCut).
-func HostIsLost(reason runtimev1alpha1.FenceReason) bool {
-	return reason == runtimev1alpha1.FenceReasonHostLost || reason == runtimev1alpha1.FenceReasonCellLost
-}
-
 // MaxFenceAddresses is how many addresses a Fence names: 1000 hosts with
 // MaxHostAddresses each, in less than half of what etcd takes in one write.
 const MaxFenceAddresses = 1 << 14

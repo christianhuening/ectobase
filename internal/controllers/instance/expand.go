@@ -163,13 +163,10 @@ func ExpandGrants(m *computev1alpha1.Machine, epoch int64, instanceUID types.UID
 			}
 			spec.WithSelectors(sel)
 		}
-		// false and "" are left out (omitempty), so a re-applied grant's spec
-		// equals its stored one.
+		// false is left out (omitempty), so a re-applied grant's spec equals its
+		// stored one.
 		if res.LiveMigration {
 			spec.WithLiveMigration(true)
-		}
-		if res.HostFencing != "" {
-			spec.WithHostFencing(res.HostFencing)
 		}
 		if ref := iface.Attachment.Ref; ref != nil {
 			spec.WithBackendRef(runtimeac.TypedObjectReference().

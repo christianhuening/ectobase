@@ -102,7 +102,7 @@ func (d *Delegates) Pool(ctx context.Context, name string) {
 // its name.
 func (d *Delegates) Plugin(ctx context.Context, name string) {
 	RegisterNetworkPlugin(ctx, d.c, d.admin, name, d.identity)
-	CreateNetworkClass(ctx, d.c, name, name, networkingv1alpha1.HostFencingNotRequired)
+	CreateNetworkClass(ctx, d.c, name, name)
 	d.mu.Lock()
 	d.plugins = append(d.plugins, name)
 	d.mu.Unlock()

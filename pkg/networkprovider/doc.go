@@ -68,16 +68,10 @@
 // backend and checks nothing in them against the host the instance is bound
 // to. Restricting who may write it (the cell's computelets) is what guards it.
 //
-// A Fence cuts the Machine's interfaces off from the network on a lost host if the
-// backend declares eri.ectobase.dev/subject-fencing: whoever holds the subject loses its
-// way into the network, wherever it is. The host's other Machines keep the network until a
-// Fence of their own. No Fence names a host or carries its addresses. A backend with
-// subject-fencing gets the addresses to assess a host.
-//
-// A HostLost Fence that did not cut the interfaces off there, as the backend does not
-// declare that, is Failed while one of its interfaces requires
-// host fencing (NetworkAttachment.spec.hostFencing), and Enforced, with a message
-// that says so, when none does. A CellLost Fence is Enforced either way: the
-// operator confirmed the cell's exclusion. So is a Manual one, the operator's order,
-// unless it names a host known to be lost.
+// A Fence cuts the Machine's interfaces off from the network, on whatever host they are, a
+// lost one too: whoever holds the subject loses its way into the network. The backend has
+// to declare that (eri.ectobase.dev/subject-fencing), or it fails its check: its
+// NetworkPlugin is not Ready and says why, no grant is prepared and no Fence enforced. The
+// host's other Machines keep the network until a Fence of their own. No Fence names a host
+// or carries its addresses. The backend gets the addresses to assess a host.
 package networkprovider

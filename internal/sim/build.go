@@ -29,10 +29,8 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	computev1alpha1 "github.com/ectobase/ectobase/api/compute/v1alpha1"
-	networkingv1alpha1 "github.com/ectobase/ectobase/api/networking/v1alpha1"
 	runtimev1alpha1 "github.com/ectobase/ectobase/api/runtime/v1alpha1"
 	golden "github.com/ectobase/ectobase/deploy/helm/testdata"
-	"github.com/ectobase/ectobase/eri/capability"
 	"github.com/ectobase/ectobase/eri/fake"
 	"github.com/ectobase/ectobase/internal/broker"
 	"github.com/ectobase/ectobase/internal/celljoin"
@@ -172,10 +170,10 @@ func (b *builder) startControllers(ctx context.Context) {
 	b.prepared = &preparedTrust{sides: map[string]side{}}
 	b.network = testnetwork.Start(b.central, b.config, wire.NetworkPlugin)
 	b.env.providers[wire.NetworkPlugin], b.env.backends[wire.NetworkPlugin] = b.network, b.network.Backend
-	testenv.CreateNetworkClass(ctx, b.central, wire.NetworkClass, wire.NetworkPlugin, networkingv1alpha1.HostFencingRequired)
-	b.flat = testnetwork.Start(b.central, b.config, wire.FlatNetworkPlugin, func(f *fake.NetworkRuntime) { f.SetCapability(capability.SubjectFencing, "") })
+	testenv.CreateNetworkClass(ctx, b.central, wire.NetworkClass, wire.NetworkPlugin)
+	b.flat = testnetwork.Start(b.central, b.config, wire.FlatNetworkPlugin)
 	b.env.providers[wire.FlatNetworkPlugin], b.env.backends[wire.FlatNetworkPlugin] = b.flat, b.flat.Backend
-	testenv.CreateNetworkClass(ctx, b.central, wire.FlatNetworkClass, wire.FlatNetworkPlugin, networkingv1alpha1.HostFencingNotRequired)
+	testenv.CreateNetworkClass(ctx, b.central, wire.FlatNetworkClass, wire.FlatNetworkPlugin)
 	for _, n := range b.Networks {
 		config := testenv.RegisterNetworkPlugin(ctx, b.central, b.config, n.Plugin, n.ServiceAccount)
 		succeed(writeKubeconfig(config, n.Plugin, wire.ProviderKubeconfig(b.Dir, n.Plugin)))

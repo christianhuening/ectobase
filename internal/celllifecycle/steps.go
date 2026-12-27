@@ -15,7 +15,6 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/types"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
@@ -225,21 +224,12 @@ func (r *Reconciler) host(ctx context.Context, ref *runtimev1alpha1.HostReferenc
 // BrakeEnds is when the brake on mass loss (Brake) lets a recovery go on.
 const BrakeEnds = "no recovery starts until at least half of the hosts work. If hosts do not come back, a cell admin can delete their Host objects by force (" + runtimev1alpha1.AnnotationForceDelete + ")"
 
-// lose freezes the epoch of the lost host, and no other Machine's of that host. Whatever
-// may keep the Machine there is asked first, as there is no way back: a network that
-// cannot cut off that host has it wait for the host (uncut), and so does the brake, while
-// too many hosts are lost (Brake). That protects what still runs on this host: nothing any
+// lose freezes the epoch of the lost host, and no other Machine's of that host. The brake
+// is asked first, as there is no way back: the Machine waits while too many hosts are lost
+// (Brake). That protects what still runs on this host: nothing any
 // more if its generation is over, as the host started again or is gone.
 // wait says why it waits: the caller goes on without the epoch's end.
 func (r *Reconciler) lose(ctx context.Context, s *state, host *runtimev1alpha1.HostReference) (next outcome, wait *metav1.Condition, err error) {
-	switch uncut, err := r.uncut(ctx, s); {
-	case err != nil:
-		return waits, nil, err
-	case len(uncut) > 0:
-		// The host's return is an event. A provider that says something new is none.
-		return outcome{after: brakePoll}, waiting(runtimev1alpha1.ReasonHostFencingUnavailable, "%s",
-			lifecycle.AwaitingReturn(s.asg.Spec.Epoch, uncut, runtimev1alpha1.FenceName(s.asg.Spec.MachineRef, s.asg.Spec.Epoch))), nil
-	}
 	h, err := r.host(ctx, host)
 	if err != nil {
 		return waits, nil, err
@@ -256,44 +246,6 @@ func (r *Reconciler) lose(ctx context.Context, s *state, host *runtimev1alpha1.H
 	}
 	next, err = r.freeze(ctx, s, runtimev1alpha1.FenceReasonHostLost, host, "its host "+host.Name+" is lost, and the guest was on its way")
 	return next, nil, err
-}
-
-// uncut says which networks of the recorded epoch cannot cut off a lost host although
-// their class requires it (lifecycle.Uncut): that epoch does not end for the loss of its
-// host (see lifecycle's hostfencing.go). An interface with neither a grant nor the
-// assignment's has nothing that excuses it.
-func (r *Reconciler) uncut(ctx context.Context, s *state) ([]string, error) {
-	var why []string
-	var reports *runtimev1alpha1.HostProviderStatusList
-	for _, e := range entries(s.record()) {
-		if e.nic == "" {
-			continue
-		}
-		g := s.grantOf(e)
-		if g == nil {
-			g = s.baseOf(e)
-		}
-		var uid types.UID
-		if g != nil {
-			na := g.Object.(*runtimev1alpha1.NetworkAttachment)
-			if !na.Spec.RequiresHostFencing() {
-				continue
-			}
-			if ref := na.Spec.PluginRef; ref != nil {
-				uid = ref.UID
-			}
-		}
-		if reports == nil {
-			reports = &runtimev1alpha1.HostProviderStatusList{}
-			if err := r.APIReader.List(ctx, reports); err != nil {
-				return nil, fmt.Errorf("listing what the providers declare: %w", err)
-			}
-		}
-		if provided, known := hosteligibility.Declares(runtimev1alpha1.ProviderNetworkPlugin, e.provider, uid, reports.Items); !provided {
-			why = append(why, lifecycle.Uncut(e.nic, e.provider, known))
-		}
-	}
-	return why, nil
 }
 
 // kept is a copy of the record, to go on with.

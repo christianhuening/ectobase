@@ -47,7 +47,8 @@ spec:
       volumeRef: {name: vm}
 ```
 
-The disk of a Volume of the class `standard` is persistent. A Volume of the class `local-ephemeral` is a disk on the VM's own host: it keeps its content while the VM is powered off and on, and each new run of the VM, on whatever host, begins with a new one. The network class `flat` is of a second provider, which cannot cut off a lost host.
+The disk of a Volume of the class `standard` is persistent. A Volume of the class `local-ephemeral` is a disk on the VM's own host: it keeps its content while the VM is powered off and on, and each new run of the VM, on whatever host, begins with a new one. The network class `flat` is of a second provider.
+
 
 Central picks the cell, and the cell runs the Machine, recovers it and moves it off a drained host, also without central. A Machine needs a Volume, and can migrate live, inside its cell and between cells, unless that is a local ephemeral disk.
 
@@ -106,6 +107,7 @@ For a provider that runs as a program, the same is in the environment's director
 If something is missing, a Machine with an interface of your network does not start, and says why:
 
 - Without the capability `eri.ectobase.dev/delegation` of your backend, your NetworkPlugin is not Ready. The Machine shows `DelegationReady=False` with the reason `ProviderUnavailable`, and its message names the interface, the plugin and the capability.
+- The same without `eri.ectobase.dev/subject-fencing`: every network provider must be able to cut off a lost host.
 - If your provider serves no cell, the Machine stays `Pending` with `HostScheduled=False/Unschedulable`, and the message names a cell and the plugin.
 
 ### With your own storage provider

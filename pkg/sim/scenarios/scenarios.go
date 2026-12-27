@@ -65,9 +65,6 @@ const (
 	// SimulatedProvider: the network or the storage provider is a simulated
 	// one, which can be stopped.
 	SimulatedProvider Need = "simulated-provider"
-	// HostFencing: the provider of the network can cut off a lost host, or
-	// the class of the network does not ask for it (hostFencing).
-	HostFencing Need = "host-fencing"
 	// LiveNetwork: the provider of the network says of its grants that two hosts can
 	// hold one at once (status.liveMigration), as a live migration needs.
 	LiveNetwork Need = "live-network"
@@ -162,7 +159,7 @@ type Result struct {
 
 // All are the scenarios, in the order in which they run.
 func All() []Scenario {
-	return []Scenario{placement, lifecycle, change, drain, betweenCells, lastPlace, cellDrain, drainNoPlaces, externalEviction, cellLive, cellFull, fullAtStart, cellFullHostLost, cellFullCentralAway, cellFullCellLost, noCellHasRoom, manyInFullCell, cellFullPluginsOut, noCellFits, providerOutBriefly, cellsLive, offOnItsWay, sourceCellLost, tookOverHostLost, halfPromoted, takenBack, nextCell, deletion, isolation, providerIndependence, twoNetworks, twoTenants, oneVolume, unansweredCall, vmEnds, ephemeralDisk, ephemeralDiskMoves, ephemeralDiskNoRoom, ephemeralDiskCellFull, ephemeralDiskHostLost, ephemeralDiskCellLost, hostLoss, sourceLost, unsureSource, silentSource, silentHost, silentHostWaits, placeLost, hostReturn, fenceEnds, removeHost, hostReboot, sourceReboots, sourceEnds, uncutHost, hostsLost, hostsLostOrder, centralDisconnection, cellPowerLoss, centralAway, knownCells, cellLoss, machineGone, silentConnection, cleanup}
+	return []Scenario{placement, lifecycle, change, drain, betweenCells, lastPlace, cellDrain, drainNoPlaces, externalEviction, cellLive, cellFull, fullAtStart, cellFullHostLost, cellFullCentralAway, cellFullCellLost, noCellHasRoom, manyInFullCell, cellFullPluginsOut, noCellFits, providerOutBriefly, cellsLive, offOnItsWay, sourceCellLost, tookOverHostLost, halfPromoted, takenBack, nextCell, deletion, isolation, providerIndependence, twoNetworks, twoTenants, oneVolume, unansweredCall, vmEnds, ephemeralDisk, ephemeralDiskMoves, ephemeralDiskNoRoom, ephemeralDiskCellFull, ephemeralDiskHostLost, ephemeralDiskCellLost, hostLoss, sourceLost, unsureSource, silentSource, silentHost, silentHostWaits, placeLost, hostReturn, fenceEnds, removeHost, hostReboot, sourceReboots, sourceEnds, hostsLost, hostsLostOrder, centralDisconnection, cellPowerLoss, centralAway, knownCells, cellLoss, machineGone, silentConnection, cleanup}
 }
 
 // Selected are the scenarios to run. It is an error if the options name

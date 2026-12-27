@@ -59,7 +59,7 @@ var _ = Describe("a status that is sent with a create", func() {
 				Status: storagev1alpha1.VolumePoolStatus{Capabilities: []string{"oci-disk"}, Conditions: said}},
 			"NetworkPlugin": &networkingv1alpha1.NetworkPlugin{ObjectMeta: named("plugin"),
 				Spec:   networkingv1alpha1.NetworkPluginSpec{IdentityRef: networkingv1alpha1.ProviderIdentityReference{Name: providerRef.Name, UID: providerRef.UID}},
-				Status: networkingv1alpha1.NetworkPluginStatus{Capabilities: []string{networkingv1alpha1.NetworkPluginCapabilitySubjectFencing}, Conditions: said}},
+				Status: networkingv1alpha1.NetworkPluginStatus{Conditions: said}},
 			"MachineInstance": &runtimev1alpha1.MachineInstance{ObjectMeta: meta("db.e1"),
 				Spec: runtimev1alpha1.MachineInstanceSpec{MachineRef: runtimev1alpha1.MachineReference{Name: "db"}, Epoch: 1, Role: runtimev1alpha1.RoleAssignment,
 					Delegation: testenv.DelegatedRange(1), Class: runtimev1alpha1.InstanceClass{Name: "small"}},

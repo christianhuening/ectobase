@@ -473,17 +473,3 @@ func TestSome(t *testing.T) {
 		t.Errorf("some of 2: %s", s)
 	}
 }
-
-// TestHostIsLost: only HostLost and CellLost say by themselves that the host
-// is lost as a whole; a Manual Fence's host may be either.
-func TestHostIsLost(t *testing.T) {
-	for reason, want := range map[runtimev1alpha1.FenceReason]bool{
-		runtimev1alpha1.FenceReasonHostLost: true,
-		runtimev1alpha1.FenceReasonCellLost: true,
-		runtimev1alpha1.FenceReasonManual:   false,
-	} {
-		if got := HostIsLost(reason); got != want {
-			t.Errorf("HostIsLost(%s) = %v, want %v", reason, got, want)
-		}
-	}
-}

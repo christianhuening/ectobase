@@ -4,6 +4,7 @@
 package lifecycle
 
 import (
+	"slices"
 	"strconv"
 
 	"k8s.io/apimachinery/pkg/api/meta"
@@ -97,4 +98,24 @@ func Reached(inst *runtimev1alpha1.MachineInstance) bool {
 		want = runtimev1alpha1.InstanceStateStopped
 	}
 	return inst.Status.State == want
+}
+
+// localRecovery is the word of the cell of the assignment inst that it waits for reason; nil
+// if it does not say so.
+func localRecovery(inst *runtimev1alpha1.MachineInstance, reason string) *metav1.Condition {
+	if c := meta.FindStatusCondition(inst.Status.Conditions, runtimev1alpha1.ConditionLocalRecovery); c != nil &&
+		c.Status == metav1.ConditionFalse && c.Reason == reason {
+		return c
+	}
+	return nil
+}
+
+// cellSaid is what the cell of the assignment inst says its Machine may have lost, for one of
+// reasons, nil for nothing: LocalRecovery=True, for as long as the epoch goes on.
+func cellSaid(inst *runtimev1alpha1.MachineInstance, reasons ...string) *metav1.Condition {
+	if c := meta.FindStatusCondition(inst.Status.Conditions, runtimev1alpha1.ConditionLocalRecovery); c != nil &&
+		c.Status == metav1.ConditionTrue && slices.Contains(reasons, c.Reason) {
+		return c
+	}
+	return nil
 }

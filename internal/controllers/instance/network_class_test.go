@@ -45,7 +45,6 @@ var _ = Describe("network classes", func() {
 		class := newClass("pinned", networkingv1alpha1.NetworkAttachmentClassSpec{
 			Selectors:   []networkingv1alpha1.NetworkPluginSelector{{CEL: &networkingv1alpha1.CELSelector{Expression: `plugin.name != ""`}}},
 			DeviceKinds: []networkingv1alpha1.DeviceKind{"TAP"},
-			HostFencing: networkingv1alpha1.HostFencingNotRequired,
 		})
 		m := f.started(func(m *computev1alpha1.Machine) {
 			m.Spec.Interfaces = []computev1alpha1.MachineInterface{nic("eth0", class.Name)}
@@ -54,7 +53,6 @@ var _ = Describe("network classes", func() {
 		Expect(first.Spec.PluginRef).To(Equal(&runtimev1alpha1.NetworkPluginReference{Name: f.plugin, UID: plugin.UID}))
 		Expect(first.Labels).To(HaveKeyWithValue(runtimev1alpha1.LabelProvider, f.plugin))
 		Expect(first.Spec.LiveMigration).To(BeFalse())
-		Expect(first.Spec.HostFencing).To(Equal(runtimev1alpha1.HostFencingNotRequired))
 		Expect(first.Spec.DeviceKinds).To(ConsistOf(runtimev1alpha1.DeviceKindTAP))
 		Expect(first.Spec.Selectors).To(HaveLen(1))
 		asFirst := func(na *runtimev1alpha1.NetworkAttachment) {
@@ -62,7 +60,6 @@ var _ = Describe("network classes", func() {
 			Expect(na.Spec.PluginRef).To(Equal(first.Spec.PluginRef))
 			Expect(na.Labels).To(HaveKeyWithValue(runtimev1alpha1.LabelProvider, f.plugin))
 			Expect(na.Spec.LiveMigration).To(BeFalse())
-			Expect(na.Spec.HostFencing).To(Equal(runtimev1alpha1.HostFencingNotRequired))
 			Expect(na.Spec.Selectors).To(Equal(first.Spec.Selectors))
 			Expect(na.Spec.DeviceKinds).To(Equal(first.Spec.DeviceKinds))
 		}
@@ -70,7 +67,6 @@ var _ = Describe("network classes", func() {
 		By("editing the class, then adding an interface: the new one pins the edited class, the grant created before keeps what it pinned")
 		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(class), class)).To(Succeed())
 		class.Spec.LiveMigration, class.Spec.Selectors, class.Spec.DeviceKinds = true, nil, nil
-		class.Spec.HostFencing = networkingv1alpha1.HostFencingRequired
 		Expect(k8sClient.Update(ctx, class)).To(Succeed())
 		f.update(m, func(m *computev1alpha1.Machine) {
 			m.Spec.Interfaces = append(m.Spec.Interfaces, nic("eth1", class.Name))
@@ -78,8 +74,6 @@ var _ = Describe("network classes", func() {
 		asEdited := func(na *runtimev1alpha1.NetworkAttachment) {
 			GinkgoHelper()
 			Expect(na.Spec.LiveMigration).To(BeTrue())
-			Expect(na.Spec.HostFencing).To(Equal(runtimev1alpha1.HostFencingRequired))
-			Expect(na.Spec.RequiresHostFencing()).To(BeTrue())
 			Expect(na.Spec.Selectors).To(BeEmpty())
 			Expect(na.Spec.DeviceKinds).To(BeEmpty())
 		}
@@ -103,7 +97,7 @@ var _ = Describe("network classes", func() {
 	})
 
 	It("shows an interface whose class is gone before its first grant, takes no volume epoch before the first epoch, and grants it once the class exists", func() {
-		spec := networkingv1alpha1.NetworkAttachmentClassSpec{HostFencing: networkingv1alpha1.HostFencingNotRequired}
+		spec := networkingv1alpha1.NetworkAttachmentClassSpec{}
 		class := newClass("late", spec)
 		// No Volume yet, so the Machine starts only after the class went: admission saw it.
 		m := f.machine(func(m *computev1alpha1.Machine) {
@@ -134,7 +128,7 @@ var _ = Describe("network classes", func() {
 		}
 		absent := "absent-" + f.plugin
 		class := &networkingv1alpha1.NetworkAttachmentClass{ObjectMeta: metav1.ObjectMeta{Name: absent},
-			Spec: networkingv1alpha1.NetworkAttachmentClassSpec{Plugin: absent, HostFencing: networkingv1alpha1.HostFencingNotRequired}}
+			Spec: networkingv1alpha1.NetworkAttachmentClassSpec{Plugin: absent}}
 		Expect(k8sClient.Create(ctx, class)).To(Succeed())
 		f.update(m, func(m *computev1alpha1.Machine) { m.Spec.Interfaces = append(m.Spec.Interfaces, nic("eth1", absent)) })
 		networkSays(computev1alpha1.ReasonNoProvider, absent)

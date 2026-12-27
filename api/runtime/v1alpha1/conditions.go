@@ -392,10 +392,6 @@ const (
 	// like a fault of the cell's network than like the loss of so many hosts. Also a
 	// reason of RecoveryRequested=False.
 	ReasonHostsLost = "HostsLost"
-	// ReasonHostFencingUnavailable (False): the Machine's host is lost, and a network of
-	// it cannot cut off a lost host, which the class requires (hostFencing). So the
-	// epoch goes on once the host is back, or on an operator's order in central.
-	ReasonHostFencingUnavailable = "HostFencingUnavailable"
 	// ReasonAwaitingOperator (False): the Machine is to leave a host that is drained,
 	// and cannot go there by itself: it may only move live, which is refused, or its
 	// guest stands still. The message says which.

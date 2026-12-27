@@ -141,32 +141,19 @@ func newCentral(opts Options) (manager.Manager, error) {
 	return mgr, nil
 }
 
-// assess asks backend about hosts, with their addresses only if it fences by
-// subject: such a backend holds a Commit's binding against them.
-// Whether it does is the word of the last check of eps that passed: while the backend is
-// away it still says itself that no host is ready, and why.
+// assess asks backend about hosts, with their addresses: it holds a Commit's binding against
+// them. One that never passed the check of eps, or lacks a duty, is not asked. One that is
+// only away still says itself that no host is ready, and why.
 func assess(opts Options, eps *endpoint, backend networkruntimev1alpha1.NetworkRuntimeClient) func(context.Context, []*corev1alpha1.HostTarget) ([]*corev1alpha1.HostReadiness, error) {
 	return func(ctx context.Context, hosts []*corev1alpha1.HostTarget) ([]*corev1alpha1.HostReadiness, error) {
-		subjects, known := eps.fencesSubjects()
-		if !known {
-			var err error
-			if subjects, err = fencesSubjects(ctx, opts.NetworkRuntime, opts.CallTimeout); err != nil {
+		if !eps.serves.Load() {
+			cctx, cancel := context.WithTimeout(ctx, opts.CallTimeout)
+			defer cancel()
+			if err := checkEndpoint(cctx, opts.NetworkRuntime); err != nil {
 				return nil, err
 			}
 		}
-		if !subjects {
-			for _, h := range hosts {
-				h.Addresses = nil
-			}
-		}
 		resp, err := backend.AssessHosts(ctx, &networkruntimev1alpha1.AssessHostsRequest{Hosts: hosts})
-		if !subjects {
-			// Whatever it says of its exclusion: it cannot cut off a lost host, and that is
-			// what whoever recovers a Machine asks for (hosteligibility.Declares).
-			for _, h := range resp.GetHosts() {
-				h.ExclusionGuarantee = false
-			}
-		}
 		return resp.GetHosts(), err
 	}
 }

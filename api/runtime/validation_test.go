@@ -606,7 +606,7 @@ func TestValidateNetworkAttachmentPins(t *testing.T) {
 			ObjectMeta: metav1.ObjectMeta{Name: "web.e1.eth0", Namespace: "t"},
 			Spec: NetworkAttachmentSpec{ClassName: "evpn", InstanceName: "web.e1", InstanceUID: "i1", Interface: "eth0", Epoch: 1, Mode: GrantModeActive, Delegation: &EpochDelegation{UpToEpoch: 1001},
 				PluginRef: &NetworkPluginReference{Name: "evpn.ectobase.dev", UID: "plugin-uid"}, Selectors: []NetworkPluginSelector{{CEL: &CELSelector{Expression: "plugin.name != ''"}}},
-				DeviceKinds: []DeviceKind{DeviceKindTAP}, LiveMigration: true, HostFencing: HostFencingNotRequired},
+				DeviceKinds: []DeviceKind{DeviceKindTAP}, LiveMigration: true},
 		}
 	}
 	for _, tt := range []struct {
@@ -619,8 +619,6 @@ func TestValidateNetworkAttachmentPins(t *testing.T) {
 		{name: "bad plugin", mutate: func(na *NetworkAttachment) { na.Spec.PluginRef.Name = "Evpn" }, wantErr: "spec.pluginRef.name: Invalid value"},
 		{name: "selector without cel", mutate: func(na *NetworkAttachment) { na.Spec.Selectors[0].CEL = nil }, wantErr: "spec.selectors[0].cel: Required value"},
 		{name: "empty expression", mutate: func(na *NetworkAttachment) { na.Spec.Selectors[0].CEL.Expression = "" }, wantErr: "spec.selectors[0].cel.expression: Required value"},
-		{name: "empty host fencing", mutate: func(na *NetworkAttachment) { na.Spec.HostFencing = "" }},
-		{name: "unknown host fencing", mutate: func(na *NetworkAttachment) { na.Spec.HostFencing = "Preferred" }, wantErr: "spec.hostFencing: Unsupported value"},
 		{name: "unknown kind", mutate: func(na *NetworkAttachment) { na.Spec.DeviceKinds = []DeviceKind{"tap"} }, wantErr: "spec.deviceKinds[0]: Unsupported value"},
 		{name: "duplicate kind", mutate: func(na *NetworkAttachment) { na.Spec.DeviceKinds = []DeviceKind{DeviceKindTAP, DeviceKindTAP} }, wantErr: "spec.deviceKinds[1]: Duplicate value"},
 		{name: "too many selectors", mutate: func(na *NetworkAttachment) {
@@ -642,7 +640,6 @@ func TestValidateNetworkAttachmentPins(t *testing.T) {
 		"spec.selectors":     func(na *NetworkAttachment) { na.Spec.Selectors = nil },
 		"spec.deviceKinds":   func(na *NetworkAttachment) { na.Spec.DeviceKinds = []DeviceKind{DeviceKindVF} },
 		"spec.liveMigration": func(na *NetworkAttachment) { na.Spec.LiveMigration = false },
-		"spec.hostFencing":   func(na *NetworkAttachment) { na.Spec.HostFencing = HostFencingRequired },
 		"spec.epoch":         func(na *NetworkAttachment) { na.Spec.Epoch = 2 },
 	} {
 		na := grant()
@@ -655,9 +652,9 @@ func TestValidateNetworkAttachmentPins(t *testing.T) {
 	// A grant without pins (created before classes pinned them) can never
 	// receive them: the pins are immutable from empty to set, too.
 	unpinned := grant()
-	unpinned.Spec.Selectors, unpinned.Spec.DeviceKinds, unpinned.Spec.LiveMigration, unpinned.Spec.HostFencing = nil, nil, false, ""
+	unpinned.Spec.Selectors, unpinned.Spec.DeviceKinds, unpinned.Spec.LiveMigration = nil, nil, false
 	errs := grant().ValidateUpdate(context.Background(), unpinned)
-	for _, field := range []string{"spec.selectors", "spec.deviceKinds", "spec.liveMigration", "spec.hostFencing"} {
+	for _, field := range []string{"spec.selectors", "spec.deviceKinds", "spec.liveMigration"} {
 		if errs == nil || !strings.Contains(fmt.Sprint(errs), field+": Invalid value") {
 			t.Errorf("pinning %s on an unpinned grant: %v, want it rejected as immutable", field, errs)
 		}

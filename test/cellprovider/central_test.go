@@ -272,7 +272,16 @@ var _ = Describe("central's base grants and full-range Fences", func() {
 
 		By("which it gets")
 		b.volumes.SetCapability(capability.Delegation, "true")
+		b.network.SetCapability(capability.SubjectFencing, "")
 		b.network.SetCapability(capability.Delegation, "true")
+		Eventually(func(g Gomega) {
+			g.Expect(central.Get(ctx, client.ObjectKey{Name: b.plugin}, plugin)).To(Succeed())
+			g.Expect(meta.FindStatusCondition(plugin.Status.Conditions, runtimev1alpha1.ConditionReady)).To(SatisfyAll(
+				HaveField("Status", metav1.ConditionFalse), HaveField("Message", ContainSubstring(capability.SubjectFencing))))
+			g.Expect(central.Get(ctx, client.ObjectKeyFromObject(f), f)).To(Succeed())
+			g.Expect(runtimev1alpha1.Enforced(f, b.plugin)).To(BeFalse())
+		}).Should(Succeed())
+		b.network.SetCapability(capability.SubjectFencing, "true")
 		Eventually(c.letGo).Should(Succeed())
 		entries(central, f, runtimev1alpha1.FenceEnforcerEnforced)
 	})

@@ -108,21 +108,6 @@ func RegisterNetworkPlugin(ctx context.Context, c client.Client, admin *rest.Con
 	return cfg
 }
 
-// SetHostFencing makes the NetworkPlugin plugin declare subject-fencing,
-// or not, as its networkprovider would: provider acts as its registered
-// identity (ProviderClient).
-func SetHostFencing(ctx context.Context, provider client.Client, plugin string, declared bool) {
-	gomega.Eventually(func(g gomega.Gomega) {
-		p := &networkingv1alpha1.NetworkPlugin{}
-		g.Expect(provider.Get(ctx, client.ObjectKey{Name: plugin}, p)).To(gomega.Succeed())
-		p.Status.Capabilities = nil
-		if declared {
-			p.Status.Capabilities = []string{networkingv1alpha1.NetworkPluginCapabilitySubjectFencing}
-		}
-		g.Expect(provider.Status().Update(ctx, p)).To(gomega.Succeed())
-	}).Should(gomega.Succeed())
-}
-
 // ProviderClient returns a client of scheme acting as cfg's identity.
 func ProviderClient(cfg *rest.Config, scheme *runtime.Scheme) client.Client {
 	c, err := client.New(cfg, client.Options{Scheme: scheme})

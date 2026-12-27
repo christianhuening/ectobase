@@ -227,7 +227,6 @@ func TestADelegatedMachineAtRestAsksForNothing(t *testing.T) {
 		"the operator has it rescheduled":  annotated(computev1alpha1.AnnotationReschedule, "now"),
 		"its cell has no place for it":     said(runtimev1alpha1.ConditionMigrationRequested, metav1.ConditionTrue, runtimev1alpha1.ReasonNoPlaceInCell),
 		"its cell holds the recovery back": said(runtimev1alpha1.ConditionLocalRecovery, metav1.ConditionFalse, runtimev1alpha1.ReasonHostsLost),
-		"its cell cannot cut the host off": said(runtimev1alpha1.ConditionLocalRecovery, metav1.ConditionFalse, runtimev1alpha1.ReasonHostFencingUnavailable),
 		"it may have lost writes":          said(runtimev1alpha1.ConditionLocalRecovery, metav1.ConditionTrue, runtimev1alpha1.ReasonReleaseUnsure),
 		"it shows a recovery":              shown(computev1alpha1.ConditionRecovery, computev1alpha1.ReasonFencing),
 		"it shows a move that was refused": shown(computev1alpha1.ConditionMigration, computev1alpha1.ReasonBlocked),

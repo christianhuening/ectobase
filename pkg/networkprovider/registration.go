@@ -78,12 +78,16 @@ func (r *fenceReconciler) covered(ctx context.Context, f *runtimev1alpha1.Fence)
 	return slices.DeleteFunc(grants.Items, func(na runtimev1alpha1.NetworkAttachment) bool { return !lifecycle.Covers(f, &na) }), nil
 }
 
-// unconfirmed names a grant of grants, those a Fence covers, that another
+// unconfirmed names a grant that f covers and that another
 // registration of the plugin may still hold: one the library's finalizer
 // holds, which is on before anything is prepared, and which an operator
 // removes once the attachment is known to be torn down (see notServed). ""
 // means none.
-func (r *fenceReconciler) unconfirmed(ctx context.Context, grants []runtimev1alpha1.NetworkAttachment) (string, error) {
+func (r *fenceReconciler) unconfirmed(ctx context.Context, f *runtimev1alpha1.Fence) (string, error) {
+	grants, err := r.covered(ctx, f)
+	if err != nil {
+		return "", err
+	}
 	uid, err := registration(ctx, r.reader, r.plugin)
 	if err != nil {
 		return "", err
@@ -95,26 +99,4 @@ func (r *fenceReconciler) unconfirmed(ctx context.Context, grants []runtimev1alp
 		}
 	}
 	return "", nil
-}
-
-// requiresHostFencing names the plugin's interfaces of f that need the lost
-// host cut off: those with a grant of f's epoch, or of a burned one above
-// it, in grants (those f covers) that requires host fencing, and those
-// without any such grant, of which nothing says that they do not.
-func requiresHostFencing(f *runtimev1alpha1.Fence, plugin string, grants []runtimev1alpha1.NetworkAttachment) []string {
-	var required []string
-	for _, iface := range Interfaces(f, plugin) {
-		excused := false
-		for i := range grants {
-			if s := &grants[i].Spec; s.Interface == iface && s.Epoch >= f.Spec.Epoch {
-				if excused = !s.RequiresHostFencing(); !excused {
-					break
-				}
-			}
-		}
-		if !excused {
-			required = append(required, iface)
-		}
-	}
-	return required
 }

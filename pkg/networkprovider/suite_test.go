@@ -161,26 +161,25 @@ func subject(machine string) *corev1alpha1.NetworkSubject {
 // as the machine scheduler would. The grant has no finalizer, so that a spec sees when the
 // networkprovider adds its own.
 func (b *backend) newGrant(ns, machine string, placed bool) *runtimev1alpha1.NetworkAttachment {
-	return b.newGrants(ns, machine, 1, placed, runtimev1alpha1.HostFencingRequired)[0]
+	return b.newGrants(ns, machine, 1, placed, 1)[0]
 }
 
-// newGrants is newGrant at epoch, with a grant for each of hostFencing: of eth0, eth1 and
-// so on.
-func (b *backend) newGrants(ns, machine string, epoch int64, placed bool, hostFencing ...runtimev1alpha1.HostFencing) []*runtimev1alpha1.NetworkAttachment {
+// newGrants is newGrant at epoch, with n grants: of eth0, eth1 and so on.
+func (b *backend) newGrants(ns, machine string, epoch int64, placed bool, n int) []*runtimev1alpha1.NetworkAttachment {
 	GinkgoHelper()
 	var cell *runtimev1alpha1.CellObjectReference
 	if placed {
 		cell = testenv.TestCell()
 	}
 	var interfaces []string
-	for i := range hostFencing {
+	for i := range n {
 		interfaces = append(interfaces, fmt.Sprintf("eth%d", i))
 	}
 	instance, registration := fmt.Sprintf("%s.e%d", machine, epoch), b.registration()
 	uid := testenv.NewAssignment(ctx, central, ns, instance, cell, runtimev1alpha1.DelegatedSubjects{
 		Plugins: []runtimev1alpha1.FenceNetworkPlugin{{Plugin: b.plugin, Interfaces: interfaces}}})
 	var grants []*runtimev1alpha1.NetworkAttachment
-	for i, iface := range interfaces {
+	for _, iface := range interfaces {
 		na := &runtimev1alpha1.NetworkAttachment{
 			ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: instance + "." + iface, Labels: map[string]string{
 				runtimev1alpha1.LabelProvider:   b.plugin,
@@ -191,7 +190,7 @@ func (b *backend) newGrants(ns, machine string, epoch int64, placed bool, hostFe
 			Spec: runtimev1alpha1.NetworkAttachmentSpec{
 				ClassName: b.plugin, PluginRef: &runtimev1alpha1.NetworkPluginReference{Name: b.plugin, UID: registration},
 				InstanceName: instance, InstanceUID: uid, Interface: iface, CellRef: cell,
-				Epoch: epoch, Mode: runtimev1alpha1.GrantModeActive, HostFencing: hostFencing[i], Delegation: testenv.DelegatedRange(epoch),
+				Epoch: epoch, Mode: runtimev1alpha1.GrantModeActive, Delegation: testenv.DelegatedRange(epoch),
 			},
 		}
 		Expect(central.Create(ctx, na)).To(Succeed())

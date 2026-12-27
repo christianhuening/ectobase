@@ -475,17 +475,7 @@ func (r *Reconciler) delegationCut(ctx context.Context, m *computev1alpha1.Machi
 	case cellGone:
 		return r.cellCut(ctx, a.Spec.CellRef)
 	}
-	grants, err := r.records().BaseGrants(ctx, a)
-	if err != nil {
-		return HostCut{}, err
-	}
-	var nets []runtimev1alpha1.NetworkAttachment
-	for _, g := range grants {
-		if na, ok := g.(*runtimev1alpha1.NetworkAttachment); ok {
-			nets = append(nets, *na)
-		}
-	}
-	return r.hostCut(ctx, a, nets)
+	return r.hostCut(ctx, a)
 }
 
 // cellCut is what the Fence of an assignment on the Lost cell ref says of its

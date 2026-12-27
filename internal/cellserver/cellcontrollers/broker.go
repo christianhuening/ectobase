@@ -31,7 +31,7 @@ var (
 	instanceSpecFields = []string{"machineRef", "epoch", "role", "power", "evictionStrategy", "class", "cellSelector", "cellRef", "previousCellRef", "avoidCells",
 		"migration", "migrationGroup", "targetHostRef", "reservation", "interfaces", "volumes", "delegation"} // not hostRef: the cell scheduler's; not assignmentRef: central has none
 	networkSpecFields = []string{"className", "instanceName", "instanceUID", "interface", "backendRef", "parameters", "cellRef",
-		"epoch", "mode", "pluginRef", "selectors", "deviceKinds", "liveMigration", "hostFencing", "delegation"} // not assignmentRef: an execution's
+		"epoch", "mode", "pluginRef", "selectors", "deviceKinds", "liveMigration", "delegation"} // not assignmentRef: an execution's
 	volumeSpecFields = []string{"volumeRef", "instanceName", "instanceUID", "volume", "cellRef", "epoch", "mode", "storageProviderRef", "delegation"}
 	// No host has a copy: what a provider or a computelet says of one that has a grant
 	// (binding, authorization, promotion) is on the grants of the executions alone.

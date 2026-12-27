@@ -5,6 +5,7 @@ package networkprovider
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -22,13 +23,12 @@ import (
 	"github.com/ectobase/ectobase/eri/fake"
 	corev1alpha1 "github.com/ectobase/ectobase/eri/gen/ectobase/eri/core/v1alpha1"
 	networkruntimev1alpha1 "github.com/ectobase/ectobase/eri/gen/ectobase/eri/networkruntime/v1alpha1"
-	"github.com/ectobase/ectobase/pkg/computelet"
 )
 
-// TestACheckAndWhatIsKnownAfterIt: a failed check takes the readiness and nothing else.
-// What the backend supports is the word of the last one that passed. One that does not
-// advertise delegation fails, and says so on the NetworkPlugin (PluginStatus).
-func TestACheckAndWhatIsKnownAfterIt(t *testing.T) {
+// TestACheckAndWhatFollowsFromIt: a failed check takes the readiness. Hosts are still
+// assessed by a backend that is only away, and no more by one that turned out to lack a duty:
+// delegation, or that it can cut off a lost host.
+func TestACheckAndWhatFollowsFromIt(t *testing.T) {
 	backend := fake.NewNetworkRuntime()
 	backend.SetUnready(true)
 	e := &endpoint{conn: fake.Serve(t, backend.Register), interval: 10 * time.Millisecond, timeout: 10 * time.Second}
@@ -41,36 +41,40 @@ func TestACheckAndWhatIsKnownAfterIt(t *testing.T) {
 			t.Error(err)
 		}
 	}()
-	// checked waits until the endpoint is ready or not, and wants the rest then and
-	// some checks later.
-	checked := func(when string, ready, subjects, known bool) {
+	// checked waits until the endpoint is ready or not, and serves or not, and wants that
+	// some checks later too.
+	checked := func(when string, ready, serves bool) {
 		t.Helper()
-		for end := time.Now().Add(10 * time.Second); e.Ready() != ready; time.Sleep(time.Millisecond) {
+		is := func() bool { return e.Ready() == ready && e.serves.Load() == serves }
+		for end := time.Now().Add(10 * time.Second); !is(); time.Sleep(time.Millisecond) {
 			if time.Now().After(end) {
-				t.Fatalf("%s: ready is still %t", when, !ready)
+				t.Fatalf("%s: ready %t, serves %t, want %t, %t", when, e.Ready(), e.serves.Load(), ready, serves)
 			}
 		}
-		for range 2 {
-			if s, k := e.fencesSubjects(); e.Ready() != ready || s != subjects || k != known {
-				t.Fatalf("%s: ready %t, fences subjects %t, known %t; want %t, %t, %t", when, e.Ready(), s, k, ready, subjects, known)
-			}
-			time.Sleep(10 * e.interval)
+		if time.Sleep(10 * e.interval); !is() {
+			t.Fatalf("%s, some checks later: ready %t, serves %t, want %t, %t", when, e.Ready(), e.serves.Load(), ready, serves)
 		}
 	}
-	checked("before a check passed", false, false, false)
+	checked("before a check passed", false, false)
 	backend.SetUnready(false)
-	checked("after a check that passed", true, true, true)
+	checked("after a check that passed", true, true)
 	backend.SetUnready(true)
-	checked("after a failed check", false, true, true)
-	backend.SetCapability(capability.SubjectFencing, "")
-	backend.SetCapability(capability.Delegation, "")
+	checked("after a failed check", false, true)
 	backend.SetUnready(false)
-	checked("while it does not advertise delegation", false, true, true)
-	if _, err := checkEndpoint(t.Context(), e.conn); err == nil || !strings.Contains(err.Error(), capability.Delegation) {
-		t.Errorf("a check without delegation: %v", err)
+	for _, duty := range []string{capability.Delegation, capability.SubjectFencing} {
+		backend.SetCapability(duty, "")
+		checked("without "+duty, false, false)
+		err := checkEndpoint(t.Context(), e.conn)
+		if !errors.Is(err, errDuty) || !strings.Contains(err.Error(), duty) {
+			t.Errorf("a check without %s: %v", duty, err)
+		}
+		p := PluginStatus(&networkingv1alpha1.NetworkPlugin{}, err, metav1.Now())
+		if c := p.Conditions[0]; c.Status != metav1.ConditionFalse || !strings.Contains(c.Message, duty) {
+			t.Errorf("the NetworkPlugin does not say why it is refused: %+v", c)
+		}
+		backend.SetCapability(duty, "true")
+		checked("with "+duty+" again", true, true)
 	}
-	backend.SetCapability(capability.Delegation, "true")
-	checked("after one that passed again", true, false, true)
 }
 
 // TestShowEndpointRegistration: once the endpoint is back, a grant that showed the
@@ -112,8 +116,7 @@ func TestShowEndpointRegistration(t *testing.T) {
 	}
 }
 
-// TestABackendThatIsAwaySaysItselfWhy: whether it fences by subject is known from the last
-// check that passed, so the report on a host carries the backend's own answer while its
+// TestABackendThatIsAwaySaysItselfWhy: a check passed before, so the report on a host carries the backend's own answer while its
 // endpoint is not ready, and not that nobody could ask it.
 func TestABackendThatIsAwaySaysItselfWhy(t *testing.T) {
 	backend := fake.NewNetworkRuntime()
@@ -130,24 +133,25 @@ func TestABackendThatIsAwaySaysItselfWhy(t *testing.T) {
 			t.Fatalf("%s: %v, %v; want ready %t %q", when, got, err, ready, reason)
 		}
 		if a := backend.Hosts.Assessed("")[0].GetAddresses(); len(a) != 1 {
-			t.Errorf("%s: a backend that fences by subject was not told the host's addresses", when)
+			t.Errorf("%s: the backend was not told the host's addresses", when)
 		}
 	}
 	answer("before the first check, which it asks for itself", true, "")
 
-	caps, err := computelet.CheckEndpoint(t.Context(), eps.conn, networkruntimev1alpha1.NetworkRuntime_ServiceDesc.ServiceName)
-	if err != nil {
-		t.Fatal(err)
-	}
-	eps.caps.Store(&caps)
+	eps.serves.Store(true)
 	backend.SetAway(true)
 	answer("away", false, runtimev1alpha1.ReasonProviderUnavailable)
 	backend.SetAway(false)
 	answer("back", true, "")
 
-	eps.caps.Store(nil)
+	eps.serves.Store(false)
 	backend.SetAway(true)
 	if got, err := ask(t.Context(), hosts()); err == nil {
 		t.Errorf("before a check passed nobody knows what it can do: %v", got)
+	}
+	backend.SetAway(false)
+	backend.SetCapability(capability.SubjectFencing, "")
+	if got, err := ask(t.Context(), hosts()); !errors.Is(err, errDuty) {
+		t.Errorf("one that cannot cut off a lost host: %v, %v", got, err)
 	}
 }

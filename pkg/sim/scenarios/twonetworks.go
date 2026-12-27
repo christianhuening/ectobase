@@ -16,7 +16,7 @@ import (
 )
 
 var twoNetworks = scenario("two-networks",
-	"Machines run with an interface of a second network provider, and with one of each of the two: each provider and its plugin on the host have their own interface only. The second one cannot cut off a lost host.",
+	"Machines run with an interface of a second network provider, and with one of each of the two: each provider and its plugin on the host have their own interface only.",
 	func(ctx context.Context, w *world) error {
 		flat := computev1alpha1.NetworkAttachmentSource{ClassName: sim.FlatNetworkClass}
 		on := func(networks ...computev1alpha1.NetworkAttachmentSource) func(*computev1alpha1.Machine) {

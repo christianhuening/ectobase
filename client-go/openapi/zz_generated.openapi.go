@@ -2248,7 +2248,7 @@ func schema_ectobase_api_networking_v1alpha1_NetworkAttachmentClassSpec(ref comm
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "NetworkAttachmentClassSpec says which network plugin realizes the interfaces of the class, on which hosts, with which device kinds, and whether they may migrate live and need a provider that can cut them off on a lost host. A change of selectors, liveMigration, hostFencing or deviceKinds affects only grants created after it: a grant pins them.",
+				Description: "NetworkAttachmentClassSpec says which network plugin realizes the interfaces of the class, on which hosts, with which device kinds, and whether they may migrate live. A change of selectors, liveMigration or deviceKinds affects only grants created after it: a grant pins them.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"plugin": {
@@ -2281,13 +2281,6 @@ func schema_ectobase_api_networking_v1alpha1_NetworkAttachmentClassSpec(ref comm
 						SchemaProps: spec.SchemaProps{
 							Description: "LiveMigration is the class's policy: its interfaces migrate live only if it is true and their provider allows it too.",
 							Type:        []string{"boolean"},
-							Format:      "",
-						},
-					},
-					"hostFencing": {
-						SchemaProps: spec.SchemaProps{
-							Description: "HostFencing is Required or NotRequired; empty means Required.",
-							Type:        []string{"string"},
 							Format:      "",
 						},
 					},
@@ -2466,25 +2459,6 @@ func schema_ectobase_api_networking_v1alpha1_NetworkPluginStatus(ref common.Refe
 				Description: "NetworkPluginStatus is written by the plugin's provider.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
-					"capabilities": {
-						VendorExtensible: spec.VendorExtensible{
-							Extensions: spec.Extensions{
-								"x-kubernetes-list-type": "set",
-							},
-						},
-						SchemaProps: spec.SchemaProps{
-							Description: "Capabilities are what the plugin's NetworkRuntime supports, as it advertises it: subject-fencing (NetworkPluginCapabilitySubjectFencing). They do not change with its readiness: one that cannot be reached keeps the last it advertised.",
-							Type:        []string{"array"},
-							Items: &spec.SchemaOrArray{
-								Schema: &spec.Schema{
-									SchemaProps: spec.SchemaProps{
-										Type:   []string{"string"},
-										Format: "",
-									},
-								},
-							},
-						},
-					},
 					"conditions": {
 						VendorExtensible: spec.VendorExtensible{
 							Extensions: spec.Extensions{
@@ -4068,7 +4042,7 @@ func schema_ectobase_api_runtime_v1alpha1_FenceSpec(ref common.ReferenceCallback
 					},
 					"hostExclusionRequired": {
 						SchemaProps: spec.SchemaProps{
-							Description: "HostExclusionRequired is set when the host the epoch ran on is lost and nobody vouched for its exclusion (HostLost, and Manual for a lost host), whether or not an address of it is known. It is also set if the host is alive and did not let go in time (ReleaseUnsure); the wait then ends too once that host lets go (HostHealthy). An enforcer that cannot tell that the host is cut off then does not report Enforced, until an operator confirms the exclusion on the Fence (AnnotationHostExclusionConfirmed) or, with CellLost, did so for the cell. It is also set, and never taken back, once the host is lost after the Fence was made, and for Manual whatever is known of the host if an interface requires host fencing and its network does not cut off the interface itself: only the operator can tell then that the VM ended there.",
+							Description: "HostExclusionRequired is set when the host the epoch ran on is lost and nobody vouched for its exclusion (HostLost, and Manual for a lost host), whether or not an address of it is known. It is also set if the host is alive and did not let go in time (ReleaseUnsure); the wait then ends too once that host lets go (HostHealthy). An enforcer that cannot tell that the host is cut off then does not report Enforced, until an operator confirms the exclusion on the Fence (AnnotationHostExclusionConfirmed) or, with CellLost, did so for the cell. It is also set, and never taken back, once the host is lost after the Fence was made. No network waits for it: each cuts its interfaces off on whatever host.",
 							Type:        []string{"boolean"},
 							Format:      "",
 						},
@@ -6573,13 +6547,6 @@ func schema_ectobase_api_runtime_v1alpha1_NetworkAttachmentSpec(ref common.Refer
 						SchemaProps: spec.SchemaProps{
 							Description: "LiveMigration is the class's policy, pinned with PluginRef: the grant migrates live only if this and the provider's status.liveMigration are both true. Immutable.",
 							Type:        []string{"boolean"},
-							Format:      "",
-						},
-					},
-					"hostFencing": {
-						SchemaProps: spec.SchemaProps{
-							Description: "HostFencing is the class's, pinned with PluginRef; empty means Required. Immutable.",
-							Type:        []string{"string"},
 							Format:      "",
 						},
 					},

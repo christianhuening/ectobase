@@ -31,27 +31,9 @@ type CELSelector struct {
 	Expression string `json:"expression"`
 }
 
-// HostFencing says whether the interfaces of a class need a network
-// provider that can cut them off from the network on a lost host.
-type HostFencing string
-
-const (
-	// HostFencingRequired: a Machine runs elsewhere only once its interfaces are cut
-	// off from the network on the lost host. If its plugin cannot do that (it does
-	// not declare subject-fencing, NetworkPlugin.status.capabilities),
-	// the Machine waits for its host to come back, or for an operator who ordered the
-	// recovery and confirmed that the host is off. No time ends that.
-	HostFencingRequired HostFencing = "Required"
-	// HostFencingNotRequired: Machines are recovered though their interfaces were not
-	// cut off on the lost host (its plugin does not declare that it can): a host that still runs may use the same addresses
-	// as the Machine recovered elsewhere.
-	HostFencingNotRequired HostFencing = "NotRequired"
-)
-
 // NetworkAttachmentClassSpec says which network plugin realizes the
 // interfaces of the class, on which hosts, with which device kinds, and
-// whether they may migrate live and need a provider that can cut them off on
-// a lost host. A change of selectors, liveMigration, hostFencing or deviceKinds
+// whether they may migrate live. A change of selectors, liveMigration or deviceKinds
 // affects only grants created after it: a grant pins them.
 type NetworkAttachmentClassSpec struct {
 	// Plugin is the plugin name hosts advertise (a DNS-1123 subdomain of
@@ -65,9 +47,6 @@ type NetworkAttachmentClassSpec struct {
 	// if it is true and their provider allows it too.
 	// +optional
 	LiveMigration bool `json:"liveMigration,omitempty"`
-	// HostFencing is Required or NotRequired; empty means Required.
-	// +optional
-	HostFencing HostFencing `json:"hostFencing,omitempty"`
 	// DeviceKinds restrict the device kinds; empty allows any kind the
 	// plugin and the host's MachineRuntime share.
 	// +optional

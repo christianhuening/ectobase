@@ -23,7 +23,6 @@ import (
 	metricsserver "sigs.k8s.io/controller-runtime/pkg/metrics/server"
 
 	computev1alpha1 "github.com/ectobase/ectobase/api/compute/v1alpha1"
-	networkingv1alpha1 "github.com/ectobase/ectobase/api/networking/v1alpha1"
 	runtimev1alpha1 "github.com/ectobase/ectobase/api/runtime/v1alpha1"
 	storagev1alpha1 "github.com/ectobase/ectobase/api/storage/v1alpha1"
 	computeac "github.com/ectobase/ectobase/client-go/applyconfigurations/compute/v1alpha1"
@@ -130,7 +129,7 @@ func startCentral(scheme *runtime.Scheme) *rest.Config {
 	testenv.RunManager(mgr)
 	ctx := context.Background()
 	identity := testenv.ProviderClient(testenv.RegisterNetworkPlugin(ctx, c, cfg, "evpn", "evpn"), scheme)
-	testenv.CreateNetworkClass(ctx, c, "evpn", "evpn", networkingv1alpha1.HostFencingNotRequired)
+	testenv.CreateNetworkClass(ctx, c, "evpn", "evpn")
 	Expect(provider.Serve(ctx, c, identity, "evpn")).To(Succeed())
 	testenv.StartDelegates(ctx, c, cfg, "delegates").Pool(ctx, volumePool)
 	return cfg

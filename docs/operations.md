@@ -1037,73 +1037,24 @@ vanish within one `hostGracePeriod` of each other are counted together. If they 
 further apart, the first ones, up to half of the cell, are recovered as usual before
 the rest is held.
 
-## A network that cannot cut off a lost host
-
-If the class of an interface requires host fencing and its provider cannot do
-that, a Machine does not leave a lost host by itself. Its VM may still run
-there, and a second one would have the same MAC and IP address. The Machine
-shows `Recovery=False/HostFencingUnavailable`, and nothing of it is cut off, its volumes neither.
-
-It goes on by itself once the host is back:
-
-- If the host was only away, the VM never stopped, and stays.
-- If the host rebooted, the Machine starts again, there or on another host.
-
-`compute.ectobase.dev/reschedule` does not end the wait, as it says nothing of the
-host. If the host never comes back:
-
-1. Make sure that it is off.
-2. Order the recovery in central. The message of the condition has the epoch. The
-   volumes are cut off now, and with them everything else that can be:
-
-   ```sh
-   kubectl -n <namespace> annotate machine <machine> \
-     compute.ectobase.dev/recover=<epoch>
-   ```
-
-3. [Confirm on the Fence](#confirming-that-a-lost-host-is-off) that the host is off.
-   The Machine starts on another host then.
-
-Such an order waits for your confirmation whatever central knows of the host, so
-also right after a power failure that nobody noticed yet. It asks for it even if
-the Machine never got as far as a host: central cannot rule that out.
-
-**Do not order `recover` for a VM whose host works.** It cuts off the disk, but
-nobody ends the VM on the host, and the recovery waits. Use
-`compute.ectobase.dev/reschedule`: the host then ends the VM itself, and nothing
-has to be confirmed. If the order is given already, drain the host, and
-reboot it once its other Machines have left. Then confirm.
-
-This takes the verbs `recover` on the Machine and `confirm-exclusion` on the Fence, also for a
-Machine that its cell recovers by itself. If its whole cell is lost, the
-[confirmation for the cell](deployment.md#a-cells-loss) is enough.
-
-A provider that never said whether it can cut off a host has the Machine wait too, and
-the message says so.
-
 ## A recovery that waits for the network
 
-A lost host's Machine whose interface requires host fencing recovers only
-after the network provider cut its interfaces off from the network there.
-Otherwise the Machine shows `Recovery=False/FenceFailed` with `its interfaces
-were not cut off from the network on the lost host`, and the cause:
+A lost host's Machine recovers only after the network provider cut its interfaces
+off from the network there. Until then the Machine shows `Recovery=False` and names
+the Fence and the provider.
 
-- **`does not declare subject-fencing`**: you ordered the
-  recovery although the [network cannot cut off the
-  host](#a-network-that-cannot-cut-off-a-lost-host), or the provider stopped declaring
-  it after the Fence was made. Only [your
-  confirmation](#confirming-that-a-lost-host-is-off) helps, unless it declares it again.
-
-A change of the class does not help: the interface keeps the policy it was
-created with.
+If the provider does not run or its backend is away, bring it back: the recovery then
+goes on by itself. If its NetworkPlugin is `Ready=False/EndpointsUnavailable` and the message
+says that the provider `cannot cut off a lost host`, its backend does not declare
+`eri.ectobase.dev/subject-fencing`. Such a provider is refused ([Host fencing at the
+network](deployment.md#host-fencing-at-the-network)): no Machine starts on it, and it
+enforces no Fence. Use a version of it that can.
 
 A Fence is about one Machine. The host's other Machines
 keep the network until they are fenced themselves, so a host that is lost but
 still runs may go on serving them.
 
-`Enforced` does not prove that the interfaces were cut off on the lost host: the
-class may not require it, or you confirmed the exclusion. The message of the
-network provider's entry in the Fence's status says whether they were:
+The message of the network provider's entry in the Fence's status says what it cut off:
 
 ```sh
 kubectl -n <namespace> get fence <machine>.e<epoch>.<beginning of the Machine's UID> -o yaml
@@ -1176,9 +1127,7 @@ The Machine's `Recovery` names the Fence. It is called
 The providers then enforce the Fence, and the Machine recovers. What they cut
 off already stays cut off. A cell's own Fence has the same annotation, in the
 cell. Asking for the recovery with `compute.ectobase.dev/recover` does not
-replace it: the `Manual` Fence of a lost host waits too, and on [a network that
-cannot cut off a lost host](#a-network-that-cannot-cut-off-a-lost-host) that of any
-other host as well.
+replace it: the `Manual` Fence of a lost host waits too.
 
 The word counts for this Fence alone. With it you can also [end the Fence
 early](#ending-a-fence-early).

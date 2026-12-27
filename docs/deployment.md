@@ -1713,32 +1713,16 @@ core and the volume provider together.
 
 ### Host fencing at the network
 
-When a host is lost, its Machines run elsewhere only after it is cut off.
-At the storage that always holds. At the network it depends on the
-provider, and `NetworkAttachmentClass.spec.hostFencing` says whether the
-class needs it:
+When a host is lost, its Machines run elsewhere only after it is cut off, at
+the storage and at the network. Every network provider must be able to do that:
+its backend declares `eri.ectobase.dev/subject-fencing`. There is no setting for
+it, and nothing runs without it. evpn declares it.
 
-| `hostFencing` | The provider declares `eri.ectobase.dev/subject-fencing` | It does not declare it |
-|---|---|---|
-| `Required` (also when empty) | the Machine's interfaces are cut off on the lost host, then it recovers | the Machine waits for its host: `Recovery=False/HostFencingUnavailable` |
-| `NotRequired` | the same | the Machine recovers without: the Fence says that its interfaces were not cut off there |
-
-What a provider declares is on its NetworkPlugin (`status.capabilities`). evpn
-declares it. A simple network without a controller that could cut a host off
-cannot, so its Machines are less resilient to a lost host. You have the choice:
-
-- With `Required` nothing is ever started twice. The Machine waits for its host
-  and starts again by itself when the host is back, or simply runs on if the
-  host was only away. If the host is gone for good, you [order the recovery and
-  confirm that the host is
-  off](operations.md#a-network-that-cannot-cut-off-a-lost-host).
-- With `NotRequired` the Machine recovers at once, and you accept the risk: a
-  lost host that still runs may use the same MAC and IP address as the recovered
-  Machine.
-
-A change of the class affects new grants only: an interface keeps the
-policy it was created with, also across a recovery. The last word of the
-provider counts, also while it does not run.
+A provider whose backend does not declare it is refused. Its NetworkPlugin is
+`Ready=False/EndpointsUnavailable`, and the message names the capability and says
+that the provider cannot cut off a lost host. No Machine with an interface of it
+starts. If a backend stops declaring it later, running VMs stay, but nothing new
+starts, and a Fence waits until the backend declares it again.
 
 The cut is about the one interface: it loses its way into the network on every
 host that had it. The provider needs to know nothing of the lost host. The
@@ -1751,11 +1735,7 @@ follows the fabric drops those frames ([The cell PoC](poc.md#known-limitations))
 The loss of a whole cell (`CellLost`) waits for no cut: the operator's
 [confirmation of its exclusion](#a-cells-loss)
 stands for it, and the Fence says so. The `Manual` Fence of
-`compute.ectobase.dev/recover` waits like any other for a lost host. If central
-knows of no loss, it still waits on a network without `subject-fencing`, with
-`Required`: the order says nothing of the host, where the VM may still run.
-It takes the operator's
-[confirmation](operations.md#confirming-that-a-lost-host-is-off).
+`compute.ectobase.dev/recover` waits like any other for a lost host.
 
 A provider may refuse a host that it cut off as a whole: such a host is not Ready
 for that provider and takes no new Machine that needs it. When that ends is the

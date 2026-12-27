@@ -15,6 +15,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 
+	networkingv1alpha1 "github.com/ectobase/ectobase/api/networking/v1alpha1"
 	runtimev1alpha1 "github.com/ectobase/ectobase/api/runtime/v1alpha1"
 	runtimeac "github.com/ectobase/ectobase/client-go/applyconfigurations/runtime/v1alpha1"
 	"github.com/ectobase/ectobase/eri/capability"
@@ -103,13 +104,11 @@ var _ = Describe("fences", func() {
 		})
 		return err
 	}
-	const required, notRequired = runtimev1alpha1.HostFencingRequired, runtimev1alpha1.HostFencingNotRequired
-
 	It("fences each interface up to the Fence's epoch, cuts the lost host off, and reports Enforced under its own manager", func() {
 		b := newBackend()
 		ns := newNamespace()
 		b.start()
-		b.newGrants(ns, "web", 3, false, required, required)
+		b.newGrants(ns, "web", 3, false, 2)
 		f := newFence(ns, 3, runtimev1alpha1.FenceReasonHostLost, b.plugin, "volumepool/vpool-a")
 
 		enforced(f, b.plugin)
@@ -130,200 +129,53 @@ var _ = Describe("fences", func() {
 	stillFenced := func(b *backend) {
 		GinkgoHelper()
 		Expect(b.calls.count(fenceCall)).To(BeNumerically(">", 0))
-		Expect(eristatus.Reason(delegateAt(b, "eth0", 3))).To(Equal(eristatus.ReasonFenced), "its interfaces are fenced all the same")
-	}
-	failed := func(f *runtimev1alpha1.Fence, name string, message ...string) {
-		GinkgoHelper()
-		Eventually(func(g Gomega) {
-			e := entryOf(g, f, name)
-			g.Expect(e).NotTo(BeNil())
-			g.Expect(e.Phase).To(Equal(runtimev1alpha1.FenceEnforcerFailed))
-			for _, m := range message {
-				g.Expect(e.Message).To(ContainSubstring(m))
-			}
-		}).Should(Succeed())
+		Expect(eristatus.Reason(delegateAt(b, "eth0", 3))).To(Equal(eristatus.ReasonFenced))
 	}
 
-	It("says that the interfaces were not cut off on the lost host by a backend that declares no way to, for grants that do not require it", func() {
-		b := newBackend()
-		delete(b.network.Capabilities, capability.SubjectFencing)
-		ns := newNamespace()
-		b.start()
-		b.newGrants(ns, "web", 3, false, notRequired, notRequired)
-		b.newGrants(ns, "web", 2, false, required) // another epoch's: not the Fence's
-		f := newFence(ns, 3, runtimev1alpha1.FenceReasonHostLost, b.plugin)
-		enforced(f, b.plugin)
-		Expect(runtimev1alpha1.EnforcerStatus(f, b.plugin).Message).To(And(
-			ContainSubstring("its interfaces were not cut off from the network on the lost host"), ContainSubstring(b.plugin+" does not declare subject-fencing")))
-		stillFenced(b)
-	})
+	DescribeTable("cuts the interfaces off on whatever host, and waits for nobody's word about that host",
+		func(change func(*runtimev1alpha1.FenceSpec)) {
+			b := newBackend()
+			ns := newNamespace()
+			b.start()
+			b.newGrants(ns, "web", 3, false, 1)
+			f := fenceOf(ns, 3, runtimev1alpha1.FenceReasonManual, b.plugin)
+			change(&f.Spec)
+			enforced(create(f), b.plugin)
+			Expect(runtimev1alpha1.EnforcerStatus(f, b.plugin).Message).To(ContainSubstring("its interfaces were cut off from the network, on whatever host"))
+			stillFenced(b)
+		},
+		Entry("an operator's order", func(*runtimev1alpha1.FenceSpec) {}),
+		Entry("one for a lost host", func(s *runtimev1alpha1.FenceSpec) {
+			s.HostExclusionRequired, s.HostAddresses = true, []string{"192.0.2.7"}
+		}),
+		Entry("a living host that did not let go in time", func(s *runtimev1alpha1.FenceSpec) {
+			s.Reason, s.HostExclusionRequired = runtimev1alpha1.FenceReasonReleaseUnsure, true
+		}),
+		Entry("a lost cell", func(s *runtimev1alpha1.FenceSpec) { s.Reason = runtimev1alpha1.FenceReasonCellLost }),
+	)
 
-	It("reports Failed for a grant that requires host fencing while the backend does not declare it, and Enforced once it does", func() {
+	It("enforces nothing with a backend that cannot cut off a lost host, whose NetworkPlugin says why, until it can", func() {
 		b := newBackend()
-		delete(b.network.Capabilities, capability.SubjectFencing)
+		b.network.SetCapability(capability.SubjectFencing, "")
 		ns := newNamespace()
 		b.start()
-		b.newGrants(ns, "web", 3, false, notRequired, "") // empty means Required
+		b.newGrants(ns, "web", 3, false, 2)
 		f := newFence(ns, 3, runtimev1alpha1.FenceReasonHostLost, b.plugin)
-		failed(f, b.plugin, "its interfaces were not cut off from the network on the lost host", b.plugin+" does not declare subject-fencing", "interface(s) eth1 require", "annotate this Fence "+runtimev1alpha1.AnnotationHostExclusionConfirmed+"=<your evidence>")
-		stillFenced(b)
-		Consistently(func(g Gomega) {
-			g.Expect(entryOf(g, f, b.plugin).Phase).To(Equal(runtimev1alpha1.FenceEnforcerFailed))
-		}).WithTimeout(3 * time.Second).Should(Succeed())
+		refused := func(g Gomega) {
+			p := &networkingv1alpha1.NetworkPlugin{}
+			g.Expect(central.Get(ctx, client.ObjectKey{Name: b.plugin}, p)).To(Succeed())
+			g.Expect(meta.FindStatusCondition(p.Status.Conditions, networkingv1alpha1.ConditionNetworkPluginReady)).To(HaveValue(SatisfyAll(
+				HaveField("Status", metav1.ConditionFalse), HaveField("Message", And(ContainSubstring(capability.SubjectFencing), ContainSubstring("cannot cut off a lost host"))))))
+			g.Expect(entryOf(g, f, b.plugin)).To(BeNil())
+		}
+		Eventually(refused).Should(Succeed())
+		Consistently(refused).WithTimeout(3 * time.Second).Should(Succeed())
+		Expect(b.calls.requests(fenceCall)).To(BeEmpty())
 
 		By("the backend declaring it")
 		b.network.SetCapability(capability.SubjectFencing, "true")
 		enforced(f, b.plugin)
-		Expect(runtimev1alpha1.EnforcerStatus(f, b.plugin).Message).NotTo(ContainSubstring("not cut off"))
 	})
-
-	It("reports Failed for an interface without a grant left to say that the lost host need not be cut off", func() {
-		b := newBackend()
-		delete(b.network.Capabilities, capability.SubjectFencing)
-		ns := newNamespace()
-		b.start()
-		b.newGrants(ns, "web", 3, false, notRequired)
-		f := newFence(ns, 3, runtimev1alpha1.FenceReasonHostLost, b.plugin)
-		failed(f, b.plugin, "interface(s) eth1 require")
-	})
-
-	It("waits for the operator's word that a lost host is off, while a grant requires host fencing and the backend cannot", func() {
-		b := newBackend()
-		delete(b.network.Capabilities, capability.SubjectFencing)
-		ns := newNamespace()
-		b.start()
-		b.newGrants(ns, "web", 3, false, notRequired, required)
-		f := newFence(ns, 3, runtimev1alpha1.FenceReasonHostLost, b.plugin)
-		failed(f, b.plugin, "its interfaces were not cut off from the network on the lost host", "interface(s) eth1 require",
-			"annotate this Fence "+runtimev1alpha1.AnnotationHostExclusionConfirmed+"=<your evidence>")
-		stillFenced(b)
-
-		stays := func() {
-			GinkgoHelper()
-			Consistently(func(g Gomega) {
-				g.Expect(entryOf(g, f, b.plugin).Phase).To(Equal(runtimev1alpha1.FenceEnforcerFailed))
-			}).WithTimeout(3 * time.Second).Should(Succeed())
-		}
-		confirm := func(evidence string) {
-			GinkgoHelper()
-			Eventually(func(g Gomega) {
-				g.Expect(central.Get(ctx, client.ObjectKeyFromObject(f), f)).To(Succeed())
-				f.Annotations = map[string]string{runtimev1alpha1.AnnotationHostExclusionConfirmed: evidence}
-				g.Expect(central.Update(ctx, f)).To(Succeed())
-			}).Should(Succeed())
-		}
-		stays()
-		By("a confirmation without evidence, which the API refuses")
-		Eventually(func(g Gomega) {
-			g.Expect(central.Get(ctx, client.ObjectKeyFromObject(f), f)).To(Succeed())
-			f.Annotations = map[string]string{runtimev1alpha1.AnnotationHostExclusionConfirmed: " "}
-			g.Expect(central.Update(ctx, f)).To(MatchError(ContainSubstring("say on what evidence")))
-		}).Should(Succeed())
-		stays()
-		By("the operator's evidence")
-		confirm("powered off, ticket 4711")
-		enforced(f, b.plugin)
-		Expect(runtimev1alpha1.EnforcerStatus(f, b.plugin).Message).To(And(ContainSubstring("its interfaces were not cut off from the network on the lost host"),
-			ContainSubstring("the operator's confirmation that the host is off stands for it")))
-	})
-
-	It("does not wait for the cut once an operator who deletes the Fence forces its end, and fences the epoch all the same", func() {
-		b := newBackend()
-		delete(b.network.Capabilities, capability.SubjectFencing)
-		ns := newNamespace()
-		b.start()
-		b.newGrants(ns, "web", 3, false, required, required)
-		f := fenceOf(ns, 3, runtimev1alpha1.FenceReasonHostLost, b.plugin)
-		f.Finalizers = []string{lifecycle.FinalizerRelease}
-		failed(create(f), b.plugin, "not cut off from the network")
-		DeferCleanup(func() {
-			Eventually(func(g Gomega) {
-				g.Expect(central.Get(ctx, client.ObjectKeyFromObject(f), f)).To(Succeed())
-				f.Finalizers = nil
-				g.Expect(central.Update(ctx, f)).To(Succeed())
-			}).Should(Succeed())
-		})
-		Expect(central.Delete(ctx, f)).To(Succeed())
-		Consistently(func(g Gomega) {
-			g.Expect(entryOf(g, f, b.plugin).Phase).To(Equal(runtimev1alpha1.FenceEnforcerFailed), "deleted alone")
-		}).WithTimeout(2 * time.Second).Should(Succeed())
-		Eventually(func(g Gomega) {
-			g.Expect(central.Get(ctx, client.ObjectKeyFromObject(f), f)).To(Succeed())
-			f.Annotations = map[string]string{runtimev1alpha1.AnnotationForceLift: "3"}
-			g.Expect(central.Update(ctx, f)).To(Succeed())
-		}).Should(Succeed())
-		enforced(f, b.plugin)
-		Expect(runtimev1alpha1.BlockOf(f, b.plugin)).To(Equal(runtimev1alpha1.FenceBlockLifted))
-		Expect(runtimev1alpha1.EnforcerStatus(f, b.plugin).Message).To(ContainSubstring("an operator forced the end of the Fence, so the interfaces may still be in use there"))
-		stillFenced(b)
-	})
-
-	It("waits for the cut of a Manual Fence too if it requires that", func() {
-		b := newBackend()
-		delete(b.network.Capabilities, capability.SubjectFencing)
-		ns := newNamespace()
-		b.start()
-		b.newGrants(ns, "web", 3, false, required, notRequired)
-		f := fenceOf(ns, 3, runtimev1alpha1.FenceReasonManual, b.plugin)
-		f.Spec.HostExclusionRequired = true
-		failed(create(f), b.plugin, "its interfaces were not cut off from the network on the host", "interface(s) eth0 require", "The VM may still run there")
-		stillFenced(b)
-	})
-
-	It("waits for the cut of a living host too if that did not let go in time, until it does", func() {
-		b := newBackend()
-		delete(b.network.Capabilities, capability.SubjectFencing)
-		ns := newNamespace()
-		b.start()
-		b.newGrants(ns, "web", 3, false, required)
-		f := fenceOf(ns, 3, runtimev1alpha1.FenceReasonReleaseUnsure, b.plugin)
-		f.Spec.HostExclusionRequired = true
-		failed(create(f), b.plugin, "not cut off from the network on the host", "The wait ends by itself once the host lets go")
-		Eventually(func(g Gomega) {
-			g.Expect(central.Get(ctx, client.ObjectKeyFromObject(f), f)).To(Succeed())
-			meta.SetStatusCondition(&f.Status.Conditions, metav1.Condition{Type: runtimev1alpha1.ConditionHostHealthy, Status: metav1.ConditionTrue,
-				Reason: runtimev1alpha1.ReasonHostLetGo, ObservedGeneration: f.Generation})
-			g.Expect(central.Status().Update(ctx, f)).To(Succeed())
-		}).Should(Succeed())
-		enforced(f, b.plugin)
-		Expect(runtimev1alpha1.EnforcerStatus(f, b.plugin).Message).To(ContainSubstring("the host let go of them since"))
-		stillFenced(b)
-	})
-
-	It("enforces a CellLost Fence that cut no host off, on the operator's confirmation, though its grants require host fencing", func() {
-		b := newBackend()
-		delete(b.network.Capabilities, capability.SubjectFencing)
-		ns := newNamespace()
-		b.start()
-		b.newGrants(ns, "web", 3, false, required)
-		f := newFence(ns, 3, runtimev1alpha1.FenceReasonCellLost, b.plugin)
-		enforced(f, b.plugin)
-		Expect(runtimev1alpha1.EnforcerStatus(f, b.plugin).Message).To(And(ContainSubstring("its interfaces were not cut off from the network on the lost host"),
-			ContainSubstring("does not declare subject-fencing"), ContainSubstring("the operator's confirmation of the cell's exclusion stands for it")))
-		stillFenced(b)
-	})
-
-	DescribeTable("enforces a Manual Fence that does not require the host's exclusion, though its grants require host fencing, and says whether the interfaces were cut off",
-		func(subjects bool, addresses []string, says ...string) {
-			b := newBackend()
-			if !subjects {
-				delete(b.network.Capabilities, capability.SubjectFencing)
-			}
-			ns := newNamespace()
-			b.start()
-			b.newGrants(ns, "web", 3, false, required)
-			f := fenceOf(ns, 3, runtimev1alpha1.FenceReasonManual, b.plugin)
-			f.Spec.HostAddresses = addresses
-			enforced(create(f), b.plugin)
-			for _, s := range says {
-				Expect(runtimev1alpha1.EnforcerStatus(f, b.plugin).Message).To(ContainSubstring(s))
-			}
-			stillFenced(b)
-		},
-		Entry("cut off by the interfaces", true, nil, "its interfaces were cut off from the network, on whatever host"),
-		Entry("a lost host, a backend that declares no way to", false, []string{"192.0.2.7"}, "its interfaces were not cut off from the network on the lost host: ", "does not declare subject-fencing"),
-		Entry("a host that nobody calls lost", false, nil, "its interfaces were not cut off from the network on the host: ", "does not declare subject-fencing"),
-	)
 
 	It("leaves alone a Fence that does not name it", func() {
 		b := newBackend()

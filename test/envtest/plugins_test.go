@@ -208,9 +208,9 @@ var _ = Describe("network plugins: the first slice", Ordered, func() {
 		return key(strings.Join(append([]string{fmt.Sprintf("%s.e%d", name, runEpoch(1))}, iface...), "."))
 	}
 
-	newClass := func(name, plugin string, hostFencing networkingv1alpha1.HostFencing, selectors ...string) {
+	newClass := func(name, plugin string, selectors ...string) {
 		c := &networkingv1alpha1.NetworkAttachmentClass{ObjectMeta: metav1.ObjectMeta{Name: name},
-			Spec: networkingv1alpha1.NetworkAttachmentClassSpec{Plugin: plugin, HostFencing: hostFencing, DeviceKinds: []networkingv1alpha1.DeviceKind{"TAP"}}}
+			Spec: networkingv1alpha1.NetworkAttachmentClassSpec{Plugin: plugin, DeviceKinds: []networkingv1alpha1.DeviceKind{"TAP"}}}
 		for _, s := range selectors {
 			c.Spec.Selectors = append(c.Spec.Selectors, networkingv1alpha1.NetworkPluginSelector{CEL: &networkingv1alpha1.CELSelector{Expression: s}})
 		}
@@ -322,8 +322,8 @@ var _ = Describe("network plugins: the first slice", Ordered, func() {
 		}
 		serve("evpn.test")
 		routedNet = serve("routed.test")
-		newClass("slice-evpn", "evpn.test", networkingv1alpha1.HostFencingRequired, `plugin.attributes["evpn.test/fabric"].string == "default"`)
-		newClass("slice-routed", "routed.test", networkingv1alpha1.HostFencingRequired)
+		newClass("slice-evpn", "evpn.test", `plugin.attributes["evpn.test/fabric"].string == "default"`)
+		newClass("slice-routed", "routed.test")
 
 		By("the slice cell, its broker, and three hosts: evpn only, routed only, both")
 		var cell *testenv.Cell
@@ -526,7 +526,7 @@ var _ = Describe("network plugins: the first slice", Ordered, func() {
 	// One that ran once shows the same (matrix_test.go).
 	It("holds back a Machine whose plugin is registered and no networkprovider ever served, and names the plugin", func() {
 		testenv.RegisterNetworkPlugin(ctx, central, centralCfg, "ghost.test", "ghost.test")
-		newClass("slice-ghost", "ghost.test", networkingv1alpha1.HostFencingNotRequired) // no provider declares anything for it
+		newClass("slice-ghost", "ghost.test")
 		m := newMachine("ghosted", "slice-ghost")
 		held := func(g Gomega) {
 			got := &computev1alpha1.Machine{}

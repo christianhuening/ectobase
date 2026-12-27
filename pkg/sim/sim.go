@@ -60,7 +60,7 @@ const (
 	VolumeClass  = wire.VolumeClass
 
 	// FlatNetworkClass is of a second network provider, that of the NetworkPlugin
-	// FlatNetworkPlugin. It cannot cut off a lost host, and the class does not ask for it.
+	// FlatNetworkPlugin.
 	FlatNetworkClass  = wire.FlatNetworkClass
 	FlatNetworkPlugin = wire.FlatNetworkPlugin
 )

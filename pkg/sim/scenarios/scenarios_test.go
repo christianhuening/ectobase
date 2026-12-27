@@ -37,7 +37,7 @@ func TestCheck(t *testing.T) {
 	}{
 		"nil":                 {ends(nil), Pass, ""},
 		"an error":            {ends(errors.New("broken")), Fail, "broken"},
-		"a capability":        {ends(fmt.Errorf("x: %w", &unmet{HostFencing, Unsupported, "no"})), Unsupported, "x: it needs host-fencing: no"},
+		"a capability":        {ends(fmt.Errorf("x: %w", &unmet{LiveNetwork, Unsupported, "no"})), Unsupported, "x: it needs live-network: no"},
 		"an external part":    {ends(fmt.Errorf("x: %w", sim.ErrExternal)), Skipped, "x: not simulated"},
 		"no fixture":          {ends(fmt.Errorf("no server: %w", ErrUnavailable)), Skipped, "no server: unavailable"},
 		"a small environment": {ends(errors.New("it ran"), TwoCells), Skipped, "it needs two-cells: the environment has one cell"},
@@ -60,7 +60,7 @@ func TestReport(t *testing.T) {
 	results := []Result{
 		{Scenario: "a", Outcome: Pass, needs: []Need{TwoHosts}},
 		{Scenario: "b", Outcome: Skipped, Reason: "small", needs: []Need{TwoCells, TwoHosts}},
-		{Scenario: "c", Outcome: Unsupported, Reason: "lacks it", needs: []Need{HostFencing}},
+		{Scenario: "c", Outcome: Unsupported, Reason: "lacks it", needs: []Need{LiveNetwork}},
 	}
 	for name, c := range map[string]struct {
 		mandatory []string
@@ -70,7 +70,7 @@ func TestReport(t *testing.T) {
 		"nothing mandatory":                  {nil, false, nil},
 		"one that ran":                       {[]string{"a"}, false, nil},
 		"one that was skipped":               {[]string{"b"}, false, []string{"b is mandatory, and b is SKIPPED: small"}},
-		"a capability that is unsupported":   {[]string{"host-fencing"}, false, []string{"host-fencing is mandatory, and c is UNSUPPORTED: lacks it"}},
+		"a capability that is unsupported":   {[]string{"live-network"}, false, []string{"live-network is mandatory, and c is UNSUPPORTED: lacks it"}},
 		"a need that one of two did without": {[]string{"two-hosts"}, false, []string{"two-hosts is mandatory, and b is SKIPPED: small"}},
 		"one that was not selected":          {[]string{"d"}, false, []string{"d is mandatory, and no scenario for it ran"}},
 		"a mandatory one that failed":        {[]string{"d"}, true, nil},
@@ -144,7 +144,7 @@ func TestSelected(t *testing.T) {
 		}
 		return strings.Join(s, " ")
 	}
-	const every = "placement lifecycle change drain between-cells last-place cell-drain drain-no-places external-eviction cell-live cell-full full-at-start cell-full-host-lost cell-full-central-away cell-full-cell-lost no-cell-has-room cell-full-many-lost cell-full-plugins-out no-cell-fits provider-out-briefly cells-live off-on-its-way source-cell-lost new-host-lost half-promoted taken-back next-cell deletion isolation provider-independence two-networks two-tenants one-volume-two-machines unanswered-call vm-ends ephemeral-disk ephemeral-disk-moves ephemeral-disk-no-room ephemeral-disk-cell-full ephemeral-disk-host-lost ephemeral-disk-cell-lost host-loss source-lost unsure-source silent-source silent-host silent-host-by-address place-lost host-return fence-ends remove-host host-reboot source-reboots source-ends uncut-host hosts-lost hosts-lost-order central-disconnection cell-power-loss central-away known-cells cell-loss machine-gone silent-connection cleanup"
+	const every = "placement lifecycle change drain between-cells last-place cell-drain drain-no-places external-eviction cell-live cell-full full-at-start cell-full-host-lost cell-full-central-away cell-full-cell-lost no-cell-has-room cell-full-many-lost cell-full-plugins-out no-cell-fits provider-out-briefly cells-live off-on-its-way source-cell-lost new-host-lost half-promoted taken-back next-cell deletion isolation provider-independence two-networks two-tenants one-volume-two-machines unanswered-call vm-ends ephemeral-disk ephemeral-disk-moves ephemeral-disk-no-room ephemeral-disk-cell-full ephemeral-disk-host-lost ephemeral-disk-cell-lost host-loss source-lost unsure-source silent-source silent-host silent-host-by-address place-lost host-return fence-ends remove-host host-reboot source-reboots source-ends hosts-lost hosts-lost-order central-disconnection cell-power-loss central-away known-cells cell-loss machine-gone silent-connection cleanup"
 	for _, c := range []struct {
 		o    Options
 		want string

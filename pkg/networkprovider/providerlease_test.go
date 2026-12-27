@@ -28,14 +28,12 @@ import (
 )
 
 var _ = Describe("NetworkPlugin status", func() {
-	It("reports the endpoint's capabilities, and keeps them through an outage, which changes only Ready", func() {
+	It("reports the endpoint's readiness, and why it is refused", func() {
 		b := newBackend()
-		b.network.SetCapability(capability.SubjectFencing, "true")
 		b.start()
 		plugin := &networkingv1alpha1.NetworkPlugin{}
 		ready := func(g Gomega) metav1.ConditionStatus {
 			g.Expect(central.Get(ctx, client.ObjectKey{Name: b.plugin}, plugin)).To(Succeed())
-			g.Expect(plugin.Status.Capabilities).To(Equal([]string{networkingv1alpha1.NetworkPluginCapabilitySubjectFencing}))
 			c := meta.FindStatusCondition(plugin.Status.Conditions, networkingv1alpha1.ConditionNetworkPluginReady)
 			g.Expect(c).NotTo(BeNil())
 			return c.Status
@@ -46,11 +44,13 @@ var _ = Describe("NetworkPlugin status", func() {
 		b.calls.failWith(identityv1alpha1.Identity_GetInfo_FullMethodName, nil)
 		Eventually(ready).Should(Equal(metav1.ConditionTrue))
 
-		By("an endpoint that no longer has the capability says so itself")
+		By("an endpoint that can no longer cut off a lost host")
 		b.network.SetCapability(capability.SubjectFencing, "")
 		Eventually(func(g Gomega) {
 			g.Expect(central.Get(ctx, client.ObjectKey{Name: b.plugin}, plugin)).To(Succeed())
-			g.Expect(plugin.Status.Capabilities).To(BeEmpty())
+			c := meta.FindStatusCondition(plugin.Status.Conditions, networkingv1alpha1.ConditionNetworkPluginReady)
+			g.Expect(c.Status).To(Equal(metav1.ConditionFalse))
+			g.Expect(c.Message).To(ContainSubstring("cannot cut off a lost host"))
 		}).Should(Succeed())
 	})
 })

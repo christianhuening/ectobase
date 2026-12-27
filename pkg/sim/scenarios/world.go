@@ -180,7 +180,7 @@ func (w *world) prepare(ctx context.Context, f Fixture) error {
 			return fmt.Errorf("the fixture's volume class: %w", err)
 		}
 	}
-	return w.fencing(ctx)
+	return nil
 }
 
 // tenant is a second world in the environment of w: a namespace of its own, with a network
@@ -191,30 +191,6 @@ func (w *world) tenant(ctx context.Context) (*world, error) {
 	t.ranges, t.holders = map[types.UID][]epochRange{}, map[string]holder{}
 	w.atTheEnd(t.vacate)
 	return &t, t.prepare(ctx, w.fixture)
-}
-
-// fencing checks the need HostFencing: without it no Machine that uses the
-// network is recovered from a lost host.
-func (w *world) fencing(ctx context.Context) error {
-	if !w.loss {
-		return nil
-	}
-	class := &networkingv1alpha1.NetworkAttachmentClass{}
-	if err := w.central.Get(ctx, client.ObjectKey{Name: w.network.ClassName}, class); err != nil {
-		return fmt.Errorf("the network's class: %w", err)
-	}
-	if class.Spec.HostFencing == networkingv1alpha1.HostFencingNotRequired {
-		return nil
-	}
-	plugin := &networkingv1alpha1.NetworkPlugin{}
-	if err := w.central.Get(ctx, client.ObjectKey{Name: class.Spec.Plugin}, plugin); err != nil {
-		return fmt.Errorf("the plugin of the NetworkAttachmentClass %s: %w", class.Name, err)
-	}
-	if networkingv1alpha1.CutsOffHosts(plugin.Status.Capabilities) {
-		return nil
-	}
-	return &unmet{HostFencing, Unsupported, fmt.Sprintf("the NetworkAttachmentClass %s asks for it (spec.hostFencing), and the NetworkPlugin %s does not declare %s",
-		class.Name, plugin.Name, networkingv1alpha1.NetworkPluginCapabilitySubjectFencing)}
 }
 
 // liveNetwork checks the need LiveNetwork by what the provider says of a grant of the

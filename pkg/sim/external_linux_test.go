@@ -151,7 +151,7 @@ func TestNetworks(t *testing.T) {
 		}
 	})
 	if err := central.Create(ctx, &networkingv1alpha1.NetworkAttachmentClass{ObjectMeta: metav1.ObjectMeta{Name: "own"},
-		Spec: networkingv1alpha1.NetworkAttachmentClassSpec{Plugin: plugin, HostFencing: networkingv1alpha1.HostFencingNotRequired}}); err != nil {
+		Spec: networkingv1alpha1.NetworkAttachmentClassSpec{Plugin: plugin}}); err != nil {
 		t.Fatal(err)
 	}
 	m, _ := create(t, central, cell, "own", sim.MachineClass, "own")

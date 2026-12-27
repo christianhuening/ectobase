@@ -50,7 +50,6 @@ import (
 	metricsserver "sigs.k8s.io/controller-runtime/pkg/metrics/server"
 
 	computev1alpha1 "github.com/ectobase/ectobase/api/compute/v1alpha1"
-	networkingv1alpha1 "github.com/ectobase/ectobase/api/networking/v1alpha1"
 	runtimev1alpha1 "github.com/ectobase/ectobase/api/runtime/v1alpha1"
 	"github.com/ectobase/ectobase/eri/fake"
 	corev1alpha1 "github.com/ectobase/ectobase/eri/gen/ectobase/eri/core/v1alpha1"
@@ -203,7 +202,7 @@ var _ = BeforeSuite(func(ctx SpecContext) {
 	By("starting central's network provider: a networkprovider of the plugin evpn on a fake NetworkRuntime")
 	network = testnetwork.Start(central, centralCfg, "evpn")
 	network.FindCells(testenv.NewProviderCells(ctx, central, network.Plugin, network.Plugin))
-	testenv.CreateNetworkClass(ctx, central, "evpn", "evpn", networkingv1alpha1.HostFencingRequired)
+	testenv.CreateNetworkClass(ctx, central, "evpn", "evpn")
 
 	By("starting central's storage: a volumeprovider on a fake VolumeRuntime")
 	storage = teststorage.StartProvider(ctx, central, centralCfg, "vpool-golden", func(b *fake.VolumeRuntime) {

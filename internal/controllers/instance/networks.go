@@ -19,21 +19,19 @@ import (
 
 // NetworkResolution is what a network grant pins of its interface's
 // NetworkAttachmentClass (network-plugins spec §3.3): the plugin, by the name
-// and UID of its NetworkPlugin, its selectors, the device kinds, the
-// live-migration policy and whether a lost host must be cut off.
+// and UID of its NetworkPlugin, its selectors, the device kinds and the
+// live-migration policy.
 type NetworkResolution struct {
 	PluginRef     runtimev1alpha1.NetworkPluginReference
 	Selectors     []runtimev1alpha1.NetworkPluginSelector
 	DeviceKinds   []runtimev1alpha1.DeviceKind
 	LiveMigration bool
-	HostFencing   runtimev1alpha1.HostFencing
 }
 
 // ResolutionOfClass is what an interface's first grant pins of class, whose
 // plugin is registered with pluginUID.
 func ResolutionOfClass(c *networkingv1alpha1.NetworkAttachmentClass, pluginUID types.UID) NetworkResolution {
-	r := NetworkResolution{PluginRef: runtimev1alpha1.NetworkPluginReference{Name: c.Spec.Plugin, UID: pluginUID}, LiveMigration: c.Spec.LiveMigration,
-		HostFencing: runtimev1alpha1.HostFencing(c.Spec.HostFencing)}
+	r := NetworkResolution{PluginRef: runtimev1alpha1.NetworkPluginReference{Name: c.Spec.Plugin, UID: pluginUID}, LiveMigration: c.Spec.LiveMigration}
 	for _, s := range c.Spec.Selectors {
 		sel := runtimev1alpha1.NetworkPluginSelector{}
 		if s.CEL != nil {
@@ -53,7 +51,7 @@ func ResolutionOfClass(c *networkingv1alpha1.NetworkAttachmentClass, pluginUID t
 // interface.
 func ResolutionOfGrant(na *runtimev1alpha1.NetworkAttachment) NetworkResolution {
 	spec := na.Spec.DeepCopy()
-	return NetworkResolution{PluginRef: *spec.PluginRef, Selectors: spec.Selectors, DeviceKinds: spec.DeviceKinds, LiveMigration: spec.LiveMigration, HostFencing: spec.HostFencing}
+	return NetworkResolution{PluginRef: *spec.PluginRef, Selectors: spec.Selectors, DeviceKinds: spec.DeviceKinds, LiveMigration: spec.LiveMigration}
 }
 
 // ResolveNetworks returns, by interface name, what each of m's interfaces

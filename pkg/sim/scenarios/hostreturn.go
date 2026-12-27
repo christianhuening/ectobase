@@ -130,7 +130,7 @@ var hostReturn = withLoss("host-return",
 
 		// Now no other host takes it. The host is lost again, and the cell, which has no room
 		// left, gives the VM back to central, where it waits. Were the host back before its
-		// epoch is closed, the VM would just run on (uncut-host), and were it back before the
+		// epoch is closed, the VM would just run on (hosts-lost), and were it back before the
 		// VM is given back, the cell would run it by itself (cell-power-loss).
 		if err := h.Pause(ctx); err != nil {
 			return err

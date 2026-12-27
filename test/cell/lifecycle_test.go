@@ -12,7 +12,6 @@ import (
 	"sync"
 	"time"
 
-	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -317,45 +316,6 @@ var _ = Describe("the cell lifecycle controller (M5 contracts, sections 2 to 6)"
 			})
 			Expect(cut).To(BeTrue(), "the interface went without a Fence")
 		})
-
-		It("stays held if the network cannot cut the host off when the Machine is deleted, until the operator had central cut it off", func(ctx SpecContext) {
-			l, m := released(ctx)
-			l.declares(ctx, runtimev1alpha1.ExclusionNotProvided, metav1.ConditionTrue)
-			m.revoke(ctx)
-			l.settle(ctx)
-			Expect(m.why(ctx)).To(Equal(runtimev1alpha1.ReasonHostFencingUnavailable))
-			Expect(m.fences(ctx)).To(BeEmpty())
-			g := m.networkGrants(ctx)
-			Expect(g).To(HaveLen(1))
-			Expect(g[0].Finalizers).To(ContainElements(runtimev1alpha1.FinalizerComputelet, runtimev1alpha1.FinalizerNetworkProvider))
-			Expect(m.executions(ctx)).To(HaveLen(1))
-
-			By("a host registering again under the name, which has nothing of the old one's")
-			old := l.hosts[slices.IndexFunc(l.hosts, func(h *labHost) bool { return h.name == l.watched })]
-			before := old.uid
-			l.register(ctx, old)
-			Expect(old.uid).NotTo(Equal(before))
-			seesNothing := func() {
-				GinkgoHelper()
-				own := []client.ListOption{client.InNamespace(m.asg.Namespace), client.MatchingLabels{runtimev1alpha1.LabelHost: old.name}}
-				nets, insts := &runtimev1alpha1.NetworkAttachmentList{}, &runtimev1alpha1.MachineInstanceList{}
-				Expect(old.c.List(ctx, nets, own...)).To(Succeed())
-				Expect(old.c.List(ctx, insts, own...)).To(Succeed())
-				Expect(nets.Items).To(BeEmpty())
-				Expect(insts.Items).To(BeEmpty())
-				Expect(old.c.Patch(ctx, g[0].DeepCopy(), client.RawPatch(types.MergePatchType, []byte(`{"metadata":{"finalizers":null}}`)))).To(Satisfy(apierrors.IsNotFound))
-			}
-			seesNothing()
-			l.settle(ctx)
-			Expect(m.networkGrants(ctx)).To(HaveLen(1))
-			Expect(m.networkGrants(ctx)[0].Finalizers).To(ContainElement(runtimev1alpha1.FinalizerComputelet))
-
-			By("the operator ordering the recovery in central")
-			m.recover(ctx)
-			l.until(ctx, "the copy is gone", func() bool { return m.assignment(ctx) == nil })
-			Expect(m.networkGrants(ctx)).To(BeEmpty())
-			seesNothing()
-		})
 	})
 
 	It("moves every Machine when several hosts are lost at once", func(ctx SpecContext) {
@@ -453,36 +413,14 @@ var _ = Describe("the cell lifecycle controller (M5 contracts, sections 2 to 6)"
 		Expect(stays.why(ctx)).To(BeEmpty())
 	})
 
-	It("waits for a lost host that the network cannot cut off, and goes on there when it is back", func(ctx SpecContext) {
-		l := newLab(ctx, cc, 3)
-		l.declares(ctx, runtimev1alpha1.ExclusionNotProvided, metav1.ConditionTrue)
-		m := l.deliver(ctx)
-		old := l.starts(ctx, m, 6)
-		l.lose(ctx, old)
-		l.settle(ctx)
-		e := m.assignment(ctx).Status.Execution
-		Expect(e.Epoch).To(Equal(int64(6)))
-		Expect(e.FenceReason).To(BeEmpty())
-		Expect(m.why(ctx)).To(Equal(runtimev1alpha1.ReasonHostFencingUnavailable))
-		Expect(m.fences(ctx)).To(BeEmpty())
-		Expect(l.runs(m, 6)).To(Equal(old))
-
-		old.away = false
-		l.setLost(ctx, old, metav1.ConditionFalse)
-		l.settle(ctx)
-		Expect(m.why(ctx)).To(BeEmpty())
-		Expect(l.runs(m, 6)).To(Equal(old))
-	})
-
-	It("recovers a Machine whose network can cut off a lost host, also while nobody hears of that provider", func(ctx SpecContext) {
+	It("ends the epoch of a lost host while nobody hears of a network provider, and waits for it to cut the host off", func(ctx SpecContext) {
 		l := newLab(ctx, cc, 3)
 		m := l.deliver(ctx)
 		old := l.starts(ctx, m, 6)
-		l.declares(ctx, runtimev1alpha1.ExclusionProvided, metav1.ConditionUnknown)
 		m.away[evpn] = true
 		l.lose(ctx, old)
 		l.settle(ctx)
-		Expect(m.assignment(ctx).Status.Execution.FenceReason).To(Equal(runtimev1alpha1.FenceReasonHostLost), "its last word counts")
+		Expect(m.assignment(ctx).Status.Execution.FenceReason).To(Equal(runtimev1alpha1.FenceReasonHostLost))
 		Expect(m.why(ctx)).To(Equal(runtimev1alpha1.ReasonWaitingForFence))
 		m.away[evpn] = false
 		Expect(l.starts(ctx, m, 7)).NotTo(Equal(old))
@@ -1190,26 +1128,6 @@ var _ = Describe("the cell lifecycle controller (M5 contracts, sections 2 to 6)"
 			Entry("more than half of the hosts are Lost, and come back: it lets go without any Fence", back),
 			Entry("more than half of the hosts are Lost, and the operator orders the recovery", recovered),
 		)
-
-		It("waits for a lost host that the network cannot cut off, and ends all else meanwhile", func(ctx SpecContext) {
-			l := newLab(ctx, cc, 3)
-			l.declares(ctx, runtimev1alpha1.ExclusionNotProvided, metav1.ConditionTrue)
-			m := l.deliver(ctx)
-			old := l.starts(ctx, m, 6)
-			l.lose(ctx, old)
-			m.revoke(ctx)
-			Expect(m.broker.Delete(ctx, m.assignment(ctx))).To(Succeed())
-			l.settle(ctx)
-			c := meta.FindStatusCondition(m.assignment(ctx).Status.Conditions, runtimev1alpha1.ConditionLocalRecovery)
-			Expect(c).NotTo(BeNil())
-			Expect(c.Reason).To(Equal(runtimev1alpha1.ReasonHostFencingUnavailable))
-			Expect(m.assignment(ctx).Finalizers).To(ContainElement(runtimev1alpha1.FinalizerDelegation))
-			Expect(m.executions(ctx)).To(HaveLen(1))
-			Expect(m.executions(ctx)[0].DeletionTimestamp.IsZero()).To(BeFalse())
-			Expect(m.fences(ctx)).To(BeEmpty())
-			old.away = false
-			gone(ctx, l, m)
-		})
 
 		It("cuts a lost host off, and lets go of what is over once that is back", func(ctx SpecContext) {
 			l := newLab(ctx, cc, 3)

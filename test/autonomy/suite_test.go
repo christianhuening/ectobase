@@ -43,7 +43,6 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/log/zap"
 
 	computev1alpha1 "github.com/ectobase/ectobase/api/compute/v1alpha1"
-	networkingv1alpha1 "github.com/ectobase/ectobase/api/networking/v1alpha1"
 	runtimev1alpha1 "github.com/ectobase/ectobase/api/runtime/v1alpha1"
 	storagev1alpha1 "github.com/ectobase/ectobase/api/storage/v1alpha1"
 	"github.com/ectobase/ectobase/eri/fake"
@@ -128,7 +127,7 @@ var _ = BeforeSuite(func(ctx SpecContext) {
 	Expect(central.Create(ctx, &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: ns}})).To(Succeed())
 	storageIdentity := testenv.RegisterVolumePool(ctx, central, central.cfg, pool, pool)
 	networkIdentity := testenv.RegisterNetworkPlugin(ctx, central, central.cfg, plugin, plugin)
-	testenv.CreateNetworkClass(ctx, central, plugin, plugin, networkingv1alpha1.HostFencingRequired)
+	testenv.CreateNetworkClass(ctx, central, plugin, plugin)
 	Expect(central.Create(ctx, &storagev1alpha1.VolumeClass{ObjectMeta: metav1.ObjectMeta{Name: pool},
 		Spec: storagev1alpha1.VolumeClassSpec{Provisioner: provisioner}})).To(Succeed())
 	Expect(central.Create(ctx, &computev1alpha1.MachineClass{ObjectMeta: metav1.ObjectMeta{Name: machineClass},

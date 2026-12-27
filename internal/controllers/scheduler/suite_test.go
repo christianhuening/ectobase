@@ -14,7 +14,6 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/log/zap"
 	metricsserver "sigs.k8s.io/controller-runtime/pkg/metrics/server"
 
-	networkingv1alpha1 "github.com/ectobase/ectobase/api/networking/v1alpha1"
 	"github.com/ectobase/ectobase/internal/controllers/instance"
 	"github.com/ectobase/ectobase/internal/controllers/scheduler"
 	"github.com/ectobase/ectobase/internal/fakes"
@@ -67,6 +66,6 @@ func servePlugin(name string) {
 	GinkgoHelper()
 	ctx := context.Background()
 	identity := testenv.ProviderClient(testenv.RegisterNetworkPlugin(ctx, k8sClient, testenv.CentralConfig(), name, name), k8sClient.Scheme())
-	testenv.CreateNetworkClass(ctx, k8sClient, name, name, networkingv1alpha1.HostFencingNotRequired)
+	testenv.CreateNetworkClass(ctx, k8sClient, name, name)
 	Expect(provider.Serve(ctx, k8sClient, identity, name)).To(Succeed())
 }

@@ -5,6 +5,7 @@ package networkprovider
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sync/atomic"
 	"time"
@@ -45,41 +46,30 @@ type endpoint struct {
 	interval, timeout time.Duration
 	// ready: the last check passed.
 	ready atomic.Bool
-	// caps are what the endpoint advertised at the last check that passed; nil
-	// before the first.
-	caps atomic.Pointer[map[string]string]
+	// serves: a check passed, and no later one found a duty that the endpoint does not
+	// have. A backend that is only away keeps it.
+	serves atomic.Bool
 }
 
 // Ready reports whether the last check passed; false before the first.
 func (e *endpoint) Ready() bool { return e.ready.Load() }
-
-// fencesSubjects reports whether the backend advertised subject-fencing at the last
-// check that passed. A failed check says nothing of what the backend supports. known is
-// false before the first one that passed.
-func (e *endpoint) fencesSubjects() (subjects, known bool) {
-	caps := e.caps.Load()
-	if caps == nil {
-		return false, false
-	}
-	return (*caps)[capability.SubjectFencing] == "true", true
-}
 
 // Start checks the endpoint until ctx is done.
 func (e *endpoint) Start(ctx context.Context) error {
 	log := ctrl.Log.WithName("networkprovider-endpoint")
 	for {
 		cctx, cancel := context.WithTimeout(ctx, e.timeout)
-		caps, err := checkEndpoint(cctx, e.conn)
+		err := checkEndpoint(cctx, e.conn)
 		cancel()
 		if err != nil && ctx.Err() == nil {
 			log.Info("the NetworkRuntime endpoint failed its check", "error", err.Error())
 		}
-		if err == nil {
-			e.caps.Store(&caps)
+		if err == nil || errors.Is(err, errDuty) {
+			e.serves.Store(err == nil)
 		}
 		e.ready.Store(err == nil)
 		if ctx.Err() == nil && e.client != nil {
-			if rerr := e.report(ctx, caps, err); rerr != nil {
+			if rerr := e.report(ctx, err); rerr != nil {
 				log.Error(rerr, "reporting the status of the NetworkPlugin", "plugin", e.plugin)
 			}
 		}
@@ -91,28 +81,39 @@ func (e *endpoint) Start(ctx context.Context) error {
 	}
 }
 
+// errDuty is the error of an endpoint that lacks a capability which is a duty of every
+// NetworkRuntime.
+var errDuty = errors.New("this provider cannot be used")
+
 // checkEndpoint checks the Identity of the endpoint at conn: the contract version, the
-// NetworkRuntime service, and delegation (cellconn.CheckDelegation). It returns its
-// capabilities.
-func checkEndpoint(ctx context.Context, conn grpc.ClientConnInterface) (map[string]string, error) {
+// NetworkRuntime service, and its duties, which are delegation (cellconn.CheckDelegation)
+// and that it can cut off a lost host. A provider that cannot is refused altogether: a
+// Machine's next host would share the address with the lost one, where the VM may run on.
+func checkEndpoint(ctx context.Context, conn grpc.ClientConnInterface) error {
 	caps, err := computelet.CheckEndpoint(ctx, conn, networkruntimev1alpha1.NetworkRuntime_ServiceDesc.ServiceName)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	return caps, cellconn.CheckDelegation(caps)
+	if err := cellconn.CheckDelegation(caps); err != nil {
+		return fmt.Errorf("%w: %w", errDuty, err)
+	}
+	if caps[capability.SubjectFencing] != "true" {
+		return fmt.Errorf("%w: does not advertise %s, so it cannot cut off a lost host, which every network provider must be able to do", errDuty, capability.SubjectFencing)
+	}
+	return nil
 }
 
 // report writes the NetworkPlugin's status after a check, when it changed;
 // the next check tries a failed write again. A plugin that is not
 // registered has no status.
-func (e *endpoint) report(ctx context.Context, caps map[string]string, checkErr error) error {
+func (e *endpoint) report(ctx context.Context, checkErr error) error {
 	ctx, cancel := context.WithTimeout(ctx, e.timeout)
 	defer cancel()
 	p := &networkingv1alpha1.NetworkPlugin{}
 	if err := e.reader.Get(ctx, client.ObjectKey{Name: e.plugin}, p); err != nil {
 		return client.IgnoreNotFound(err)
 	}
-	want := PluginStatus(p, caps, checkErr, metav1.Now())
+	want := PluginStatus(p, checkErr, metav1.Now())
 	if equality.Semantic.DeepEqual(p.Status, want) {
 		return nil
 	}
@@ -121,20 +122,14 @@ func (e *endpoint) report(ctx context.Context, caps map[string]string, checkErr 
 }
 
 // PluginStatus is the whole status the networkprovider reports for p after
-// an endpoint check that gave the capabilities caps, or failed with
-// checkErr. A failed check changes only Ready: the capabilities stay the
-// last ones the endpoint advertised.
-func PluginStatus(p *networkingv1alpha1.NetworkPlugin, caps map[string]string, checkErr error, now metav1.Time) networkingv1alpha1.NetworkPluginStatus {
+// an endpoint check that passed, or failed with checkErr.
+func PluginStatus(p *networkingv1alpha1.NetworkPlugin, checkErr error, now metav1.Time) networkingv1alpha1.NetworkPluginStatus {
 	s := *p.Status.DeepCopy()
 	ready := metav1.Condition{Type: networkingv1alpha1.ConditionNetworkPluginReady, ObservedGeneration: p.Generation, LastTransitionTime: now}
 	if checkErr != nil {
 		ready.Status, ready.Reason, ready.Message = metav1.ConditionFalse, networkingv1alpha1.ReasonEndpointsUnavailable, fmt.Sprintf("NetworkRuntime endpoint: %v", checkErr)
 	} else {
 		ready.Status, ready.Reason, ready.Message = metav1.ConditionTrue, networkingv1alpha1.ReasonReady, "the NetworkRuntime endpoint passed its probe and contract check"
-		s.Capabilities = nil
-		if caps[capability.SubjectFencing] == "true" {
-			s.Capabilities = append(s.Capabilities, networkingv1alpha1.NetworkPluginCapabilitySubjectFencing)
-		}
 	}
 	meta.SetStatusCondition(&s.Conditions, ready)
 	return s

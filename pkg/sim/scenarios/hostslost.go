@@ -189,7 +189,7 @@ func (w *world) onceItsHostIsOff(ctx context.Context, c *cell, h *sim.Host, m *c
 		return err
 	}
 	if asks {
-		if err := w.ranNowhereElse(ctx, &uncut{cell: c, host: h, machines: []*computev1alpha1.Machine{m}}); err != nil {
+		if err := w.ranNowhereElse(ctx, c, h, m); err != nil {
 			return err
 		}
 		if err := w.annotate(ctx, c.api, f, confirmed, "disconnected"); err != nil {
@@ -369,4 +369,60 @@ func (w *world) elsewhere(ctx context.Context, c *cell, from *sim.Host, machines
 		}
 	}
 	return nil
+}
+
+// together creates machines on the host h of c: no other one takes them.
+func (w *world) together(ctx context.Context, c *cell, h *sim.Host, machines ...*computev1alpha1.Machine) error {
+	others := slices.DeleteFunc(c.Hosts(), func(o *sim.Host) bool { return o.Name() == h.Name() })
+	for _, o := range others {
+		w.atTheEnd(func(ctx context.Context) error { return w.setDrain(ctx, c, o, false) })
+		if err := w.setDrain(ctx, c, o, true); err != nil {
+			return err
+		}
+	}
+	for _, m := range machines {
+		if err := w.create(ctx, m); err != nil {
+			return err
+		}
+		if m.Status.Host != h.Name() {
+			return w.unexpected("the Machine "+m.Name+" is on "+h.Name()+", as the other hosts are drained", errors.New(machineLine(m)), 0)
+		}
+	}
+	for _, o := range others {
+		if err := w.undrain(ctx, c, o); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// ranNowhereElse checks that no host of c but h was asked to run one of machines.
+func (w *world) ranNowhereElse(ctx context.Context, c *cell, h *sim.Host, machines ...*computev1alpha1.Machine) error {
+	for _, o := range c.Hosts() {
+		if o.Name() == h.Name() {
+			continue
+		}
+		runs, err := o.Runs(ctx)
+		if err != nil {
+			return err
+		}
+		for _, m := range machines {
+			if slices.ContainsFunc(runs, func(r sim.Run) bool { return r.Machine == m.UID }) {
+				return w.unexpected("only "+h.Name()+" runs the Machine "+m.Name, fmt.Errorf("%s was asked to run it", o.Name()), 0)
+			}
+		}
+	}
+	return nil
+}
+
+func (w *world) recoveryIsOver(ctx context.Context, m *computev1alpha1.Machine) error {
+	return w.await(ctx, "the Machine "+m.Name+" waits for nothing any more", func() error {
+		if err := w.central.Get(ctx, client.ObjectKeyFromObject(m), m); err != nil {
+			return err
+		}
+		if meta.IsStatusConditionFalse(m.Status.Conditions, computev1alpha1.ConditionRecovery) {
+			return errors.New(condition(m.Status.Conditions, computev1alpha1.ConditionRecovery))
+		}
+		return nil
+	}, w.inCentral("get machine "+m.Name+" -o yaml"))
 }

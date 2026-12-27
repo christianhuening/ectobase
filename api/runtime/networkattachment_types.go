@@ -9,20 +9,6 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 )
 
-// HostFencing says whether a grant needs a network provider that can cut off
-// a lost host: its class's hostFencing.
-type HostFencing string
-
-const (
-	// HostFencingRequired: a HostLost Fence is Enforced for the grant only once
-	// its plugin cut the host off by its addresses. A CellLost Fence does not
-	// wait for that: the operator confirmed the exclusion of the cell.
-	HostFencingRequired HostFencing = "Required"
-	// HostFencingNotRequired: such a Fence is Enforced though the host was not
-	// cut off, which its enforcer entry then says.
-	HostFencingNotRequired HostFencing = "NotRequired"
-)
-
 // NetworkAttachmentSpec is a grant of network access for one interface of one instance.
 type NetworkAttachmentSpec struct {
 	// ClassName selects the network provider.
@@ -58,9 +44,6 @@ type NetworkAttachmentSpec struct {
 	// migrates live only if this and the provider's status.liveMigration
 	// are both true. Immutable.
 	LiveMigration bool
-	// HostFencing is the class's, pinned with PluginRef; empty means
-	// Required. Immutable.
-	HostFencing HostFencing
 	// Delegation is the range of Machine epochs a cell may use after
 	// this grant's own: set on every grant of an assignment, which no host
 	// ever holds, and on no other. Immutable.

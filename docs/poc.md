@@ -167,11 +167,6 @@ VMs; in two runs on 2026-12-26 the VM was down for 1.4 s within a cell, and for 
   has a credential: those are in the cells, where a provider reads only its own grants.
 - **Do not recreate a VolumePool that has volumes.** A volume provider does not check that
   a grant is of its pool's present registration.
-- **A Machine is not always cut off from the network on its lost host.** With
-  `hostFencing: NotRequired`, a lost host that still runs may use the same
-  MAC and IP address as the recovered Machine. With `Required` and a provider that cannot cut
-  off a host, the Machine waits for its host or for an operator
-  ([Host fencing at the network](deployment.md#host-fencing-at-the-network)).
 - **evpn cuts a Machine's old interface off at the other hosts, not at the lost one itself.** After a
   Fence, every host that follows the fabric drops the frames of the fenced
   holder. A host that is itself cut off from its route reflectors keeps the

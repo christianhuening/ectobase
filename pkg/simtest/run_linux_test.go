@@ -10,12 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/runtime"
-	"sigs.k8s.io/controller-runtime/pkg/client"
-
 	computev1alpha1 "github.com/ectobase/ectobase/api/compute/v1alpha1"
-	networkingv1alpha1 "github.com/ectobase/ectobase/api/networking/v1alpha1"
 	"github.com/ectobase/ectobase/pkg/sim"
 	"github.com/ectobase/ectobase/pkg/sim/scenarios"
 	"github.com/ectobase/ectobase/pkg/simtest"
@@ -78,28 +73,6 @@ func named(wanted func([]scenarios.Need) bool) []string {
 
 // fixtures: what a scenario makes of a fixture that it cannot use.
 func fixtures(t *testing.T, env *sim.Env) {
-	scheme := runtime.NewScheme()
-	if err := networkingv1alpha1.AddToScheme(scheme); err != nil {
-		t.Fatal(err)
-	}
-	c, err := client.New(env.Central().Config(), client.Options{Scheme: scheme})
-	if err != nil {
-		t.Fatal(err)
-	}
-	plugin := &networkingv1alpha1.NetworkPlugin{ObjectMeta: metav1.ObjectMeta{Name: "unfenced.example.com"},
-		Spec: networkingv1alpha1.NetworkPluginSpec{IdentityRef: networkingv1alpha1.ProviderIdentityReference{Name: "unfenced", UID: "unfenced"}}}
-	class := &networkingv1alpha1.NetworkAttachmentClass{ObjectMeta: metav1.ObjectMeta{Name: "unfenced"},
-		Spec: networkingv1alpha1.NetworkAttachmentClassSpec{Plugin: plugin.Name}}
-	for _, o := range []client.Object{plugin, class} {
-		if err := c.Create(t.Context(), o); err != nil {
-			t.Fatal(err)
-		}
-		defer func() {
-			if err := c.Delete(context.Background(), o); err != nil {
-				t.Error(err)
-			}
-		}()
-	}
 	// Not among those of a test that fails: what a FAIL below keeps is of no use.
 	t.Setenv("ECTOBASE_SIM_LOGS", t.TempDir())
 	network := func(class string, err error) scenarios.Fixture {
@@ -112,8 +85,7 @@ func fixtures(t *testing.T, env *sim.Env) {
 		want    scenarios.Outcome
 		reason  string
 	}{
-		"a class whose provider lacks host fencing": {network("unfenced", nil), scenarios.Unsupported, "does not declare subject-fencing"},
-		"a server that is missing":                  {network("", scenarios.ErrUnavailable), scenarios.Skipped, "the fixture's network: unavailable"},
+		"a server that is missing": {network("", scenarios.ErrUnavailable), scenarios.Skipped, "the fixture's network: unavailable"},
 		"a fixture that fails": {scenarios.Fixture{Volume: func(context.Context, *sim.Env, string) (string, error) {
 			return "", errors.New("no pool")
 		}}, scenarios.Fail, "the fixture's volume class: no pool"},

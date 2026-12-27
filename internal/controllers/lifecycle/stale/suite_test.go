@@ -62,7 +62,7 @@ var _ = BeforeSuite(func() {
 	providerCfg.QPS = -1
 	provider = testenv.ProviderClient(providerCfg, testenv.Scheme())
 	testenv.RegisterVolumePool(context.Background(), k8sClient, cfg, "vpool-crash", testenv.TestProvider)
-	testenv.CreateNetworkClass(context.Background(), k8sClient, "evpn", "evpn", networkingv1alpha1.HostFencingNotRequired)
+	testenv.CreateNetworkClass(context.Background(), k8sClient, "evpn", "evpn")
 	delegating(context.Background())
 })
 

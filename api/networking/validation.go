@@ -9,7 +9,6 @@ import (
 	apimachineryvalidation "k8s.io/apimachinery/pkg/api/validation"
 	metav1validation "k8s.io/apimachinery/pkg/apis/meta/v1/validation"
 	"k8s.io/apimachinery/pkg/runtime"
-	"k8s.io/apimachinery/pkg/util/sets"
 	"k8s.io/apimachinery/pkg/util/validation/field"
 
 	"github.com/ectobase/ectobase/api/internal/netplugin"
@@ -36,7 +35,7 @@ func (o *NetworkAttachmentClass) Validate(_ context.Context) field.ErrorList {
 }
 
 // ValidateUpdate implements apiserver-kit's ValidateUpdater: the plugin is
-// immutable; selectors, liveMigration, hostFencing and deviceKinds may change
+// immutable; selectors, liveMigration and deviceKinds may change
 // (grants pinned the old ones).
 func (o *NetworkAttachmentClass) ValidateUpdate(_ context.Context, old runtime.Object) field.ErrorList {
 	errs := validateClass(o)
@@ -72,7 +71,6 @@ func validateClass(c *NetworkAttachmentClass) field.ErrorList {
 			}
 		}
 	}
-	errs = append(errs, netplugin.ValidateHostFencing(c.Spec.HostFencing, spec.Child("hostFencing"))...)
 	errs = append(errs, netplugin.ValidateDeviceKinds(c.Spec.DeviceKinds, spec.Child("deviceKinds"))...)
 	return errs
 }
@@ -111,17 +109,6 @@ func validatePlugin(o *NetworkPlugin) field.ErrorList {
 	}
 	if o.Spec.IdentityRef.UID == "" {
 		errs = append(errs, field.Required(ref.Child("uid"), "the ServiceAccount's UID: one recreated under the name is another identity"))
-	}
-	seen := sets.New[string]()
-	for i, c := range o.Status.Capabilities {
-		p := field.NewPath("status", "capabilities").Index(i)
-		switch {
-		case c == "":
-			errs = append(errs, field.Required(p, ""))
-		case seen.Has(c):
-			errs = append(errs, field.Duplicate(p, c))
-		}
-		seen.Insert(c)
 	}
 	conds := field.NewPath("status", "conditions")
 	errs = append(errs, metav1validation.ValidateConditions(o.Status.Conditions, conds)...)

@@ -345,7 +345,7 @@ func some(addresses []string) string {
 
 // hostCut is what the Fence that ends the delegation of m's assignment a says of the host
 // that the cell reported the Machine on last. Its cell is not Lost: cellCut says of all its
-// hosts what is to be said of a Lost one's. nets are a's network grants.
+// hosts what is to be said of a Lost one's.
 //
 // If that host is lost (lostHost, RecoveryHeld), the Fence cuts it off as a whole, whatever
 // the reason: an operator's order too. If it is alive, the Fence says nothing of it. The
@@ -357,9 +357,8 @@ func some(addresses []string) string {
 // whose an address is does not depend on who else states it.
 //
 // Required is set even if no address is left. That is when it matters: nothing
-// else then tells the enforcers that a host may still write. An operator's order sets it
-// without a lost host too if nets need it (mayRunOn).
-func (r *Reconciler) hostCut(ctx context.Context, a *runtimev1alpha1.MachineInstance, nets []runtimev1alpha1.NetworkAttachment) (cut HostCut, err error) {
+// else then tells the enforcers that a host may still write.
+func (r *Reconciler) hostCut(ctx context.Context, a *runtimev1alpha1.MachineInstance) (cut HostCut, err error) {
 	cells := &computev1alpha1.ComputeCellList{}
 	if err := r.APIReader.List(ctx, cells); err != nil {
 		return cut, fmt.Errorf("listing the cells of epoch %d's host: %w", a.Spec.Epoch, err)
@@ -367,10 +366,7 @@ func (r *Reconciler) hostCut(ctx context.Context, a *runtimev1alpha1.MachineInst
 	on := ptr.Deref(a.Spec.CellRef, runtimev1alpha1.CellObjectReference{})
 	cell := cellIn(cells.Items, on.UID)
 	if lostHost(a, cell) == nil && RecoveryHeld(a) == nil {
-		if a.Status.Delegation.RevokeReason == runtimev1alpha1.FenceReasonManual {
-			cut.Required, err = r.mayRunOn(ctx, nets)
-		}
-		return cut, err
+		return cut, nil
 	}
 	cut.Required = true
 	if len(a.Status.HostAddresses) == 0 || a.Spec.CellRef == nil {
@@ -470,21 +466,14 @@ func (r *Reconciler) settle(ctx context.Context, m *computev1alpha1.Machine, ins
 }
 
 // showHeld shows on m that the cell of its assignment a recovers nobody from its lost host
-// now (RecoveryHeld), or waits for that host's return, as a network of the Machine cannot
-// cut it off, and reports whether that is so. On the operator's word it is recovered all the
-// same (GoAhead). Once it is not so any more, and the machine runs, the word goes.
+// now (RecoveryHeld), and reports whether that is so. On the operator's word it is recovered
+// all the same (GoAhead). Once it is not so any more, and the machine runs, the word goes.
 func (r *Reconciler) showHeld(ctx context.Context, m *computev1alpha1.Machine, a *runtimev1alpha1.MachineInstance) (bool, ctrl.Result, error) {
-	if back := localRecovery(a, runtimev1alpha1.ReasonHostFencingUnavailable); back != nil {
-		res, err := r.setRecovery(ctx, m, m.Status.Epoch, metav1.Condition{Status: metav1.ConditionFalse,
-			Reason: computev1alpha1.ReasonHostFencingUnavailable, Message: back.Message})
-		return true, res, err
-	}
 	if held := RecoveryHeld(a); held != nil {
 		res, err := r.setRecovery(ctx, m, m.Status.Epoch, HostsLost(m, held.Message))
 		return true, res, err
 	}
-	if c := meta.FindStatusCondition(m.Status.Conditions, computev1alpha1.ConditionRecovery); c == nil ||
-		c.Reason != computev1alpha1.ReasonHostsLost && c.Reason != computev1alpha1.ReasonHostFencingUnavailable {
+	if c := meta.FindStatusCondition(m.Status.Conditions, computev1alpha1.ConditionRecovery); c == nil || c.Reason != computev1alpha1.ReasonHostsLost {
 		return false, ctrl.Result{}, nil
 	}
 	res, err := r.settle(ctx, m, a)

@@ -32,10 +32,9 @@ func scenario(name, about string, steps func(context.Context, *world) error, nee
 }
 
 // withLoss is a scenario that loses a host or a cell: Fences and blocks belong to it.
-// In any other the check after it fails for one. A Machine is recovered from a lost host
-// only if its network has the host fencing that the class asks for.
+// In any other the check after it fails for one.
 func withLoss(name, about string, steps func(context.Context, *world) error, needs ...Need) Scenario {
-	s := scenario(name, about, steps, append(needs, HostFencing)...)
+	s := scenario(name, about, steps, needs...)
 	s.Loss = true
 	s.Run = func(ctx context.Context, env *sim.Env, f Fixture) error { return inWorld(ctx, env, f, true, steps) }
 	return s

@@ -4,8 +4,6 @@
 package v1alpha1
 
 import (
-	"slices"
-
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 )
@@ -20,18 +18,6 @@ const (
 	// ReasonEndpointsUnavailable: it did not.
 	ReasonEndpointsUnavailable = "EndpointsUnavailable"
 )
-
-// NetworkPluginCapabilitySubjectFencing is the capability of a plugin whose
-// NetworkRuntime advertises eri.ectobase.dev/subject-fencing: its Fence cuts off an
-// interface's old holders on whatever host they are, and needs no host to be named.
-const NetworkPluginCapabilitySubjectFencing = "subject-fencing"
-
-// CutsOffHosts reports whether a plugin with capabilities can cut an interface off
-// from the network though the host that holds it is lost, as a class with HostFencing
-// Required needs.
-func CutsOffHosts(capabilities []string) bool {
-	return slices.Contains(capabilities, NetworkPluginCapabilitySubjectFencing)
-}
 
 // NetworkPluginSpec is the operator's registration of a network plugin's
 // provider: identity only. The provider's own configuration stays in the
@@ -55,13 +41,6 @@ type ProviderIdentityReference struct {
 
 // NetworkPluginStatus is written by the plugin's provider.
 type NetworkPluginStatus struct {
-	// Capabilities are what the plugin's NetworkRuntime supports, as it
-	// advertises it: subject-fencing (NetworkPluginCapabilitySubjectFencing).
-	// They do not change with its readiness: one that cannot be reached keeps
-	// the last it advertised.
-	// +optional
-	// +listType=set
-	Capabilities []string `json:"capabilities,omitempty"`
 	// Conditions holds Ready.
 	// +optional
 	// +listType=map
