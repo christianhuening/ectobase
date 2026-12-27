@@ -181,7 +181,16 @@ in
       # Short, as the path of a socket in it has at most 108 bytes, and one for each run: two that share
       # it hang.
       state=$(mktemp -d /tmp/vmt.XXXX)
-      trap 'rm -rf "$state"' EXIT
+      # A driver that ends early leaves its machines running. They work below the state directory.
+      finish() {
+        for process in /proc/[0-9]*; do
+          case $(readlink "$process/cwd" 2>/dev/null) in
+            "$state"/*) kill "''${process#/proc/}" 2>/dev/null || true ;;
+          esac
+        done
+        rm -rf "$state"
+      }
+      trap finish EXIT
       XDG_RUNTIME_DIR=$state "$driver/bin/nixos-test-driver" -o "$state"
     '';
   };
