@@ -13,17 +13,19 @@ import (
 // AllocationQuarantineApplyConfiguration represents a declarative configuration of the AllocationQuarantine type for use
 // with apply.
 //
-// AllocationQuarantine is why and since when a record is quarantined.
+// AllocationQuarantine is why a record is quarantined, and since when.
 type AllocationQuarantineApplyConfiguration struct {
+	// Reason is the first of the reasons.
 	Reason *runtimev1alpha1.QuarantineReason `json:"reason,omitempty"`
-	// Reasons are every reason the record is quarantined for, reason
-	// first: each is independent, and holds until its own evidence removes
-	// it, or the whole quarantine clears. Empty is reason alone.
+	// Reasons are all of them. Each stays until there is evidence against it. If the list
+	// is empty, reason is the only one.
 	Reasons []runtimev1alpha1.QuarantineReason `json:"reasons,omitempty"`
-	Message *string                            `json:"message,omitempty"`
-	Since   *v1.Time                           `json:"since,omitempty"`
-	// InventoryNonce is new whenever the quarantine is set, and whenever a
-	// reason is added: a clearing inventory echoes it.
+	// Message says more about it.
+	Message *string `json:"message,omitempty"`
+	// Since is when the quarantine began.
+	Since *v1.Time `json:"since,omitempty"`
+	// InventoryNonce is random, and new with each reason that is added. An inventory ends
+	// the quarantine only if it repeats this value, so an older one does not.
 	InventoryNonce *string `json:"inventoryNonce,omitempty"`
 }
 

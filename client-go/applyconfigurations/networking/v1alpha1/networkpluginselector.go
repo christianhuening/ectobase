@@ -8,17 +8,20 @@ package v1alpha1
 // NetworkPluginSelectorApplyConfiguration represents a declarative configuration of the NetworkPluginSelector type for use
 // with apply.
 //
-// NetworkPluginSelector selects a host's network plugin.
+// NetworkPluginSelector is a condition that the network plugin of a host has to meet.
 type NetworkPluginSelectorApplyConfiguration struct {
-	// CEL is an expression over the variable plugin: plugin.name (string)
-	// and plugin.attributes, a map from a qualified name to a typed
-	// attribute with exactly one of string, int, bool or version (semver,
-	// compared with the semver library) set. It must be of type bool and
-	// within the cost limit; it is compiled on create and update. A runtime
-	// error is no match. Reading an attribute the plugin does not have is
-	// such an error, so an expression on an attribute a plugin may lack
-	// guards it with in, for example
-	// "k" in plugin.attributes && plugin.attributes["k"].string == "v".
+	// CEL is an expression over the variable plugin that is true or false. plugin.name is
+	// the name of the plugin. plugin.attributes is a map from the name of an attribute to
+	// its value, in one of the fields string, int, bool and version. A version is a
+	// semantic version.
+	//
+	// An expression that fails does not match. It fails if it reads an attribute that the
+	// plugin does not have. If a plugin may lack one, ask for it first:
+	//
+	// "k" in plugin.attributes && plugin.attributes["k"].string == "v"
+	//
+	// The expression is checked when the class is created or changed. One that would cost
+	// too much to evaluate is refused.
 	CEL *CELSelectorApplyConfiguration `json:"cel,omitempty"`
 }
 

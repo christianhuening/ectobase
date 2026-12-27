@@ -8,16 +8,13 @@ package v1alpha1
 // NetworkBindingApplyConfiguration represents a declarative configuration of the NetworkBinding type for use
 // with apply.
 //
-// NetworkBinding is where a host plumbed a network grant: the computelet writes
-// it on the execution's grant once its machine is created. The network provider
-// commits the grant with it (the ERI NetworkRuntime.Commit's binding). Core never looks into Data: two
-// bindings are the same when their bytes and epochs are.
+// NetworkBinding is where a host has attached an interface. Only the network provider
+// understands it. For example, it tells the backend on which node and port the VM is.
 type NetworkBindingApplyConfiguration struct {
-	// Data is NetworkPlugin.Attach's binding, opaque to core and compared
-	// byte by byte: at most MaxNetworkBindingSize bytes, empty when the
-	// plugin answered none.
+	// Data is what the network plugin on the host answered, 4096 bytes at most. ectobase
+	// does not look into it.
 	Data []byte `json:"data,omitempty"`
-	// Epoch is the epoch the grant was attached at: its spec.epoch.
+	// Epoch is the spec.epoch of the grant at which it was attached.
 	Epoch *int64 `json:"epoch,omitempty"`
 }
 

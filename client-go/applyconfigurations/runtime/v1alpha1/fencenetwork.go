@@ -12,17 +12,16 @@ import (
 // FenceNetworkApplyConfiguration represents a declarative configuration of the FenceNetwork type for use
 // with apply.
 //
-// FenceNetwork is the network part of a Fence: subjects {machineUID,
-// interface}, fenced up to UpToEpoch.
+// FenceNetwork says which interfaces of a Machine are cut off.
 type FenceNetworkApplyConfiguration struct {
+	// MachineUID is the UID of the Machine.
 	MachineUID *types.UID `json:"machineUID,omitempty"`
-	UpToEpoch  *int64     `json:"upToEpoch,omitempty"`
-	Interfaces []string   `json:"interfaces,omitempty"`
-	// Plugins says, per network plugin (an enforcer of the Fence: a network
-	// provider's enforcer is its plugin name), which of Interfaces its
-	// networkprovider fences: each interface belongs to every plugin with a
-	// grant on it, at least one. Unset, every network enforcer fences every
-	// interface.
+	// UpToEpoch is the last epoch that is cut off.
+	UpToEpoch *int64 `json:"upToEpoch,omitempty"`
+	// Interfaces are the names of the interfaces.
+	Interfaces []string `json:"interfaces,omitempty"`
+	// Plugins says which network plugin has to cut off which of the interfaces. If it is
+	// not set, each network enforcer cuts off all of them.
 	Plugins []FenceNetworkPluginApplyConfiguration `json:"plugins,omitempty"`
 }
 

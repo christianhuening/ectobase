@@ -8,15 +8,12 @@ package v1alpha1
 // VolumePoolSpecApplyConfiguration represents a declarative configuration of the VolumePoolSpec type for use
 // with apply.
 //
-// VolumePoolSpec is the operator's registration of the pool; a pool's
-// labels are its topology.
+// VolumePoolSpec registers the pool's provider.
 type VolumePoolSpecApplyConfiguration struct {
-	// IdentityRef registers the pool's provider: the ServiceAccount
-	// ectobase-providers/<name> of UID uid, the one identity central admits
-	// as the pool's provider (its status, its Fence entries, its reports and
-	// its Volumes' integrity condition). Unset, no identity is the pool's
-	// provider. Set by an operator; changing it replaces the provider's
-	// identity, and the old one is refused from then on.
+	// IdentityRef is the ServiceAccount of the pool's volume provider, in the namespace
+	// ectobase-providers. Central accepts the provider's reports and its word on a Fence
+	// only from this identity. As long as it is not set, nobody can serve the pool. If it
+	// is changed, the identity before is refused from then on.
 	IdentityRef *ProviderIdentityReferenceApplyConfiguration `json:"identityRef,omitempty"`
 }
 

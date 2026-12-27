@@ -8,10 +8,11 @@ package v1alpha1
 // VolumeSourceApplyConfiguration represents a declarative configuration of the VolumeSource type for use
 // with apply.
 //
-// VolumeSource populates a Volume when it is created. Image is its only kind.
+// VolumeSource is what a Volume is filled with. An image is the only kind.
 type VolumeSourceApplyConfiguration struct {
-	// Image imports an OCI disk artifact (docs/providers/disk-artifact.md in the
-	// core repo). Only a VolumePool with the oci-disk capability takes it.
+	// Image is a disk image in an OCI registry. Only a VolumePool with the capability
+	// oci-disk can import it. The format is described at
+	// https://ectobase.dev/providers/disk-artifact/.
 	Image *OCIImageSourceApplyConfiguration `json:"image,omitempty"`
 }
 

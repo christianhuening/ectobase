@@ -14,7 +14,7 @@ import (
 // VolumeClassApplyConfiguration represents a declarative configuration of the VolumeClass type for use
 // with apply.
 //
-// VolumeClass is an operator-defined kind of Volume.
+// VolumeClass is a kind of Volume that an operator offers.
 type VolumeClassApplyConfiguration struct {
 	v1.TypeMetaApplyConfiguration    `json:""`
 	*v1.ObjectMetaApplyConfiguration `json:"metadata,omitempty"`

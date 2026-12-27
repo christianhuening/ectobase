@@ -35,7 +35,8 @@ func (o *Volume) GetGroupResource() schema.GroupResource {
 	return SchemeGroupVersion.WithResource("volumes").GroupResource()
 }
 
-// VolumeHolderField is the field selector for the Volumes that a Machine has, by its name.
+// VolumeHolderField is the field selector for the Volumes that a Machine has, by the
+// Machine's name.
 const VolumeHolderField = "status.holder.name"
 
 // SelectableFields implements apiserver-kit's SelectableFieldsProvider.

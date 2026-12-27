@@ -11,20 +11,21 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
-// ConditionLastWritesMissing, on a Volume, is True once a guest was told of writes that may
-// not be in it: the host did not confirm that every one arrived, and was cut off. The message
-// names the Volume's epoch, the Machine and the host. It stays, whoever uses the Volume next,
-// until somebody acknowledges that epoch (AnnotationMissingWritesAcknowledged). The lifecycle
-// controller writes it.
+// ConditionLastWritesMissing is True once the Volume may lack writes that a guest was told
+// are done: a host did not confirm that all of them arrived, and was cut off. The message
+// names the Volume's epoch, the Machine and the host.
+//
+// It stays, whoever uses the Volume next, until somebody acknowledges it with the
+// annotation storage.ectobase.dev/missing-writes-acknowledged.
 const (
 	ConditionLastWritesMissing = "LastWritesMissing"
 	// ReasonNotConfirmed: a host did not confirm that every write arrived.
 	ReasonNotConfirmed = "NotConfirmed"
 )
 
-// AnnotationMissingWritesAcknowledged, on a Volume, says up to which of its epochs somebody
-// knows that writes may be missing (ConditionLastWritesMissing), and takes the condition
-// away. It says nothing of a later epoch.
+// AnnotationMissingWritesAcknowledged, on a Volume, says that somebody knows that writes
+// may be missing. Its value is the epoch that the message of LastWritesMissing names. That
+// condition then goes, until a later epoch ends in the same way.
 const AnnotationMissingWritesAcknowledged = "storage.ectobase.dev/missing-writes-acknowledged"
 
 // missingWritesOf begins the message of ConditionLastWritesMissing.

@@ -13,14 +13,19 @@ import (
 // ReservedInterfaceApplyConfiguration represents a declarative configuration of the ReservedInterface type for use
 // with apply.
 //
-// ReservedInterface is what the NetworkAttachment of an interface will ask for:
-// see NetworkAttachmentSpec, and allowedTopology in its status.
+// ReservedInterface is what the NetworkAttachment of an interface will need. The fields
+// mean what they mean in its spec and status.
 type ReservedInterfaceApplyConfiguration struct {
-	Name            *string                                   `json:"name,omitempty"`
-	PluginRef       *NetworkPluginReferenceApplyConfiguration `json:"pluginRef,omitempty"`
-	Selectors       []NetworkPluginSelectorApplyConfiguration `json:"selectors,omitempty"`
-	DeviceKinds     []runtimev1alpha1.DeviceKind              `json:"deviceKinds,omitempty"`
-	AllowedTopology []v1.LabelSelectorApplyConfiguration      `json:"allowedTopology,omitempty"`
+	// Name of the interface.
+	Name *string `json:"name,omitempty"`
+	// PluginRef is the NetworkPlugin that has to serve it.
+	PluginRef *NetworkPluginReferenceApplyConfiguration `json:"pluginRef,omitempty"`
+	// Selectors are conditions that the plugin on the host has to meet.
+	Selectors []NetworkPluginSelectorApplyConfiguration `json:"selectors,omitempty"`
+	// DeviceKinds are the kinds of device that are allowed. Empty allows any.
+	DeviceKinds []runtimev1alpha1.DeviceKind `json:"deviceKinds,omitempty"`
+	// AllowedTopology are the cells in which the provider can serve it.
+	AllowedTopology []v1.LabelSelectorApplyConfiguration `json:"allowedTopology,omitempty"`
 }
 
 // ReservedInterfaceApplyConfiguration constructs a declarative configuration of the ReservedInterface type for use with

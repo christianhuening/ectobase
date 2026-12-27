@@ -12,11 +12,13 @@ import (
 // StorageProviderReferenceApplyConfiguration represents a declarative configuration of the StorageProviderReference type for use
 // with apply.
 //
-// StorageProviderReference names the VolumePool serving a volume grant, by
-// name and UID: a pool recreated under the name is another provider.
+// StorageProviderReference names the VolumePool that serves a volume. A pool that is
+// created again under the same name is another one.
 type StorageProviderReferenceApplyConfiguration struct {
-	Name *string    `json:"name,omitempty"`
-	UID  *types.UID `json:"uid,omitempty"`
+	// Name of the VolumePool.
+	Name *string `json:"name,omitempty"`
+	// UID of the VolumePool.
+	UID *types.UID `json:"uid,omitempty"`
 }
 
 // StorageProviderReferenceApplyConfiguration constructs a declarative configuration of the StorageProviderReference type for use with

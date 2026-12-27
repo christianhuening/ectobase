@@ -12,12 +12,13 @@ import (
 // FenceCellStatusApplyConfiguration represents a declarative configuration of the FenceCellStatus type for use
 // with apply.
 //
-// FenceCellStatus is a cell's word that nothing of what a Fence is about is left there.
+// FenceCellStatus is a cell's word that nothing is left there.
 type FenceCellStatusApplyConfiguration struct {
-	// Name and UID are the ComputeCell's.
-	Name *string    `json:"name,omitempty"`
-	UID  *types.UID `json:"uid,omitempty"`
-	// ObservedGeneration is the metadata.generation of the Fence that the broker read.
+	// Name of the ComputeCell.
+	Name *string `json:"name,omitempty"`
+	// UID of the ComputeCell.
+	UID *types.UID `json:"uid,omitempty"`
+	// ObservedGeneration is the metadata.generation of the Fence that the broker has read.
 	ObservedGeneration *int64 `json:"observedGeneration,omitempty"`
 }
 

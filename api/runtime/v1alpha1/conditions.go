@@ -4,7 +4,8 @@
 package v1alpha1
 
 const (
-	// ConditionScheduled reports whether the scheduler placed the instance on a cell.
+	// ConditionScheduled reports whether central's scheduler placed the instance on a
+	// cell.
 	ConditionScheduled = "Scheduled"
 
 	// ReasonScheduled: the instance was placed on a cell.
@@ -12,423 +13,427 @@ const (
 	// ReasonUnschedulable: no cell satisfies the instance's constraints.
 	ReasonUnschedulable = "Unschedulable"
 
-	// ConditionDelivered reports whether a broker delivered the instance to its cell.
+	// ConditionDelivered reports whether the broker of the cell copied the instance into
+	// its cell.
 	ConditionDelivered = "Delivered"
 	// ReasonDelivered: the instance and its grants are in the cell.
 	ReasonDelivered = "Delivered"
 
-	// ConditionHostScheduled reports whether the host scheduler bound the
-	// instance to a host of its cell.
+	// ConditionHostScheduled reports whether the cell's host scheduler bound the instance
+	// to a host.
 	ConditionHostScheduled = "HostScheduled"
 	// ReasonHostScheduled: the instance is bound to a host.
 	ReasonHostScheduled = "HostScheduled"
-	// ReasonNoFit: no live host of the instance's cell has room for its class.
-	// For this, ReasonRejected and ReasonProviderIneligible its cell gives a delegated
-	// Machine back to central, which places it anew.
-	// On Ready, the computelet's: its host cannot fit the machine, and it released
-	// everything it acquired for it; the host scheduler binds it elsewhere.
+	// ReasonNoFit: no live host of the cell has room for the instance. The cell then gives
+	// the Machine back to central, which looks for another cell. It does the same for
+	// Rejected and ProviderIneligible.
+	//
+	// On Ready: the host had no room for the VM after all, and released everything it had
+	// acquired for it. The host scheduler binds the instance to another host.
 	ReasonNoFit = "NoFit"
-	// ReasonRejected (HostScheduled False): no live host of the cell takes
-	// the instance, and hosts of it rejected it for want of room
-	// (runtime.ectobase.dev/rejected-hosts), which never take it at this
-	// epoch: its Machine waits for capacity or the operator's recover.
+	// ReasonRejected (HostScheduled False): no live host of the cell takes the instance,
+	// and some of its hosts rejected it for want of room. They are listed in the
+	// annotation runtime.ectobase.dev/rejected-hosts, and never take it again at this
+	// epoch.
 	ReasonRejected = "Rejected"
 
-	// ConditionReady reports, on an instance, whether its machine has reached
-	// the desired power state; on a Host, whether its ERI endpoints passed
-	// their probe and contract check; on a VolumeAttachment, whether its
-	// volumeprovider published it; and on a NetworkAttachment, whether its
-	// network provider prepared it, and committed it once it was bound.
+	// ConditionReady means something else for each kind:
+	//
+	//   - MachineInstance: the VM has the power state that it should have.
+	//   - Host: the runtimes and plugins that the host needs passed their check.
+	//   - VolumeAttachment: the storage provider has published the volume.
+	//   - NetworkAttachment: the network provider has prepared the interface and, once it
+	//     is bound to a host, committed it.
 	ConditionReady = "Ready"
-	// ReasonReady: the machine's state matches its desired power, the host's
-	// endpoints passed their checks, or the grant is published.
+	// ReasonReady: the condition holds, and there is nothing more to say.
 	ReasonReady = "Ready"
-	// ReasonVolumeNotPlugged: the machine runs, and its guest lacks a volume
-	// the instance names, which arrives with the next power cycle. Ready is
-	// True; the machine does not migrate live meanwhile.
+	// ReasonVolumeNotPlugged (True): the VM runs, but its guest lacks a volume that was
+	// added. The guest gets it with the next power cycle. Until then the VM does not
+	// migrate live.
 	ReasonVolumeNotPlugged = "VolumeNotPlugged"
-	// ReasonPending: the machine has not reached its desired power state yet,
-	// or the grant waits to be placed.
+	// ReasonPending: the VM does not have the power state yet that it should have, or the
+	// grant waits to be placed.
 	ReasonPending = "Pending"
-	// ReasonPaused: the machine's guest stands still since a live migration
-	// from its host failed, until its host gets it to run again.
+	// ReasonPaused: the guest stands still since a live migration away from its host
+	// failed. The host keeps trying to resume it.
 	ReasonPaused = "Paused"
-	// ReasonWaitingForGrants: a grant copy the instance names is missing, not
-	// Ready, or of another epoch.
+	// ReasonWaitingForGrants: a grant that the instance needs is missing, not Ready, or of
+	// another epoch.
 	ReasonWaitingForGrants = "WaitingForGrants"
-	// ReasonSuperseded: the host rejected the instance's epoch as stale or fenced.
+	// ReasonSuperseded: the epoch is stale or fenced. The host, or a backend, knows a
+	// later one.
 	ReasonSuperseded = "Superseded"
-	// ReasonConflict: the host holds a conflicting machine or attachment.
+	// ReasonConflict: the host already has a machine or an attachment that contradicts
+	// this one.
 	ReasonConflict = "Conflict"
-	// ReasonBindingConflict: the network backend refused to commit the grant
-	// with its binding, as CONFLICT: the attachment is committed with another
-	// one. Retried after the resync interval.
+	// ReasonBindingConflict: the network backend refused the binding of the grant, because
+	// the attachment is committed with another one. It is tried again.
 	ReasonBindingConflict = "BindingConflict"
-	// ReasonInsufficientCapacity: the host cannot fit a device of the
-	// instance's machine now; retried after the resync interval. A machine
-	// the host cannot create, or stage a disk for, is rejected instead (NoFit).
+	// ReasonInsufficientCapacity: the host has no room for a device of the VM at the
+	// moment. It is tried again. If the host cannot create the VM or prepare a disk at
+	// all, the reason is NoFit.
 	ReasonInsufficientCapacity = "InsufficientCapacity"
-	// ReasonInvalid: the host rejected a request as invalid or unsupported, or
-	// the computelet could not build one (e.g. a volume context that does not decode).
+	// ReasonInvalid: a request was invalid or is not supported, or could not be built from
+	// what the grant contains.
 	ReasonInvalid = "Invalid"
-	// ReasonUnsupported: the computelet does not act on instances of this role.
+	// ReasonUnsupported: the host does nothing for an instance of this role.
 	ReasonUnsupported = "Unsupported"
-	// ReasonEndpointsUnavailable: one of a host's ERI endpoints failed its
-	// probe or contract check.
+	// ReasonEndpointsUnavailable: one of the host's runtimes does not answer, or failed
+	// its check.
 	ReasonEndpointsUnavailable = "EndpointsUnavailable"
-	// ReasonTrustBehind: a host's live migrations do not have the CAs yet that the
-	// other hosts of its cell have. Nothing new starts on it until they do.
+	// ReasonTrustBehind: for live migrations the hosts of a cell trust a common set of
+	// CAs, and this host does not have all of them yet. Nothing new starts on it until it
+	// does.
 	ReasonTrustBehind = "TrustBehind"
-	// ReasonHostGenerationEnded: a host's present generation has ended. Nothing new
-	// starts on the host until it has let go of everything, and has another one.
+	// ReasonHostGenerationEnded: the host's present generation has ended. Nothing new
+	// starts on the host until it has let go of everything and has a new generation.
 	ReasonHostGenerationEnded = "GenerationEnded"
-	// ReasonVolumeDetachFailed: a volume removed from the instance could not be
-	// hot-unplugged from its machine yet. Its grant copy, and with it the
-	// Volume, stays held until it is.
+	// ReasonVolumeDetachFailed: a volume was removed from the Machine, and could not be
+	// unplugged from the running VM yet. Its grant, and with it the Volume, stays held
+	// until it is.
 	ReasonVolumeDetachFailed = "VolumeDetachFailed"
-	// ReasonBootVolumeInUse: the instance's boot volume was removed or is being
-	// released while its machine runs. A boot volume is never hot-unplugged:
-	// its grant copy stays held until the machine is deleted.
+	// ReasonBootVolumeInUse: the boot volume was removed, or is being released, while the
+	// VM runs. A boot volume is never unplugged from a running VM, so its grant stays held
+	// until the VM is gone.
 	ReasonBootVolumeInUse = "BootVolumeInUse"
 
-	// ConditionLost reports, on a Host, that the hostwatch declared it lost:
-	// its Lease stayed expired longer than the host grace period. The hostwatch
-	// clears it once the host said that it has returned (status.returnedFrom),
-	// and once it has another generation if the lost one has ended.
+	// ConditionLost reports whether a Host is lost: it has not renewed its Lease for
+	// longer than the grace period. The cell controller manager sets it.
+	//
+	// It becomes False once the host says that it has returned (status.returnedFrom). If
+	// its generation was ended meanwhile, the host needs a new one first.
 	ConditionLost = "Lost"
-	// ReasonLeaseExpired: the Lease was not renewed in time.
+	// ReasonLeaseExpired: the host did not renew its Lease in time.
 	ReasonLeaseExpired = "LeaseExpired"
 	// A Host that is deleted by force is Lost with the reason ReasonHostDeleted until it is
 	// gone. The message says what it still waits for.
 
-	// ReasonHostReturned: the host was lost, and has returned (Lost=False).
+	// ReasonHostReturned (False): the host was lost, and has returned.
 	ReasonHostReturned = "HostReturned"
 
-	// ConditionRecoveryRequested reports, on an instance in its cell, that it cannot
-	// go on at its epoch. The hostwatch sets it on one whose host is lost, its
-	// computelet on one whose machine terminated. The cell recovers an execution by
-	// itself. Of an instance that holds a place the broker reflects it, and central
-	// gives the place up. While too many hosts of the cell are lost, the hostwatch asks for nothing, and says so: False with
-	// ReasonHostsLost.
+	// ConditionRecoveryRequested reports, on an instance in a cell, that it cannot go on
+	// at its epoch: its host is lost, or its VM ended.
+	//
+	// The cell recovers an execution by itself. For an instance that only holds a place,
+	// the broker reports the condition to central, which gives the place up.
+	//
+	// It is False with HostsLost while too many hosts of the cell are lost at once: then
+	// no recovery is asked for.
 	ConditionRecoveryRequested = "RecoveryRequested"
-	// ReasonHostLost: the host the instance is bound to is lost.
+	// ReasonHostLost: the host that the instance is bound to is lost.
 	ReasonHostLost = "HostLost"
-	// ReasonTerminated: the instance's machine terminated (its VM died) while
-	// it should run, on a host that is alive. Its computelet sets it.
+	// ReasonTerminated: the VM ended although it should run, on a host that is alive.
 	ReasonTerminated = "Terminated"
-	// ReasonBindingChanged: the host that runs the instance answered another
-	// binding for one of its interfaces than the one it wrote at the epoch
-	// (other bytes, NetworkPlugin.Attach); the network backend keeps the
-	// first, so the Machine moves to a new epoch with new grants. Its
-	// computelet sets it.
+	// ReasonBindingChanged: the host changed the binding of an interface that it had
+	// already reported at this epoch. The network backend keeps the first one, so the
+	// Machine moves to a new epoch with new grants.
 	ReasonBindingChanged = "BindingChanged"
-	// ReasonMemoryDropped: a live migration's target does not go on with the
-	// guest's memory, as its source ended without every write that the guest
-	// was told is done in the volumes. The Machine starts again from them. Its
-	// computelet sets it.
+	// ReasonMemoryDropped: a live migration arrived, but the guest does not go on with its
+	// memory. Its source ended without the certainty that every completed write is in the
+	// volumes. The Machine starts anew from its volumes.
 	ReasonMemoryDropped = "MemoryDropped"
 
-	// ReasonAllocationMissing (Ready False): a gated operation is not made
-	// (cell allocation and fencing design §4.8): the host's record of its
-	// current incarnation holds no matching entry for the instance, or (for
-	// an interface) no slot on its grant's plugin; or the record is missing
-	// or another incarnation's.
+	// ReasonAllocationMissing (Ready False): the host's allocation record has no entry for
+	// the instance, or no slot for one of its interfaces, or there is no record for this
+	// Host. The host does not start or attach anything without it.
 	ReasonAllocationMissing = "AllocationMissing"
-	// ReasonAllocationQuarantined (Ready False): a gated operation is not
-	// made while the host's record is under an inventory quarantine or
-	// restorePending. (HostScheduled False on an execution: no host takes it,
-	// and the cell does not give its Machine back, until the restore of the
-	// cell's etcd is over.)
+	// ReasonAllocationQuarantined (Ready False): the host starts nothing new while its
+	// allocation record is quarantined or waits for the end of a restore.
+	//
+	// On HostScheduled: the cell's etcd was restored from a backup. Until that restore is
+	// over no host takes the instance, and the cell does not give the Machine back.
 	ReasonAllocationQuarantined = "AllocationQuarantined"
 	// (Ready False for a gated operation that would add consumption on an
 	// Overcommitted record is ReasonOvercommitted.)
 
-	// ReasonAwaitingMigration: a migration target's machine waits to receive
-	// its live migration.
+	// ReasonAwaitingMigration: the instance is ready to receive a live migration, and
+	// waits for it.
 	ReasonAwaitingMigration = "AwaitingMigration"
-	// ReasonMigrationTarget (True): the grant is published as a live
-	// migration's target.
+	// ReasonMigrationTarget (True): the grant is ready for the host that receives a live
+	// migration.
 	ReasonMigrationTarget = "MigrationTarget"
 
-	// ConditionMigrationTargetReady reports, on a live migration's target,
-	// whether its computelet holds it ready to receive and be promoted. The
-	// computelet sets it True once PrepareMigration of the attempt the target
-	// receives succeeded, and False when the target can no longer complete the
-	// attempt ([af] §4.22.2): before central commits the epoch, the lifecycle
-	// controller then rolls back on the source's outcome.
-	ConditionMigrationTargetReady = "MigrationTargetReady"
-	// ReasonTargetPrepared (True): the target is prepared to receive its
+	// ConditionMigrationTargetReady reports whether the host that is to receive a live
+	// migration can do so. It is True once the host has prepared everything for the
 	// attempt.
+	//
+	// It becomes False if the host can no longer complete the attempt. The migration is
+	// then given up, unless the guest has already left its source.
+	ConditionMigrationTargetReady = "MigrationTargetReady"
+	// ReasonTargetPrepared (True): the host is prepared to receive the guest.
 	ReasonTargetPrepared = "TargetPrepared"
-	// ReasonGuestReceived (True): the target's host has the whole guest of its
-	// attempt, which stands still until it is promoted. Between two cells that move a
-	// delegated Machine it is what lets the target's cell ask for the Machine.
+	// ReasonGuestReceived (True): the whole guest has arrived. It stands still until this
+	// host is told to run it. In a migration between two cells this lets the receiving
+	// cell take the Machine over.
 	ReasonGuestReceived = "GuestReceived"
-	// ReasonExecutionStateLost (False): the target's host reports the received
-	// execution state lost (its VMM ended): it is never promoted.
+	// ReasonExecutionStateLost (False): the guest had arrived, and the process that held
+	// it ended. It never runs from there.
 	ReasonExecutionStateLost = "ExecutionStateLost"
-	// ReasonLiveMigrationUnsupported (False): the target's host's
-	// MachineRuntime lacks a capability the live-migration protocol needs
-	// (design §4.24): its computelet refuses to prepare it, whatever its
-	// Host's label said when it was placed.
+	// ReasonLiveMigrationUnsupported (False): the host's machine runtime cannot take part
+	// in a live migration.
 	ReasonLiveMigrationUnsupported = "LiveMigrationUnsupported"
 
-	// ConditionMigrationRequested reports, on an execution, that it is to leave its
-	// host. The hostwatch sets it while the host drains, and the cell moves the
-	// Machine by itself. On an assignment the cell controller manager sets it, with
-	// the reason NoPlaceInCell, and the broker reflects it: central is to find the
-	// Machine a place in another cell.
+	// ConditionMigrationRequested reports that the instance is to leave its host.
+	//
+	// On an execution: the host is drained, and the cell moves the Machine by itself.
+	//
+	// On an assignment, with the reason NoPlaceInCell: the cell has no other host for the
+	// Machine, and central is to find a place in another cell.
 	ConditionMigrationRequested = "MigrationRequested"
-	// ReasonDrain: the host the instance is bound to drains.
+	// ReasonDrain: the host that the instance is bound to is drained.
 	ReasonDrain = "Drain"
 
-	// ConditionPromoted reports, on a migration target that became the Execution, that its
-	// computelet promoted its machine and interfaces.
+	// ConditionPromoted reports, on an instance that received a live migration, that its
+	// host has taken over: the VM runs there, with its interfaces.
 	ConditionPromoted = "Promoted"
-	// ReasonPromoted: every promote succeeded.
+	// ReasonPromoted: the host has taken over completely.
 	ReasonPromoted = "Promoted"
 
-	// ConditionDrained reports, on a draining Host, whether an instance is
-	// still bound to it. The hostwatch sets it while spec.drain is set.
+	// ConditionDrained reports whether a Host with spec.drain is empty. It is there only
+	// while spec.drain is set.
 	ConditionDrained = "Drained"
-	// ReasonDrained: no instance is bound to the host.
+	// ReasonDrained (True): no instance is bound to the host.
 	ReasonDrained = "Drained"
-	// ReasonDraining: instances are still bound to the host.
+	// ReasonDraining (False): instances are still bound to the host.
 	ReasonDraining = "Draining"
 
-	// ConditionNetworkPluginsReady reports, on a Host, whether every
-	// configured network plugin socket passed its check. On an instance it
-	// is set, False, only while the host holds an interface through a
-	// network plugin it no longer serves: a running machine keeps such an
-	// interface and stays Ready, and an interface being released stays held
-	// until the plugin is back. It never flips the instance's Ready.
+	// ConditionNetworkPluginsReady reports, on a Host, whether every network plugin that
+	// the host is configured with passed its check.
+	//
+	// On an instance it is there only while it is False: the host has an interface through
+	// a plugin that it no longer serves. A running VM keeps the interface and stays Ready.
+	// An interface that is being released stays held until the plugin is back.
 	ConditionNetworkPluginsReady = "NetworkPluginsReady"
-	// ReasonNetworkPluginsReady: every socket passed.
+	// ReasonNetworkPluginsReady: every network plugin passed its check.
 	ReasonNetworkPluginsReady = "NetworkPluginsReady"
-	// ReasonPluginUnavailable: on a Host, a plugin failed its check: its
-	// entry stays, not ready; on an instance, a NIC's plugin is not on its host
-	// (or shares no device kind with it), and nothing falls back to another.
+	// ReasonPluginUnavailable: on a Host, a plugin failed its check. Its entry stays in
+	// the status, not ready.
+	//
+	// On an instance: its host does not have the network plugin of an interface, or the
+	// plugin and the VM have no kind of device in common. No other plugin is used instead.
 	ReasonPluginUnavailable = "PluginUnavailable"
-	// ReasonDuplicatePlugin: two sockets report one plugin name; both are
-	// left out.
+	// ReasonDuplicatePlugin: two plugins of the host report the same name. Neither is
+	// used.
 	ReasonDuplicatePlugin = "DuplicatePlugin"
-	// ReasonPluginStateLost: on a Host, a plugin says that it has no such
-	// attachment as one that it made since the host's last start. It stays held, as
-	// the host may still have the device, until an operator acts.
+	// ReasonPluginStateLost: a plugin no longer knows an attachment that it made since the
+	// host last booted. The attachment stays held until an operator acts, because the host
+	// may still have the device.
 	ReasonPluginStateLost = "PluginStateLost"
-	// ConditionProviderAvailable reports, on a Pending NetworkAttachment or
-	// VolumeAttachment while it is False, that no provider serves its plugin
-	// or pool.
+	// ConditionProviderAvailable is there only while it is False, on a grant that is still
+	// Pending: no provider serves its network plugin or its VolumePool.
 	ConditionProviderAvailable = "ProviderAvailable"
-	// ReasonNoProvider: no live provider Lease names the grant's plugin or
-	// pool (ProviderAvailable), or the plugin is not the registration a
-	// NetworkAttachment pins in spec.pluginRef.uid (Ready). On HostScheduled: an
-	// execution waits for such a grant in its cell (ProviderAvailable).
+	// ReasonNoProvider: no running provider serves the plugin or the VolumePool of the
+	// grant.
+	//
+	// On Ready of a NetworkAttachment: the plugin was registered anew, and the grant
+	// belongs to the earlier registration.
+	//
+	// On HostScheduled: the instance waits for such a grant.
 	ReasonNoProvider = "NoProvider"
 
-	// ConditionVolumePluginsReady reports, on a Host, whether every volume
-	// plugin socket passed its check and every volume driver is claimed by
-	// one plugin. It never flips the Host's Ready. False with
-	// PluginUnavailable, DuplicatePlugin, AmbiguousDriver or PluginStateLost.
+	// ConditionVolumePluginsReady reports, on a Host, whether every volume plugin passed
+	// its check, and every volume driver belongs to one plugin only. It does not affect
+	// the Host's Ready.
+	//
+	// The reasons for False are PluginUnavailable, DuplicatePlugin, AmbiguousDriver and
+	// PluginStateLost.
 	ConditionVolumePluginsReady = "VolumePluginsReady"
-	// ReasonVolumePluginsReady: every socket passed, and no driver is
-	// ambiguous.
+	// ReasonVolumePluginsReady: every volume plugin passed its check, and no driver is
+	// claimed twice.
 	ReasonVolumePluginsReady = "VolumePluginsReady"
-	// ReasonAmbiguousDriver: two plugins claim one volume driver, and no
-	// volume is dispatched by it.
+	// ReasonAmbiguousDriver: two volume plugins claim the same driver. No volume of that
+	// driver is attached.
 	ReasonAmbiguousDriver = "AmbiguousDriver"
 
-	// ReasonProviderIneligible (HostScheduled False): no host takes the
-	// instance, and a host that otherwise fits it is refused for a provider
-	// the instance needs, by the provider's readiness report. The message
-	// names the provider. ReasonRejected goes before it.
+	// ReasonProviderIneligible (HostScheduled False): a host would fit, but a provider
+	// that the instance needs reports that it cannot serve that host. The message names
+	// the provider. If hosts rejected the instance as well, the reason is Rejected.
 	ReasonProviderIneligible = "ProviderIneligible"
 
-	// ReasonWaitingForAuthorization (Ready False, on an instance): its
-	// machine is not started, because a volume grant copy carries no
-	// authorization for its host incarnation yet.
+	// ReasonWaitingForAuthorization (Ready False): the VM is not started yet, because the
+	// storage provider has not authorized this host for one of the volumes.
 	ReasonWaitingForAuthorization = "WaitingForAuthorization"
 )
 
-// ConditionAuthorized reports, on a VolumeAttachment with a
-// status.hostBinding, whether its provider permits that binding (the ERI
-// VolumeRuntime.AuthorizeHost); absent before the first answer. The
-// volumeprovider writes it. It says nothing of Ready, and Ready nothing of
-// it: a grant refused here stays published, and a live migration's handoff
-// reads Ready only, so none of the reasons below is ever one of Ready's True
-// reasons (Ready, MigrationTarget).
+// ConditionAuthorized reports, on a VolumeAttachment with a status.hostBinding, whether
+// the storage provider allows that host to use the volume. It is absent until the provider
+// has answered. The volume provider writes it.
 //
-// While it is False, status.authorization is absent. A call without a
-// definitive answer changes neither. Besides the reasons below, it is False
-// with Superseded (the volume epoch is stale or fenced), Conflict (the
-// provider holds the grant in another mode) and Invalid.
+// It is independent of Ready: a grant that is refused here stays published. While it is
+// False there is no status.authorization. A call without a clear answer changes neither.
+//
+// Besides the reasons below it is False with Superseded (the volume's epoch is stale or
+// fenced), Conflict (the provider has the grant on record in another mode) and Invalid.
 const (
 	ConditionAuthorized = "Authorized"
-	// ReasonAuthorized (True): status.authorization is the current
-	// binding's.
+	// ReasonAuthorized (True): status.authorization belongs to the current binding.
 	ReasonAuthorized = "Authorized"
-	// ReasonHostNotAuthorized: a host-wide fence excludes the host
-	// (HOST_NOT_AUTHORIZED).
+	// ReasonHostNotAuthorized: the host is cut off from the storage as a whole.
 	ReasonHostNotAuthorized = "HostNotAuthorized"
-	// ReasonStaleHostIncarnation: the provider knows a later incarnation of
-	// the host (STALE_HOST_INCARNATION).
+	// ReasonStaleHostIncarnation: the provider knows a later Host of the same name.
 	ReasonStaleHostIncarnation = "StaleHostIncarnation"
-	// ReasonProviderNotReady: the refusal's cause is the provider's
-	// readiness for the host (PROVIDER_NOT_READY).
+	// ReasonProviderNotReady: the provider is not ready to serve this host.
 	ReasonProviderNotReady = "ProviderNotReady"
-	// ReasonIntegrityIncident: an open integrity incident covers the volume,
-	// the host or the provider (INTEGRITY_INCIDENT). On Ready, of a
-	// VolumeAttachment that was not Ready before: its provider refuses to
-	// publish it for one. On HostScheduled: an execution waits for such a grant.
+	// ReasonIntegrityIncident: an open integrity incident covers the volume, the host or
+	// the provider: the provider is not sure that it can keep an old writer out.
+	//
+	// On Ready of a VolumeAttachment that was not Ready before: the provider refuses to
+	// publish it for that. On HostScheduled: the instance waits for such a grant.
 	ReasonIntegrityIncident = "IntegrityIncident"
-	// ReasonStaleBindingRevision: the provider has a newer binding of the
-	// grant on record (STALE_BINDING_REVISION).
+	// ReasonStaleBindingRevision: the provider has a newer binding of the grant on record.
 	ReasonStaleBindingRevision = "StaleBindingRevision"
-	// ReasonBindingRevisionConflict: the provider has the revision on record
-	// for another host or intent (BINDING_REVISION_CONFLICT).
+	// ReasonBindingRevisionConflict: the provider has the same revision on record with
+	// other contents.
 	ReasonBindingRevisionConflict = "BindingRevisionConflict"
-	// ReasonPreviousBindingNotRevoked: the previous binding's credential is
-	// not revoked, or its sessions are not excluded, yet
-	// (PREVIOUS_BINDING_NOT_REVOKED); it is tried again.
+	// ReasonPreviousBindingNotRevoked: the credential of the previous binding still works,
+	// or its sessions are not cut off yet. It is tried again.
 	ReasonPreviousBindingNotRevoked = "PreviousBindingNotRevoked"
-	// ReasonReleaseRequired: a host that had the volume before has not let go
-	// of it yet (RELEASE_REQUIRED); the message says which. It goes once that
-	// host's release statement came, or its holder is fenced. Also a reason of
-	// Ready=False, of a grant being deleted.
+	// ReasonReleaseRequired: a host that had the volume before has not let go of it yet.
+	// The message names it. This ends once that host lets go, or its epoch is fenced.
+	//
+	// It is also a reason of Ready=False, on a grant that is being deleted.
 	ReasonReleaseRequired = "ReleaseRequired"
-	// ReasonDelegationTakenOver: central takes back what it prepared for a live migration,
-	// and the backend refuses, as the other cell has the Machine by now
-	// (DELEGATION_TAKEN_OVER). Central then goes on with the Machine there.
+	// ReasonDelegationTakenOver: central wanted to take back what it had prepared for a
+	// live migration, and the backend refused, because the other cell has the Machine by
+	// now. Central then goes on with the Machine there.
 	ReasonDelegationTakenOver = "DelegationTakenOver"
-	// ReasonReleaseUnsure: that host let go, but writes its guest was told are
-	// done may be missing (RELEASE_UNSURE). Nothing lifts it but a Fence: whoever moves
-	// the Machine makes it (FenceReasonReleaseUnsure), else an operator decides. Also a
-	// reason of Ready=False, and of LocalRecovery=True: the cell cut such an epoch off.
+	// ReasonReleaseUnsure: the host let go of the volume, but does not know whether every
+	// write that the guest was told is done has arrived. Only a Fence of the epoch ends
+	// this. Whoever moves the Machine makes it.
+	//
+	// It is also a reason of Ready=False, and of LocalRecovery=True: there it says that
+	// the cell has fenced such an epoch.
 	ReasonReleaseUnsure = "ReleaseUnsure"
 )
 
-// ConditionDelegated reports, on every grant of an assignment, whether its
-// backend holds the delegation (the ERI Delegate). The provider library
-// writes it: True once Delegate was answered, before Ready. The assignment becomes Active only once every one of its
-// grants shows True. After that it is a report, and the assignment's phase is
-// what counts.
+// ConditionDelegated reports, on every grant of an assignment, whether the backend has the
+// delegation on record. The provider writes it, before Ready.
 //
-// False with one of the reasons below, with ProviderNotReady, or with
-// Superseded (an epoch at or below one the backend held or fenced), Conflict
-// or Invalid. On an execution's grant the reasons of the ERI's refusals are
-// Ready's.
+// The assignment becomes Active once all of its grants show True. From then on the phase
+// of the assignment counts, and this condition is only a report.
+//
+// Besides the reasons below it is False with ProviderNotReady, Superseded (the backend
+// already has this epoch or a later one on record), Conflict and Invalid.
+//
+// On the grant of an execution the same reasons appear on Ready.
 const (
 	ConditionDelegated = "Delegated"
-	// ReasonDelegated (True): the backend holds the delegation.
+	// ReasonDelegated (True): the backend has the delegation on record.
 	ReasonDelegated = "Delegated"
-	// ReasonDelegationEnded: the delegation was ended, for good
-	// (DELEGATION_ENDED); never retried.
+	// ReasonDelegationEnded: the delegation has ended for good. It is not tried again.
 	ReasonDelegationEnded = "DelegationEnded"
-	// ReasonNotDelegated: the backend has no record of a delegation
-	// (NOT_DELEGATED); retried.
+	// ReasonNotDelegated: the backend has no record of a delegation. It is tried again.
 	ReasonNotDelegated = "NotDelegated"
-	// ReasonDelegatedToAnother: another delegation is active at the backend
-	// (DELEGATED_TO_ANOTHER); retried, as it may be revoked yet.
+	// ReasonDelegatedToAnother: another delegation is in force at the backend. It is tried
+	// again, as that one may still end.
 	ReasonDelegatedToAnother = "DelegatedToAnother"
-	// ReasonInUse: an earlier holder of the subject is neither released nor
-	// fenced (IN_USE); retried, as it may let go yet. A cell stays at its epoch
-	// meanwhile, since the next one would meet the same holder. Also a reason of
-	// LocalRecovery.
+	// ReasonInUse: an earlier holder of the volume or interface is neither released nor
+	// fenced. It is tried again, as that one may still let go. The cell stays at its epoch
+	// meanwhile, since the next one would meet the same holder.
+	//
+	// It is also a reason of LocalRecovery.
 	ReasonInUse = "InUse"
-	// ReasonDelegatedRangeExceeded: the epoch is above the range
-	// (DELEGATED_RANGE_EXCEEDED); never retried.
+	// ReasonDelegatedRangeExceeded: the epoch is above the delegated range. It is not
+	// tried again.
 	ReasonDelegatedRangeExceeded = "DelegatedRangeExceeded"
-	// ReasonDelegatedRangeNotCovered: a Fence of central ends below the
-	// delegation the backend holds (DELEGATED_RANGE_NOT_COVERED). It is the
-	// start of the message of the Fence's Failed enforcer, which names the
-	// range's end.
+	// ReasonDelegatedRangeNotCovered: a Fence of central ends below the end of the range
+	// that the backend has on record. The message of the Fence's failed enforcer begins
+	// with this word, and names the end of the range.
 	ReasonDelegatedRangeNotCovered = "DelegatedRangeNotCovered"
 )
 
-// ConditionLocalEpochsAvailable reports, on an assignment, whether its cell
-// can still move the Machine: epochs of the range are left. The cell's
-// controller manager writes it with status.execution, the broker reflects it
-// to central, and the instance controller to the Machine.
+// ConditionLocalEpochsAvailable reports, on an assignment, whether the cell still has
+// epochs of its range left, and so can still move the Machine by itself. The cell writes
+// it. It is shown on the assignment in central and on the Machine too.
 const (
 	ConditionLocalEpochsAvailable = "LocalEpochsAvailable"
-	// ReasonLocalEpochsAvailable (True): fewer than DelegatedEpochsLow epochs
-	// of the range are used.
+	// ReasonLocalEpochsAvailable (True): fewer than 900 of the 1000 epochs are used.
 	ReasonLocalEpochsAvailable = "LocalEpochsAvailable"
-	// ReasonLocalEpochsLow (True): DelegatedEpochsLow epochs are used. A move
-	// central makes gives the Machine a new range.
+	// ReasonLocalEpochsLow (True): 900 epochs or more are used. The Machine gets a new
+	// range with its next assignment, for example when somebody reschedules it.
 	ReasonLocalEpochsLow = "LocalEpochsLow"
-	// ReasonLocalEpochsUsedUp (False): the last epoch runs. The cell neither
-	// recovers nor drains the Machine any more; central has to move it.
+	// ReasonLocalEpochsUsedUp (False): the last epoch runs. The cell can neither recover
+	// nor move the Machine any more, and central has to give it a new assignment.
 	ReasonLocalEpochsUsedUp = "LocalEpochsUsedUp"
 )
 
-// ConditionVolumesAuthorized reports, on an assignment and while it is False, that the
-// provider of a volume of the epoch that runs refuses its host; it is absent otherwise.
-// Reason and message are those of the Machine's condition of that name, which shows it:
-// the grants of that epoch are the cell's, and central has none of them. The cell's
-// controller manager writes it and the broker reflects it. Nothing is decided by it.
+// ConditionVolumesAuthorized is there, on an assignment, only while it is False: the
+// storage provider refuses the host that the VM is bound to, for one of its volumes. The
+// Machine shows the same condition with the same reason and message. Nothing is decided by
+// it.
 const ConditionVolumesAuthorized = "VolumesAuthorized"
 
-// ConditionEvictionRequested is True, on an assignment whose evictionStrategy is External,
-// while the host that runs the Machine is drained: the cell does not move it, and nothing
-// waits for a place. It is absent otherwise. The cell's controller manager writes it, the
-// broker reflects it, and the Machine shows it.
+// ConditionEvictionRequested is there, on an assignment whose evictionStrategy is
+// External, only while it is True: the host that runs the VM is drained. The cell does not
+// move the VM, and the drain waits for the Machine's own controller. The Machine shows the
+// condition too.
 const (
 	ConditionEvictionRequested = "EvictionRequested"
-	// ReasonHostDrain: the host that runs the Machine is drained.
+	// ReasonHostDrain: the host that runs the VM is drained.
 	ReasonHostDrain = "HostDrain"
 )
 
-// ConditionStopOverdue is True, on an assignment, while the host of the Machine was told to
-// stop its VM, had its time for that (--release-timeout), and the VM is still not off. It is
-// absent otherwise. The cell's controller manager writes it and the broker reflects it. If the
-// VM is to stop for an offline move to another cell, central ends the epoch on that word, and
-// the cell cuts it off. If its user powered it off, nothing follows.
+// ConditionStopOverdue is there, on an assignment, only while it is True: the host was
+// told to stop the VM, the time for that has passed (--release-timeout of the cell
+// controller manager), and the VM is still not off.
+//
+// If the VM is to stop for an offline move to another cell, central then ends the epoch,
+// and the cell fences it. If its user powered it off, nothing follows.
 const (
 	ConditionStopOverdue = "StopOverdue"
-	// ReasonStopOverdue is its only reason. The message names the host.
+	// ReasonStopOverdue: the only reason. The message names the host.
 	ReasonStopOverdue = "StopOverdue"
 )
 
-// ConditionLocalRecovery says, on an assignment, why its cell has not moved
-// the Machine yet although something asks for it. It is absent while there is
-// nothing to say, and goes once the next execution exists. While the assignment ends,
-// it is said only of a guest that is to stop first (ReasonStopping), and of a lost host
-// that nobody cuts off: the brake holds, or the Machine's network cannot do it. It is True once the cell started the Machine again from its
-// volumes although not every write may have arrived in them (ReasonReleaseUnsure,
-// ReasonMemoryDropped), and stays so until the next epoch. The cell's controller manager
-// writes it and the broker reflects it to central's assignment. Central tells by the reason what an operator's reschedule
-// means, and whether the cell moves the Machine itself.
+// ConditionLocalRecovery says, on an assignment, why the cell has not moved or restarted
+// the VM yet although it should. It is absent while there is nothing to say, and goes once
+// the next execution exists. The cell writes it. The Machine's condition Recovery shows
+// what matters of it to a user.
+//
+// True: the cell has started the VM again from its volumes, although some completed writes
+// may be missing in them. The reason is ReleaseUnsure or MemoryDropped, and it stays until
+// the next epoch.
+//
+// False: the VM still waits. Besides the reasons below there are three that other
+// conditions have too:
+//
+//   - WaitingForGrants: a volume or an interface that the Machine had has no Ready grant
+//     of the assignment. The message names it.
+//   - InUse: a backend has an earlier holder of a volume or an interface on record. The
+//     message names it, and what an operator can do.
+//   - DelegationEnded: a backend has ended the delegation, and central has not. An
+//     operator has to reschedule the Machine, which gives it a new range.
 const (
 	ConditionLocalRecovery = "LocalRecovery"
-	// ReasonHostsLost (False): the Machine's host is lost, and with it more than
-	// half of the cell's hosts, so the cell starts no new recovery: that looks more
-	// like a fault of the cell's network than like the loss of so many hosts. Also a
-	// reason of RecoveryRequested=False.
+	// ReasonHostsLost (False): the host is lost, and with it more than half of the cell's
+	// hosts. That looks more like a fault of the network than like the loss of so many
+	// hosts, so the cell starts no new recovery.
+	//
+	// It is also a reason of RecoveryRequested=False.
 	ReasonHostsLost = "HostsLost"
-	// ReasonAwaitingOperator (False): the Machine is to leave a host that is drained,
-	// and cannot go there by itself: it may only move live, which is refused, or its
-	// guest stands still. The message says which.
+	// ReasonAwaitingOperator (False): the VM is to leave a drained host and cannot do so
+	// by itself. Either it may only move live and that is refused, or its guest stands
+	// still. The message says which.
 	ReasonAwaitingOperator = "AwaitingOperator"
-	// ReasonWaitingForFence (False): enforcers of the epoch's Fence have not
-	// reported Enforced. The message names them.
+	// ReasonWaitingForFence (False): the epoch is being fenced, and not every enforcer has
+	// confirmed it. The message names them.
 	ReasonWaitingForFence = "WaitingForFence"
-	// ReasonStopping (False): the Machine is to leave a host that is drained, or its
-	// assignment ends, and its guest has not stopped yet. The message says when the cell
-	// stops waiting, and cuts the epoch off.
+	// ReasonStopping (False): the VM is to leave a drained host, or its assignment ends,
+	// and its guest has not stopped yet. The message says when the cell stops waiting and
+	// fences the epoch.
 	ReasonStopping = "Stopping"
-	// ReasonNoPlaceInCell (False): the Machine is to leave a host that is drained,
-	// and no other host of the cell takes it, for what the message says. Its guest
-	// was not touched and runs on, and the cell tries again.
+	// ReasonNoPlaceInCell (False): the VM is to leave a drained host, and no other host of
+	// the cell takes it. The message says why. The VM runs on, and the cell tries again.
 	ReasonNoPlaceInCell = "NoPlaceInCell"
-	// ReasonCentralUnavailable (False): the Machine does not run, no healthy host of the
-	// cell has room for it, and the cell cannot reach central, which would look for
-	// another cell. So the cell keeps it, and starts it once one of its hosts has room.
+	// ReasonCentralUnavailable (False): the VM does not run, no healthy host of the cell
+	// has room for it, and the cell cannot reach central, which would look for another
+	// cell. The cell keeps the Machine, and starts it once a host has room.
 	ReasonCentralUnavailable = "CentralUnavailable"
-	// ReasonReleasing (False): the epoch has ended for good, and its host has
-	// not let go of everything yet. The message names what is left, and the
-	// operator's way out. (Ready False on an instance: it is gone, or being
-	// deleted, and nothing is started for it any more.)
+	// ReasonReleasing (False): the epoch has ended, and its host has not let go of
+	// everything yet. The message says what is left, and what an operator can do.
+	//
+	// On Ready of an instance: the instance is being deleted or is already gone, and
+	// nothing is started for it any more.
 	ReasonReleasing = "Releasing"
 	// ReasonWaitingForGrants (above, False): a volume or an interface the
 	// Machine had has no Ready grant of the assignment. The message names it.
@@ -440,62 +445,63 @@ const (
 	// anew, with a new range.
 )
 
-// ConditionIdentityConflict reports, on a CellIdentity, that the broker
-// found central's record of the cell, or the central endpoint, disagreeing
-// with this identity and stopped synchronizing (cell-controllers spec §3.5).
+// ConditionIdentityConflict reports, on a CellIdentity, that central's record of the cell,
+// or central itself, is not the one that this cell joined. The broker has then stopped.
 const ConditionIdentityConflict = "IdentityConflict"
 
 const (
-	// ReasonIdentityConflict: IdentityConflict True; the message says what
-	// differs.
+	// ReasonIdentityConflict (True): the message says what differs.
 	ReasonIdentityConflict = "IdentityConflict"
-	// ReasonRegistered: IdentityConflict False; central records this cell.
+	// ReasonRegistered (False): central has this cell on record.
 	ReasonRegistered = "Registered"
 )
 
-// BrokerReflectedConditions are the conditions of the cell's copy of an instance that
-// holds a place (RoleReservation) which the broker reflects to central: whether its host
-// scheduler found one, and the hostwatch's word that its host is lost. A cell principal
-// writes these (and Delivered) of such an instance, no other (the
-// CellPrincipalWrites admission plugin). What it writes of an assignment is there.
+// BrokerReflectedConditions are the conditions that the broker reports to central for an
+// instance that holds a place (role Reservation), besides Delivered: whether it found a
+// host, and whether that host is lost since.
 var BrokerReflectedConditions = []string{
 	ConditionHostScheduled,
 	ConditionRecoveryRequested,
 }
 
-// The conditions of a Host's runtime inventory (cell allocation and fencing
-// design §4.19), written by its computelet.
+// The conditions of a Host's inventory: the list of the VMs that its machine runtime has.
+// The computelet writes them.
 const (
-	// ConditionInventoryComplete is True iff the session's inventory is
-	// current and complete; False with RuntimeUnavailable, ListFailed,
-	// JournalUnreadable, JournalMissing, JournalMismatch, JournalUnwritable,
-	// Quiescing or TooManyForeign.
+	// ConditionInventoryComplete reports whether the inventory is current and complete.
+	//
+	// The reasons for False are RuntimeUnavailable (the machine runtime does not answer),
+	// TooManyForeign (it has more foreign machines than the status can list), and the four
+	// about the operation journal below.
 	ConditionInventoryComplete = "InventoryComplete"
-	// ConditionForeignMachines is True iff the inventory lists a machine no
-	// entry of the incarnation explains.
+	// ConditionForeignMachines reports whether the machine runtime has a VM that ectobase
+	// cannot explain: no entry of the host's allocation record belongs to it.
 	ConditionForeignMachines = "ForeignMachines"
 )
 
-// The InventoryComplete reasons of a journal that is not verified and
-// usable (design §4.19): what it would hold uncertain is unknown, so the
-// host's record is quarantined JournalMissing while one is reported.
+// The reasons why the operation journal of a host cannot be used. The journal is a file in
+// which the host notes each call to its runtime before it makes it. Without it nobody
+// knows what the host was doing when it stopped. So the host's allocation record is
+// quarantined (JournalMissing) while one of these is reported.
 const (
+	// ReasonJournalUnreadable: the journal cannot be read, is damaged, or is an older
+	// copy.
 	ReasonJournalUnreadable = "JournalUnreadable"
-	ReasonJournalMissing    = "JournalMissing"
-	ReasonJournalMismatch   = "JournalMismatch"
+	// ReasonJournalMissing: there is no journal, although the host should have one.
+	ReasonJournalMissing = "JournalMissing"
+	// ReasonJournalMismatch: the journal is not the one that belongs to this host.
+	ReasonJournalMismatch = "JournalMismatch"
+	// ReasonJournalUnwritable: the journal cannot be written.
 	ReasonJournalUnwritable = "JournalUnwritable"
 )
 
 // JournalReasons are the InventoryComplete reasons a journal gives.
 var JournalReasons = []string{ReasonJournalUnreadable, ReasonJournalMissing, ReasonJournalMismatch, ReasonJournalUnwritable}
 
-// ConditionInterfacesReserved reports, on a bound instance copy, whether
-// every interface holds a NIC slot in its host's allocation record (cell
-// allocation and fencing design §4.16); the cell scheduler writes it.
-// False with NoFit while a slot is wanted and none is free.
+// ConditionInterfacesReserved reports, on an instance with a host, whether each of its
+// interfaces has a slot in the host's allocation record. It appears only once a slot was
+// missing, and is then False with NoFit until one is free.
 const ConditionInterfacesReserved = "InterfacesReserved"
 
-// ReasonReservationVoided (HostScheduled False): the instance's
-// reservation on a host was voided, because that host's incarnation is
-// gone (cell allocation and fencing design §4.14); it is placed again.
+// ReasonReservationVoided (HostScheduled False): the instance had a place on a Host that
+// is gone. It is placed again.
 const ReasonReservationVoided = "ReservationVoided"

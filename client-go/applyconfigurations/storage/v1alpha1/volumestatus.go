@@ -14,30 +14,29 @@ import (
 // VolumeStatusApplyConfiguration represents a declarative configuration of the VolumeStatus type for use
 // with apply.
 //
-// VolumeStatus has four writers, on disjoint fields: the volume scheduler
-// (volumePoolRef, Scheduled), the volumeprovider (phase, capacity, handle,
-// Ready), the instance controller (holder, attachmentEpoch) and the lifecycle
-// controller (LastWritesMissing).
+// VolumeStatus is how far the Volume is. The volume provider and central's controllers
+// write it, each their own fields.
 type VolumeStatusApplyConfiguration struct {
-	// VolumePoolRef is the pool the volume scheduler placed the Volume on. Sticky.
+	// VolumePoolRef is the VolumePool that the Volume was placed on. It never changes.
 	VolumePoolRef *LocalObjectReferenceApplyConfiguration `json:"volumePoolRef,omitempty"`
-	// Phase is the Volume's progress; empty means Pending.
+	// Phase is Pending, Provisioning, Available or Failed. Empty means Pending.
 	Phase *storagev1alpha1.VolumePhase `json:"phase,omitempty"`
-	// Capacity is the Volume's size. While the Volume is Provisioning, it is
-	// the size the volume is being created with (the volumeprovider's
-	// CreationSize); once it is Available, the size the backend reports.
+	// Capacity is the size that the backend reports. While the volume is being created, it
+	// is the size that was asked for.
 	Capacity *resource.Quantity `json:"capacity,omitempty"`
-	// Handle is the backend's id of the volume.
+	// Handle is what the backend calls the volume.
 	Handle *string `json:"handle,omitempty"`
-	// Holder is the Machine that has the Volume; empty while none does. No other
-	// Machine takes epochs of it, or has an attachment made. It is set together with
-	// new epochs, and never replaced: it is cleared once the Machine does not want the
-	// Volume any more and the Machine's attachments are gone.
+	// Holder is the Machine that has the Volume. No other Machine gets it meanwhile. It is
+	// empty once the Machine no longer names the Volume, or is deleted, and everything
+	// that it had of the Volume is released.
 	Holder *VolumeHolderApplyConfiguration `json:"holder,omitempty"`
-	// AttachmentEpoch is the epoch of the last VolumeAttachment allocated for
-	// the Volume: a monotonic counter (ERI spec §7.2).
-	AttachmentEpoch *int64                           `json:"attachmentEpoch,omitempty"`
-	Conditions      []v1.ConditionApplyConfiguration `json:"conditions,omitempty"`
+	// AttachmentEpoch is the last epoch of the Volume that was given out. It only rises.
+	// Each writer of the Volume has its own epoch, and the backend refuses every earlier
+	// one.
+	AttachmentEpoch *int64 `json:"attachmentEpoch,omitempty"`
+	// Conditions are Scheduled, Ready, FenceIntegrity while there is an integrity
+	// incident, and LastWritesMissing if writes may be missing.
+	Conditions []v1.ConditionApplyConfiguration `json:"conditions,omitempty"`
 }
 
 // VolumeStatusApplyConfiguration constructs a declarative configuration of the VolumeStatus type for use with

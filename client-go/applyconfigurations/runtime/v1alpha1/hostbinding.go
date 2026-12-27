@@ -12,26 +12,20 @@ import (
 // HostBindingApplyConfiguration represents a declarative configuration of the HostBinding type for use
 // with apply.
 //
-// HostBinding is the host its cell committed a grant to, as central records
-// it: the cell's broker reports it from the cell copy's committed binding,
-// and central admits it only from the assigned cell (spec.cellRef) and only
-// for a host incarnation that cell lists (ComputeCell status.hosts).
-// Central trusts the authenticated broker for the binding itself. A
-// provider learns the host from here, never from the host.
+// HostBinding says which host a grant of an execution is bound to. The cell controller
+// manager writes it in the cell, and the provider reads there which host it is to serve.
+// It is not in central.
 type HostBindingApplyConfiguration struct {
-	// Revision counts the grant's committed host bindings: 1 for the first,
-	// and higher with every other one. One revision is one binding: nothing
-	// else of it changes while the revision stands, and no revision is used
-	// again. It is ordered against no epoch.
+	// Revision counts the bindings of the grant, from 1. Whatever else changes in a
+	// binding gets a higher revision, and none is used twice. It has nothing to do with an
+	// epoch.
 	Revision *int64 `json:"revision,omitempty"`
-	// HostRef is the host incarnation: another UID is another host.
+	// HostRef is the host.
 	HostRef *HostReferenceApplyConfiguration `json:"hostRef,omitempty"`
-	// InstanceUID is the UID of the central instance that holds the grant:
-	// its spec.instanceUID.
+	// InstanceUID is the UID of the instance that holds the grant.
 	InstanceUID *types.UID `json:"instanceUID,omitempty"`
-	// MachineEpoch is that instance's spec.epoch, the Machine's. A volume
-	// grant's own spec.epoch is its Volume's counter: the two are never
-	// compared.
+	// MachineEpoch is the spec.epoch of that instance. The spec.epoch of a
+	// VolumeAttachment counts for its Volume, so the two are never compared.
 	MachineEpoch *int64 `json:"machineEpoch,omitempty"`
 }
 

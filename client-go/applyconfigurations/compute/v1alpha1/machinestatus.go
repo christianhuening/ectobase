@@ -12,38 +12,40 @@ import (
 
 // MachineStatusApplyConfiguration represents a declarative configuration of the MachineStatus type for use
 // with apply.
+//
+// MachineStatus is what became of the request.
 type MachineStatusApplyConfiguration struct {
+	// State is what the VM does, as its host reported it last.
 	State *computev1alpha1.MachineState `json:"state,omitempty"`
-	// Host is the host the current instance runs on.
+	// Host is the name of the host that the VM runs on, in the Machine's cell.
 	Host *string `json:"host,omitempty"`
-	// Epoch is the current realization epoch; 0 means not yet expanded.
+	// Epoch is the epoch of the Machine's current assignment. 0: there is none yet. The
+	// runs in the cell have the epochs above it, up to delegatedUpToEpoch.
 	Epoch *int64 `json:"epoch,omitempty"`
-	// DelegatedUpToEpoch is the end of the last range of epochs that was
-	// delegated to a cell: epoch+1000 while the current epoch is an
-	// assignment. It never goes down, and the next epoch is above it.
+	// DelegatedUpToEpoch is the last epoch of the range that the cell got with the
+	// assignment: epoch+1000. It never goes down, and the next assignment begins above it.
 	DelegatedUpToEpoch *int64 `json:"delegatedUpToEpoch,omitempty"`
-	// ExecutionEpoch is the epoch at which the cell of a delegated Machine
-	// last reported to run it. It is an observation.
+	// ExecutionEpoch is the epoch at which the VM runs, as its cell reported it last.
+	// Nothing is decided by it.
 	ExecutionEpoch *int64 `json:"executionEpoch,omitempty"`
-	// Responsible is who has the Machine: central, or the cell it is delegated to. It
-	// is an observation, and shows what the cells reported last.
+	// Responsible is who has the Machine: central, or its cell. It shows what the cells
+	// reported last, and nothing is decided by it.
 	Responsible *MachineResponsibilityApplyConfiguration `json:"responsible,omitempty"`
-	// Migration is the lifecycle controller's account of the Machine's
-	// migration; nil until the Machine was first asked to migrate.
+	// Migration is the state of the Machine's migration, as far as central leads it. It is
+	// absent until the Machine is first asked to migrate.
 	Migration *MachineMigrationStatusApplyConfiguration `json:"migration,omitempty"`
-	// LastRecovery is the Machine's last recovery, by which the next one backs
-	// off. A migration is none. That every cell gave a delegated Machine back, as no host
-	// takes it, counts as one.
+	// LastRecovery is when central last recovered the Machine. The next recovery waits
+	// longer if it follows soon. It also counts if the cell gave the Machine back because
+	// it had no host for it. A migration does not count.
 	LastRecovery *MachineRecoveryRecordApplyConfiguration `json:"lastRecovery,omitempty"`
-	// Reschedule is what the lifecycle controller recorded of the reschedule
-	// annotation; nil until the Machine first had one.
+	// Reschedule is the last value of the annotation compute.ectobase.dev/reschedule that
+	// central took note of.
 	Reschedule *MachineRescheduleApplyConfiguration `json:"reschedule,omitempty"`
-	// Conditions holds VolumesReady, written by the instance controller,
-	// Recovery, written by the lifecycle controller while it recovers the
-	// Machine from a lost host or cell or on the recover annotation, and
-	// Migration, written by the lifecycle controller while it migrates it.
-	// DelegationReady and LocalEpochsAvailable are written by the instance
-	// controller for a Machine whose class asks for local recovery.
+	// Conditions say what the Machine waits for, and what central does with it.
+	// VolumesReady, DelegationReady and LocalEpochsAvailable are there as a rule.
+	// NetworkReady, HostScheduled, InstanceReady, VolumesAuthorized and EvictionRequested
+	// are there only while something needs attention, and Migration and Recovery once
+	// there was one.
 	Conditions []v1.ConditionApplyConfiguration `json:"conditions,omitempty"`
 }
 

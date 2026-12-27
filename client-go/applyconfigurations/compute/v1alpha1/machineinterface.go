@@ -10,7 +10,10 @@ package v1alpha1
 //
 // MachineInterface is one network interface of a Machine.
 type MachineInterfaceApplyConfiguration struct {
-	Name       *string                                    `json:"name,omitempty"`
+	// Name of the interface, unique in the Machine. The provider knows the interface by
+	// it, so it keeps its address through every move.
+	Name *string `json:"name,omitempty"`
+	// Attachment says which network it joins, and through which provider.
 	Attachment *NetworkAttachmentSourceApplyConfiguration `json:"attachment,omitempty"`
 }
 

@@ -12,17 +12,23 @@ import (
 // InventoryResolutionApplyConfiguration represents a declarative configuration of the InventoryResolution type for use
 // with apply.
 //
-// InventoryResolution is an operator's audited resolution of an uncertain
-// journal entry (`ectobase-computelet journal resolve`).
+// InventoryResolution is an operator's word on what became of such a call, given with
+// "ectobase-computelet journal resolve".
 type InventoryResolutionApplyConfiguration struct {
-	Entry *int64  `json:"entry,omitempty"`
-	Op    *string `json:"op,omitempty"`
-	// Outcome is absent or present.
-	Outcome  *string  `json:"outcome,omitempty"`
-	Operator *string  `json:"operator,omitempty"`
-	Reason   *string  `json:"reason,omitempty"`
-	At       *v1.Time `json:"at,omitempty"`
-	BootID   *string  `json:"bootID,omitempty"`
+	// Entry is the number of the call in the journal.
+	Entry *int64 `json:"entry,omitempty"`
+	// Op is the name of the call.
+	Op *string `json:"op,omitempty"`
+	// Outcome is present if the call took effect, or absent if it did not.
+	Outcome *string `json:"outcome,omitempty"`
+	// Operator is who said so.
+	Operator *string `json:"operator,omitempty"`
+	// Reason that they gave.
+	Reason *string `json:"reason,omitempty"`
+	// At is when.
+	At *v1.Time `json:"at,omitempty"`
+	// BootID is the kernel's ID of the boot in which they said so.
+	BootID *string `json:"bootID,omitempty"`
 }
 
 // InventoryResolutionApplyConfiguration constructs a declarative configuration of the InventoryResolution type for use with

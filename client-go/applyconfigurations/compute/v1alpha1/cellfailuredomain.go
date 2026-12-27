@@ -10,6 +10,7 @@ package v1alpha1
 //
 // CellFailureDomain is where a cell runs.
 type CellFailureDomainApplyConfiguration struct {
+	// Zone is the name of a zone or site.
 	Zone *string `json:"zone,omitempty"`
 }
 

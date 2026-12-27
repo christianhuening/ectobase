@@ -9,316 +9,315 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 )
 
-// Role is the role a MachineInstance plays for its Machine.
+// Role is what a MachineInstance is for.
 type Role string
 
 const (
-	// RoleMigrationTarget is the instance a cell created for a live migration
-	// between two of its hosts, or into it. It becomes the Execution of its epoch.
+	// RoleMigrationTarget: an instance in a cell that is to receive a live migration. It
+	// becomes the execution of its epoch once it has.
 	RoleMigrationTarget Role = "MigrationTarget"
-	// RoleAssignment is central's instance of a Machine it handed to a cell:
-	// it runs on no host. Its cell runs the Machine as executions, in the
-	// epochs spec.delegation gives it.
+	// RoleAssignment: the instance by which central gives a Machine to a cell. It runs on
+	// no host. The cell runs the Machine as executions, at the epochs that spec.delegation
+	// gives it.
 	RoleAssignment Role = "Assignment"
-	// RoleExecution is an instance a cell created of an assignment it holds,
-	// at one epoch of its range: it runs the Machine on a host of the cell.
+	// RoleExecution: one run of the VM on a host, at one epoch. The cell creates it, and
+	// central does not have it.
 	RoleExecution Role = "Execution"
-	// RoleReservation is central's instance that holds a place in another cell for a
-	// delegated Machine that is to move there (spec.reservation). It never runs, gets no
-	// grants, and keeps its role: the first run of the next assignment takes its place.
-	// With a migrationGroup only a host that can receive a guest from that group takes it.
+	// RoleReservation: an instance that holds a place in another cell for a Machine that
+	// is to move there. It never runs and gets no grants. The first execution of the next
+	// assignment takes its place.
 	RoleReservation Role = "Reservation"
 )
 
-// GrantMode is the mode in which a grant is held.
+// GrantMode is what the holder of a grant may do with the volume or interface.
 type GrantMode string
 
 const (
-	GrantModeActive          GrantMode = "Active"
+	// GrantModeActive: the holder uses the volume or interface.
+	GrantModeActive GrantMode = "Active"
+	// GrantModeMigrationTarget: the holder waits for a live migration. It may prepare the
+	// volume or interface, and use it only once it has taken over.
 	GrantModeMigrationTarget GrantMode = "MigrationTarget"
 )
 
-// MachineReference identifies the Machine an instance realizes.
+// MachineReference names a Machine in the same namespace.
 type MachineReference struct {
-	Name string    `json:"name"`
-	UID  types.UID `json:"uid"`
+	// Name of the Machine.
+	Name string `json:"name"`
+	// UID of the Machine. A Machine that is created again under the same name is another
+	// one.
+	UID types.UID `json:"uid"`
 }
 
-// HostReference names a Host incarnation: its name and the UID it had when
-// the cell scheduler bound to it. A Host recreated under the same name is
-// another incarnation (cell allocation and fencing design §4.14).
-//
-// Generation is the host's generation (Host status.hostGeneration.name) that the
-// binding is of: what was given for the binding is over with it, also while the
-// Host lives on under another one. It never changes in a binding.
+// HostReference names a Host by name and UID, and its generation. A Host that is created
+// again under the same name is another Host.
 type HostReference struct {
-	Name       string    `json:"name"`
-	UID        types.UID `json:"uid"`
-	Generation string    `json:"generation"`
+	// Name of the Host.
+	Name string `json:"name"`
+	// UID of the Host.
+	UID types.UID `json:"uid"`
+	// Generation is the host's generation (status.hostGeneration.name of the Host) at the
+	// time of the binding. What was bound under a generation ends with it, even if the
+	// host goes on under another one.
+	Generation string `json:"generation"`
 }
 
 // SameHost reports whether both name one Host incarnation, of whatever
 // generations.
 func (r HostReference) SameHost(o HostReference) bool { return r.Name == o.Name && r.UID == o.UID }
 
-// StorageProviderReference names the VolumePool serving a volume grant, by
-// name and UID: a pool recreated under the name is another provider.
+// StorageProviderReference names the VolumePool that serves a volume. A pool that is
+// created again under the same name is another one.
 type StorageProviderReference struct {
-	Name string    `json:"name"`
-	UID  types.UID `json:"uid"`
+	// Name of the VolumePool.
+	Name string `json:"name"`
+	// UID of the VolumePool.
+	UID types.UID `json:"uid"`
 }
 
-// NetworkPluginReference names the NetworkPlugin serving a network grant, by
-// name and UID: the UID is one installation of the provider, so a plugin
-// registered again under the name is another provider. A restart of the
-// provider's process changes neither.
+// NetworkPluginReference names the NetworkPlugin that serves an interface. A plugin that
+// is registered again under the same name is another one. A restart of the provider
+// changes neither name nor UID.
 type NetworkPluginReference struct {
-	Name string    `json:"name"`
-	UID  types.UID `json:"uid"`
+	// Name of the NetworkPlugin.
+	Name string `json:"name"`
+	// UID of the NetworkPlugin.
+	UID types.UID `json:"uid"`
 }
 
-// HostBinding is the host its cell committed a grant to, as central records
-// it: the cell's broker reports it from the cell copy's committed binding,
-// and central admits it only from the assigned cell (spec.cellRef) and only
-// for a host incarnation that cell lists (ComputeCell status.hosts).
-// Central trusts the authenticated broker for the binding itself. A
-// provider learns the host from here, never from the host.
+// HostBinding says which host a grant of an execution is bound to. The cell controller
+// manager writes it in the cell, and the provider reads there which host it is to serve.
+// It is not in central.
 type HostBinding struct {
-	// Revision counts the grant's committed host bindings: 1 for the first,
-	// and higher with every other one. One revision is one binding: nothing
-	// else of it changes while the revision stands, and no revision is used
-	// again. It is ordered against no epoch.
+	// Revision counts the bindings of the grant, from 1. Whatever else changes in a
+	// binding gets a higher revision, and none is used twice. It has nothing to do with an
+	// epoch.
 	Revision int64 `json:"revision"`
-	// HostRef is the host incarnation: another UID is another host.
+	// HostRef is the host.
 	HostRef HostReference `json:"hostRef"`
-	// InstanceUID is the UID of the central instance that holds the grant:
-	// its spec.instanceUID.
+	// InstanceUID is the UID of the instance that holds the grant.
 	InstanceUID types.UID `json:"instanceUID"`
-	// MachineEpoch is that instance's spec.epoch, the Machine's. A volume
-	// grant's own spec.epoch is its Volume's counter: the two are never
-	// compared.
+	// MachineEpoch is the spec.epoch of that instance. The spec.epoch of a
+	// VolumeAttachment counts for its Volume, so the two are never compared.
 	MachineEpoch int64 `json:"machineEpoch"`
 }
 
-// VolumeAuthorization is a provider's permission for one committed host
-// binding of a volume grant to use the volume, with the credential that
-// binding uses.
+// VolumeAuthorization is a storage provider's permission for one host binding of a grant
+// to use the volume.
 type VolumeAuthorization struct {
-	// BindingRevision is the status.hostBinding revision it was given for.
+	// BindingRevision is the revision of the status.hostBinding that it was given for.
 	BindingRevision int64 `json:"bindingRevision"`
-	// HostRef is that binding's host incarnation. Its computelet stages the
-	// volume only when both are its Host's.
+	// HostRef is the host of that binding. The host uses the volume only if the revision
+	// and the host are its own.
 	HostRef HostReference `json:"hostRef"`
-	// Credential is the backend's credential of this grant and binding;
-	// empty when the backend uses none. It is secret: never logged, and
-	// delivered only to the cell, and there to the host, it was given for.
+	// Credential is what the host logs in to the storage backend with. It is empty if the
+	// backend needs none. It is secret, and only for this host.
 	// +optional
 	Credential []byte `json:"credential,omitempty"`
 }
 
-// EpochDelegation is the range of epochs a cell may use after the epoch of
-// the object that carries it: spec.epoch+1 to UpToEpoch. The epoch itself is
-// never used by anyone.
+// EpochDelegation is the range of epochs that a cell may use: from spec.epoch+1 of the
+// object that has it, to upToEpoch. Nobody ever uses spec.epoch itself.
 type EpochDelegation struct {
-	// UpToEpoch is the last epoch of the range: spec.epoch+DelegatedEpochs.
+	// UpToEpoch is the last epoch of the range: spec.epoch+1000.
 	UpToEpoch int64 `json:"upToEpoch"`
-	// From names the assignment in another cell that has the Machine, and that a live
-	// migration to this one comes from. The range is only prepared then: it gives no
-	// right to write until this cell promotes the guest that arrived, which ends the
-	// other one at the backend.
+	// From names the assignment in another cell from which a live migration to this one
+	// comes. The range is then only prepared: it gives no right to write until this cell
+	// runs the guest that arrived. That ends the other cell's range at the backend.
 	// +optional
 	From *DelegationSource `json:"from,omitempty"`
-	// Withdrawn is set by central on a grant that it takes back before anybody was to
-	// take over under it (From). Its release then ends the range only if it never became
-	// the valid one: the backend refuses it otherwise, as this cell has the Machine then.
-	// It is the one field of a delegation that changes, and only grants have it.
+	// Withdrawn: central takes the prepared range back, before anybody took over with it.
+	// The backend refuses that if this cell has the Machine by then. Only grants have it,
+	// and it is the only field here that changes.
 	// +optional
 	Withdrawn bool `json:"withdrawn,omitempty"`
 }
 
 // DelegationSource is what a prepared range takes over from.
 type DelegationSource struct {
-	// AssignmentUID is the UID of the other assignment.
+	// AssignmentUID is the UID of the assignment in the other cell.
 	AssignmentUID types.UID `json:"assignmentUID"`
-	// GrantUID is, on a grant, the UID of the other assignment's grant of the same
-	// volume or interface.
+	// GrantUID is, on a grant, the UID of that assignment's grant for the same volume or
+	// interface.
 	// +optional
 	GrantUID types.UID `json:"grantUID,omitempty"`
 }
 
-// AssignmentReference names the assignment a cell's own object belongs to:
-// the instance of role Assignment in the same namespace.
+// AssignmentReference names the assignment that an object of a cell belongs to, in the
+// same namespace.
 type AssignmentReference struct {
+	// Name of the assignment.
 	Name string `json:"name"`
-	// UID is the central instance's UID, which is the identity of the
-	// delegation at every backend: not that of the cell's copy.
+	// UID of the assignment in central, not of its copy in the cell. The backends know the
+	// delegation by it.
 	UID types.UID `json:"uid"`
 }
 
-// GrantAssignmentReference is an AssignmentReference of an execution's
-// grant, with the assignment's grant it derives from.
+// GrantAssignmentReference names the assignment that a grant of an execution belongs to,
+// and the assignment's grant that it comes from.
 type GrantAssignmentReference struct {
+	// Name of the assignment.
 	Name string `json:"name"`
-	// UID is the central instance's UID (AssignmentReference).
+	// UID of the assignment in central, not of its copy in the cell.
 	UID types.UID `json:"uid"`
-	// GrantUID is the UID of the assignment's central grant of the same
-	// volume or interface.
+	// GrantUID is the UID of the assignment's grant for the same volume or interface in
+	// central.
 	GrantUID types.UID `json:"grantUID"`
-	// FromGrantUID is, on a grant that receives a live migration from another cell,
-	// the grant there that it takes over from (DelegationSource).
+	// FromGrantUID is, on a grant that receives a live migration from another cell, the
+	// UID of the grant there that it takes over from.
 	// +optional
 	FromGrantUID types.UID `json:"fromGrantUID,omitempty"`
 }
 
-// DelegationPhase is how far a delegation got. It only moves forward.
+// DelegationPhase is how far a delegation is. It only moves forward.
 type DelegationPhase string
 
 const (
-	// DelegationPhasePreparing: not every backend holds the delegation yet;
+	// DelegationPhasePreparing: not every backend has the delegation on record yet, and
 	// nothing may run. An assignment without a phase is Preparing.
 	DelegationPhasePreparing DelegationPhase = "Preparing"
-	// DelegationPhaseActive: every backend holds it; the cell decides.
+	// DelegationPhaseActive: every backend has it on record. The cell runs the Machine and
+	// decides about it.
 	DelegationPhaseActive DelegationPhase = "Active"
-	// DelegationPhaseRevoking: central decided to end it. The cell starts
-	// nothing more, but a backend may still hold it.
+	// DelegationPhaseRevoking: central ends it. The cell starts nothing more, but a
+	// backend may still accept its epochs.
 	DelegationPhaseRevoking DelegationPhase = "Revoking"
-	// DelegationPhaseRevoked: every backend ended it for good.
+	// DelegationPhaseRevoked: every backend has ended it for good.
 	DelegationPhaseRevoked DelegationPhase = "Revoked"
 )
 
-// DelegatedSubjects is the record of what an assignment's delegation
-// (status.delegation), or its execution (status.execution), has grants for,
-// in the form its Fence takes them: spec.volumes and spec.network.plugins. A
-// subject is recorded before its grant is created, and goes only once that
-// grant is released at its backend, or a Complete Fence of its epoch names
-// it. A grant that is not of an entry here (by epoch and base grant, never by
-// name) is deleted. From the write that begins the fencing on, none is added. The
-// Fence, Revoked and the next epoch go by this record, never by the grants
-// that happen to exist.
+// DelegatedSubjects is the record of the volumes and interfaces that an assignment
+// (status.delegation) or an execution (status.execution) has grants for. A Fence is made
+// from it.
+//
+// A volume or interface is recorded before its grant is created, and taken off only once
+// the backend has released that grant or its epoch is fenced. So everything that a backend
+// may still accept is on record, whichever grants exist. A grant that is not on record is
+// deleted. Nothing is added any more once a Fence is to be made.
 type DelegatedSubjects struct {
-	// Volumes are the volumes, each once. UpToEpoch is, of a delegation, the
-	// end of the volume's range, its grant's epoch plus DelegatedEpochs; of an
-	// execution, the epoch of its grant.
+	// Volumes, each once. upToEpoch is the end of the volume's range for a delegation, and
+	// the epoch of its grant for an execution.
 	// +optional
 	// +listType=atomic
 	Volumes []FenceVolume `json:"volumes,omitempty"`
-	// Plugins are the interfaces, each once, by their network plugin.
+	// Plugins are the interfaces, each once, sorted by their network plugin.
 	// +optional
 	// +listType=atomic
 	Plugins []FenceNetworkPlugin `json:"plugins,omitempty"`
 }
 
-// InstanceDelegationStatus is the state of an assignment's delegation over
-// all its backends.
+// InstanceDelegationStatus is the state of an assignment's delegation at all of its
+// backends.
 type InstanceDelegationStatus struct {
-	// Phase is written by central. The broker delivers it to the cell's copy,
-	// and nothing else of this status.
+	// Phase is how far the delegation is. Central writes it, and the broker copies it to
+	// the cell. The other fields are in central only.
 	Phase DelegationPhase `json:"phase"`
-	// RevokeReason is the reason of the Fence that ends the delegation:
-	// CellLost, Manual or Migration. It is set with Revoking, and never
-	// changes. Empty with Revoking: the assignment is deleted, and the
-	// release of its grants ends it; a Fence may still be needed, which then
-	// sets it. On central's assignment only.
+	// RevokeReason is the reason of the Fence that ends the delegation: CellLost or
+	// Manual. It is set in the phase Revoking and never changes.
+	//
+	// If it is empty in that phase, no Fence is needed so far: the delegation ends with
+	// the release of its grants. If that is not enough, central makes a Fence and sets the
+	// reason then.
 	// +optional
 	RevokeReason FenceReason `json:"revokeReason,omitempty"`
-	// Subjects is the record of the delegated subjects. Revoking freezes it.
-	// Revoked without a RevokeReason needs it empty: all of it was released.
-	// On central's assignment only.
+	// Subjects are the volumes and interfaces of the delegation. From Revoking on nothing
+	// is added. If the delegation ended without a Fence, all of them were released and the
+	// record is empty.
 	// +optional
 	Subjects *DelegatedSubjects `json:"subjects,omitempty"`
 }
 
-// InstanceExecution is the cell's record of the execution that runs an
-// assignment's Machine.
+// InstanceExecution is a cell's record of the current run of a Machine. The cell
+// controller manager writes it on the cell's copy of the assignment and decides by it.
+//
+// Central only gets a report of some of it, to show: epoch, hostRef, handover,
+// missingWrites, and release if the cell gives the Machine back.
 type InstanceExecution struct {
-	// Epoch is the epoch of the current execution, in the assignment's
-	// range. It only rises, and never goes: the cell moves the Machine by
-	// raising it to the next unused one, once the epoch before is over: released,
-	// with nothing left of it, or frozen (FenceReason) and its Fence Complete. At
-	// the switchover of a live migration it becomes LastEpoch.
+	// Epoch is the epoch of the current execution. It only rises. The cell raises it once
+	// the epoch before is over: either its host has let go of everything, or a Fence has
+	// cut it off. At the end of a live migration it becomes lastEpoch.
 	Epoch int64 `json:"epoch"`
-	// HostRef is the host the execution was last seen bound to: a report, as
-	// decisions read the execution's own spec.hostRef. The write that sets
-	// Release or FenceReason takes it from there a last time, and freezes it. If
-	// Release found none, FenceReason may still name one: the execution was bound
-	// while the release was written. A Release for NoRoom keeps the last one, which
-	// refused the execution: its word on a grant may still be missing.
+	// HostRef is the host that the execution was last seen on. Once release or fenceReason
+	// is set it no longer changes, but for this: if no host was known at the release, one
+	// that turns up afterwards is still recorded.
 	// +optional
 	HostRef *HostReference `json:"hostRef,omitempty"`
-	// Release, once set, ends the epoch for good: its execution and grants are
-	// deleted, its host lets go of them, and the next epoch begins once nothing
-	// is left. Nothing is made or bound for the epoch any more. After NoRoom no
-	// epoch begins: the broker reports that release to central, which ends the
-	// range. Any other one, and Previous, FenceReason, Subjects, LastEpoch and
-	// Migration, are on the cell's copy only.
+	// Release, once set, ends the epoch for good. Its execution and grants are deleted,
+	// its host lets go of them, and the next epoch begins once nothing is left.
+	//
+	// After the reason NoRoom no further epoch begins. The broker reports it to central,
+	// which ends the range and places the Machine anew.
 	// +optional
 	Release *ExecutionRelease `json:"release,omitempty"`
-	// Previous is how the epoch before this one ended, unset for the first.
+	// Previous is how the epoch before this one ended. It is not set for the first one.
 	// +optional
 	Previous *ExecutionEnd `json:"previous,omitempty"`
-	// FenceReason, once set, freezes the epoch, and is the reason of the Fence
-	// that is then made of this record. HostLost (of HostRef) cuts off a host that
-	// will not let go, also after a Release. ReleaseUnsure cuts off an epoch that
-	// was given up, whose host let go without knowing whether every write arrived.
-	// No subject is added any more and nothing is bound. It goes only with the
-	// next Epoch.
+	// FenceReason, once set, says that the epoch is cut off by a Fence, and why. It goes
+	// only with the next epoch.
+	//
+	//   - HostLost: the host is lost and will not let go.
+	//   - ReleaseUnsure: the host is alive. It let go without knowing whether every write
+	//     arrived, or did not let go in time.
 	// +optional
 	FenceReason FenceReason `json:"fenceReason,omitempty"`
-	// Subjects is the record of the execution's subjects, at Epoch.
+	// Subjects are the volumes and interfaces that the execution has grants for.
 	// +optional
 	Subjects *DelegatedSubjects `json:"subjects,omitempty"`
-	// LastEpoch is the last epoch that the cell used, while that is above Epoch: a
-	// live migration goes there, or did not get there. Backends may have heard of
-	// it, and refuse an epoch that was released once, so the next one is above it.
+	// LastEpoch is the last epoch that the cell used, if that is above epoch: a live
+	// migration goes there, or did not get there. The next epoch is above it, since a
+	// backend may already know it.
 	// +optional
 	LastEpoch int64 `json:"lastEpoch,omitempty"`
-	// Migration is the live migration that is under way, to LastEpoch. Until it ends
-	// nothing changes in Subjects, and it ends with the epoch.
+	// Migration is the live migration within the cell that is under way, to lastEpoch.
 	// +optional
 	Migration *ExecutionMigrationStatus `json:"migration,omitempty"`
-	// Handover is the cell's part in a live migration from or to another cell. The
-	// broker reports it to central.
+	// Handover is this cell's part in a live migration from or to another cell.
 	// +optional
 	Handover *ExecutionHandover `json:"handover,omitempty"`
-	// MissingWrites names the volumes whose last writes may be missing, each with the
-	// latest epoch of the range that ended so. An entry stays as long as the range,
-	// whatever epoch follows, so that central still reads it after it was away. The
-	// broker reports it.
+	// MissingWrites names the volumes that may lack their last writes, each with the
+	// latest epoch that ended so. An entry stays as long as the assignment, so that
+	// central still learns of it after it was away.
 	// +optional
 	// +listType=map
 	// +listMapKey=volumeUID
 	MissingWrites []MissingWrites `json:"missingWrites,omitempty"`
 }
 
-// MissingWrites is a volume whose guest was told of writes that may not be in it: the host
-// did not confirm that every one arrived, and was cut off.
+// MissingWrites is a volume that may lack writes that its guest was told are done: the
+// host did not confirm that all of them arrived, and was cut off.
 type MissingWrites struct {
+	// VolumeUID is the UID of the Volume.
 	VolumeUID types.UID `json:"volumeUID"`
-	// Epoch is the volume's own epoch that ended so.
+	// Epoch is the epoch of the Volume that ended so.
 	Epoch int64 `json:"epoch"`
-	// Host is that host, empty if the cell does not know it: the guest came from
-	// another cell.
+	// Host is that host. It is empty if the guest came from another cell, so that this one
+	// does not know it.
 	// +optional
 	Host string `json:"host,omitempty"`
 }
 
-// Responsibility says who has a Machine: who may start it, and recovers it.
+// Responsibility says who has a Machine: who may start it, and who recovers it.
 type Responsibility struct {
-	// Name is the cell, or "central"; empty while the Machine changes hands.
+	// Name of the cell, or "central". It is empty while the Machine changes hands.
 	// +optional
 	Name string `json:"name,omitempty"`
-	// MovingTo is the cell the Machine goes to, until that has it or it stays.
+	// MovingTo is the cell that the Machine is moving to. It goes once that cell has the
+	// Machine, or the Machine stays.
 	// +optional
 	MovingTo string `json:"movingTo,omitempty"`
-	// SinceEpoch is the first epoch that the one responsible may run, and Since when
-	// that began.
+	// SinceEpoch is the first epoch that the one responsible may run.
 	// +optional
 	SinceEpoch int64 `json:"sinceEpoch,omitempty"`
+	// Since is when that began.
 	// +optional
 	Since *metav1.Time `json:"since,omitempty"`
 }
 
-// HandoverState is how far a cell is with its part of a live migration between cells.
+// HandoverState is how far a cell is with its part of a live migration between two cells.
+//
+// The cell that the guest comes from gives the Machine up before it sends the guest. From
+// Sending on it starts the Machine nowhere else, until its host says for good that the
+// guest stayed.
 type HandoverState string
 
 // The source's cell gives the Machine up before it sends the guest: from Sending on it
@@ -326,31 +325,34 @@ type HandoverState string
 // stayed. The target's cell has the Machine once the backend of its first disk promoted
 // it there.
 const (
-	// HandoverSending: the source's host may have been told to send the guest.
+	// HandoverSending: the host may have been told to send the guest.
 	HandoverSending HandoverState = "Sending"
-	// HandoverStayed: the guest was not sent, and never will be. The cell goes on.
+	// HandoverStayed: the guest was not sent and never will be. The Machine stays in this
+	// cell.
 	HandoverStayed HandoverState = "Stayed"
-	// HandoverLeft: the guest left, as the source's host says. The cell never runs the
+	// HandoverLeft: the host says that the guest has left. This cell never runs the
 	// Machine again.
 	HandoverLeft HandoverState = "Left"
-	// HandoverLost: the epoch ended without that word, say as the source's host was
-	// lost. Nobody in the cell knows where the guest is, and the cell never runs the
+	// HandoverLost: the epoch ended without a word on the guest, for example because the
+	// host was lost. This cell does not know where the guest is, and never runs the
 	// Machine again.
 	HandoverLost HandoverState = "Lost"
-	// HandoverReceiving: the target is there for the guest, or will be.
+	// HandoverReceiving: this cell is ready to receive the guest, or is getting ready.
 	HandoverReceiving HandoverState = "Receiving"
-	// HandoverNoGuest: the cell has no guest to go on with. It still takes over if a
-	// promotion that was sent before arrives.
+	// HandoverNoGuest: no guest arrived that this cell could go on with. It still takes
+	// over if an order for that was already on its way.
 	HandoverNoGuest HandoverState = "NoGuest"
-	// HandoverTookOver: the Machine is this cell's.
+	// HandoverTookOver: this cell has the Machine.
 	HandoverTookOver HandoverState = "TookOver"
 )
 
-// ExecutionHandover is a cell's part in a live migration between cells.
+// ExecutionHandover is a cell's part in a live migration between two cells.
 type ExecutionHandover struct {
-	AttemptID string        `json:"attemptID"`
-	State     HandoverState `json:"state"`
-	// Endpoint is where the target waits for the guest.
+	// AttemptID is the attempt (status.migration.attemptID of the Machine).
+	AttemptID string `json:"attemptID"`
+	// State is how far this cell is.
+	State HandoverState `json:"state"`
+	// Endpoint is where the receiving host waits for the guest.
 	// +optional
 	Endpoint string `json:"endpoint,omitempty"`
 	// Message says why the state is Stayed, Lost or NoGuest.
@@ -366,245 +368,272 @@ func (e *InstanceExecution) GivenBack() bool {
 	return e.Release != nil && e.Release.Reason == ExecutionNoRoom
 }
 
-// ExecutionMigrationStatus is a live migration of a delegated Machine inside its
-// cell. The source, the execution of Epoch, runs the Machine until its host says for
-// good that the guest left it (spec and status of its migration, as in central's);
-// the target is the execution of LastEpoch.
+// ExecutionMigrationStatus is a live migration inside a cell. The source is the execution
+// at status.execution.epoch. It runs the VM until its host says for good that the guest
+// has left. The target is the instance at lastEpoch.
 type ExecutionMigrationStatus struct {
-	// AttemptID is the attempt that the target receives, and the source's host is
-	// asked about.
-	AttemptID string      `json:"attemptID"`
+	// AttemptID names the attempt.
+	AttemptID string `json:"attemptID"`
+	// StartedAt is when the attempt began.
 	StartedAt metav1.Time `json:"startedAt"`
-	// HandedOff is the endpoint of the target, once the source may have been told to
-	// go there. From then on only the source's word ends the migration.
+	// HandedOff is the endpoint of the target. It is set before the source is told to go
+	// there. From then on only the word of the source's host ends the attempt.
 	// +optional
 	HandedOff string `json:"handedOff,omitempty"`
-	// RollingBack is why the migration is given up. If the guest left all the same,
-	// the Machine goes on at LastEpoch.
+	// RollingBack is why the attempt is given up. If the guest has left all the same, the
+	// Machine goes on at the target.
 	// +optional
 	RollingBack string `json:"rollingBack,omitempty"`
 }
 
-// ExecutionEndReason is why the epoch of an execution ended.
+// ExecutionEndReason is why an epoch ended.
 type ExecutionEndReason string
 
 const (
-	// ExecutionHostLost: its host was lost, and a Fence cut it off.
+	// ExecutionHostLost: the host was lost, and a Fence cut it off.
 	ExecutionHostLost ExecutionEndReason = "HostLost"
-	// ExecutionMigration: the Machine left a host that is drained.
+	// ExecutionMigration: the VM left its host, which is drained.
 	ExecutionMigration ExecutionEndReason = "Migration"
-	// ExecutionTerminated: its machine ended on a host that is alive.
+	// ExecutionTerminated: the VM ended, on a host that is alive.
 	ExecutionTerminated ExecutionEndReason = "Terminated"
-	// ExecutionMemoryDropped: it was a live migration's target, and lacks some of its
-	// guest's memory or writes. The Machine starts anew from its volumes.
+	// ExecutionMemoryDropped: a live migration arrived without all of the guest's memory
+	// or writes. The Machine starts anew from its volumes.
 	ExecutionMemoryDropped ExecutionEndReason = "MemoryDropped"
-	// ExecutionBindingChanged: one of its grants never becomes usable for it:
-	// its backend has another binding or a later epoch on record.
+	// ExecutionBindingChanged: a grant can never be used at this epoch, because the
+	// backend has another binding or a later epoch on record.
 	ExecutionBindingChanged ExecutionEndReason = "BindingChanged"
-	// ExecutionNoRoom: no host has it, and no healthy one has room. The cell
-	// gives the Machine back: no epoch of its range comes after this one, and central
-	// places the Machine as a new one.
+	// ExecutionNoRoom: no healthy host of the cell has room for the Machine. The cell
+	// gives it back to central, which places it anew.
 	ExecutionNoRoom ExecutionEndReason = "NoRoom"
 )
 
-// ExecutionRelease is the end of an epoch by its own host, without a Fence.
+// ExecutionRelease is the end of an epoch whose host lets go by itself, without a Fence.
 type ExecutionRelease struct {
 	// Reason is Migration, Terminated, MemoryDropped, BindingChanged or NoRoom.
 	Reason ExecutionEndReason `json:"reason"`
-	Since  metav1.Time        `json:"since"`
+	// Since is when the epoch ended.
+	Since metav1.Time `json:"since"`
 }
 
-// ExecutionEnd is an epoch that is over.
+// ExecutionEnd is how an epoch ended.
 type ExecutionEnd struct {
+	// Reason why it ended.
 	Reason ExecutionEndReason `json:"reason"`
-	// EndedAt is when it was released, or its Fence was made.
+	// EndedAt is when its host was told to let go, or its Fence was made.
 	EndedAt metav1.Time `json:"endedAt"`
-	// AdvancedAt is when the epoch after it began.
+	// AdvancedAt is when the next epoch began.
 	AdvancedAt metav1.Time `json:"advancedAt"`
-	// DurableWrites is, after a live migration, what the source's host said of the
-	// guest's writes: every one that the guest was told is done is at the storage.
+	// DurableWrites is, after a live migration, the word of the host that the guest left:
+	// every write that the guest was told is done is in the volumes.
 	// +optional
 	DurableWrites bool `json:"durableWrites,omitempty"`
-	// HostRef is the host it had, if any. After a live migration that did not bring the
-	// guest's memory along (MemoryDropped) that is the target's, where the next execution
-	// asks to go on.
+	// HostRef is the host it had, if any. After MemoryDropped it is the host that the
+	// guest arrived at, and the next execution prefers that one.
 	// +optional
 	HostRef *HostReference `json:"hostRef,omitempty"`
 }
 
-// LocalObjectReference references an object by name in the same namespace.
+// LocalObjectReference names an object in the same namespace.
 type LocalObjectReference struct {
+	// Name of the object.
 	Name string `json:"name"`
 }
 
-// TypedObjectReference references an object of any group in the same namespace.
+// TypedObjectReference names an object of any kind in the same namespace.
 type TypedObjectReference struct {
+	// APIGroup of the object. Empty is the core group.
 	// +optional
 	APIGroup string `json:"apiGroup,omitempty"`
-	Kind     string `json:"kind"`
-	Name     string `json:"name"`
+	// Kind of the object.
+	Kind string `json:"kind"`
+	// Name of the object.
+	Name string `json:"name"`
 }
 
-// MigrationMode is a mode an instance's class allows it to migrate in. It
-// mirrors the compute group's Live and Offline.
+// MigrationMode is a way in which a Machine may move to another host.
 type MigrationMode string
 
 const (
-	MigrationModeLive    MigrationMode = "Live"
+	// MigrationModeLive: the VM keeps running while it moves.
+	MigrationModeLive MigrationMode = "Live"
+	// MigrationModeOffline: the VM is stopped, and started on the other host.
 	MigrationModeOffline MigrationMode = "Offline"
 )
 
-// InstanceClassMigration is how the class of an instance lets it migrate.
+// InstanceClassMigration is how the MachineClass allows its Machines to move.
 type InstanceClassMigration struct {
-	// Modes are the modes allowed; none means never.
+	// Modes that are allowed. An empty list means none.
 	// +optional
 	// +listType=set
 	Modes []MigrationMode `json:"modes,omitempty"`
 }
 
-// InstanceMigrationPhase is the phase of a migration a source host reports,
-// mirroring the ERI MigrationPhase.
+// InstanceMigrationPhase is how far a live migration is, as the host that the guest leaves
+// reports it.
 type InstanceMigrationPhase string
 
 const (
-	InstanceMigrationRunning   InstanceMigrationPhase = "Running"
+	// InstanceMigrationRunning: the transfer is under way.
+	InstanceMigrationRunning InstanceMigrationPhase = "Running"
+	// InstanceMigrationSucceeded: the guest has left.
 	InstanceMigrationSucceeded InstanceMigrationPhase = "Succeeded"
-	InstanceMigrationFailed    InstanceMigrationPhase = "Failed"
+	// InstanceMigrationFailed: the attempt is over. Unless transferStarted is set, the
+	// guest is still on this host.
+	InstanceMigrationFailed InstanceMigrationPhase = "Failed"
+	// InstanceMigrationCancelled: the attempt was called off, and the guest is still on
+	// this host.
 	InstanceMigrationCancelled InstanceMigrationPhase = "Cancelled"
-	// InstanceMigrationCancelRequested: CancelMigration asked the transfer
-	// to stop, and it has not stopped yet. It is not an outcome.
+	// InstanceMigrationCancelRequested: the transfer was told to stop and has not stopped
+	// yet. It can still end in any other phase.
 	InstanceMigrationCancelRequested InstanceMigrationPhase = "CancelRequested"
 )
 
-// InstanceClass is the machine class an instance was resolved with.
+// InstanceClass is what the MachineClass said when the instance was created.
 type InstanceClass struct {
-	Name      string              `json:"name"`
+	// Name of the MachineClass.
+	Name string `json:"name"`
+	// Resources are the cpu and memory of the VM.
 	Resources corev1.ResourceList `json:"resources"`
-	// Migration is the class's migration, copied with its resources; nil
-	// allows Live and Offline.
+	// Migration is how the VM may move. If it is not set, both Live and Offline are
+	// allowed.
 	// +optional
 	Migration *InstanceClassMigration `json:"migration,omitempty"`
 }
 
-// GrantPhase is a grant's progress through the provider pipeline.
+// GrantPhase is how far a provider is with a grant.
 type GrantPhase string
 
 const (
-	// GrantPhasePending: the provider has not constrained the grant yet.
+	// GrantPhasePending: the provider has not yet said where it can serve the grant.
 	GrantPhasePending GrantPhase = "Pending"
-	// GrantPhaseConstrained: the provider declared where it can realize the grant.
+	// GrantPhaseConstrained: the provider has said in which cells it can serve the grant
+	// (allowedTopology), and waits for the placement.
 	GrantPhaseConstrained GrantPhase = "Constrained"
-	// GrantPhaseReady: the provider committed the grant on its pool and wrote its context.
+	// GrantPhaseReady: the backend has the grant, and the host has what it needs to use it
+	// (context).
 	GrantPhaseReady GrantPhase = "Ready"
 )
 
-// HandoverEnd is how a live migration's source ended as a volume's holder.
+// HandoverEnd is how the host that a guest left ended as the writer of a volume.
 type HandoverEnd string
 
 const (
-	// HandoverReleased: its host let go of the volume, or the end of that host's
-	// generation cut it off, which says nothing of what it wrote (Complete).
+	// HandoverReleased: it let go of the volume, or was cut off with the end of its
+	// generation.
 	HandoverReleased HandoverEnd = "Released"
 	// HandoverFenced: the storage backend cut it off.
 	HandoverFenced HandoverEnd = "Fenced"
-	// HandoverUnknown: it was not the volume's last writer before the target, or
-	// the backend names none. The volume may hold what the guest's memory does
-	// not know of, whatever is said of the source's own writes.
+	// HandoverUnknown: it was not the last writer of the volume before the guest arrived,
+	// or the backend does not know. The volume may then have contents that the guest's
+	// memory does not know of.
 	HandoverUnknown HandoverEnd = "Unknown"
 )
 
-// VolumeHandover is how a live migration's source gave a volume up.
+// VolumeHandover is how a volume changed hands in a live migration.
 type VolumeHandover struct {
+	// Source is how the host that the guest left ended as the volume's writer.
 	Source HandoverEnd `json:"source"`
-	// Complete: the source's host said that every write its guest was told is
-	// done is in the volume, so that the guest's memory matches it. Never with
-	// Unknown.
+	// Complete: that host said that every write the guest was told is done is in the
+	// volume, so the volume matches the guest's memory. It is never set with Unknown.
 	Complete bool `json:"complete"`
 }
 
-// LiveMigrationRefusal is why a volume grant cannot be held from two hosts
-// by a live migration (VolumeAttachmentStatus.LiveMigrationRefusal).
+// LiveMigrationRefusal is why a volume does not allow a live migration.
 type LiveMigrationRefusal string
 
 const (
-	// LiveMigrationRefusalClassDisallows: the Volume's VolumeClass does not
-	// allow live migration (policy), whatever its provider supports.
+	// LiveMigrationRefusalClassDisallows: the VolumeClass forbids it.
 	LiveMigrationRefusalClassDisallows LiveMigrationRefusal = "ClassDisallows"
-	// LiveMigrationRefusalProviderLacksWriterHandoff: the class allows it,
-	// but the Volume's pool does not report the writer-handoff capability:
-	// its VolumeRuntime does not advertise
-	// eri.ectobase.dev/volume-writer-handoff.
+	// LiveMigrationRefusalProviderLacksWriterHandoff: the VolumeClass allows it, but the
+	// provider of the VolumePool cannot pass a volume from one host to another while the
+	// VM runs. It does not report the capability eri.ectobase.dev/volume-writer-handoff.
 	LiveMigrationRefusalProviderLacksWriterHandoff LiveMigrationRefusal = "ProviderLacksWriterHandoff"
-	// LiveMigrationRefusalPoolUnknown: the Volume's pool is not known or
-	// cannot be read, so no capability of it is.
+	// LiveMigrationRefusalPoolUnknown: the VolumePool does not exist or could not be read.
 	LiveMigrationRefusalPoolUnknown LiveMigrationRefusal = "PoolUnknown"
 )
 
-// Power is the desired power state of an instance.
+// Power is whether the VM should run.
 type Power string
 
 const (
-	// PowerOn: the machine runs.
+	// PowerOn: the VM should run.
 	PowerOn Power = "On"
-	// PowerOff: the machine exists but is stopped.
+	// PowerOff: the VM should be off. It keeps its host, its volumes and its interfaces.
 	PowerOff Power = "Off"
 )
 
-// EvictionStrategy says who moves a Machine off a drained host, copied from the Machine.
+// EvictionStrategy says who moves a Machine away from a host or cell that is drained. It
+// is copied from the Machine.
 type EvictionStrategy string
 
-// EvictionStrategyExternal: a controller outside of ectobase does.
+// EvictionStrategyExternal: a controller outside of ectobase does. Empty: ectobase does.
 const EvictionStrategyExternal EvictionStrategy = "External"
 
-// InstanceState is an instance's observed lifecycle state, mirroring the ERI MachineState.
+// InstanceState is what the VM does, as its host reports it.
 type InstanceState string
 
 const (
-	InstanceStatePending    InstanceState = "Pending"
-	InstanceStateRunning    InstanceState = "Running"
-	InstanceStateStopped    InstanceState = "Stopped"
+	// InstanceStatePending: the VM is not there yet, or waits for a live migration.
+	InstanceStatePending InstanceState = "Pending"
+	// InstanceStateRunning: the VM runs.
+	InstanceStateRunning InstanceState = "Running"
+	// InstanceStateStopped: the VM is powered off.
+	InstanceStateStopped InstanceState = "Stopped"
+	// InstanceStateTerminated: the VM ended without being powered off.
 	InstanceStateTerminated InstanceState = "Terminated"
-	// InstanceStatePaused: its guest exists and stands still since a live
-	// migration from its host failed. The host gets it to run again.
+	// InstanceStatePaused: the guest exists but stands still, since a live migration away
+	// from its host failed. The host keeps trying to resume it.
 	InstanceStatePaused InstanceState = "Paused"
 )
 
-// DeviceKind is a kind of network device: the ERI DeviceKind's name
-// without its DEVICE_KIND_ prefix.
+// DeviceKind is a kind of network device that a network plugin can make for a VM.
 type DeviceKind string
 
 const (
-	DeviceKindTAP       DeviceKind = "TAP"
+	// DeviceKindTAP: a TAP device of the host's kernel.
+	DeviceKindTAP DeviceKind = "TAP"
+	// DeviceKindVhostUser: a vhost-user socket, behind which a process on the host moves
+	// the packets.
 	DeviceKindVhostUser DeviceKind = "VHOST_USER"
-	DeviceKindVF        DeviceKind = "VF"
-	DeviceKindVDPA      DeviceKind = "VDPA"
-	DeviceKindMACVTAP   DeviceKind = "MACVTAP"
+	// DeviceKindVF: a virtual function of an SR-IOV network card, passed through to the
+	// VM.
+	DeviceKindVF DeviceKind = "VF"
+	// DeviceKindVDPA: a VDPA device: the card moves the packets, and the guest sees an
+	// ordinary virtio device.
+	DeviceKindVDPA DeviceKind = "VDPA"
+	// DeviceKindMACVTAP: a macvtap device on top of a network device of the host.
+	DeviceKindMACVTAP DeviceKind = "MACVTAP"
 )
 
-// NetworkPluginAttribute is one typed attribute of a network plugin:
-// exactly one field is set (as DRA's DeviceAttribute).
+// NetworkPluginAttribute is one typed attribute of a network plugin. Exactly one field is
+// set.
 // +structType=atomic
 type NetworkPluginAttribute struct {
+	// String is a text.
 	// +optional
 	String *string `json:"string,omitempty"`
+	// Int is a whole number.
 	// +optional
 	Int *int64 `json:"int,omitempty"`
+	// Bool is true or false.
 	// +optional
 	Bool *bool `json:"bool,omitempty"`
-	// Version is a semantic version (semver 2.0.0).
+	// Version is a semantic version, such as 1.4.0.
 	// +optional
 	Version *string `json:"version,omitempty"`
 }
 
-// NetworkPluginSelector selects a host's network plugin.
+// NetworkPluginSelector is a condition that the network plugin of a host has to meet.
 type NetworkPluginSelector struct {
-	// CEL is an expression over the variable plugin (plugin.name,
-	// plugin.attributes); it must be true for the plugin.
+	// CEL is an expression over the variable plugin, with plugin.name and
+	// plugin.attributes.
 	// +optional
 	CEL *CELSelector `json:"cel,omitempty"`
 }
 
-// CELSelector is a CEL expression that evaluates to bool.
+// CELSelector is an expression in the Common Expression Language (CEL) that is true or
+// false.
 type CELSelector struct {
+	// Expression is the text of it.
 	Expression string `json:"expression"`
 }

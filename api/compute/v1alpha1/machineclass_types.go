@@ -8,21 +8,20 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
-// MachineClassMigration is how Machines of the class may migrate.
+// MachineClassMigration says how Machines of a class may migrate.
 type MachineClassMigration struct {
-	// Modes are the modes allowed, Live and Offline; none means the class
-	// never migrates.
+	// Modes are the modes that are allowed, Live and Offline. An empty list means that the
+	// Machines never migrate.
 	// +optional
 	// +listType=set
 	Modes []MigrationMode `json:"modes,omitempty"`
 }
 
-// MachineClassSpec describes the resources a Machine of this class gets.
+// MachineClassSpec is what every Machine of the class gets.
 type MachineClassSpec struct {
-	// Resources are the resources (cpu, memory) a Machine of this class gets.
+	// Resources are the cpu and memory of the VM.
 	Resources corev1.ResourceList `json:"resources"`
-	// Migration is copied into each instance with the resources. Nil allows
-	// Live and Offline.
+	// Migration says how the Machines may migrate. Unset allows Live and Offline.
 	// +optional
 	Migration *MachineClassMigration `json:"migration,omitempty"`
 }
@@ -31,7 +30,7 @@ type MachineClassSpec struct {
 // +genclient:nonNamespaced
 // +k8s:deepcopy-gen:interfaces=k8s.io/apimachinery/pkg/runtime.Object
 
-// MachineClass is an operator-defined size of Machine.
+// MachineClass is a size of Machine, which an operator defines.
 type MachineClass struct {
 	metav1.TypeMeta   `json:",inline"`
 	metav1.ObjectMeta `json:"metadata,omitempty"`

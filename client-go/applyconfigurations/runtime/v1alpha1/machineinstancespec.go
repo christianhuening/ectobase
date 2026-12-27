@@ -13,62 +13,64 @@ import (
 // MachineInstanceSpecApplyConfiguration represents a declarative configuration of the MachineInstanceSpec type for use
 // with apply.
 //
-// MachineInstanceSpec is the realization of one Machine at one epoch.
+// MachineInstanceSpec says what is to run, and where it was placed.
 type MachineInstanceSpecApplyConfiguration struct {
+	// MachineRef is the Machine.
 	MachineRef *MachineReferenceApplyConfiguration `json:"machineRef,omitempty"`
-	Epoch      *int64                              `json:"epoch,omitempty"`
-	Role       *runtimev1alpha1.Role               `json:"role,omitempty"`
-	// Power is the desired power state, copied from the Machine.
+	// Epoch is the Machine's epoch that the instance is for. Of two instances of a Machine
+	// the one with the higher epoch is the later one.
+	Epoch *int64 `json:"epoch,omitempty"`
+	// Role is Assignment, Execution, MigrationTarget or Reservation.
+	Role *runtimev1alpha1.Role `json:"role,omitempty"`
+	// Power is On or Off, copied from the Machine.
 	Power *runtimev1alpha1.Power `json:"power,omitempty"`
-	// EvictionStrategy, on an assignment, is the Machine's: with External its cell does not
-	// move it off a drained host, and asks for its eviction (EvictionRequested). It may change
-	// at any time.
+	// EvictionStrategy is, on an assignment, copied from the Machine. With External the
+	// cell does not move the VM off a drained host, and shows EvictionRequested instead.
+	// It can change at any time.
 	EvictionStrategy *runtimev1alpha1.EvictionStrategy `json:"evictionStrategy,omitempty"`
-	// Class is the machine class resolved when the instance was expanded.
+	// Class is what the MachineClass said when the instance was created.
 	Class *InstanceClassApplyConfiguration `json:"class,omitempty"`
-	// CellSelector restricts the cells the instance may be placed on: it
-	// selects over ComputeCell labels.
+	// CellSelector restricts the cells that the instance may be placed on, by the labels
+	// of the ComputeCells.
 	CellSelector *v1.LabelSelectorApplyConfiguration `json:"cellSelector,omitempty"`
-	// CellRef is the ComputeCell the scheduler placed the instance on, by
-	// name and UID: set once (the commit), never changed. A cell recreated
-	// under the name is another cell, and inherits nothing.
+	// CellRef is the ComputeCell that central's scheduler placed the instance on. It is
+	// set once and never changes. A cell that is created again under the same name is
+	// another cell.
 	CellRef *CellObjectReferenceApplyConfiguration `json:"cellRef,omitempty"`
-	// PreviousCellRef is the cell the previous epoch's instance was placed
-	// on, set by the instance controller when it expands the next epoch. The
-	// scheduler prefers it among the cells that fit.
+	// PreviousCellRef is the cell that the Machine was in before. The scheduler prefers it
+	// among the cells that fit.
 	PreviousCellRef *CellObjectReferenceApplyConfiguration `json:"previousCellRef,omitempty"`
-	// AvoidCells are cells that had no host for the Machine in an earlier attempt
-	// to move it, or gave it back for want of room, by name: the scheduler takes one
-	// of them only if no other cell fits, and the first named first. It goes before
-	// previousCellRef.
+	// AvoidCells are the names of cells that had no room for the Machine when it was last
+	// tried there. The scheduler takes one of them only if no other cell fits, and then
+	// the one named first. This comes before previousCellRef.
 	AvoidCells []string `json:"avoidCells,omitempty"`
-	// HostRef is the host incarnation the host scheduler bound the instance
-	// to: the Host's name and UID. It is set only on a cell copy.
+	// HostRef is the host that the cell's host scheduler bound the instance to. It is set
+	// only in the cell.
 	HostRef *HostReferenceApplyConfiguration `json:"hostRef,omitempty"`
-	// Migration, on a live migration's source, carries the target's endpoint.
+	// Migration is what the instance has to do in a live migration.
 	Migration *InstanceMigrationApplyConfiguration `json:"migration,omitempty"`
-	// MigrationGroup, on a live migration's target, is the source host's
-	// migration group: the host scheduler binds the target only to a host of
-	// the same group.
+	// MigrationGroup is, on an instance that is to receive a live migration, the group of
+	// the host that the guest leaves (label runtime.ectobase.dev/migration-group). Only a
+	// host of the same group takes the instance.
 	MigrationGroup *string `json:"migrationGroup,omitempty"`
-	// TargetHostRef is the host that an execution prefers: it goes to another
-	// one if that has no room for it. No other instance has it.
+	// TargetHostRef is a host that an execution prefers. If that has no room, it goes to
+	// another one.
 	TargetHostRef *LocalObjectReferenceApplyConfiguration `json:"targetHostRef,omitempty"`
-	// Reservation is set on an instance that only holds a place yet: the next run
-	// of a Machine that moves. It has no grants, and nobody acts on it: no
-	// provider, and no computelet. It says what its grants will ask of a cell and
-	// a host, so that it is placed by that. It is set when the instance is made,
-	// and removed once: the instance then gets its grants, on the host it has.
+	// Reservation is set while the instance only holds a place for a Machine that is to
+	// move. It has no grants then, and no provider and no host does anything for it. The
+	// field says what its grants will need, so that a cell and a host can be found for it.
+	// It is removed once, and the instance then gets its grants.
 	Reservation *InstanceReservationApplyConfiguration `json:"reservation,omitempty"`
-	Interfaces  []InstanceInterfaceApplyConfiguration  `json:"interfaces,omitempty"`
-	// Volumes are the machine's disks, in the Machine's order. The first entry
-	// is the boot volume.
+	// Interfaces of the VM, each with its NetworkAttachment.
+	Interfaces []InstanceInterfaceApplyConfiguration `json:"interfaces,omitempty"`
+	// Volumes are the disks of the VM in the Machine's order, each with its
+	// VolumeAttachment. The first one is the boot disk.
 	Volumes []InstanceVolumeApplyConfiguration `json:"volumes,omitempty"`
-	// Delegation is the range of Machine epochs an assignment's cell may use:
-	// required on role Assignment, forbidden on any other. Immutable.
+	// Delegation is, on an assignment, the range of epochs that the cell may use. It never
+	// changes.
 	Delegation *EpochDelegationApplyConfiguration `json:"delegation,omitempty"`
-	// AssignmentRef is the assignment an execution belongs to: required on
-	// role Execution, forbidden on any other. Immutable.
+	// AssignmentRef is, on an execution, the assignment that it belongs to. It never
+	// changes.
 	AssignmentRef *AssignmentReferenceApplyConfiguration `json:"assignmentRef,omitempty"`
 }
 

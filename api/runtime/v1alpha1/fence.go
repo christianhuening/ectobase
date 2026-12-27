@@ -16,49 +16,50 @@ import (
 )
 
 const (
-	// ConditionComplete reports, on a Fence, that every enforcer it names
-	// reported Enforced. Nothing advances past a fenced epoch without it.
+	// ConditionComplete reports whether every enforcer of a Fence has cut the epoch off.
+	// No later epoch starts before that.
 	ConditionComplete = "Complete"
-	// ReasonEnforced: every enforcer enforced the Fence.
+	// ReasonEnforced (True): every enforcer has cut the epoch off.
 	ReasonEnforced = "Enforced"
 
-	// ConditionHostHealthy reports, on a Fence, whether the host that the fenced epoch
-	// ran on is there and has nothing left of that epoch. The providers' own readiness for
-	// that host has no part in it: they may be waiting for this. It counts for the Fence's
-	// present generation only (HostLetGo), as the host may be lost later. A Host object
-	// that was deleted is not healthy.
+	// ConditionHostHealthy reports whether the host that ran the fenced epoch is there,
+	// and has nothing left of that epoch. Only then is it safe to lift what blocks the
+	// host. A host whose Host object was deleted is not healthy.
 	ConditionHostHealthy = "HostHealthy"
-	// ReasonHostLetGo (True, and its only reason): the host has ended the VM and let go of
-	// its volumes and interfaces. Of central's Fence this holds for every host that the
-	// assignment ran on.
+	// ReasonHostLetGo (True): the host has ended the VM and let go of its volumes and
+	// interfaces. For a Fence of central this holds for every host that the assignment ran
+	// on.
 	ReasonHostLetGo = "HostLetGo"
 	// ReasonHostStillLost (False): the host is lost.
 	ReasonHostStillLost = "HostStillLost"
-	// ReasonHostHolds (False): the host is there, back or never lost, and has not let go
-	// of everything yet.
+	// ReasonHostHolds (False): the host is there, and has not let go of everything yet.
 	ReasonHostHolds = "HostHolds"
-	// ReasonHostDeleted (False): the Host object is gone. Nobody will ever say that the
-	// host let go.
+	// ReasonHostDeleted (False): the Host was deleted, so it will never say that it let
+	// go.
+	//
+	// It is also the reason of Lost on a Host that is being deleted by force. The message
+	// then says what the deletion waits for.
 	ReasonHostDeleted = "HostDeleted"
-	// ReasonCellSilent (Unknown): the cell has not said that nothing is left there.
+	// ReasonCellSilent (Unknown): the cell has not said that nothing is left there,
+	// because it is not connected or was deleted.
 	ReasonCellSilent = "CellSilent"
 
-	// ConditionLifted reports, on a Fence, whether nothing of it stands at any backend but the
-	// highest fenced epoch. While it is False, its message says what the Fence waits for, and
-	// what an operator can do.
+	// ConditionLifted reports whether the Fence still blocks anything. The backends keep
+	// the highest fenced epoch for good, and that does not count here. While it is False,
+	// the message says what the Fence waits for, and what an operator can do.
 	ConditionLifted = "Lifted"
-	// ReasonLifted (True): every enforcer reported Lifted.
+	// ReasonLifted (True): no enforcer blocks anything any more.
 	ReasonLifted = "Lifted"
-	// ReasonNotEnforced (False): the Fence is not Complete, and is completed first.
+	// ReasonNotEnforced (False): the Fence is not Complete yet, and that comes first.
 	ReasonNotEnforced = "NotEnforced"
-	// ReasonStands (False): an enforcer has to be told when to lift its block, or did not say
-	// yet what stands.
+	// ReasonStands (False): an enforcer still blocks the host, and has to be told when to
+	// stop.
 	ReasonStands = "Stands"
-	// ReasonEndsByItself (False): what stands is on the backend's own record, and ends without
-	// anybody.
+	// ReasonEndsByItself (False): a backend still blocks something, and stops by itself.
 	ReasonEndsByItself = "EndsByItself"
 
-	// VolumePoolEnforcerPrefix starts the enforcer name of a volumeprovider.
+	// VolumePoolEnforcerPrefix begins the name that the volume provider of a VolumePool
+	// has as an enforcer: volumepool/<pool>.
 	VolumePoolEnforcerPrefix = "volumepool/"
 )
 
@@ -144,19 +145,16 @@ func EnforcerStatus(f *Fence, name string) *FenceEnforcerStatus {
 	return nil
 }
 
-// FenceCellLabelPrefix starts the label a Fence carries for each
-// ComputeCell its grants were assigned to, by name, with the cell's UID as the value: the
-// cells whose instances the Fence fenced find it by it and say on it when they have nothing
-// left (FenceStatus.Cells), and its enforcers stay among their providers
-// until the Fence is gone (design §4.26).
+// FenceCellLabelPrefix begins a label on a Fence of central. For each cell that the fenced
+// assignment was in there is one, with the cell's name after the prefix and the cell's UID
+// as its value. The brokers find the Fence by it.
 const FenceCellLabelPrefix = "cell.runtime.ectobase.dev/"
 
 // FenceCellLabel is the label of a Fence of grants assigned to cell.
 func FenceCellLabel(cell string) string { return FenceCellLabelPrefix + cell }
 
-// FenceHostAnnotationPrefix starts the annotation of central's Fence that names, for a cell that
-// the Fence names, the host there that the cell reported last, as "<name>/<uid>". Only that cell
-// can say whether the host was deleted, which leaves nobody to say that it let go.
+// FenceHostAnnotationPrefix begins an annotation on a Fence of central. With a cell's name
+// after the prefix it says which host of that cell had the VM last, as <name>/<uid>.
 const FenceHostAnnotationPrefix = "host.runtime.ectobase.dev/"
 
 // FenceHost is the host of cell that central's Fence f names (FenceHostAnnotationPrefix),

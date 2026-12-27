@@ -12,21 +12,20 @@ import (
 // RevokedHostCredentialSpecApplyConfiguration represents a declarative configuration of the RevokedHostCredentialSpec type for use
 // with apply.
 //
-// RevokedHostCredentialSpec is immutable.
+// RevokedHostCredentialSpec says which certificate it is. It never changes. Either host or
+// provider is set.
 type RevokedHostCredentialSpecApplyConfiguration struct {
-	// Host is the host the certificate authenticates: its CN is
-	// system:hypervisor:<host>. Exactly one of host and provider is set.
+	// Host is the host that the certificate is for. The CN of the certificate is
+	// system:hypervisor:<host>.
 	Host *string `json:"host,omitempty"`
-	// Provider is the provider the certificate authenticates, by its name on a
-	// Fence (volumepool/<pool> or the network plugin's): its CN is
-	// system:provider:<provider>.
+	// Provider is the provider that the certificate is for: volumepool/<pool>, or the name
+	// of the network plugin. The CN of the certificate is system:provider:<provider>.
 	Provider *string `json:"provider,omitempty"`
-	// RevokedAt is when the credential was retired.
+	// RevokedAt is when it was shut out.
 	RevokedAt *v1.Time `json:"revokedAt,omitempty"`
-	// Reason says why, for the operator.
+	// Reason that the administrator gave.
 	Reason *string `json:"reason,omitempty"`
-	// NotAfter is the certificate's expiry: the object may be deleted once
-	// it and the cell's clock skew bound have passed.
+	// NotAfter is when the certificate expires. After that the object can be deleted.
 	NotAfter *v1.Time `json:"notAfter,omitempty"`
 }
 

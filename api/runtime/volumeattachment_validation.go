@@ -13,8 +13,8 @@ import (
 
 // ValidateUpdate implements apiserver-kit's ValidateUpdater (update and status
 // update). A VolumeAttachment's epoch and Volume are immutable: the epoch was
-// taken from that Volume's counter for this attachment alone, and ERI §7.2
-// forbids handing it out again. An attachment for another epoch or Volume is
+// taken from that Volume's counter for this attachment alone, and it is
+// never handed out again. An attachment for another epoch or Volume is
 // a new attachment. spec.cellRef is set once; status.promotedEpoch is
 // checked as on create.
 func (o *VolumeAttachment) ValidateUpdate(_ context.Context, old kruntime.Object) field.ErrorList {

@@ -8,32 +8,30 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 )
 
-// ConditionNetworkPluginReady: the plugin's networkprovider serves it.
+// ConditionNetworkPluginReady reports whether the network provider can reach its backend
+// and passed its check.
 const ConditionNetworkPluginReady = "Ready"
 
-// NetworkPluginSpec is the operator's registration of a network plugin's
-// provider: identity only. The provider's own configuration stays in the
-// provider's API.
+// NetworkPluginSpec says who the provider is. How the provider works is configured in its
+// own API.
 type NetworkPluginSpec struct {
-	// IdentityRef is the plugin's provider: the ServiceAccount
-	// ectobase-providers/<name> of UID uid, the one identity central admits
-	// as the plugin's provider (its Fence entries and its reports). Every
-	// replica of the provider shares it. Changing it replaces the
-	// provider's identity, and the old one is refused from then on.
+	// IdentityRef is the ServiceAccount of the network provider, in the namespace
+	// ectobase-providers. All of its replicas share it. Central accepts the provider's
+	// reports and its word on a Fence only from this identity. If it is changed, the
+	// identity before is refused from then on.
 	IdentityRef ProviderIdentityReference
 }
 
-// ProviderIdentityReference names a provider's identity: a ServiceAccount
-// of the providers' namespace, by name and UID, so a ServiceAccount
-// recreated under the name is another identity.
+// ProviderIdentityReference names a ServiceAccount in the namespace ectobase-providers. A
+// ServiceAccount that is created again under the same name is another one.
 type ProviderIdentityReference struct {
 	Name string
 	UID  types.UID
 }
 
-// NetworkPluginStatus is written by the plugin's provider.
+// NetworkPluginStatus is written by the provider.
 type NetworkPluginStatus struct {
-	// Conditions holds Ready.
+	// Conditions has Ready: whether the provider can reach its backend.
 	Conditions []metav1.Condition
 }
 
@@ -41,11 +39,10 @@ type NetworkPluginStatus struct {
 // +genclient:nonNamespaced
 // +k8s:deepcopy-gen:interfaces=k8s.io/apimachinery/pkg/runtime.Object
 
-// NetworkPlugin registers a network plugin's provider with central (cell
-// allocation and fencing design §4.26): its name is the plugin's, the name
-// hosts advertise and classes name, and its UID is the provider UID the
-// plugin's HostProviderStatus reports carry, so a plugin registered again
-// under its name is another provider.
+// NetworkPlugin registers a network provider with central. Its name is the name of the
+// plugin, as the hosts report it and as a NetworkAttachmentClass names it. A plugin that
+// is registered again under the same name is another one: existing grants belong to the
+// earlier one.
 type NetworkPlugin struct {
 	metav1.TypeMeta
 	metav1.ObjectMeta

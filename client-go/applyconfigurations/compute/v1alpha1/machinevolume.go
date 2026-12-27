@@ -8,10 +8,12 @@ package v1alpha1
 // MachineVolumeApplyConfiguration represents a declarative configuration of the MachineVolume type for use
 // with apply.
 //
-// MachineVolume is one disk of a Machine: a Volume of its namespace. A local disk that
-// lives as long as a run of the Machine is one too, of a class for that.
+// MachineVolume is one disk of a Machine. A local disk that is lost with each run of the
+// VM is one too, of a VolumeClass for that.
 type MachineVolumeApplyConfiguration struct {
-	Name      *string                                 `json:"name,omitempty"`
+	// Name of the disk, unique in the Machine.
+	Name *string `json:"name,omitempty"`
+	// VolumeRef names the Volume.
 	VolumeRef *LocalObjectReferenceApplyConfiguration `json:"volumeRef,omitempty"`
 }
 

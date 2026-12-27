@@ -14,17 +14,22 @@ import (
 // FenceApplyConfiguration represents a declarative configuration of the Fence type for use
 // with apply.
 //
-// Fence cuts one epoch of one Machine off at the shared backends. It is named
-// <machine>.e<epoch>.<beginning of the Machine's UID> (FenceName). Central makes one for
-// an assignment, and a cell its own for an execution of a delegated Machine. Neither is
-// copied to the other side.
+// Fence cuts one epoch of a Machine off from its volumes and its networks. Once it is
+// Complete, nothing that still runs at that epoch can write or send, wherever it is. Only
+// then does a later epoch start.
 //
-// It goes once its epoch is over and no enforcer needs it any more (FenceBlock), and may
-// outlive its Machine until then. Whoever made it deletes it, never a provider. An
-// operator may delete it before: the enforcers then lift what stands if HostHealthy is
+// A cell makes one for an execution whose host is lost or does not let go. Central makes
+// one for an assignment whose cell is lost, or if an operator asks for it. Neither is
+// copied to the other side. The name is <machine>.e<epoch>.<uid>, with the
+// beginning of the Machine's UID.
+//
+// A Fence goes by itself once the epoch is over and nothing is blocked any more. It may
+// outlive its Machine until then.
+//
+// An operator can delete it earlier. What it blocks is then lifted once HostHealthy is
 // True, or if the operator confirmed that the host is off
-// (AnnotationHostExclusionConfirmed), or ordered it whatever the host does
-// (AnnotationForceLift). Else it waits.
+// (runtime.ectobase.dev/host-exclusion-confirmed), or ordered it whatever the host does
+// (runtime.ectobase.dev/force-lift). Until then the deletion waits.
 type FenceApplyConfiguration struct {
 	v1.TypeMetaApplyConfiguration    `json:""`
 	*v1.ObjectMetaApplyConfiguration `json:"metadata,omitempty"`

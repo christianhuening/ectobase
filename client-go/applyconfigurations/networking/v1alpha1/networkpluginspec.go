@@ -8,15 +8,13 @@ package v1alpha1
 // NetworkPluginSpecApplyConfiguration represents a declarative configuration of the NetworkPluginSpec type for use
 // with apply.
 //
-// NetworkPluginSpec is the operator's registration of a network plugin's
-// provider: identity only. The provider's own configuration stays in the
-// provider's API.
+// NetworkPluginSpec says who the provider is. How the provider works is configured in its
+// own API.
 type NetworkPluginSpecApplyConfiguration struct {
-	// IdentityRef is the plugin's provider: the ServiceAccount
-	// ectobase-providers/<name> of UID uid, the one identity central admits
-	// as the plugin's provider (its Fence entries and its reports). Every
-	// replica of the provider shares it. Changing it replaces the
-	// provider's identity, and the old one is refused from then on.
+	// IdentityRef is the ServiceAccount of the network provider, in the namespace
+	// ectobase-providers. All of its replicas share it. Central accepts the provider's
+	// reports and its word on a Fence only from this identity. If it is changed, the
+	// identity before is refused from then on.
 	IdentityRef *ProviderIdentityReferenceApplyConfiguration `json:"identityRef,omitempty"`
 }
 

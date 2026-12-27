@@ -12,9 +12,9 @@ import (
 // InstanceClassMigrationApplyConfiguration represents a declarative configuration of the InstanceClassMigration type for use
 // with apply.
 //
-// InstanceClassMigration is how the class of an instance lets it migrate.
+// InstanceClassMigration is how the MachineClass allows its Machines to move.
 type InstanceClassMigrationApplyConfiguration struct {
-	// Modes are the modes allowed; none means never.
+	// Modes that are allowed. An empty list means none.
 	Modes []runtimev1alpha1.MigrationMode `json:"modes,omitempty"`
 }
 

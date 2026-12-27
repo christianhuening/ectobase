@@ -12,12 +12,13 @@ import (
 // AssignmentReferenceApplyConfiguration represents a declarative configuration of the AssignmentReference type for use
 // with apply.
 //
-// AssignmentReference names the assignment a cell's own object belongs to:
-// the instance of role Assignment in the same namespace.
+// AssignmentReference names the assignment that an object of a cell belongs to, in the
+// same namespace.
 type AssignmentReferenceApplyConfiguration struct {
+	// Name of the assignment.
 	Name *string `json:"name,omitempty"`
-	// UID is the central instance's UID, which is the identity of the
-	// delegation at every backend: not that of the cell's copy.
+	// UID of the assignment in central, not of its copy in the cell. The backends know the
+	// delegation by it.
 	UID *types.UID `json:"uid,omitempty"`
 }
 

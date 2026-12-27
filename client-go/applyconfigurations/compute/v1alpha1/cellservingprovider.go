@@ -8,10 +8,11 @@ package v1alpha1
 // CellServingProviderApplyConfiguration represents a declarative configuration of the CellServingProvider type for use
 // with apply.
 //
-// CellServingProvider is a provider that serves a cell.
+// CellServingProvider names a provider that serves a cell.
 type CellServingProviderApplyConfiguration struct {
 	// Kind is VolumePool or NetworkPlugin.
 	Kind *string `json:"kind,omitempty"`
+	// Name of the VolumePool or NetworkPlugin.
 	Name *string `json:"name,omitempty"`
 }
 

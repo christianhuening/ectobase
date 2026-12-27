@@ -12,16 +12,16 @@ import (
 // HostAllocationStatusApplyConfiguration represents a declarative configuration of the HostAllocationStatus type for use
 // with apply.
 //
-// HostAllocationStatus is derived from the spec on every write.
+// HostAllocationStatus follows from the spec, with every write.
 type HostAllocationStatusApplyConfiguration struct {
-	// Allocated sums the entries.
+	// Allocated is the sum of all entries.
 	Allocated *AllocationResourcesApplyConfiguration `json:"allocated,omitempty"`
-	// Available is what the record has room for: cpu and memory beyond
-	// Allocated, and the free slots of each finite plugin (an unlimited one
-	// is not listed). Never negative.
+	// Available is what is still free. A network plugin that takes any number of
+	// interfaces is not listed.
 	Available *AllocationResourcesApplyConfiguration `json:"available,omitempty"`
-	// Entries counts them.
-	Entries    *int32                           `json:"entries,omitempty"`
+	// Entries is how many there are.
+	Entries *int32 `json:"entries,omitempty"`
+	// Conditions are Overcommitted and AllocationConsistent.
 	Conditions []v1.ConditionApplyConfiguration `json:"conditions,omitempty"`
 }
 

@@ -498,12 +498,12 @@ func schema_ectobase_api_compute_v1alpha1_CellClassStatus(ref common.ReferenceCa
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "CellClassStatus is the cell's capacity for one machine class.",
+				Description: "CellClassStatus is the room of a cell for one MachineClass.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"name": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Name is the MachineClass name.",
+							Description: "Name of the MachineClass.",
 							Default:     "",
 							Type:        []string{"string"},
 							Format:      "",
@@ -511,7 +511,7 @@ func schema_ectobase_api_compute_v1alpha1_CellClassStatus(ref common.ReferenceCa
 					},
 					"allocatable": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Allocatable is how many more instances of the class the cell can place, computed by the cell against its hosts.",
+							Description: "Allocatable is how many more VMs of the class fit on the cell's hosts.",
 							Default:     0,
 							Type:        []string{"integer"},
 							Format:      "int64",
@@ -519,7 +519,7 @@ func schema_ectobase_api_compute_v1alpha1_CellClassStatus(ref common.ReferenceCa
 					},
 					"allocated": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Allocated is how many instances of the class the cell has already accounted for in Allocatable.",
+							Description: "Allocated is how many VMs of the class are already taken into account in allocatable.",
 							Default:     0,
 							Type:        []string{"integer"},
 							Format:      "int64",
@@ -541,7 +541,7 @@ func schema_ectobase_api_compute_v1alpha1_CellEndpoint(ref common.ReferenceCallb
 				Properties: map[string]spec.Schema{
 					"server": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Server is its URL: https, a host and maybe a port, nothing else.",
+							Description: "Server is its URL: https, a host and maybe a port, and nothing else.",
 							Default:     "",
 							Type:        []string{"string"},
 							Format:      "",
@@ -549,7 +549,7 @@ func schema_ectobase_api_compute_v1alpha1_CellEndpoint(ref common.ReferenceCallb
 					},
 					"caBundle": {
 						SchemaProps: spec.SchemaProps{
-							Description: "CABundle are the CAs (PEM, certificates only) that its certificates are of: one, or two while the cell changes its CA's key.",
+							Description: "CABundle are the CAs of the cell's certificates, in PEM. There are two while the cell changes its CA.",
 							Type:        []string{"string"},
 							Format:      "byte",
 						},
@@ -570,8 +570,9 @@ func schema_ectobase_api_compute_v1alpha1_CellFailureDomain(ref common.Reference
 				Properties: map[string]spec.Schema{
 					"zone": {
 						SchemaProps: spec.SchemaProps{
-							Type:   []string{"string"},
-							Format: "",
+							Description: "Zone is the name of a zone or site.",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 				},
@@ -584,12 +585,12 @@ func schema_ectobase_api_compute_v1alpha1_CellHealth(ref common.ReferenceCallbac
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "CellHealth is the broker's report (spec §4).",
+				Description: "CellHealth is a health report of a cell.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"sequence": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Sequence increases by one with every report.",
+							Description: "Sequence goes up by one with every report. Central sees by it that the cell still reports.",
 							Default:     0,
 							Type:        []string{"integer"},
 							Format:      "int64",
@@ -597,14 +598,15 @@ func schema_ectobase_api_compute_v1alpha1_CellHealth(ref common.ReferenceCallbac
 					},
 					"reportedAt": {
 						SchemaProps: spec.SchemaProps{
-							Description: "ReportedAt is the broker's clock, informative only.",
+							Description: "ReportedAt is when the report was made, by the cell's clock. Nothing is decided by it.",
 							Ref:         ref(metav1.Time{}.OpenAPIModelName()),
 						},
 					},
 					"hosts": {
 						SchemaProps: spec.SchemaProps{
-							Default: map[string]interface{}{},
-							Ref:     ref(v1alpha1.CellHostCounts{}.OpenAPIModelName()),
+							Description: "Hosts counts the cell's hosts.",
+							Default:     map[string]interface{}{},
+							Ref:         ref(v1alpha1.CellHostCounts{}.OpenAPIModelName()),
 						},
 					},
 				},
@@ -620,21 +622,23 @@ func schema_ectobase_api_compute_v1alpha1_CellHost(ref common.ReferenceCallback)
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "CellHost is one current Host incarnation of a cell.",
+				Description: "CellHost is a host of a cell.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"name": {
 						SchemaProps: spec.SchemaProps{
-							Default: "",
-							Type:    []string{"string"},
-							Format:  "",
+							Description: "Name of the Host object in the cell.",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 					"uid": {
 						SchemaProps: spec.SchemaProps{
-							Default: "",
-							Type:    []string{"string"},
-							Format:  "",
+							Description: "UID of the Host object. A host that is registered again under its name has another one.",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 					"addresses": {
@@ -644,7 +648,8 @@ func schema_ectobase_api_compute_v1alpha1_CellHost(ref common.ReferenceCallback)
 							},
 						},
 						SchemaProps: spec.SchemaProps{
-							Type: []string{"array"},
+							Description: "Addresses are the addresses at which the host uses the storage. A lost host is cut off at them.",
+							Type:        []string{"array"},
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
@@ -657,14 +662,14 @@ func schema_ectobase_api_compute_v1alpha1_CellHost(ref common.ReferenceCallback)
 					},
 					"generation": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Generation is the host's present one, \"\" before its computelet took one.",
+							Description: "Generation is the name of the host's present generation. Empty until its computelet took one.",
 							Type:        []string{"string"},
 							Format:      "",
 						},
 					},
 					"lost": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Lost: the cell declared the host lost.",
+							Description: "Lost is set once the cell declared the host lost.",
 							Type:        []string{"boolean"},
 							Format:      "",
 						},
@@ -680,56 +685,63 @@ func schema_ectobase_api_compute_v1alpha1_CellHostCounts(ref common.ReferenceCal
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "CellHostCounts overlap: a host can be lost and quarantined, say.",
+				Description: "CellHostCounts counts the hosts of a cell. A host can be in several of the counts, lost and quarantined for example.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"total": {
 						SchemaProps: spec.SchemaProps{
-							Default: 0,
-							Type:    []string{"integer"},
-							Format:  "int32",
+							Description: "Total is the number of all hosts.",
+							Default:     0,
+							Type:        []string{"integer"},
+							Format:      "int32",
 						},
 					},
 					"ready": {
 						SchemaProps: spec.SchemaProps{
-							Default: 0,
-							Type:    []string{"integer"},
-							Format:  "int32",
+							Description: "Ready are the hosts whose condition Ready is True.",
+							Default:     0,
+							Type:        []string{"integer"},
+							Format:      "int32",
 						},
 					},
 					"lost": {
 						SchemaProps: spec.SchemaProps{
-							Default: 0,
-							Type:    []string{"integer"},
-							Format:  "int32",
+							Description: "Lost are the hosts that the cell declared lost.",
+							Default:     0,
+							Type:        []string{"integer"},
+							Format:      "int32",
 						},
 					},
 					"unavailable": {
 						SchemaProps: spec.SchemaProps{
-							Default: 0,
-							Type:    []string{"integer"},
-							Format:  "int32",
+							Description: "Unavailable are the hosts that are not Ready or do not renew their Lease, but are not lost.",
+							Default:     0,
+							Type:        []string{"integer"},
+							Format:      "int32",
 						},
 					},
 					"draining": {
 						SchemaProps: spec.SchemaProps{
-							Default: 0,
-							Type:    []string{"integer"},
-							Format:  "int32",
+							Description: "Draining are the hosts that an operator drains.",
+							Default:     0,
+							Type:        []string{"integer"},
+							Format:      "int32",
 						},
 					},
 					"quarantined": {
 						SchemaProps: spec.SchemaProps{
-							Default: 0,
-							Type:    []string{"integer"},
-							Format:  "int32",
+							Description: "Quarantined are the hosts that take nothing new, because their HostAllocation is quarantined.",
+							Default:     0,
+							Type:        []string{"integer"},
+							Format:      "int32",
 						},
 					},
 					"schedulable": {
 						SchemaProps: spec.SchemaProps{
-							Default: 0,
-							Type:    []string{"integer"},
-							Format:  "int32",
+							Description: "Schedulable are the hosts that take a new VM, as far as they have room.",
+							Default:     0,
+							Type:        []string{"integer"},
+							Format:      "int32",
 						},
 					},
 				},
@@ -743,19 +755,21 @@ func schema_ectobase_api_compute_v1alpha1_CellNetworkPlugin(ref common.Reference
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "CellNetworkPlugin is one network plugin of a profile: a host's NetworkPlugin without its capacity.",
+				Description: "CellNetworkPlugin is a network plugin of a host.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"name": {
 						SchemaProps: spec.SchemaProps{
-							Default: "",
-							Type:    []string{"string"},
-							Format:  "",
+							Description: "Name of the plugin.",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 					"attributes": {
 						SchemaProps: spec.SchemaProps{
-							Type: []string{"object"},
+							Description: "Attributes are what a NetworkAttachmentClass selects the plugin by.",
+							Type:        []string{"object"},
 							AdditionalProperties: &spec.SchemaOrBool{
 								Allows: true,
 								Schema: &spec.Schema{
@@ -773,7 +787,7 @@ func schema_ectobase_api_compute_v1alpha1_CellNetworkPlugin(ref common.Reference
 							},
 						},
 						SchemaProps: spec.SchemaProps{
-							Description: "DeviceKinds are the kinds the hosts realize through the plugin.",
+							Description: "DeviceKinds are the kinds of device that a VM can get through the plugin.",
 							Type:        []string{"array"},
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
@@ -798,7 +812,7 @@ func schema_ectobase_api_compute_v1alpha1_CellNetworkProfile(ref common.Referenc
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "CellNetworkProfile is the network plugins some live host of a cell has.",
+				Description: "CellNetworkProfile is a set of network plugins that a live host of the cell has.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"plugins": {
@@ -811,7 +825,8 @@ func schema_ectobase_api_compute_v1alpha1_CellNetworkProfile(ref common.Referenc
 							},
 						},
 						SchemaProps: spec.SchemaProps{
-							Type: []string{"array"},
+							Description: "Plugins are the network plugins.",
+							Type:        []string{"array"},
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
@@ -834,7 +849,7 @@ func schema_ectobase_api_compute_v1alpha1_CellProvider(ref common.ReferenceCallb
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "CellProvider is one provider that applies to a cell.",
+				Description: "CellProvider names a provider that has something to do with a cell.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"kind": {
@@ -847,16 +862,18 @@ func schema_ectobase_api_compute_v1alpha1_CellProvider(ref common.ReferenceCallb
 					},
 					"name": {
 						SchemaProps: spec.SchemaProps{
-							Default: "",
-							Type:    []string{"string"},
-							Format:  "",
+							Description: "Name of the VolumePool or NetworkPlugin.",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 					"uid": {
 						SchemaProps: spec.SchemaProps{
-							Default: "",
-							Type:    []string{"string"},
-							Format:  "",
+							Description: "UID of the VolumePool or NetworkPlugin.",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 				},
@@ -870,12 +887,12 @@ func schema_ectobase_api_compute_v1alpha1_CellRegistration(ref common.ReferenceC
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "CellRegistration binds the ComputeCell to the cell's CellIdentity (spec §3.5), set by the broker's compare-and-swap: a second cell that joins under the same name has another CellIdentity and is refused.",
+				Description: "CellRegistration ties a ComputeCell to one cell. A second cell that tries to join under the same name has another CellIdentity, and is refused.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"cellIdentityUID": {
 						SchemaProps: spec.SchemaProps{
-							Description: "CellIdentityUID is the UID of the cell's CellIdentity \"local\".",
+							Description: "CellIdentityUID is the UID of the cell's CellIdentity.",
 							Default:     "",
 							Type:        []string{"string"},
 							Format:      "",
@@ -883,7 +900,8 @@ func schema_ectobase_api_compute_v1alpha1_CellRegistration(ref common.ReferenceC
 					},
 					"registeredAt": {
 						SchemaProps: spec.SchemaProps{
-							Ref: ref(metav1.Time{}.OpenAPIModelName()),
+							Description: "RegisteredAt is when the cell joined.",
+							Ref:         ref(metav1.Time{}.OpenAPIModelName()),
 						},
 					},
 				},
@@ -899,7 +917,7 @@ func schema_ectobase_api_compute_v1alpha1_CellServingProvider(ref common.Referen
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "CellServingProvider is a provider that serves a cell.",
+				Description: "CellServingProvider names a provider that serves a cell.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"kind": {
@@ -912,9 +930,10 @@ func schema_ectobase_api_compute_v1alpha1_CellServingProvider(ref common.Referen
 					},
 					"name": {
 						SchemaProps: spec.SchemaProps{
-							Default: "",
-							Type:    []string{"string"},
-							Format:  "",
+							Description: "Name of the VolumePool or NetworkPlugin.",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 				},
@@ -928,7 +947,7 @@ func schema_ectobase_api_compute_v1alpha1_ComputeCell(ref common.ReferenceCallba
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "ComputeCell is a cell registered with central, the unit of central compute placement (direct cell placement): its principal, its capacity and its health. Central selects a cell; the cell selects a host.",
+				Description: "ComputeCell is a cell, registered with central: a group of hosts with an API server of its own. Central picks the cell for a Machine, and the cell picks the host.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"kind": {
@@ -1023,33 +1042,33 @@ func schema_ectobase_api_compute_v1alpha1_ComputeCellSpec(ref common.ReferenceCa
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "ComputeCellSpec is the operator's. The cell's labels are its placement topology: a Machine's spec.cellSelector, a grant's allowed topology and a VolumePool's reachableFrom select over them.",
+				Description: "ComputeCellSpec is written by an operator. What a cell is placed by are the labels of the ComputeCell: a Machine's cellSelector, a volume pool's reachableFrom and the topology of a grant select over them.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"lifecycle": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Lifecycle: Active (the default), Cordoned (no new placement), Draining (Machines migrated or deleted), Retired (empty, verified; final). A cell is created Active or Cordoned; it moves Active ↔ Cordoned ↔ Draining → Retired.",
+							Description: "Lifecycle is Active, Cordoned, Draining or Retired. A cell is created Active (the default) or Cordoned. From then on it moves one step at a time, in either direction: Active, Cordoned, Draining, Retired.\n\nA retired cell can go back to Draining only while something is still in it. Once the condition Retired is True, the cell is empty and Retired is final.",
 							Type:        []string{"string"},
 							Format:      "",
 						},
 					},
 					"revoked": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Revoked denies the cell's principal at once (emergency revocation).",
+							Description: "Revoked shuts the cell out of central at once, for an emergency. Its VMs run on.",
 							Type:        []string{"boolean"},
 							Format:      "",
 						},
 					},
 					"credentialGeneration": {
 						SchemaProps: spec.SchemaProps{
-							Description: "CredentialGeneration is the number in the name of the cell's certificate for central. To raise it takes every certificate issued until then back, at once; the cell has to join again, and keeps its registration. It is never lowered.",
+							Description: "CredentialGeneration is the number in the name of the cell's certificate for central. To raise it makes every certificate issued until then useless at once. The cell then has to join again, and keeps its registration. It is never lowered.",
 							Type:        []string{"integer"},
 							Format:      "int64",
 						},
 					},
 					"failureDomain": {
 						SchemaProps: spec.SchemaProps{
-							Description: "FailureDomain is where the cell runs.",
+							Description: "FailureDomain is where the cell runs. It is for people: nothing is placed by it.",
 							Default:     map[string]interface{}{},
 							Ref:         ref(v1alpha1.CellFailureDomain{}.OpenAPIModelName()),
 						},
@@ -1061,7 +1080,7 @@ func schema_ectobase_api_compute_v1alpha1_ComputeCellSpec(ref common.ReferenceCa
 							},
 						},
 						SchemaProps: spec.SchemaProps{
-							Description: "HostRanges are the prefixes that the storage-network addresses of the cell's hosts are in. An address says by them which cell it is of: central fences a lost host of the cell at no other address, and what another cell states about an address in them counts for nothing. They are canonical, set at creation and never changed, and no two cells' overlap. A cell without any has no address that central can fence.",
+							Description: "HostRanges are the address ranges (CIDRs) that the storage addresses of the cell's hosts are in. Central cuts a lost host of the cell off only at addresses in them, so no cell can have a host of another cell cut off. Without any, central cuts no host of the cell off by address.\n\nThey are set at creation, never change, and overlap no other cell's.",
 							Type:        []string{"array"},
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
@@ -1085,18 +1104,18 @@ func schema_ectobase_api_compute_v1alpha1_ComputeCellStatus(ref common.Reference
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "ComputeCellStatus: registration, health, classes and network profiles are the cell's broker's; conditions are one writer each (spec §4).",
+				Description: "ComputeCellStatus is what the cell reports and what central makes of it. The cell's broker writes all but the providers and central's conditions.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"registration": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Registration binds the cell's CellIdentity and its principal.",
+							Description: "Registration is which cell joined under this ComputeCell.",
 							Ref:         ref(v1alpha1.CellRegistration{}.OpenAPIModelName()),
 						},
 					},
 					"health": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Health is the broker's report.",
+							Description: "Health is the last health report of the cell.",
 							Ref:         ref(v1alpha1.CellHealth{}.OpenAPIModelName()),
 						},
 					},
@@ -1110,7 +1129,7 @@ func schema_ectobase_api_compute_v1alpha1_ComputeCellStatus(ref common.Reference
 							},
 						},
 						SchemaProps: spec.SchemaProps{
-							Description: "Classes reports the cell's capacity per machine class, written by its broker's capacity reporter.",
+							Description: "Classes are how much room the cell has for each MachineClass.",
 							Type:        []string{"array"},
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
@@ -1128,7 +1147,7 @@ func schema_ectobase_api_compute_v1alpha1_ComputeCellStatus(ref common.Reference
 							},
 						},
 						SchemaProps: spec.SchemaProps{
-							Description: "NetworkProfiles are the combinations of network plugins the cell's live hosts have, deduplicated, written by its broker's capacity reporter: the central scheduler places a Machine only on a cell one of whose profiles realizes every NIC. Capacity is left out.",
+							Description: "NetworkProfiles are the combinations of network plugins that live hosts of the cell have, each once. A Machine goes only to a cell with a profile that can realize all its interfaces. How many interfaces a host takes is not in it.",
 							Type:        []string{"array"},
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
@@ -1149,7 +1168,7 @@ func schema_ectobase_api_compute_v1alpha1_ComputeCellStatus(ref common.Reference
 							},
 						},
 						SchemaProps: spec.SchemaProps{
-							Description: "Conditions: the broker's cell-owned ones and central's, Lost among them (written by central; only an operator clears it).",
+							Description: "Conditions are written by central (Registered, Connected, HealthReported, Trusted, Lost, Retired) and by the cell (the others). An operator clears Lost.",
 							Type:        []string{"array"},
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
@@ -1167,7 +1186,7 @@ func schema_ectobase_api_compute_v1alpha1_ComputeCellStatus(ref common.Reference
 							},
 						},
 						SchemaProps: spec.SchemaProps{
-							Description: "Providers are the central providers that apply to the cell, projected by central's controller manager: the VolumePools reachable from the cell's labels or holding a grant assigned to it, the network plugins its network profiles list or a grant assigned to it names, and every provider with an outstanding obligation (a Fence) of an instance of the cell, until the obligation is settled. Stable identity and applicability only, never readiness: the broker reads it from its own ComputeCell, and reads no provider object (design §4.26).",
+							Description: "Providers are the storage and network providers that have something to do with the cell: they can be reached from it, or have a grant in it, or a Fence to carry out for it. Central writes them. They say nothing about whether a provider is ready.",
 							Type:        []string{"array"},
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
@@ -1185,7 +1204,7 @@ func schema_ectobase_api_compute_v1alpha1_ComputeCellStatus(ref common.Reference
 							},
 						},
 						SchemaProps: spec.SchemaProps{
-							Description: "Hosts are the cell's current Host incarnations with their storage-network addresses, written by its broker: central makes one HostProviderStatus per host and provider from them (design §4.26).",
+							Description: "Hosts are the cell's hosts, by the name and UID of their present registration. Central has no other object for a host.",
 							Type:        []string{"array"},
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
@@ -1198,7 +1217,7 @@ func schema_ectobase_api_compute_v1alpha1_ComputeCellStatus(ref common.Reference
 					},
 					"endpoint": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Endpoint is where the cell's API is and which CAs its certificates are of, written by its broker. The providers connect to it, and every other cell gets the CAs. A cell without one takes no work (Trusted). It is replaced, never taken away.",
+							Description: "Endpoint is where the cell's API server is, and which CAs it has. Providers that serve the cell connect to it, and other cells get the CAs. A cell without one gets no Machine (Trusted).",
 							Ref:         ref(v1alpha1.CellEndpoint{}.OpenAPIModelName()),
 						},
 					},
@@ -1209,7 +1228,7 @@ func schema_ectobase_api_compute_v1alpha1_ComputeCellStatus(ref common.Reference
 							},
 						},
 						SchemaProps: spec.SchemaProps{
-							Description: "ServingProviders are the providers whose Lease in the cell is live, by its broker's observation, and that are well on at least one of its healthy hosts: a delegated Machine is placed only where every provider of its volumes and interfaces is one of them.",
+							Description: "ServingProviders are the providers that serve the cell right now and are well on at least one of its healthy hosts. A Machine goes only to a cell where every provider of its volumes and interfaces is one of them.",
 							Type:        []string{"array"},
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
@@ -1222,7 +1241,7 @@ func schema_ectobase_api_compute_v1alpha1_ComputeCellStatus(ref common.Reference
 					},
 					"trustConfirmed": {
 						SchemaProps: spec.SchemaProps{
-							Description: "TrustConfirmed is the number of the newest bundle of CAs (central's ConfigMap ectobase-trust) that the cell has, every host of it that needs it included, written by its broker. 0: none yet.",
+							Description: "TrustConfirmed is the number of the newest set of CAs (central's ConfigMap ectobase-trust) that the cell and all its hosts have. 0: none yet.",
 							Type:        []string{"integer"},
 							Format:      "int64",
 						},
@@ -1239,14 +1258,15 @@ func schema_ectobase_api_compute_v1alpha1_LocalObjectReference(ref common.Refere
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "LocalObjectReference references an object by name in the same namespace.",
+				Description: "LocalObjectReference names an object in the same namespace.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"name": {
 						SchemaProps: spec.SchemaProps{
-							Default: "",
-							Type:    []string{"string"},
-							Format:  "",
+							Description: "Name of the object.",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 				},
@@ -1260,7 +1280,7 @@ func schema_ectobase_api_compute_v1alpha1_Machine(ref common.ReferenceCallback) 
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "Machine is a user's request for a virtual machine.",
+				Description: "Machine is a virtual machine that a user asks for.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"kind": {
@@ -1307,7 +1327,7 @@ func schema_ectobase_api_compute_v1alpha1_MachineClass(ref common.ReferenceCallb
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "MachineClass is an operator-defined size of Machine.",
+				Description: "MachineClass is a size of Machine, which an operator defines.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"kind": {
@@ -1396,7 +1416,7 @@ func schema_ectobase_api_compute_v1alpha1_MachineClassMigration(ref common.Refer
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "MachineClassMigration is how Machines of the class may migrate.",
+				Description: "MachineClassMigration says how Machines of a class may migrate.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"modes": {
@@ -1406,7 +1426,7 @@ func schema_ectobase_api_compute_v1alpha1_MachineClassMigration(ref common.Refer
 							},
 						},
 						SchemaProps: spec.SchemaProps{
-							Description: "Modes are the modes allowed, Live and Offline; none means the class never migrates.",
+							Description: "Modes are the modes that are allowed, Live and Offline. An empty list means that the Machines never migrate.",
 							Type:        []string{"array"},
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
@@ -1428,12 +1448,12 @@ func schema_ectobase_api_compute_v1alpha1_MachineClassSpec(ref common.ReferenceC
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "MachineClassSpec describes the resources a Machine of this class gets.",
+				Description: "MachineClassSpec is what every Machine of the class gets.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"resources": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Resources are the resources (cpu, memory) a Machine of this class gets.",
+							Description: "Resources are the cpu and memory of the VM.",
 							Type:        []string{"object"},
 							AdditionalProperties: &spec.SchemaOrBool{
 								Allows: true,
@@ -1447,7 +1467,7 @@ func schema_ectobase_api_compute_v1alpha1_MachineClassSpec(ref common.ReferenceC
 					},
 					"migration": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Migration is copied into each instance with the resources. Nil allows Live and Offline.",
+							Description: "Migration says how the Machines may migrate. Unset allows Live and Offline.",
 							Ref:         ref(v1alpha1.MachineClassMigration{}.OpenAPIModelName()),
 						},
 					},
@@ -1469,15 +1489,17 @@ func schema_ectobase_api_compute_v1alpha1_MachineInterface(ref common.ReferenceC
 				Properties: map[string]spec.Schema{
 					"name": {
 						SchemaProps: spec.SchemaProps{
-							Default: "",
-							Type:    []string{"string"},
-							Format:  "",
+							Description: "Name of the interface, unique in the Machine. The provider knows the interface by it, so it keeps its address through every move.",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 					"attachment": {
 						SchemaProps: spec.SchemaProps{
-							Default: map[string]interface{}{},
-							Ref:     ref(v1alpha1.NetworkAttachmentSource{}.OpenAPIModelName()),
+							Description: "Attachment says which network it joins, and through which provider.",
+							Default:     map[string]interface{}{},
+							Ref:         ref(v1alpha1.NetworkAttachmentSource{}.OpenAPIModelName()),
 						},
 					},
 				},
@@ -1541,20 +1563,21 @@ func schema_ectobase_api_compute_v1alpha1_MachineMigrationStatus(ref common.Refe
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "MachineMigrationStatus is the lifecycle controller's account of a Machine's migration. An attempt is in progress while phase is set; its fields are cleared when it ends, the others are kept.",
+				Description: "MachineMigrationStatus is the state of a Machine's migration. An attempt is in progress while phase is set.\n\nWhen it ends, targetEpoch, phase, mode, offlineReason, trigger, sourceCell, sourceHost, startTime, message, attemptID and handedOff are cleared. The others stay, for the next attempt.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"targetEpoch": {
 						SchemaProps: spec.SchemaProps{
-							Description: "TargetEpoch is the epoch the attempt moves the Machine to: above status.epoch, and equal to it once the switchover advanced the epoch. Of a delegated Machine it is the epoch that only holds the next place: its next range starts above it.",
+							Description: "TargetEpoch is the epoch that holds the Machine's place at the target. It is above status.epoch. The Machine never runs at it: its next range begins above it.",
 							Type:        []string{"integer"},
 							Format:      "int64",
 						},
 					},
 					"phase": {
 						SchemaProps: spec.SchemaProps{
-							Type:   []string{"string"},
-							Format: "",
+							Description: "Phase is how far the attempt got. Empty while there is none.",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 					"mode": {
@@ -1566,86 +1589,90 @@ func schema_ectobase_api_compute_v1alpha1_MachineMigrationStatus(ref common.Refe
 					},
 					"offlineReason": {
 						SchemaProps: spec.SchemaProps{
-							Description: "OfflineReason is why an attempt asked for in Auto runs Offline: the level that refuses Live, the Machine being stopped, or an earlier live attempt from the source epoch that failed. It is empty for an attempt asked for in Offline. Like the attempt's other fields it is cleared when the attempt ends; the Migration condition it ended with names it.",
+							Description: "OfflineReason is why an attempt that was asked for in Auto runs Offline: what refuses Live, that the VM is off, or an earlier live attempt that failed.",
 							Type:        []string{"string"},
 							Format:      "",
 						},
 					},
 					"trigger": {
 						SchemaProps: spec.SchemaProps{
-							Type:   []string{"string"},
-							Format: "",
+							Description: "Trigger is what asked for the attempt.",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 					"sourceCell": {
 						SchemaProps: spec.SchemaProps{
-							Description: "SourceCell and SourceHost are where the source epoch ran when the attempt started.",
+							Description: "SourceCell is the cell that the Machine leaves.",
 							Type:        []string{"string"},
 							Format:      "",
 						},
 					},
 					"sourceHost": {
 						SchemaProps: spec.SchemaProps{
-							Type:   []string{"string"},
-							Format: "",
+							Description: "SourceHost is the host that the Machine leaves.",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 					"startTime": {
 						SchemaProps: spec.SchemaProps{
-							Ref: ref(metav1.Time{}.OpenAPIModelName()),
+							Description: "StartTime is when the attempt started.",
+							Ref:         ref(metav1.Time{}.OpenAPIModelName()),
 						},
 					},
 					"message": {
 						SchemaProps: spec.SchemaProps{
-							Type:   []string{"string"},
-							Format: "",
+							Description: "Message says what the attempt waits for, or why it is given up.",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 					"attemptID": {
 						SchemaProps: spec.SchemaProps{
-							Description: "AttemptID names a live attempt: a UUID minted when it starts, never reused, and set once per attempt. The hand-off records it with handedOff, and hands both to the source (its spec.migration); the source's reports are of it.",
+							Description: "AttemptID names a live attempt: a UUID that is never used again. What the hosts report of the migration names it too.",
 							Type:        []string{"string"},
 							Format:      "",
 						},
 					},
 					"handedOff": {
 						SchemaProps: spec.SchemaProps{
-							Description: "HandedOff is the target endpoint a live attempt handed to its source, recorded before the source is handed it, with attemptID. While the attempt rolls back with it set, the source's outcome for it is not known: the transfer may have succeeded, so the target is kept. It is cleared only on positive evidence that the attempt never handed the Machine over: the source reports it durably Cancelled, or durably Failed before its transfer started.",
+							Description: "HandedOff is the address of the target that a live attempt gave to its source. It is recorded before the source gets it.\n\nFrom then on the guest may have moved, whatever else is known. So an attempt that is given up with it set keeps the target until the source says for certain that the guest stayed.",
 							Type:        []string{"string"},
 							Format:      "",
 						},
 					},
 					"lastAttemptEpoch": {
 						SchemaProps: spec.SchemaProps{
-							Description: "LastAttemptEpoch is the target epoch of the latest attempt. No later attempt, and no recovery, takes an epoch at or below it.",
+							Description: "LastAttemptEpoch is the highest epoch that the latest attempt took. For a live one it is the end of the range that was prepared for the target. No later attempt and no recovery takes an epoch at or below it.",
 							Type:        []string{"integer"},
 							Format:      "int64",
 						},
 					},
 					"sourceEpoch": {
 						SchemaProps: spec.SchemaProps{
-							Description: "SourceEpoch is the epoch liveAttempts and targetTimedOut count from.",
+							Description: "SourceEpoch is the epoch that liveAttempts, targetTimedOut and unplaced are about.",
 							Type:        []string{"integer"},
 							Format:      "int64",
 						},
 					},
 					"liveAttempts": {
 						SchemaProps: spec.SchemaProps{
-							Description: "LiveAttempts counts the live attempts from sourceEpoch that rolled back with Migrate failing.",
+							Description: "LiveAttempts counts the live attempts from sourceEpoch whose transfer failed.",
 							Type:        []string{"integer"},
 							Format:      "int32",
 						},
 					},
 					"targetTimedOut": {
 						SchemaProps: spec.SchemaProps{
-							Description: "TargetTimedOut is set once a live attempt from sourceEpoch rolled back as no compatible target became Ready in time.",
+							Description: "TargetTimedOut is set once a live attempt from sourceEpoch was given up because no host got ready to receive the guest in time.",
 							Type:        []string{"boolean"},
 							Format:      "",
 						},
 					},
 					"unplaced": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Unplaced is set once a live attempt from sourceEpoch was given up because a scheduler found no place for its target. It goes once nothing asks for a migration any more.",
+							Description: "Unplaced is set once an attempt from sourceEpoch was given up because there was no place for the Machine. It goes once nothing asks for a migration any more.",
 							Ref:         ref(v1alpha1.MigrationUnplaced{}.OpenAPIModelName()),
 						},
 					},
@@ -1672,7 +1699,7 @@ func schema_ectobase_api_compute_v1alpha1_MachineRecoveryRecord(ref common.Refer
 				Properties: map[string]spec.Schema{
 					"endedAt": {
 						SchemaProps: spec.SchemaProps{
-							Description: "EndedAt is when the epoch that was recovered ended: its Fence's creation, or its release.",
+							Description: "EndedAt is when the epoch that was recovered ended: when its Fence was made, or when it was released.",
 							Ref:         ref(metav1.Time{}.OpenAPIModelName()),
 						},
 					},
@@ -1695,12 +1722,12 @@ func schema_ectobase_api_compute_v1alpha1_MachineReschedule(ref common.Reference
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "MachineReschedule is the value of the reschedule annotation that central saw last, and what it asks for: a new place for the Machine, instead of the one it had then.",
+				Description: "MachineReschedule is the value of the annotation compute.ectobase.dev/reschedule that central saw last, and what it asks for.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"value": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Value is the annotation's value. The same one asks for nothing again.",
+							Description: "Value is the annotation's value. The same value asks for nothing again.",
 							Default:     "",
 							Type:        []string{"string"},
 							Format:      "",
@@ -1708,7 +1735,7 @@ func schema_ectobase_api_compute_v1alpha1_MachineReschedule(ref common.Reference
 					},
 					"epoch": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Epoch is the epoch that ran then, of a delegated Machine the execution's. The value is used up once another one runs, whatever moved the Machine. It is 0 if none had a place: the next place is a new one anyway.",
+							Description: "Epoch is the epoch that ran in the cell when central saw the value. Once another one runs the value is used up, whatever moved the Machine. 0: nothing ran then, so the next place is a new one anyway.",
 							Default:     0,
 							Type:        []string{"integer"},
 							Format:      "int64",
@@ -1716,7 +1743,7 @@ func schema_ectobase_api_compute_v1alpha1_MachineReschedule(ref common.Reference
 					},
 					"whileHeld": {
 						SchemaProps: spec.SchemaProps{
-							Description: "WhileHeld: the Machine showed then that its host is lost and that no recovery starts (Recovery, reason HostsLost), and that has not changed since. Only then is the value the go-ahead to cut that host off, and otherwise it asks for a migration.",
+							Description: "WhileHeld is set if the Machine's host was lost and its cell held every recovery back (HostsLost) when central saw the value, and that is still so. Only then is the value the order to cut that host off. Otherwise it asks for a migration.",
 							Type:        []string{"boolean"},
 							Format:      "",
 						},
@@ -1744,21 +1771,22 @@ func schema_ectobase_api_compute_v1alpha1_MachineResponsibility(ref common.Refer
 					},
 					"movingTo": {
 						SchemaProps: spec.SchemaProps{
-							Description: "MovingTo is the cell the Machine goes to, until that has it or it stays.",
+							Description: "MovingTo is the cell that the Machine goes to, while it changes hands.",
 							Type:        []string{"string"},
 							Format:      "",
 						},
 					},
 					"sinceEpoch": {
 						SchemaProps: spec.SchemaProps{
-							Description: "SinceEpoch is the first epoch that the one responsible may run, and Since when that began.",
+							Description: "SinceEpoch is the first epoch that the one responsible may run.",
 							Type:        []string{"integer"},
 							Format:      "int64",
 						},
 					},
 					"since": {
 						SchemaProps: spec.SchemaProps{
-							Ref: ref(metav1.Time{}.OpenAPIModelName()),
+							Description: "Since is when that began.",
+							Ref:         ref(metav1.Time{}.OpenAPIModelName()),
 						},
 					},
 				},
@@ -1773,24 +1801,26 @@ func schema_ectobase_api_compute_v1alpha1_MachineSpec(ref common.ReferenceCallba
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Type: []string{"object"},
+				Description: "MachineSpec is what a user asks for.",
+				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"power": {
 						SchemaProps: spec.SchemaProps{
-							Type:   []string{"string"},
-							Format: "",
+							Description: "Power is whether the VM is to run. Empty means On.",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 					"machineClassRef": {
 						SchemaProps: spec.SchemaProps{
-							Description: "MachineClassRef names the MachineClass, which sets the Machine's resources.",
+							Description: "MachineClassRef names the MachineClass, which sets the cpu and memory of the VM.",
 							Default:     map[string]interface{}{},
 							Ref:         ref(v1alpha1.LocalObjectReference{}.OpenAPIModelName()),
 						},
 					},
 					"cellSelector": {
 						SchemaProps: spec.SchemaProps{
-							Description: "CellSelector restricts the cells the Machine may be placed on: it selects over ComputeCell labels.",
+							Description: "CellSelector restricts the cells that the Machine may be given to, by the labels of the ComputeCells. Empty allows every cell.",
 							Ref:         ref(metav1.LabelSelector{}.OpenAPIModelName()),
 						},
 					},
@@ -1804,7 +1834,7 @@ func schema_ectobase_api_compute_v1alpha1_MachineSpec(ref common.ReferenceCallba
 							},
 						},
 						SchemaProps: spec.SchemaProps{
-							Description: "Interfaces are the network interfaces; each is realized by a NetworkAttachment.",
+							Description: "Interfaces are the network interfaces of the VM. One that is added to a running VM reaches it with its next epoch, for example when it moves. One that is removed is taken off the network at once.",
 							Type:        []string{"array"},
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
@@ -1825,7 +1855,7 @@ func schema_ectobase_api_compute_v1alpha1_MachineSpec(ref common.ReferenceCallba
 							},
 						},
 						SchemaProps: spec.SchemaProps{
-							Description: "Volumes are the disks; each volumeRef names a Volume in the Machine's namespace, attached through a VolumeAttachment. The first entry is the boot volume: it is booted from, and it may not be removed, replaced or moved, nor its source changed. Later entries may be added or removed; a removed one is hot-unplugged from a running machine, and an added one reaches it with its next power cycle.",
+							Description: "Volumes are the disks of the VM, at least one. Each names a Volume in the Machine's namespace.\n\nThe VM boots from the first one. That one cannot be removed, replaced or moved to another position.\n\nThe others can be added and removed. A running VM loses a removed disk at once, and gets an added one with its next power cycle.",
 							Type:        []string{"array"},
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
@@ -1838,7 +1868,7 @@ func schema_ectobase_api_compute_v1alpha1_MachineSpec(ref common.ReferenceCallba
 					},
 					"evictionStrategy": {
 						SchemaProps: spec.SchemaProps{
-							Description: "EvictionStrategy says what a planned drain does with the Machine. Empty, ectobase moves it. External, it runs on, and shows EvictionRequested for as long as it is to leave: its controller makes a replacement and deletes it, and until then the drain waits. It is never moved live. An operator can still have it moved (the annotation compute.ectobase.dev/reschedule). It changes nothing of what follows the loss of a host or a cell. It may be changed at any time.",
+							Description: "EvictionStrategy says who moves the Machine when its host or its cell is drained. Empty: when its host is drained, ectobase moves it. When its cell is drained, it stays until somebody reschedules or deletes it.\n\nExternal: in both cases the Machine runs on and shows EvictionRequested. Its own controller makes a replacement and deletes it, and the drain waits for that. Such a Machine is never moved live. An operator can still have it moved with the annotation compute.ectobase.dev/reschedule.\n\nIt has no effect on what follows the loss of a host or a cell. It can be changed at any time.",
 							Type:        []string{"string"},
 							Format:      "",
 						},
@@ -1856,63 +1886,65 @@ func schema_ectobase_api_compute_v1alpha1_MachineStatus(ref common.ReferenceCall
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Type: []string{"object"},
+				Description: "MachineStatus is what became of the request.",
+				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"state": {
 						SchemaProps: spec.SchemaProps{
-							Type:   []string{"string"},
-							Format: "",
+							Description: "State is what the VM does, as its host reported it last.",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 					"host": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Host is the host the current instance runs on.",
+							Description: "Host is the name of the host that the VM runs on, in the Machine's cell.",
 							Type:        []string{"string"},
 							Format:      "",
 						},
 					},
 					"epoch": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Epoch is the current realization epoch; 0 means not yet expanded.",
+							Description: "Epoch is the epoch of the Machine's current assignment. 0: there is none yet. The runs in the cell have the epochs above it, up to delegatedUpToEpoch.",
 							Type:        []string{"integer"},
 							Format:      "int64",
 						},
 					},
 					"delegatedUpToEpoch": {
 						SchemaProps: spec.SchemaProps{
-							Description: "DelegatedUpToEpoch is the end of the last range of epochs that was delegated to a cell: epoch+1000 while the current epoch is an assignment. It never goes down, and the next epoch is above it.",
+							Description: "DelegatedUpToEpoch is the last epoch of the range that the cell got with the assignment: epoch+1000. It never goes down, and the next assignment begins above it.",
 							Type:        []string{"integer"},
 							Format:      "int64",
 						},
 					},
 					"executionEpoch": {
 						SchemaProps: spec.SchemaProps{
-							Description: "ExecutionEpoch is the epoch at which the cell of a delegated Machine last reported to run it. It is an observation.",
+							Description: "ExecutionEpoch is the epoch at which the VM runs, as its cell reported it last. Nothing is decided by it.",
 							Type:        []string{"integer"},
 							Format:      "int64",
 						},
 					},
 					"responsible": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Responsible is who has the Machine: central, or the cell it is delegated to. It is an observation, and shows what the cells reported last.",
+							Description: "Responsible is who has the Machine: central, or its cell. It shows what the cells reported last, and nothing is decided by it.",
 							Ref:         ref(v1alpha1.MachineResponsibility{}.OpenAPIModelName()),
 						},
 					},
 					"migration": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Migration is the lifecycle controller's account of the Machine's migration; nil until the Machine was first asked to migrate.",
+							Description: "Migration is the state of the Machine's migration, as far as central leads it. It is absent until the Machine is first asked to migrate.",
 							Ref:         ref(v1alpha1.MachineMigrationStatus{}.OpenAPIModelName()),
 						},
 					},
 					"lastRecovery": {
 						SchemaProps: spec.SchemaProps{
-							Description: "LastRecovery is the Machine's last recovery, by which the next one backs off. A migration is none. That every cell gave a delegated Machine back, as no host takes it, counts as one.",
+							Description: "LastRecovery is when central last recovered the Machine. The next recovery waits longer if it follows soon. It also counts if the cell gave the Machine back because it had no host for it. A migration does not count.",
 							Ref:         ref(v1alpha1.MachineRecoveryRecord{}.OpenAPIModelName()),
 						},
 					},
 					"reschedule": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Reschedule is what the lifecycle controller recorded of the reschedule annotation; nil until the Machine first had one.",
+							Description: "Reschedule is the last value of the annotation compute.ectobase.dev/reschedule that central took note of.",
 							Ref:         ref(v1alpha1.MachineReschedule{}.OpenAPIModelName()),
 						},
 					},
@@ -1926,7 +1958,7 @@ func schema_ectobase_api_compute_v1alpha1_MachineStatus(ref common.ReferenceCall
 							},
 						},
 						SchemaProps: spec.SchemaProps{
-							Description: "Conditions holds VolumesReady, written by the instance controller, Recovery, written by the lifecycle controller while it recovers the Machine from a lost host or cell or on the recover annotation, and Migration, written by the lifecycle controller while it migrates it. DelegationReady and LocalEpochsAvailable are written by the instance controller for a Machine whose class asks for local recovery.",
+							Description: "Conditions say what the Machine waits for, and what central does with it. VolumesReady, DelegationReady and LocalEpochsAvailable are there as a rule. NetworkReady, HostScheduled, InstanceReady, VolumesAuthorized and EvictionRequested are there only while something needs attention, and Migration and Recovery once there was one.",
 							Type:        []string{"array"},
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
@@ -1949,20 +1981,22 @@ func schema_ectobase_api_compute_v1alpha1_MachineVolume(ref common.ReferenceCall
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "MachineVolume is one disk of a Machine: a Volume of its namespace. A local disk that lives as long as a run of the Machine is one too, of a class for that.",
+				Description: "MachineVolume is one disk of a Machine. A local disk that is lost with each run of the VM is one too, of a VolumeClass for that.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"name": {
 						SchemaProps: spec.SchemaProps{
-							Default: "",
-							Type:    []string{"string"},
-							Format:  "",
+							Description: "Name of the disk, unique in the Machine.",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 					"volumeRef": {
 						SchemaProps: spec.SchemaProps{
-							Default: map[string]interface{}{},
-							Ref:     ref(v1alpha1.LocalObjectReference{}.OpenAPIModelName()),
+							Description: "VolumeRef names the Volume.",
+							Default:     map[string]interface{}{},
+							Ref:         ref(v1alpha1.LocalObjectReference{}.OpenAPIModelName()),
 						},
 					},
 				},
@@ -1978,12 +2012,12 @@ func schema_ectobase_api_compute_v1alpha1_MigrationUnplaced(ref common.Reference
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "MigrationUnplaced is what the attempts of a Machine that found no place leave for the next one.",
+				Description: "MigrationUnplaced is what is kept of attempts that found no place.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"since": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Since is when the first of them started.",
+							Description: "Since is when the first of these attempts started.",
 							Ref:         ref(metav1.Time{}.OpenAPIModelName()),
 						},
 					},
@@ -1994,7 +2028,7 @@ func schema_ectobase_api_compute_v1alpha1_MigrationUnplaced(ref common.Reference
 							},
 						},
 						SchemaProps: spec.SchemaProps{
-							Description: "AvoidCells are the cells without a host for the Machine: the next attempt goes to another one if any fits. They start over with a cell that had none again.",
+							Description: "AvoidCells are the cells that had no host for the Machine. The next attempt goes to another cell if one fits. The list begins anew once a cell in it is tried again without success.",
 							Type:        []string{"array"},
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
@@ -2019,12 +2053,12 @@ func schema_ectobase_api_compute_v1alpha1_NetworkAttachmentSource(ref common.Ref
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "NetworkAttachmentSource selects the network provider and what it attaches. Core copies it verbatim into the NetworkAttachment and never interprets Ref or Parameters.",
+				Description: "NetworkAttachmentSource says which network an interface joins. Ref and parameters are for the network provider alone: ectobase hands them on and does not read them.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"className": {
 						SchemaProps: spec.SchemaProps{
-							Description: "ClassName names the NetworkAttachmentClass, which selects the provider.",
+							Description: "ClassName names the NetworkAttachmentClass, which selects the network provider.",
 							Default:     "",
 							Type:        []string{"string"},
 							Format:      "",
@@ -2032,13 +2066,13 @@ func schema_ectobase_api_compute_v1alpha1_NetworkAttachmentSource(ref common.Ref
 					},
 					"ref": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Ref points at a user-owned provider object in the Machine's namespace.",
+							Description: "Ref names an object of the network provider in the Machine's namespace, a network for example.",
 							Ref:         ref(v1alpha1.TypedObjectReference{}.OpenAPIModelName()),
 						},
 					},
 					"parameters": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Parameters is opaque provider input for ephemeral attachments.",
+							Description: "Parameters are further input for the network provider. Their form is up to the provider.",
 							Ref:         ref(runtime.RawExtension{}.OpenAPIModelName()),
 						},
 					},
@@ -2055,31 +2089,35 @@ func schema_ectobase_api_compute_v1alpha1_NetworkPluginAttribute(ref common.Refe
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "NetworkPluginAttribute is one typed attribute: exactly one field is set.",
+				Description: "NetworkPluginAttribute is a value with a type. Exactly one of its fields is set.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"string": {
 						SchemaProps: spec.SchemaProps{
-							Type:   []string{"string"},
-							Format: "",
+							Description: "String is a text.",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 					"int": {
 						SchemaProps: spec.SchemaProps{
-							Type:   []string{"integer"},
-							Format: "int64",
+							Description: "Int is a whole number.",
+							Type:        []string{"integer"},
+							Format:      "int64",
 						},
 					},
 					"bool": {
 						SchemaProps: spec.SchemaProps{
-							Type:   []string{"boolean"},
-							Format: "",
+							Description: "Bool is true or false.",
+							Type:        []string{"boolean"},
+							Format:      "",
 						},
 					},
 					"version": {
 						SchemaProps: spec.SchemaProps{
-							Type:   []string{"string"},
-							Format: "",
+							Description: "Version is a semantic version (semver), and compares as one.",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 				},
@@ -2097,27 +2135,30 @@ func schema_ectobase_api_compute_v1alpha1_TypedObjectReference(ref common.Refere
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "TypedObjectReference references an object of any group in the same namespace.",
+				Description: "TypedObjectReference names an object of any API group in the same namespace.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"apiGroup": {
 						SchemaProps: spec.SchemaProps{
-							Type:   []string{"string"},
-							Format: "",
+							Description: "APIGroup is the object's API group, without a version. Empty is the core group.",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 					"kind": {
 						SchemaProps: spec.SchemaProps{
-							Default: "",
-							Type:    []string{"string"},
-							Format:  "",
+							Description: "Kind of the object.",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 					"name": {
 						SchemaProps: spec.SchemaProps{
-							Default: "",
-							Type:    []string{"string"},
-							Format:  "",
+							Description: "Name of the object.",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 				},
@@ -2131,14 +2172,15 @@ func schema_ectobase_api_networking_v1alpha1_CELSelector(ref common.ReferenceCal
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "CELSelector is a CEL expression that evaluates to bool.",
+				Description: "CELSelector is an expression in the Common Expression Language (CEL) that is true or false.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"expression": {
 						SchemaProps: spec.SchemaProps{
-							Default: "",
-							Type:    []string{"string"},
-							Format:  "",
+							Description: "Expression is the text of it.",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 				},
@@ -2152,7 +2194,7 @@ func schema_ectobase_api_networking_v1alpha1_NetworkAttachmentClass(ref common.R
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "NetworkAttachmentClass is an operator-defined kind of network attachment: a Machine interface's attachment.className names one.",
+				Description: "NetworkAttachmentClass is a kind of network interface that an operator offers. An interface of a Machine names it in attachment.className.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"kind": {
@@ -2241,12 +2283,12 @@ func schema_ectobase_api_networking_v1alpha1_NetworkAttachmentClassSpec(ref comm
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "NetworkAttachmentClassSpec says which network plugin realizes the interfaces of the class, on which hosts, with which device kinds, and whether they may migrate live. A change of selectors, liveMigration or deviceKinds affects only grants created after it: a grant pins them.",
+				Description: "NetworkAttachmentClassSpec says which network plugin serves the interfaces of the class, on which hosts, and how.\n\nA change affects only interfaces that are added to a Machine after it. An interface keeps what the class said when it got its first grant.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"plugin": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Plugin is the plugin name hosts advertise (a DNS-1123 subdomain of at most 63 characters). Immutable.",
+							Description: "Plugin is the name of the network plugin, as the hosts and the NetworkPlugin have it: a DNS name of at most 63 characters. It never changes.",
 							Default:     "",
 							Type:        []string{"string"},
 							Format:      "",
@@ -2259,7 +2301,7 @@ func schema_ectobase_api_networking_v1alpha1_NetworkAttachmentClassSpec(ref comm
 							},
 						},
 						SchemaProps: spec.SchemaProps{
-							Description: "Selectors must all be true for a host's plugin.",
+							Description: "Selectors are conditions that the plugin on the host has to meet, all of them.",
 							Type:        []string{"array"},
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
@@ -2272,7 +2314,7 @@ func schema_ectobase_api_networking_v1alpha1_NetworkAttachmentClassSpec(ref comm
 					},
 					"liveMigration": {
 						SchemaProps: spec.SchemaProps{
-							Description: "LiveMigration is the class's policy: its interfaces migrate live only if it is true and their provider allows it too.",
+							Description: "LiveMigration allows a Machine to migrate live with an interface of the class. The provider has to support it too.",
 							Type:        []string{"boolean"},
 							Format:      "",
 						},
@@ -2284,7 +2326,7 @@ func schema_ectobase_api_networking_v1alpha1_NetworkAttachmentClassSpec(ref comm
 							},
 						},
 						SchemaProps: spec.SchemaProps{
-							Description: "DeviceKinds restrict the device kinds; empty allows any kind the plugin and the host's MachineRuntime share.",
+							Description: "DeviceKinds are the kinds of device that are allowed. Empty allows any that the plugin and the host's machine runtime have in common.",
 							Type:        []string{"array"},
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
@@ -2309,7 +2351,7 @@ func schema_ectobase_api_networking_v1alpha1_NetworkPlugin(ref common.ReferenceC
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "NetworkPlugin registers a network plugin's provider with central (cell allocation and fencing design §4.26): its name is the plugin's, the name hosts advertise and classes name, and its UID is the provider UID the plugin's HostProviderStatus reports carry, so a plugin registered again under its name is another provider.",
+				Description: "NetworkPlugin registers a network provider with central. Its name is the name of the plugin, as the hosts report it and as a NetworkAttachmentClass names it. A plugin that is registered again under the same name is another one: existing grants belong to the earlier one.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"kind": {
@@ -2405,12 +2447,12 @@ func schema_ectobase_api_networking_v1alpha1_NetworkPluginSelector(ref common.Re
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "NetworkPluginSelector selects a host's network plugin.",
+				Description: "NetworkPluginSelector is a condition that the network plugin of a host has to meet.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"cel": {
 						SchemaProps: spec.SchemaProps{
-							Description: "CEL is an expression over the variable plugin: plugin.name (string) and plugin.attributes, a map from a qualified name to a typed attribute with exactly one of string, int, bool or version (semver, compared with the semver library) set. It must be of type bool and within the cost limit; it is compiled on create and update. A runtime error is no match. Reading an attribute the plugin does not have is such an error, so an expression on an attribute a plugin may lack guards it with in, for example \"k\" in plugin.attributes && plugin.attributes[\"k\"].string == \"v\".",
+							Description: "CEL is an expression over the variable plugin that is true or false. plugin.name is the name of the plugin. plugin.attributes is a map from the name of an attribute to its value, in one of the fields string, int, bool and version. A version is a semantic version.\n\nAn expression that fails does not match. It fails if it reads an attribute that the plugin does not have. If a plugin may lack one, ask for it first:\n\n\t\"k\" in plugin.attributes && plugin.attributes[\"k\"].string == \"v\"\n\nThe expression is checked when the class is created or changed. One that would cost too much to evaluate is refused.",
 							Ref:         ref(networkingv1alpha1.CELSelector{}.OpenAPIModelName()),
 						},
 					},
@@ -2426,12 +2468,12 @@ func schema_ectobase_api_networking_v1alpha1_NetworkPluginSpec(ref common.Refere
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "NetworkPluginSpec is the operator's registration of a network plugin's provider: identity only. The provider's own configuration stays in the provider's API.",
+				Description: "NetworkPluginSpec says who the provider is. How the provider works is configured in its own API.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"identityRef": {
 						SchemaProps: spec.SchemaProps{
-							Description: "IdentityRef is the plugin's provider: the ServiceAccount ectobase-providers/<name> of UID uid, the one identity central admits as the plugin's provider (its Fence entries and its reports). Every replica of the provider shares it. Changing it replaces the provider's identity, and the old one is refused from then on.",
+							Description: "IdentityRef is the ServiceAccount of the network provider, in the namespace ectobase-providers. All of its replicas share it. Central accepts the provider's reports and its word on a Fence only from this identity. If it is changed, the identity before is refused from then on.",
 							Default:     map[string]interface{}{},
 							Ref:         ref(networkingv1alpha1.ProviderIdentityReference{}.OpenAPIModelName()),
 						},
@@ -2449,7 +2491,7 @@ func schema_ectobase_api_networking_v1alpha1_NetworkPluginStatus(ref common.Refe
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "NetworkPluginStatus is written by the plugin's provider.",
+				Description: "NetworkPluginStatus is written by the provider.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"conditions": {
@@ -2462,7 +2504,7 @@ func schema_ectobase_api_networking_v1alpha1_NetworkPluginStatus(ref common.Refe
 							},
 						},
 						SchemaProps: spec.SchemaProps{
-							Description: "Conditions holds Ready.",
+							Description: "Conditions has Ready: whether the provider can reach its backend.",
 							Type:        []string{"array"},
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
@@ -2485,21 +2527,23 @@ func schema_ectobase_api_networking_v1alpha1_ProviderIdentityReference(ref commo
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "ProviderIdentityReference names a provider's identity: a ServiceAccount of the providers' namespace, by name and UID, so a ServiceAccount recreated under the name is another identity.",
+				Description: "ProviderIdentityReference names a ServiceAccount in the namespace ectobase-providers. A ServiceAccount that is created again under the same name is another one.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"name": {
 						SchemaProps: spec.SchemaProps{
-							Default: "",
-							Type:    []string{"string"},
-							Format:  "",
+							Description: "Name of the ServiceAccount.",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 					"uid": {
 						SchemaProps: spec.SchemaProps{
-							Default: "",
-							Type:    []string{"string"},
-							Format:  "",
+							Description: "UID of the ServiceAccount.",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 				},
@@ -2513,22 +2557,24 @@ func schema_ectobase_api_runtime_v1alpha1_AllocationCapacity(ref common.Referenc
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "AllocationCapacity is a record's effective capacity.",
+				Description: "AllocationCapacity is what a host has.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"cpu": {
 						SchemaProps: spec.SchemaProps{
-							Ref: ref(resource.Quantity{}.OpenAPIModelName()),
+							Description: "CPU that the host offers to VMs.",
+							Ref:         ref(resource.Quantity{}.OpenAPIModelName()),
 						},
 					},
 					"memory": {
 						SchemaProps: spec.SchemaProps{
-							Ref: ref(resource.Quantity{}.OpenAPIModelName()),
+							Description: "Memory that the host offers to VMs.",
+							Ref:         ref(resource.Quantity{}.OpenAPIModelName()),
 						},
 					},
 					"nics": {
 						SchemaProps: spec.SchemaProps{
-							Description: "NICs are the slots per finite network plugin, as reported: 0 is none.",
+							Description: "NICs is how many interfaces each network plugin takes. 0 means none.",
 							Type:        []string{"object"},
 							AdditionalProperties: &spec.SchemaOrBool{
 								Allows: true,
@@ -2548,7 +2594,7 @@ func schema_ectobase_api_runtime_v1alpha1_AllocationCapacity(ref common.Referenc
 							},
 						},
 						SchemaProps: spec.SchemaProps{
-							Description: "UnlimitedNICs are the plugins the Host reports unlimited: they always have room. A plugin in neither list has no slots.",
+							Description: "UnlimitedNICs are the network plugins that take any number. A plugin in neither list takes none.",
 							Type:        []string{"array"},
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
@@ -2562,7 +2608,7 @@ func schema_ectobase_api_runtime_v1alpha1_AllocationCapacity(ref common.Referenc
 					},
 					"hostResourceVersion": {
 						SchemaProps: spec.SchemaProps{
-							Description: "HostResourceVersion is the Host revision the values were read from; it never decreases.",
+							Description: "HostResourceVersion is the version of the Host that this was read from.",
 							Default:     "",
 							Type:        []string{"string"},
 							Format:      "",
@@ -2581,19 +2627,20 @@ func schema_ectobase_api_runtime_v1alpha1_AllocationEntry(ref common.ReferenceCa
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "AllocationEntry is one instance copy's hold.",
+				Description: "AllocationEntry is the place of one instance.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"instanceUID": {
 						SchemaProps: spec.SchemaProps{
-							Default: "",
-							Type:    []string{"string"},
-							Format:  "",
+							Description: "InstanceUID is the UID of the instance.",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 					"epoch": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Epoch is the copy's spec.epoch.",
+							Description: "Epoch is the instance's spec.epoch.",
 							Default:     0,
 							Type:        []string{"integer"},
 							Format:      "int64",
@@ -2601,20 +2648,22 @@ func schema_ectobase_api_runtime_v1alpha1_AllocationEntry(ref common.ReferenceCa
 					},
 					"instance": {
 						SchemaProps: spec.SchemaProps{
-							Default: map[string]interface{}{},
-							Ref:     ref(runtimev1alpha1.AllocationInstance{}.OpenAPIModelName()),
+							Description: "Instance is the namespace and name of the instance.",
+							Default:     map[string]interface{}{},
+							Ref:         ref(runtimev1alpha1.AllocationInstance{}.OpenAPIModelName()),
 						},
 					},
 					"machineUID": {
 						SchemaProps: spec.SchemaProps{
-							Default: "",
-							Type:    []string{"string"},
-							Format:  "",
+							Description: "MachineUID is the UID of its Machine.",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 					"resources": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Resources are the copy's cpu and memory.",
+							Description: "Resources are the cpu and memory that it takes.",
 							Type:        []string{"object"},
 							AdditionalProperties: &spec.SchemaOrBool{
 								Allows: true,
@@ -2636,7 +2685,7 @@ func schema_ectobase_api_runtime_v1alpha1_AllocationEntry(ref common.ReferenceCa
 							},
 						},
 						SchemaProps: spec.SchemaProps{
-							Description: "Interfaces hold one NIC slot each.",
+							Description: "Interfaces are its interfaces. Each takes one slot of its network plugin.",
 							Type:        []string{"array"},
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
@@ -2649,32 +2698,34 @@ func schema_ectobase_api_runtime_v1alpha1_AllocationEntry(ref common.ReferenceCa
 					},
 					"state": {
 						SchemaProps: spec.SchemaProps{
-							Default: "",
-							Type:    []string{"string"},
-							Format:  "",
+							Description: "State is Reserved or Bound.",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 					"instanceResourceVersion": {
 						SchemaProps: spec.SchemaProps{
-							Description: "InstanceResourceVersion is the copy as read when reserved: a bind is admitted only at it.",
+							Description: "InstanceResourceVersion is the version of the instance for which the place was reserved. If the instance changes before it is bound, the place is reserved again.",
 							Type:        []string{"string"},
 							Format:      "",
 						},
 					},
 					"reservedBy": {
 						SchemaProps: spec.SchemaProps{
-							Description: "ReservedBy and ReservedAt are for audit only.",
+							Description: "ReservedBy is the scheduler that made the entry, if it said so. Nothing goes by it.",
 							Ref:         ref(runtimev1alpha1.AllocationHolder{}.OpenAPIModelName()),
 						},
 					},
 					"reservedAt": {
 						SchemaProps: spec.SchemaProps{
-							Ref: ref(metav1.Time{}.OpenAPIModelName()),
+							Description: "ReservedAt is when the entry was made. Nothing goes by it.",
+							Ref:         ref(metav1.Time{}.OpenAPIModelName()),
 						},
 					},
 					"adopted": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Adopted marks an entry a cell admin adopted in a repair.",
+							Description: "Adopted: an administrator of the cell added the entry for an instance that already ran.",
 							Type:        []string{"boolean"},
 							Format:      "",
 						},
@@ -2692,21 +2743,23 @@ func schema_ectobase_api_runtime_v1alpha1_AllocationHolder(ref common.ReferenceC
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "AllocationHolder is the scheduler tenure that reserved an entry.",
+				Description: "AllocationHolder is one term of a leading scheduler.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"holder": {
 						SchemaProps: spec.SchemaProps{
-							Default: "",
-							Type:    []string{"string"},
-							Format:  "",
+							Description: "Holder is the identity in its election Lease.",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 					"transitions": {
 						SchemaProps: spec.SchemaProps{
-							Default: 0,
-							Type:    []string{"integer"},
-							Format:  "int32",
+							Description: "Transitions is the number of changes of leader in that Lease.",
+							Default:     0,
+							Type:        []string{"integer"},
+							Format:      "int32",
 						},
 					},
 				},
@@ -2720,21 +2773,23 @@ func schema_ectobase_api_runtime_v1alpha1_AllocationInstance(ref common.Referenc
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "AllocationInstance names an entry's instance copy.",
+				Description: "AllocationInstance names an instance.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"namespace": {
 						SchemaProps: spec.SchemaProps{
-							Default: "",
-							Type:    []string{"string"},
-							Format:  "",
+							Description: "Namespace of the instance.",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 					"name": {
 						SchemaProps: spec.SchemaProps{
-							Default: "",
-							Type:    []string{"string"},
-							Format:  "",
+							Description: "Name of the instance.",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 				},
@@ -2748,28 +2803,31 @@ func schema_ectobase_api_runtime_v1alpha1_AllocationInterface(ref common.Referen
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "AllocationInterface is an entry's NIC slot.",
+				Description: "AllocationInterface is an interface that takes a slot.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"name": {
 						SchemaProps: spec.SchemaProps{
-							Default: "",
-							Type:    []string{"string"},
-							Format:  "",
+							Description: "Name of the interface.",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 					"attachment": {
 						SchemaProps: spec.SchemaProps{
-							Default: "",
-							Type:    []string{"string"},
-							Format:  "",
+							Description: "Attachment is the name of its NetworkAttachment.",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 					"plugin": {
 						SchemaProps: spec.SchemaProps{
-							Default: "",
-							Type:    []string{"string"},
-							Format:  "",
+							Description: "Plugin is the network plugin whose slot it takes.",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 				},
@@ -2783,14 +2841,15 @@ func schema_ectobase_api_runtime_v1alpha1_AllocationQuarantine(ref common.Refere
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "AllocationQuarantine is why and since when a record is quarantined.",
+				Description: "AllocationQuarantine is why a record is quarantined, and since when.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"reason": {
 						SchemaProps: spec.SchemaProps{
-							Default: "",
-							Type:    []string{"string"},
-							Format:  "",
+							Description: "Reason is the first of the reasons.",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 					"reasons": {
@@ -2800,7 +2859,7 @@ func schema_ectobase_api_runtime_v1alpha1_AllocationQuarantine(ref common.Refere
 							},
 						},
 						SchemaProps: spec.SchemaProps{
-							Description: "Reasons are every reason the record is quarantined for, reason first: each is independent, and holds until its own evidence removes it, or the whole quarantine clears. Empty is reason alone.",
+							Description: "Reasons are all of them. Each stays until there is evidence against it. If the list is empty, reason is the only one.",
 							Type:        []string{"array"},
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
@@ -2814,18 +2873,20 @@ func schema_ectobase_api_runtime_v1alpha1_AllocationQuarantine(ref common.Refere
 					},
 					"message": {
 						SchemaProps: spec.SchemaProps{
-							Type:   []string{"string"},
-							Format: "",
+							Description: "Message says more about it.",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 					"since": {
 						SchemaProps: spec.SchemaProps{
-							Ref: ref(metav1.Time{}.OpenAPIModelName()),
+							Description: "Since is when the quarantine began.",
+							Ref:         ref(metav1.Time{}.OpenAPIModelName()),
 						},
 					},
 					"inventoryNonce": {
 						SchemaProps: spec.SchemaProps{
-							Description: "InventoryNonce is new whenever the quarantine is set, and whenever a reason is added: a clearing inventory echoes it.",
+							Description: "InventoryNonce is random, and new with each reason that is added. An inventory ends the quarantine only if it repeats this value, so an older one does not.",
 							Default:     "",
 							Type:        []string{"string"},
 							Format:      "",
@@ -2844,22 +2905,25 @@ func schema_ectobase_api_runtime_v1alpha1_AllocationResources(ref common.Referen
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "AllocationResources are cpu, memory and NIC slots per plugin.",
+				Description: "AllocationResources is an amount of cpu, memory and interfaces.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"cpu": {
 						SchemaProps: spec.SchemaProps{
-							Ref: ref(resource.Quantity{}.OpenAPIModelName()),
+							Description: "CPU in cores.",
+							Ref:         ref(resource.Quantity{}.OpenAPIModelName()),
 						},
 					},
 					"memory": {
 						SchemaProps: spec.SchemaProps{
-							Ref: ref(resource.Quantity{}.OpenAPIModelName()),
+							Description: "Memory in bytes.",
+							Ref:         ref(resource.Quantity{}.OpenAPIModelName()),
 						},
 					},
 					"nics": {
 						SchemaProps: spec.SchemaProps{
-							Type: []string{"object"},
+							Description: "NICs is the number of interfaces for each network plugin.",
+							Type:        []string{"object"},
 							AdditionalProperties: &spec.SchemaOrBool{
 								Allows: true,
 								Schema: &spec.Schema{
@@ -2883,19 +2947,20 @@ func schema_ectobase_api_runtime_v1alpha1_AssignmentReference(ref common.Referen
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "AssignmentReference names the assignment a cell's own object belongs to: the instance of role Assignment in the same namespace.",
+				Description: "AssignmentReference names the assignment that an object of a cell belongs to, in the same namespace.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"name": {
 						SchemaProps: spec.SchemaProps{
-							Default: "",
-							Type:    []string{"string"},
-							Format:  "",
+							Description: "Name of the assignment.",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 					"uid": {
 						SchemaProps: spec.SchemaProps{
-							Description: "UID is the central instance's UID, which is the identity of the delegation at every backend: not that of the cell's copy.",
+							Description: "UID of the assignment in central, not of its copy in the cell. The backends know the delegation by it.",
 							Default:     "",
 							Type:        []string{"string"},
 							Format:      "",
@@ -2912,14 +2977,15 @@ func schema_ectobase_api_runtime_v1alpha1_CELSelector(ref common.ReferenceCallba
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "CELSelector is a CEL expression that evaluates to bool.",
+				Description: "CELSelector is an expression in the Common Expression Language (CEL) that is true or false.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"expression": {
 						SchemaProps: spec.SchemaProps{
-							Default: "",
-							Type:    []string{"string"},
-							Format:  "",
+							Description: "Expression is the text of it.",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 				},
@@ -2933,7 +2999,7 @@ func schema_ectobase_api_runtime_v1alpha1_CellConfiguration(ref common.Reference
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "CellConfiguration is a cell's one configuration (cell-controllers spec §5.5): the cluster-scoped singleton \"local\", written only by a cell admin (the installer creates it), read by the broker, the cell scheduler, the cell controller manager and (maxClockSkew) the cell-apiserver. No process defaults it: a process that finds none does not reconcile. Only a cell serves it.",
+				Description: "CellConfiguration has the settings of a cell. There is one, with the name local, and only a cell has it. The installation creates it, and an administrator of the cell changes it. Without it nothing in the cell is reconciled.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"kind": {
@@ -3023,24 +3089,24 @@ func schema_ectobase_api_runtime_v1alpha1_CellConfigurationSpec(ref common.Refer
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "CellConfigurationSpec is the cell's configuration.",
+				Description: "CellConfigurationSpec has the settings.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"hostGracePeriod": {
 						SchemaProps: spec.SchemaProps{
-							Description: "HostGracePeriod is how long a host's Lease must stay expired before the host is Lost; it must exceed MaxClockSkew.",
+							Description: "HostGracePeriod is how long the Lease of a host has to stay expired before the host counts as lost. It has to be longer than maxClockSkew.",
 							Ref:         ref(metav1.Duration{}.OpenAPIModelName()),
 						},
 					},
 					"maxClockSkew": {
 						SchemaProps: spec.SchemaProps{
-							Description: "MaxClockSkew is the pairwise bound between the clocks of the cell's processes, at most a minute.",
+							Description: "MaxClockSkew is how far the clocks of any two machines of the cell may be apart. At most one minute.",
 							Ref:         ref(metav1.Duration{}.OpenAPIModelName()),
 						},
 					},
 					"restore": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Restore, while present, marks a restore of the cell's etcd in progress (cell allocation and fencing design §4.17): every HostAllocation created meanwhile carries restorePending.",
+							Description: "Restore is there while the cell's etcd is being restored from a backup. Every HostAllocation that is created meanwhile gets restorePending.",
 							Ref:         ref(runtimev1alpha1.CellRestore{}.OpenAPIModelName()),
 						},
 					},
@@ -3057,7 +3123,7 @@ func schema_ectobase_api_runtime_v1alpha1_CellIdentity(ref common.ReferenceCallb
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "CellIdentity is a cell's identity (cell-controllers spec §3.5): the cluster-scoped singleton \"local\" of a cell-apiserver, created once by the broker. Central records its UID in ComputeCell.status.registration. Only a cell serves it.",
+				Description: "CellIdentity says which cell this is and to which central it belongs. There is one, with the name local, and only a cell has it. The broker creates it when the cell joins. Central has its UID on record in the ComputeCell (status.registration), so a cell that was set up anew is not taken for the old one.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"kind": {
@@ -3152,19 +3218,19 @@ func schema_ectobase_api_runtime_v1alpha1_CellIdentitySpec(ref common.ReferenceC
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "CellIdentitySpec is set once, at creation.",
+				Description: "CellIdentitySpec is set at creation and never changes.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"computeCellRef": {
 						SchemaProps: spec.SchemaProps{
-							Description: "ComputeCellRef is the ComputeCell this cell is, by name and UID.",
+							Description: "ComputeCellRef is the ComputeCell in central that stands for this cell.",
 							Default:     map[string]interface{}{},
 							Ref:         ref(runtimev1alpha1.CellObjectReference{}.OpenAPIModelName()),
 						},
 					},
 					"central": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Central is the central endpoint the cell belongs to, as configured when the identity was created.",
+							Description: "Central is the central that this cell belongs to.",
 							Default:     map[string]interface{}{},
 							Ref:         ref(runtimev1alpha1.CentralEndpoint{}.OpenAPIModelName()),
 						},
@@ -3182,7 +3248,7 @@ func schema_ectobase_api_runtime_v1alpha1_CellIdentityStatus(ref common.Referenc
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "CellIdentityStatus is the broker's.",
+				Description: "CellIdentityStatus is written by the broker.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"registration": {
@@ -3194,7 +3260,7 @@ func schema_ectobase_api_runtime_v1alpha1_CellIdentityStatus(ref common.Referenc
 					},
 					"confirmedAt": {
 						SchemaProps: spec.SchemaProps{
-							Description: "ConfirmedAt is when the registration was confirmed: set iff Registered.",
+							Description: "ConfirmedAt is when central confirmed it.",
 							Ref:         ref(metav1.Time{}.OpenAPIModelName()),
 						},
 					},
@@ -3205,7 +3271,7 @@ func schema_ectobase_api_runtime_v1alpha1_CellIdentityStatus(ref common.Referenc
 							},
 						},
 						SchemaProps: spec.SchemaProps{
-							Description: "TrustAnchors is the pinned set of central's trust anchors (SPKI SHA-256 fingerprints, sorted): the spec's initial set, rolled forward by the broker to the configured CA bundle's only after a verified connection confirmed the registered ComputeCell. A configured bundle none of whose anchors is pinned is an identity conflict.",
+							Description: "TrustAnchors are the fingerprints that the broker accepts for central now. It begins with those of the spec. When the CA bundle of the broker changes, the broker takes over the new ones after it has reached the same central with one of the old ones. If the new bundle has none of the old ones, the broker stops with IdentityConflict.",
 							Type:        []string{"array"},
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
@@ -3219,7 +3285,7 @@ func schema_ectobase_api_runtime_v1alpha1_CellIdentityStatus(ref common.Referenc
 					},
 					"trustConfirmed": {
 						SchemaProps: spec.SchemaProps{
-							Description: "TrustConfirmed is the number of the newest bundle of CAs that every host of the cell has that can migrate live. A host that is behind it is not Ready. It never goes down, and central gets to know it only afterwards (ComputeCell status.trustConfirmed). 0: none yet.",
+							Description: "TrustConfirmed is the number of the newest set of CAs that every host of the cell that can migrate live has. A host that is behind it is not Ready. It never decreases, and 0 means none yet. The ComputeCell in central shows it too.",
 							Type:        []string{"integer"},
 							Format:      "int64",
 						},
@@ -3234,7 +3300,7 @@ func schema_ectobase_api_runtime_v1alpha1_CellIdentityStatus(ref common.Referenc
 							},
 						},
 						SchemaProps: spec.SchemaProps{
-							Description: "Conditions: IdentityConflict (the broker stopped synchronizing).",
+							Description: "Conditions has IdentityConflict: whether the broker has stopped.",
 							Type:        []string{"array"},
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
@@ -3257,21 +3323,23 @@ func schema_ectobase_api_runtime_v1alpha1_CellObjectReference(ref common.Referen
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "CellObjectReference names a central object by name and UID.",
+				Description: "CellObjectReference names a ComputeCell in central.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"name": {
 						SchemaProps: spec.SchemaProps{
-							Default: "",
-							Type:    []string{"string"},
-							Format:  "",
+							Description: "Name of the ComputeCell.",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 					"uid": {
 						SchemaProps: spec.SchemaProps{
-							Default: "",
-							Type:    []string{"string"},
-							Format:  "",
+							Description: "UID of the ComputeCell.",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 				},
@@ -3285,25 +3353,28 @@ func schema_ectobase_api_runtime_v1alpha1_CellRestore(ref common.ReferenceCallba
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "CellRestore is the cell-wide restore marker.",
+				Description: "CellRestore says that a restore is under way.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"phase": {
 						SchemaProps: spec.SchemaProps{
-							Default: "",
-							Type:    []string{"string"},
-							Format:  "",
+							Description: "Phase is Establishing or Established.",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 					"startedAt": {
 						SchemaProps: spec.SchemaProps{
-							Ref: ref(metav1.Time{}.OpenAPIModelName()),
+							Description: "StartedAt is when it began.",
+							Ref:         ref(metav1.Time{}.OpenAPIModelName()),
 						},
 					},
 					"reason": {
 						SchemaProps: spec.SchemaProps{
-							Type:   []string{"string"},
-							Format: "",
+							Description: "Reason that the operator gave.",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 				},
@@ -3319,12 +3390,12 @@ func schema_ectobase_api_runtime_v1alpha1_CentralEndpoint(ref common.ReferenceCa
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "CentralEndpoint is the central kube-apiserver a cell belongs to: its normalized URL and the trust anchors the broker verifies it with.",
+				Description: "CentralEndpoint is the API server of central, and how the broker recognizes it.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"server": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Server is the central kube-apiserver URL, normalized: scheme https, lower-case host, explicit port, no trailing slash.",
+							Description: "Server is its URL: https, the host in lower case, always with a port, and without a slash at the end.",
 							Default:     "",
 							Type:        []string{"string"},
 							Format:      "",
@@ -3337,7 +3408,7 @@ func schema_ectobase_api_runtime_v1alpha1_CentralEndpoint(ref common.ReferenceCa
 							},
 						},
 						SchemaProps: spec.SchemaProps{
-							Description: "TrustAnchors are the SHA-256 fingerprints (lower-case hex) of the SubjectPublicKeyInfo of each CA certificate the broker verifies central with, sorted and without duplicates. In the spec it is the initial set; the pinned set the broker rolls forward is the status's.",
+							Description: "TrustAnchors are the fingerprints of the CAs that the certificate of central is checked against: the SHA-256 of the public key (SubjectPublicKeyInfo) in lower-case hex, sorted. This is the set from the creation. status.trustAnchors has the present one.",
 							Type:        []string{"array"},
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
@@ -3360,7 +3431,7 @@ func schema_ectobase_api_runtime_v1alpha1_DelegatedSubjects(ref common.Reference
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "DelegatedSubjects is the record of what an assignment's delegation (status.delegation), or its execution (status.execution), has grants for, in the form its Fence takes them: spec.volumes and spec.network.plugins. A subject is recorded before its grant is created, and goes only once that grant is released at its backend, or a Complete Fence of its epoch names it. A grant that is not of an entry here (by epoch and base grant, never by name) is deleted. From the write that begins the fencing on, none is added. The Fence, Revoked and the next epoch go by this record, never by the grants that happen to exist.",
+				Description: "DelegatedSubjects is the record of the volumes and interfaces that an assignment (status.delegation) or an execution (status.execution) has grants for. A Fence is made from it.\n\nA volume or interface is recorded before its grant is created, and taken off only once the backend has released that grant or its epoch is fenced. So everything that a backend may still accept is on record, whichever grants exist. A grant that is not on record is deleted. Nothing is added any more once a Fence is to be made.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"volumes": {
@@ -3370,7 +3441,7 @@ func schema_ectobase_api_runtime_v1alpha1_DelegatedSubjects(ref common.Reference
 							},
 						},
 						SchemaProps: spec.SchemaProps{
-							Description: "Volumes are the volumes, each once. UpToEpoch is, of a delegation, the end of the volume's range, its grant's epoch plus DelegatedEpochs; of an execution, the epoch of its grant.",
+							Description: "Volumes, each once. upToEpoch is the end of the volume's range for a delegation, and the epoch of its grant for an execution.",
 							Type:        []string{"array"},
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
@@ -3388,7 +3459,7 @@ func schema_ectobase_api_runtime_v1alpha1_DelegatedSubjects(ref common.Reference
 							},
 						},
 						SchemaProps: spec.SchemaProps{
-							Description: "Plugins are the interfaces, each once, by their network plugin.",
+							Description: "Plugins are the interfaces, each once, sorted by their network plugin.",
 							Type:        []string{"array"},
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
@@ -3416,7 +3487,7 @@ func schema_ectobase_api_runtime_v1alpha1_DelegationSource(ref common.ReferenceC
 				Properties: map[string]spec.Schema{
 					"assignmentUID": {
 						SchemaProps: spec.SchemaProps{
-							Description: "AssignmentUID is the UID of the other assignment.",
+							Description: "AssignmentUID is the UID of the assignment in the other cell.",
 							Default:     "",
 							Type:        []string{"string"},
 							Format:      "",
@@ -3424,7 +3495,7 @@ func schema_ectobase_api_runtime_v1alpha1_DelegationSource(ref common.ReferenceC
 					},
 					"grantUID": {
 						SchemaProps: spec.SchemaProps{
-							Description: "GrantUID is, on a grant, the UID of the other assignment's grant of the same volume or interface.",
+							Description: "GrantUID is, on a grant, the UID of that assignment's grant for the same volume or interface.",
 							Type:        []string{"string"},
 							Format:      "",
 						},
@@ -3440,12 +3511,12 @@ func schema_ectobase_api_runtime_v1alpha1_EpochDelegation(ref common.ReferenceCa
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "EpochDelegation is the range of epochs a cell may use after the epoch of the object that carries it: spec.epoch+1 to UpToEpoch. The epoch itself is never used by anyone.",
+				Description: "EpochDelegation is the range of epochs that a cell may use: from spec.epoch+1 of the object that has it, to upToEpoch. Nobody ever uses spec.epoch itself.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"upToEpoch": {
 						SchemaProps: spec.SchemaProps{
-							Description: "UpToEpoch is the last epoch of the range: spec.epoch+DelegatedEpochs.",
+							Description: "UpToEpoch is the last epoch of the range: spec.epoch+1000.",
 							Default:     0,
 							Type:        []string{"integer"},
 							Format:      "int64",
@@ -3453,13 +3524,13 @@ func schema_ectobase_api_runtime_v1alpha1_EpochDelegation(ref common.ReferenceCa
 					},
 					"from": {
 						SchemaProps: spec.SchemaProps{
-							Description: "From names the assignment in another cell that has the Machine, and that a live migration to this one comes from. The range is only prepared then: it gives no right to write until this cell promotes the guest that arrived, which ends the other one at the backend.",
+							Description: "From names the assignment in another cell from which a live migration to this one comes. The range is then only prepared: it gives no right to write until this cell runs the guest that arrived. That ends the other cell's range at the backend.",
 							Ref:         ref(runtimev1alpha1.DelegationSource{}.OpenAPIModelName()),
 						},
 					},
 					"withdrawn": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Withdrawn is set by central on a grant that it takes back before anybody was to take over under it (From). Its release then ends the range only if it never became the valid one: the backend refuses it otherwise, as this cell has the Machine then. It is the one field of a delegation that changes, and only grants have it.",
+							Description: "Withdrawn: central takes the prepared range back, before anybody took over with it. The backend refuses that if this cell has the Machine by then. Only grants have it, and it is the only field here that changes.",
 							Type:        []string{"boolean"},
 							Format:      "",
 						},
@@ -3477,38 +3548,39 @@ func schema_ectobase_api_runtime_v1alpha1_ExecutionEnd(ref common.ReferenceCallb
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "ExecutionEnd is an epoch that is over.",
+				Description: "ExecutionEnd is how an epoch ended.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"reason": {
 						SchemaProps: spec.SchemaProps{
-							Default: "",
-							Type:    []string{"string"},
-							Format:  "",
+							Description: "Reason why it ended.",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 					"endedAt": {
 						SchemaProps: spec.SchemaProps{
-							Description: "EndedAt is when it was released, or its Fence was made.",
+							Description: "EndedAt is when its host was told to let go, or its Fence was made.",
 							Ref:         ref(metav1.Time{}.OpenAPIModelName()),
 						},
 					},
 					"advancedAt": {
 						SchemaProps: spec.SchemaProps{
-							Description: "AdvancedAt is when the epoch after it began.",
+							Description: "AdvancedAt is when the next epoch began.",
 							Ref:         ref(metav1.Time{}.OpenAPIModelName()),
 						},
 					},
 					"durableWrites": {
 						SchemaProps: spec.SchemaProps{
-							Description: "DurableWrites is, after a live migration, what the source's host said of the guest's writes: every one that the guest was told is done is at the storage.",
+							Description: "DurableWrites is, after a live migration, the word of the host that the guest left: every write that the guest was told is done is in the volumes.",
 							Type:        []string{"boolean"},
 							Format:      "",
 						},
 					},
 					"hostRef": {
 						SchemaProps: spec.SchemaProps{
-							Description: "HostRef is the host it had, if any. After a live migration that did not bring the guest's memory along (MemoryDropped) that is the target's, where the next execution asks to go on.",
+							Description: "HostRef is the host it had, if any. After MemoryDropped it is the host that the guest arrived at, and the next execution prefers that one.",
 							Ref:         ref(runtimev1alpha1.HostReference{}.OpenAPIModelName()),
 						},
 					},
@@ -3525,26 +3597,28 @@ func schema_ectobase_api_runtime_v1alpha1_ExecutionHandover(ref common.Reference
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "ExecutionHandover is a cell's part in a live migration between cells.",
+				Description: "ExecutionHandover is a cell's part in a live migration between two cells.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"attemptID": {
 						SchemaProps: spec.SchemaProps{
-							Default: "",
-							Type:    []string{"string"},
-							Format:  "",
+							Description: "AttemptID is the attempt (status.migration.attemptID of the Machine).",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 					"state": {
 						SchemaProps: spec.SchemaProps{
-							Default: "",
-							Type:    []string{"string"},
-							Format:  "",
+							Description: "State is how far this cell is.",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 					"endpoint": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Endpoint is where the target waits for the guest.",
+							Description: "Endpoint is where the receiving host waits for the guest.",
 							Type:        []string{"string"},
 							Format:      "",
 						},
@@ -3567,12 +3641,12 @@ func schema_ectobase_api_runtime_v1alpha1_ExecutionMigrationStatus(ref common.Re
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "ExecutionMigrationStatus is a live migration of a delegated Machine inside its cell. The source, the execution of Epoch, runs the Machine until its host says for good that the guest left it (spec and status of its migration, as in central's); the target is the execution of LastEpoch.",
+				Description: "ExecutionMigrationStatus is a live migration inside a cell. The source is the execution at status.execution.epoch. It runs the VM until its host says for good that the guest has left. The target is the instance at lastEpoch.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"attemptID": {
 						SchemaProps: spec.SchemaProps{
-							Description: "AttemptID is the attempt that the target receives, and the source's host is asked about.",
+							Description: "AttemptID names the attempt.",
 							Default:     "",
 							Type:        []string{"string"},
 							Format:      "",
@@ -3580,19 +3654,20 @@ func schema_ectobase_api_runtime_v1alpha1_ExecutionMigrationStatus(ref common.Re
 					},
 					"startedAt": {
 						SchemaProps: spec.SchemaProps{
-							Ref: ref(metav1.Time{}.OpenAPIModelName()),
+							Description: "StartedAt is when the attempt began.",
+							Ref:         ref(metav1.Time{}.OpenAPIModelName()),
 						},
 					},
 					"handedOff": {
 						SchemaProps: spec.SchemaProps{
-							Description: "HandedOff is the endpoint of the target, once the source may have been told to go there. From then on only the source's word ends the migration.",
+							Description: "HandedOff is the endpoint of the target. It is set before the source is told to go there. From then on only the word of the source's host ends the attempt.",
 							Type:        []string{"string"},
 							Format:      "",
 						},
 					},
 					"rollingBack": {
 						SchemaProps: spec.SchemaProps{
-							Description: "RollingBack is why the migration is given up. If the guest left all the same, the Machine goes on at LastEpoch.",
+							Description: "RollingBack is why the attempt is given up. If the guest has left all the same, the Machine goes on at the target.",
 							Type:        []string{"string"},
 							Format:      "",
 						},
@@ -3610,7 +3685,7 @@ func schema_ectobase_api_runtime_v1alpha1_ExecutionRelease(ref common.ReferenceC
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "ExecutionRelease is the end of an epoch by its own host, without a Fence.",
+				Description: "ExecutionRelease is the end of an epoch whose host lets go by itself, without a Fence.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"reason": {
@@ -3623,7 +3698,8 @@ func schema_ectobase_api_runtime_v1alpha1_ExecutionRelease(ref common.ReferenceC
 					},
 					"since": {
 						SchemaProps: spec.SchemaProps{
-							Ref: ref(metav1.Time{}.OpenAPIModelName()),
+							Description: "Since is when the epoch ended.",
+							Ref:         ref(metav1.Time{}.OpenAPIModelName()),
 						},
 					},
 				},
@@ -3639,7 +3715,7 @@ func schema_ectobase_api_runtime_v1alpha1_Fence(ref common.ReferenceCallback) co
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "Fence cuts one epoch of one Machine off at the shared backends. It is named <machine>.e<epoch>.<beginning of the Machine's UID> (FenceName). Central makes one for an assignment, and a cell its own for an execution of a delegated Machine. Neither is copied to the other side.\n\nIt goes once its epoch is over and no enforcer needs it any more (FenceBlock), and may outlive its Machine until then. Whoever made it deletes it, never a provider. An operator may delete it before: the enforcers then lift what stands if HostHealthy is True, or if the operator confirmed that the host is off (AnnotationHostExclusionConfirmed), or ordered it whatever the host does (AnnotationForceLift). Else it waits.",
+				Description: "Fence cuts one epoch of a Machine off from its volumes and its networks. Once it is Complete, nothing that still runs at that epoch can write or send, wherever it is. Only then does a later epoch start.\n\nA cell makes one for an execution whose host is lost or does not let go. Central makes one for an assignment whose cell is lost, or if an operator asks for it. Neither is copied to the other side. The name is <machine>.e<epoch>.<uid>, with the beginning of the Machine's UID.\n\nA Fence goes by itself once the epoch is over and nothing is blocked any more. It may outlive its Machine until then.\n\nAn operator can delete it earlier. What it blocks is then lifted once HostHealthy is True, or if the operator confirmed that the host is off (runtime.ectobase.dev/host-exclusion-confirmed), or ordered it whatever the host does (runtime.ectobase.dev/force-lift). Until then the deletion waits.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"kind": {
@@ -3686,12 +3762,12 @@ func schema_ectobase_api_runtime_v1alpha1_FenceCellStatus(ref common.ReferenceCa
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "FenceCellStatus is a cell's word that nothing of what a Fence is about is left there.",
+				Description: "FenceCellStatus is a cell's word that nothing is left there.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"name": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Name and UID are the ComputeCell's.",
+							Description: "Name of the ComputeCell.",
 							Default:     "",
 							Type:        []string{"string"},
 							Format:      "",
@@ -3699,14 +3775,15 @@ func schema_ectobase_api_runtime_v1alpha1_FenceCellStatus(ref common.ReferenceCa
 					},
 					"uid": {
 						SchemaProps: spec.SchemaProps{
-							Default: "",
-							Type:    []string{"string"},
-							Format:  "",
+							Description: "UID of the ComputeCell.",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 					"observedGeneration": {
 						SchemaProps: spec.SchemaProps{
-							Description: "ObservedGeneration is the metadata.generation of the Fence that the broker read.",
+							Description: "ObservedGeneration is the metadata.generation of the Fence that the broker has read.",
 							Default:     0,
 							Type:        []string{"integer"},
 							Format:      "int64",
@@ -3723,39 +3800,42 @@ func schema_ectobase_api_runtime_v1alpha1_FenceEnforcerStatus(ref common.Referen
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "FenceEnforcerStatus is one enforcer's report.",
+				Description: "FenceEnforcerStatus is the report of one enforcer.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"name": {
 						SchemaProps: spec.SchemaProps{
-							Default: "",
-							Type:    []string{"string"},
-							Format:  "",
+							Description: "Name of the enforcer, as in spec.enforcers.",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 					"phase": {
 						SchemaProps: spec.SchemaProps{
-							Default: "",
-							Type:    []string{"string"},
-							Format:  "",
+							Description: "Phase is Enforced or Failed.",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 					"message": {
 						SchemaProps: spec.SchemaProps{
-							Type:   []string{"string"},
-							Format: "",
+							Description: "Message says why it failed, or what it waits for.",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 					"block": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Block says what still stands at the backend once the Fence is Enforced. The Fence goes once that is Lifted for every enforcer, or, after its Machine is gone, EndsByItself. Lifted is for good: no enforcer blocks anybody for the Fence again. Empty: the enforcer did not say yet.",
+							Description: "Block is what the backend still blocks once the epoch is cut off. The Fence goes once this is Lifted for every enforcer. After the Machine is gone, EndsByItself is enough. Empty means that the enforcer has not said it yet.",
 							Type:        []string{"string"},
 							Format:      "",
 						},
 					},
 					"observedGeneration": {
 						SchemaProps: spec.SchemaProps{
-							Description: "ObservedGeneration is the metadata.generation of the Fence that the enforcer read and made its calls from: the number of the Fence's spec, not the generation of a host. A Fence that takes a further lost host gets another number, and an entry with an older one no longer counts: the enforcer acts again. An entry never goes back to an older number.",
+							Description: "ObservedGeneration is the metadata.generation of the Fence that the enforcer has read. If the spec changes afterwards, the entry no longer counts, and the enforcer acts again.",
 							Type:        []string{"integer"},
 							Format:      "int64",
 						},
@@ -3819,21 +3899,23 @@ func schema_ectobase_api_runtime_v1alpha1_FenceNetwork(ref common.ReferenceCallb
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "FenceNetwork is the network part of a Fence: subjects {machineUID, interface}, fenced up to UpToEpoch.",
+				Description: "FenceNetwork says which interfaces of a Machine are cut off.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"machineUID": {
 						SchemaProps: spec.SchemaProps{
-							Default: "",
-							Type:    []string{"string"},
-							Format:  "",
+							Description: "MachineUID is the UID of the Machine.",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 					"upToEpoch": {
 						SchemaProps: spec.SchemaProps{
-							Default: 0,
-							Type:    []string{"integer"},
-							Format:  "int64",
+							Description: "UpToEpoch is the last epoch that is cut off.",
+							Default:     0,
+							Type:        []string{"integer"},
+							Format:      "int64",
 						},
 					},
 					"interfaces": {
@@ -3843,7 +3925,8 @@ func schema_ectobase_api_runtime_v1alpha1_FenceNetwork(ref common.ReferenceCallb
 							},
 						},
 						SchemaProps: spec.SchemaProps{
-							Type: []string{"array"},
+							Description: "Interfaces are the names of the interfaces.",
+							Type:        []string{"array"},
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
@@ -3864,7 +3947,7 @@ func schema_ectobase_api_runtime_v1alpha1_FenceNetwork(ref common.ReferenceCallb
 							},
 						},
 						SchemaProps: spec.SchemaProps{
-							Description: "Plugins says, per network plugin (an enforcer of the Fence: a network provider's enforcer is its plugin name), which of Interfaces its networkprovider fences: each interface belongs to every plugin with a grant on it, at least one. Unset, every network enforcer fences every interface.",
+							Description: "Plugins says which network plugin has to cut off which of the interfaces. If it is not set, each network enforcer cuts off all of them.",
 							Type:        []string{"array"},
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
@@ -3888,14 +3971,15 @@ func schema_ectobase_api_runtime_v1alpha1_FenceNetworkPlugin(ref common.Referenc
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "FenceNetworkPlugin is the interfaces of a Fence one network plugin's networkprovider fences.",
+				Description: "FenceNetworkPlugin is a network plugin and its interfaces.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"plugin": {
 						SchemaProps: spec.SchemaProps{
-							Default: "",
-							Type:    []string{"string"},
-							Format:  "",
+							Description: "Plugin is the name of the NetworkPlugin.",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 					"interfaces": {
@@ -3905,7 +3989,8 @@ func schema_ectobase_api_runtime_v1alpha1_FenceNetworkPlugin(ref common.Referenc
 							},
 						},
 						SchemaProps: spec.SchemaProps{
-							Type: []string{"array"},
+							Description: "Interfaces are the names of the interfaces.",
+							Type:        []string{"array"},
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
@@ -3927,18 +4012,19 @@ func schema_ectobase_api_runtime_v1alpha1_FenceSpec(ref common.ReferenceCallback
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "FenceSpec lists what to cut off at the shared backends for one epoch of one Machine: one Fence per instance epoch, each entry mapping onto an ERI fence verb (subject, up_to_epoch). It never fences beyond what the epoch's own grants held, and is immutable, but that HostExclusionRequired and CellLost may be set later.",
+				Description: "FenceSpec says what is cut off, for one epoch of one Machine. It names only what that epoch had. It never changes, except that hostExclusionRequired and cellLost may be set later.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"machineRef": {
 						SchemaProps: spec.SchemaProps{
-							Default: map[string]interface{}{},
-							Ref:     ref(runtimev1alpha1.MachineReference{}.OpenAPIModelName()),
+							Description: "MachineRef is the Machine.",
+							Default:     map[string]interface{}{},
+							Ref:         ref(runtimev1alpha1.MachineReference{}.OpenAPIModelName()),
 						},
 					},
 					"epoch": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Epoch is the fenced machine epoch.",
+							Description: "Epoch is the epoch that is cut off, with every earlier one.",
 							Default:     0,
 							Type:        []string{"integer"},
 							Format:      "int64",
@@ -3946,34 +4032,35 @@ func schema_ectobase_api_runtime_v1alpha1_FenceSpec(ref common.ReferenceCallback
 					},
 					"reason": {
 						SchemaProps: spec.SchemaProps{
-							Default: "",
-							Type:    []string{"string"},
-							Format:  "",
+							Description: "Reason is HostLost, CellLost, Manual or ReleaseUnsure.",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 					"burnedUpToEpoch": {
 						SchemaProps: spec.SchemaProps{
-							Description: "BurnedUpToEpoch, when set, is above Epoch: the highest epoch a migration attempt of the Machine took (its status.migration. lastAttemptEpoch when the Fence was made), never handed out again. The Fence covers the grants of those burned epochs too, a migration target a recovery cut short above all, and fences no network above it. With DelegatedUpToEpoch it is the end of the range that a live migration prepared for another cell, which an operator's recovery ends too.",
+							Description: "BurnedUpToEpoch, if set, is above epoch: attempts to migrate the Machine used epochs up to this one. They are cut off too, and never used again.",
 							Type:        []string{"integer"},
 							Format:      "int64",
 						},
 					},
 					"delegatedUpToEpoch": {
 						SchemaProps: spec.SchemaProps{
-							Description: "DelegatedUpToEpoch, when set, is the end of the range delegated after Epoch: central's Fence of an assignment covers the whole range, for the network and for each volume, and ends the delegation at every backend.",
+							Description: "DelegatedUpToEpoch is set on a Fence of central. It is the end of the assignment's range: all of the range is cut off, and the delegation ends at every backend.",
 							Type:        []string{"integer"},
 							Format:      "int64",
 						},
 					},
 					"assignmentRef": {
 						SchemaProps: spec.SchemaProps{
-							Description: "AssignmentRef is set on every Fence of a delegated Machine. With DelegatedUpToEpoch the Fence is central's, of that assignment: every backend records its delegation as ended, also one that never knew it. Without, it is a cell's, of one execution of the assignment, and never ends the delegation.",
+							Description: "AssignmentRef is the assignment that the epoch belongs to. If delegatedUpToEpoch is not set, the Fence is a cell's and cuts off one execution. The delegation then goes on.",
 							Ref:         ref(runtimev1alpha1.AssignmentReference{}.OpenAPIModelName()),
 						},
 					},
 					"network": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Network fences the Machine's interfaces up to Epoch, or up to the epoch of a burned migration target above it that the epoch's recovery cuts off too, at most BurnedUpToEpoch.",
+							Description: "Network says which interfaces are cut off.",
 							Ref:         ref(runtimev1alpha1.FenceNetwork{}.OpenAPIModelName()),
 						},
 					},
@@ -3984,7 +4071,7 @@ func schema_ectobase_api_runtime_v1alpha1_FenceSpec(ref common.ReferenceCallback
 							},
 						},
 						SchemaProps: spec.SchemaProps{
-							Description: "Volumes fences each volume the epoch held, up to the volume epoch of the epoch's attachment of it: one entry per volume and pool, as a volume moved between pools may have an attachment in each.",
+							Description: "Volumes are the volumes that are cut off, each up to its own epoch. A volume that has moved between two VolumePools can be named once for each.",
 							Type:        []string{"array"},
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
@@ -4002,7 +4089,7 @@ func schema_ectobase_api_runtime_v1alpha1_FenceSpec(ref common.ReferenceCallback
 							},
 						},
 						SchemaProps: spec.SchemaProps{
-							Description: "Enforcers must each report Enforced before the Fence is Complete: a network grant's provider label, and volumepool/<pool> per volume pool.",
+							Description: "Enforcers have to report Enforced before the Fence is Complete. The name of a storage provider is volumepool/<pool>, that of a network provider the name of its NetworkPlugin.",
 							Type:        []string{"array"},
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
@@ -4021,7 +4108,7 @@ func schema_ectobase_api_runtime_v1alpha1_FenceSpec(ref common.ReferenceCallback
 							},
 						},
 						SchemaProps: spec.SchemaProps{
-							Description: "HostAddresses are the storage-network addresses (plain IPs, never CIDRs) of the host the epoch ran on, copied from its central instance's status.hostAddresses. They are set when that host is lost as a whole: reason is HostLost or CellLost, or it is Manual and the instance showed its host's loss, or was on a Lost cell whose exclusion is confirmed, when the Fence was made. A volume's enforcer passes them on (the ERI FenceRequest's host_addresses), so a backend that can cuts off every client at them, not only the fenced holders. A network's does not: no network fences by address. They are never set for a live host (any other Manual Fence): fencing its addresses would cut off healthy workloads on it. Nor are they added for a host that is lost after the Fence was made: a VolumeRuntime that fences by address alone then waits for an operator (HostExclusionRequired).",
+							Description: "HostAddresses are the storage addresses of a lost host, as plain IP addresses. A storage backend that can cuts off every client at them, not only this VM. Networks do not use them.\n\nThey are set only if the host was lost when the Fence was made. For a host that is alive they are left out, because that would cut off the healthy VMs on it. If the host is lost only later, they are not added, and hostExclusionRequired is set.",
 							Type:        []string{"array"},
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
@@ -4035,14 +4122,14 @@ func schema_ectobase_api_runtime_v1alpha1_FenceSpec(ref common.ReferenceCallback
 					},
 					"hostExclusionRequired": {
 						SchemaProps: spec.SchemaProps{
-							Description: "HostExclusionRequired is set when the host the epoch ran on is lost and nobody vouched for its exclusion (HostLost, and Manual for a lost host), whether or not an address of it is known. It is also set if the host is alive and did not let go in time (ReleaseUnsure); the wait then ends too once that host lets go (HostHealthy). An enforcer that cannot tell that the host is cut off then does not report Enforced, until an operator confirms the exclusion on the Fence (AnnotationHostExclusionConfirmed) or, with CellLost, did so for the cell. It is also set, and never taken back, once the host is lost after the Fence was made. No network waits for it: each cuts its interfaces off on whatever host.",
+							Description: "HostExclusionRequired: the host is lost, or did not let go in time, and nobody has confirmed that it is off. A storage provider that cannot tell that the host is cut off then does not report Enforced.\n\nThat ends once an operator confirms on the Fence that the host is off (runtime.ectobase.dev/host-exclusion-confirmed), or a host that is alive lets go. Networks do not wait for it: they cut an interface off on any host.",
 							Type:        []string{"boolean"},
 							Format:      "",
 						},
 					},
 					"cellLost": {
 						SchemaProps: spec.SchemaProps{
-							Description: "CellLost is set by central when every cell that the fenced epochs ran in is Lost and an operator confirmed the exclusion of each. No enforcer waits for the exclusion of the host then.",
+							Description: "CellLost: every cell that ran the epoch is lost, and an operator has confirmed for each that its hosts are off. No enforcer waits for that any more.",
 							Type:        []string{"boolean"},
 							Format:      "",
 						},
@@ -4060,7 +4147,7 @@ func schema_ectobase_api_runtime_v1alpha1_FenceStatus(ref common.ReferenceCallba
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "FenceStatus is reported by the enforcers and the lifecycle controller.",
+				Description: "FenceStatus is how far the Fence is.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"enforcers": {
@@ -4073,7 +4160,7 @@ func schema_ectobase_api_runtime_v1alpha1_FenceStatus(ref common.ReferenceCallba
 							},
 						},
 						SchemaProps: spec.SchemaProps{
-							Description: "Enforcers holds one entry per enforcer; each enforcer applies only its own, under its own field manager (FenceEnforcerFieldManager).",
+							Description: "Enforcers has one entry for each enforcer, which only that one writes.",
 							Type:        []string{"array"},
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
@@ -4094,7 +4181,7 @@ func schema_ectobase_api_runtime_v1alpha1_FenceStatus(ref common.ReferenceCallba
 							},
 						},
 						SchemaProps: spec.SchemaProps{
-							Description: "Conditions holds Complete, once every enforcer in spec.enforcers reported Enforced, HostHealthy, and Lifted, which says what the Fence still waits for. Whoever made the Fence writes them: central's lifecycle controller, or the cell's.",
+							Description: "Conditions are Complete, HostHealthy and Lifted. The controller that made the Fence writes them, in central or in the cell.",
 							Type:        []string{"array"},
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
@@ -4115,7 +4202,7 @@ func schema_ectobase_api_runtime_v1alpha1_FenceStatus(ref common.ReferenceCallba
 							},
 						},
 						SchemaProps: spec.SchemaProps{
-							Description: "Cells holds, on central's Fence, one entry for each cell that has nothing left of what the Fence is about: no execution, no grant, and nothing that a host has not let go of. That cell's broker writes it, and no other writes there. There is none from a cell in which the Host object of such a host was deleted: nobody can say then that it let go.",
+							Description: "Cells has, on a Fence of central, one entry for each cell that has nothing left of what is cut off. The broker of that cell writes it. A cell in which the Host was deleted writes none, since nobody can say then that the host let go.",
 							Type:        []string{"array"},
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
@@ -4138,26 +4225,28 @@ func schema_ectobase_api_runtime_v1alpha1_FenceVolume(ref common.ReferenceCallba
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "FenceVolume is one volume of a Fence.",
+				Description: "FenceVolume is a volume and up to which of its epochs it is cut off.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"volumeUID": {
 						SchemaProps: spec.SchemaProps{
-							Default: "",
-							Type:    []string{"string"},
-							Format:  "",
+							Description: "VolumeUID is the UID of the Volume.",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 					"upToEpoch": {
 						SchemaProps: spec.SchemaProps{
-							Default: 0,
-							Type:    []string{"integer"},
-							Format:  "int64",
+							Description: "UpToEpoch is the last epoch of the Volume that is cut off. It is not an epoch of the Machine.",
+							Default:     0,
+							Type:        []string{"integer"},
+							Format:      "int64",
 						},
 					},
 					"pool": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Pool is the VolumePool whose volumeprovider enforces it.",
+							Description: "Pool is the VolumePool whose provider does it.",
 							Default:     "",
 							Type:        []string{"string"},
 							Format:      "",
@@ -4174,7 +4263,7 @@ func schema_ectobase_api_runtime_v1alpha1_ForeignAttachment(ref common.Reference
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "ForeignAttachment is an open attachment of no explained copy.",
+				Description: "ForeignAttachment is a volume or interface that is still attached for no VM that is explained.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"kind": {
@@ -4187,21 +4276,24 @@ func schema_ectobase_api_runtime_v1alpha1_ForeignAttachment(ref common.Reference
 					},
 					"plugin": {
 						SchemaProps: spec.SchemaProps{
-							Type:   []string{"string"},
-							Format: "",
+							Description: "Plugin is the plugin that attached it.",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 					"target": {
 						SchemaProps: spec.SchemaProps{
-							Default: "",
-							Type:    []string{"string"},
-							Format:  "",
+							Description: "Target names the attachment.",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 					"session": {
 						SchemaProps: spec.SchemaProps{
-							Type:   []string{"string"},
-							Format: "",
+							Description: "Session names the run of the computelet that attached it.",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 				},
@@ -4215,35 +4307,39 @@ func schema_ectobase_api_runtime_v1alpha1_ForeignMachine(ref common.ReferenceCal
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "ForeignMachine is a machine no entry of the incarnation explains.",
+				Description: "ForeignMachine is a VM on the host that ectobase cannot explain. It is left as it is.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"id": {
 						SchemaProps: spec.SchemaProps{
-							Default: "",
-							Type:    []string{"string"},
-							Format:  "",
+							Description: "ID of the VM in the machine runtime.",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 					"name": {
 						SchemaProps: spec.SchemaProps{
-							Type:   []string{"string"},
-							Format: "",
+							Description: "Name is the UID of the Machine that the VM says it belongs to.",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 					"cpu": {
 						SchemaProps: spec.SchemaProps{
-							Ref: ref(resource.Quantity{}.OpenAPIModelName()),
+							Description: "CPU of the VM, if known.",
+							Ref:         ref(resource.Quantity{}.OpenAPIModelName()),
 						},
 					},
 					"memory": {
 						SchemaProps: spec.SchemaProps{
-							Ref: ref(resource.Quantity{}.OpenAPIModelName()),
+							Description: "Memory of the VM, if known.",
+							Ref:         ref(resource.Quantity{}.OpenAPIModelName()),
 						},
 					},
 					"reason": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Reason is NoCopy, OtherIncarnation, NoEntry or Mismatch.",
+							Description: "Reason why it is foreign:\n\n  - NoCopy: no instance of this host belongs to it.\n  - OtherIncarnation: its instance, or the allocation record, belongs to an earlier\n    Host of the same name.\n  - NoEntry: its instance has no entry in the allocation record.\n  - Mismatch: its instance or entry names another Machine or epoch.",
 							Default:     "",
 							Type:        []string{"string"},
 							Format:      "",
@@ -4262,12 +4358,12 @@ func schema_ectobase_api_runtime_v1alpha1_ForeignUsage(ref common.ReferenceCallb
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "ForeignUsage is usage the record did not allocate.",
+				Description: "ForeignUsage is what a host has in use without an entry.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"nics": {
 						SchemaProps: spec.SchemaProps{
-							Description: "NICs are the slots per plugin held by leftover attachments of no explained copy.",
+							Description: "NICs is, for each network plugin, how many interfaces are still attached for no VM that is explained.",
 							Type:        []string{"object"},
 							AdditionalProperties: &spec.SchemaOrBool{
 								Allows: true,
@@ -4282,15 +4378,16 @@ func schema_ectobase_api_runtime_v1alpha1_ForeignUsage(ref common.ReferenceCallb
 					},
 					"inventorySession": {
 						SchemaProps: spec.SchemaProps{
-							Description: "InventorySession and InventorySequence name the inventory report the usage was copied from.",
+							Description: "InventorySession is the sessionUID of the inventory that says so.",
 							Type:        []string{"string"},
 							Format:      "",
 						},
 					},
 					"inventorySequence": {
 						SchemaProps: spec.SchemaProps{
-							Type:   []string{"integer"},
-							Format: "int64",
+							Description: "InventorySequence is the sequence of that inventory.",
+							Type:        []string{"integer"},
+							Format:      "int64",
 						},
 					},
 				},
@@ -4303,19 +4400,20 @@ func schema_ectobase_api_runtime_v1alpha1_GrantAssignmentReference(ref common.Re
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "GrantAssignmentReference is an AssignmentReference of an execution's grant, with the assignment's grant it derives from.",
+				Description: "GrantAssignmentReference names the assignment that a grant of an execution belongs to, and the assignment's grant that it comes from.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"name": {
 						SchemaProps: spec.SchemaProps{
-							Default: "",
-							Type:    []string{"string"},
-							Format:  "",
+							Description: "Name of the assignment.",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 					"uid": {
 						SchemaProps: spec.SchemaProps{
-							Description: "UID is the central instance's UID (AssignmentReference).",
+							Description: "UID of the assignment in central, not of its copy in the cell.",
 							Default:     "",
 							Type:        []string{"string"},
 							Format:      "",
@@ -4323,7 +4421,7 @@ func schema_ectobase_api_runtime_v1alpha1_GrantAssignmentReference(ref common.Re
 					},
 					"grantUID": {
 						SchemaProps: spec.SchemaProps{
-							Description: "GrantUID is the UID of the assignment's central grant of the same volume or interface.",
+							Description: "GrantUID is the UID of the assignment's grant for the same volume or interface in central.",
 							Default:     "",
 							Type:        []string{"string"},
 							Format:      "",
@@ -4331,7 +4429,7 @@ func schema_ectobase_api_runtime_v1alpha1_GrantAssignmentReference(ref common.Re
 					},
 					"fromGrantUID": {
 						SchemaProps: spec.SchemaProps{
-							Description: "FromGrantUID is, on a grant that receives a live migration from another cell, the grant there that it takes over from (DelegationSource).",
+							Description: "FromGrantUID is, on a grant that receives a live migration from another cell, the UID of the grant there that it takes over from.",
 							Type:        []string{"string"},
 							Format:      "",
 						},
@@ -4347,7 +4445,7 @@ func schema_ectobase_api_runtime_v1alpha1_Host(ref common.ReferenceCallback) com
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "Host is one host of a cell, registered by its computelet. Its labels are topology.",
+				Description: "Host is one host of a cell. Its computelet registers it. The labels say where it is, and a Machine's constraints can go by them.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"kind": {
@@ -4394,7 +4492,7 @@ func schema_ectobase_api_runtime_v1alpha1_HostAllocation(ref common.ReferenceCal
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "HostAllocation is the allocation record of one Host incarnation (cell allocation and fencing design §4.2), named after the Host: its effective capacity, its quarantine, and one entry per instance copy holding capacity on the host. Only a cell serves it. Its status is derived by the server on every write; it has no status subresource.",
+				Description: "HostAllocation is the record of what is given out on one host: how much the host has, and one entry for each instance that takes some of it. It has the name of the Host. The host scheduler places by it, and the host starts nothing that has no entry.\n\nOnly a cell has it, whose API server derives the status with every write.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"kind": {
@@ -4490,12 +4588,12 @@ func schema_ectobase_api_runtime_v1alpha1_HostAllocationSpec(ref common.Referenc
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "HostAllocationSpec is a record's allocation.",
+				Description: "HostAllocationSpec is what the host has and what is given out.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"hostUID": {
 						SchemaProps: spec.SchemaProps{
-							Description: "HostUID is the Host incarnation the record allocates; immutable.",
+							Description: "HostUID is the UID of the Host. A Host that is created again gets a new record.",
 							Default:     "",
 							Type:        []string{"string"},
 							Format:      "",
@@ -4503,27 +4601,27 @@ func schema_ectobase_api_runtime_v1alpha1_HostAllocationSpec(ref common.Referenc
 					},
 					"capacity": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Capacity is the effective capacity: the Host's reported values at a Host revision.",
+							Description: "Capacity is what the Host reports to have.",
 							Default:     map[string]interface{}{},
 							Ref:         ref(runtimev1alpha1.AllocationCapacity{}.OpenAPIModelName()),
 						},
 					},
 					"quarantine": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Quarantine, when set, keeps the record from admitting reservations, NIC grows and binds.",
+							Description: "Quarantine, if set, keeps anything new off the host. It goes once the evidence is there that the record is right.",
 							Ref:         ref(runtimev1alpha1.AllocationQuarantine{}.OpenAPIModelName()),
 						},
 					},
 					"restorePending": {
 						SchemaProps: spec.SchemaProps{
-							Description: "RestorePending is the restore barrier, independent of the quarantine: set by the restore procedure, cleared only by a cell admin.",
+							Description: "RestorePending: the cell's etcd was restored from a backup, and nobody has checked the record against the host yet. Nothing new is placed on the host. Only an administrator of the cell removes it, at the end of the restore.",
 							Type:        []string{"boolean"},
 							Format:      "",
 						},
 					},
 					"foreignUsage": {
 						SchemaProps: spec.SchemaProps{
-							Description: "ForeignUsage is what the record did not allocate but the host holds, as its inventory reports it; written together with Capacity.",
+							Description: "ForeignUsage is what the host has in use without an entry, as its inventory says.",
 							Default:     map[string]interface{}{},
 							Ref:         ref(runtimev1alpha1.ForeignUsage{}.OpenAPIModelName()),
 						},
@@ -4535,7 +4633,7 @@ func schema_ectobase_api_runtime_v1alpha1_HostAllocationSpec(ref common.Referenc
 							},
 						},
 						SchemaProps: spec.SchemaProps{
-							Description: "Entries are the instance copies holding capacity; at most MaxAllocationEntries, keyed by instance UID and epoch (validation refuses a duplicate key). The list is atomic: every writer replaces it whole, by an update conditional on the record's revision, and none applies it, so managedFields name the list, not each entry's fields, which made up about half of a full record (B7.4b.13).",
+							Description: "Entries are the instances that have a place on the host, 512 at most. An entry is known by the instance's UID and epoch.",
 							Type:        []string{"array"},
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
@@ -4559,26 +4657,26 @@ func schema_ectobase_api_runtime_v1alpha1_HostAllocationStatus(ref common.Refere
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "HostAllocationStatus is derived from the spec on every write.",
+				Description: "HostAllocationStatus follows from the spec, with every write.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"allocated": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Allocated sums the entries.",
+							Description: "Allocated is the sum of all entries.",
 							Default:     map[string]interface{}{},
 							Ref:         ref(runtimev1alpha1.AllocationResources{}.OpenAPIModelName()),
 						},
 					},
 					"available": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Available is what the record has room for: cpu and memory beyond Allocated, and the free slots of each finite plugin (an unlimited one is not listed). Never negative.",
+							Description: "Available is what is still free. A network plugin that takes any number of interfaces is not listed.",
 							Default:     map[string]interface{}{},
 							Ref:         ref(runtimev1alpha1.AllocationResources{}.OpenAPIModelName()),
 						},
 					},
 					"entries": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Entries counts them.",
+							Description: "Entries is how many there are.",
 							Type:        []string{"integer"},
 							Format:      "int32",
 						},
@@ -4593,7 +4691,8 @@ func schema_ectobase_api_runtime_v1alpha1_HostAllocationStatus(ref common.Refere
 							},
 						},
 						SchemaProps: spec.SchemaProps{
-							Type: []string{"array"},
+							Description: "Conditions are Overcommitted and AllocationConsistent.",
+							Type:        []string{"array"},
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
@@ -4615,12 +4714,12 @@ func schema_ectobase_api_runtime_v1alpha1_HostBinding(ref common.ReferenceCallba
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "HostBinding is the host its cell committed a grant to, as central records it: the cell's broker reports it from the cell copy's committed binding, and central admits it only from the assigned cell (spec.cellRef) and only for a host incarnation that cell lists (ComputeCell status.hosts). Central trusts the authenticated broker for the binding itself. A provider learns the host from here, never from the host.",
+				Description: "HostBinding says which host a grant of an execution is bound to. The cell controller manager writes it in the cell, and the provider reads there which host it is to serve. It is not in central.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"revision": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Revision counts the grant's committed host bindings: 1 for the first, and higher with every other one. One revision is one binding: nothing else of it changes while the revision stands, and no revision is used again. It is ordered against no epoch.",
+							Description: "Revision counts the bindings of the grant, from 1. Whatever else changes in a binding gets a higher revision, and none is used twice. It has nothing to do with an epoch.",
 							Default:     0,
 							Type:        []string{"integer"},
 							Format:      "int64",
@@ -4628,14 +4727,14 @@ func schema_ectobase_api_runtime_v1alpha1_HostBinding(ref common.ReferenceCallba
 					},
 					"hostRef": {
 						SchemaProps: spec.SchemaProps{
-							Description: "HostRef is the host incarnation: another UID is another host.",
+							Description: "HostRef is the host.",
 							Default:     map[string]interface{}{},
 							Ref:         ref(runtimev1alpha1.HostReference{}.OpenAPIModelName()),
 						},
 					},
 					"instanceUID": {
 						SchemaProps: spec.SchemaProps{
-							Description: "InstanceUID is the UID of the central instance that holds the grant: its spec.instanceUID.",
+							Description: "InstanceUID is the UID of the instance that holds the grant.",
 							Default:     "",
 							Type:        []string{"string"},
 							Format:      "",
@@ -4643,7 +4742,7 @@ func schema_ectobase_api_runtime_v1alpha1_HostBinding(ref common.ReferenceCallba
 					},
 					"machineEpoch": {
 						SchemaProps: spec.SchemaProps{
-							Description: "MachineEpoch is that instance's spec.epoch, the Machine's. A volume grant's own spec.epoch is its Volume's counter: the two are never compared.",
+							Description: "MachineEpoch is the spec.epoch of that instance. The spec.epoch of a VolumeAttachment counts for its Volume, so the two are never compared.",
 							Default:     0,
 							Type:        []string{"integer"},
 							Format:      "int64",
@@ -4667,7 +4766,7 @@ func schema_ectobase_api_runtime_v1alpha1_HostGeneration(ref common.ReferenceCal
 				Properties: map[string]spec.Schema{
 					"name": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Name is random, used once, and a label value.",
+							Description: "Name is random and used only once.",
 							Default:     "",
 							Type:        []string{"string"},
 							Format:      "",
@@ -4675,7 +4774,7 @@ func schema_ectobase_api_runtime_v1alpha1_HostGeneration(ref common.ReferenceCal
 					},
 					"bootID": {
 						SchemaProps: spec.SchemaProps{
-							Description: "BootID is the kernel's boot ID of the boot that the name is for.",
+							Description: "BootID is the kernel's ID of the boot that it belongs to.",
 							Default:     "",
 							Type:        []string{"string"},
 							Format:      "",
@@ -4692,12 +4791,12 @@ func schema_ectobase_api_runtime_v1alpha1_HostInventory(ref common.ReferenceCall
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "HostInventory is a computelet session's runtime inventory (cell allocation and fencing design §4.19).",
+				Description: "HostInventory is what a computelet found on its host: the VMs that the machine runtime has, and how many of them the host's allocation record explains.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"hostUID": {
 						SchemaProps: spec.SchemaProps{
-							Description: "HostUID is the Host incarnation it was taken for.",
+							Description: "HostUID is the UID of the Host that it was taken for.",
 							Default:     "",
 							Type:        []string{"string"},
 							Format:      "",
@@ -4705,7 +4804,7 @@ func schema_ectobase_api_runtime_v1alpha1_HostInventory(ref common.ReferenceCall
 					},
 					"sessionUID": {
 						SchemaProps: spec.SchemaProps{
-							Description: "SessionUID is the computelet session that took it, as in the host Lease's holder.",
+							Description: "SessionUID names the run of the computelet that took it.",
 							Default:     "",
 							Type:        []string{"string"},
 							Format:      "",
@@ -4713,7 +4812,7 @@ func schema_ectobase_api_runtime_v1alpha1_HostInventory(ref common.ReferenceCall
 					},
 					"sequence": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Sequence increases strictly within a session.",
+							Description: "Sequence rises with every report of that run.",
 							Default:     0,
 							Type:        []string{"integer"},
 							Format:      "int64",
@@ -4721,25 +4820,26 @@ func schema_ectobase_api_runtime_v1alpha1_HostInventory(ref common.ReferenceCall
 					},
 					"observedAt": {
 						SchemaProps: spec.SchemaProps{
-							Ref: ref(metav1.Time{}.OpenAPIModelName()),
+							Description: "ObservedAt is when it was taken.",
+							Ref:         ref(metav1.Time{}.OpenAPIModelName()),
 						},
 					},
 					"journal": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Journal mirrors the host Lease's journal annotation.",
+							Description: "Journal is the operation journal that the computelet uses.",
 							Ref:         ref(runtimev1alpha1.InventoryJournal{}.OpenAPIModelName()),
 						},
 					},
 					"allocationNonce": {
 						SchemaProps: spec.SchemaProps{
-							Description: "AllocationNonce echoes the record's quarantine.inventoryNonce.",
+							Description: "AllocationNonce repeats quarantine.inventoryNonce of the host's allocation record. So it is clear that the inventory was taken after the quarantine began.",
 							Type:        []string{"string"},
 							Format:      "",
 						},
 					},
 					"machines": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Machines are listed, Explained of them map to an entry of this incarnation.",
+							Description: "Machines is how many VMs the machine runtime has.",
 							Default:     0,
 							Type:        []string{"integer"},
 							Format:      "int32",
@@ -4747,9 +4847,10 @@ func schema_ectobase_api_runtime_v1alpha1_HostInventory(ref common.ReferenceCall
 					},
 					"explained": {
 						SchemaProps: spec.SchemaProps{
-							Default: 0,
-							Type:    []string{"integer"},
-							Format:  "int32",
+							Description: "Explained is how many of them have an entry in the host's allocation record.",
+							Default:     0,
+							Type:        []string{"integer"},
+							Format:      "int32",
 						},
 					},
 					"foreignMachines": {
@@ -4759,7 +4860,7 @@ func schema_ectobase_api_runtime_v1alpha1_HostInventory(ref common.ReferenceCall
 							},
 						},
 						SchemaProps: spec.SchemaProps{
-							Description: "ForeignMachines are at most 64.",
+							Description: "ForeignMachines are the others, 64 at most.",
 							Type:        []string{"array"},
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
@@ -4777,7 +4878,7 @@ func schema_ectobase_api_runtime_v1alpha1_HostInventory(ref common.ReferenceCall
 							},
 						},
 						SchemaProps: spec.SchemaProps{
-							Description: "ForeignAttachments are open attachments of no explained copy.",
+							Description: "ForeignAttachments are volumes and interfaces that are still attached on the host, for no VM that is explained.",
 							Type:        []string{"array"},
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
@@ -4795,7 +4896,7 @@ func schema_ectobase_api_runtime_v1alpha1_HostInventory(ref common.ReferenceCall
 							},
 						},
 						SchemaProps: spec.SchemaProps{
-							Description: "UnresolvedOperations are runtime operations of uncertain outcome.",
+							Description: "UnresolvedOperations are calls to the runtime or a plugin of which nobody knows whether they took effect.",
 							Type:        []string{"array"},
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
@@ -4813,7 +4914,7 @@ func schema_ectobase_api_runtime_v1alpha1_HostInventory(ref common.ReferenceCall
 							},
 						},
 						SchemaProps: spec.SchemaProps{
-							Description: "Resolutions are the last 16 operator resolutions of the journal.",
+							Description: "Resolutions are the last 16 of such calls that an operator has resolved.",
 							Type:        []string{"array"},
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
@@ -4885,7 +4986,7 @@ func schema_ectobase_api_runtime_v1alpha1_HostProviderStatus(ref common.Referenc
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "HostProviderStatus is one provider's readiness for one Host incarnation (cell allocation and fencing design §4.26), named \"<cell UID>.<host UID>.<provider kind, lowercase>.<provider UID>\", the cell UID being its ComputeCell's. The broker writes its spec, the provider its status: a VolumePool's or a network plugin's provider in central, from which the broker reflects it into the cell; the host's computelet, for its machine runtime, in the cell, from which the broker reflects it into central. A placement needs, for every provider it uses, a current report with Ready and FenceIntegrityHealthy True.",
+				Description: "HostProviderStatus is the report of one provider on one host: whether it can serve that host. An instance is placed on a host only if each provider that it needs has a current report with Ready and FenceIntegrityHealthy True. The latter does not count for a provider that declares NotProvided in exclusionGuarantee.\n\nThe storage and network providers report in central, and the broker copies the report into the cell. A host reports on its own machine runtime in the cell, and the broker copies that to central.\n\nThe name is <cell UID>.<host UID>.<kind of provider in lower case>.<provider UID>.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"kind": {
@@ -4981,19 +5082,21 @@ func schema_ectobase_api_runtime_v1alpha1_HostProviderStatusSpec(ref common.Refe
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "HostProviderStatusSpec names the report's Host incarnation and provider: both are immutable, but for the host's generation.",
+				Description: "HostProviderStatusSpec says which provider and which host the report is about. The broker writes it. Neither ever changes, except for the host's generation.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"hostRef": {
 						SchemaProps: spec.SchemaProps{
-							Default: map[string]interface{}{},
-							Ref:     ref(runtimev1alpha1.HostReference{}.OpenAPIModelName()),
+							Description: "HostRef is the host.",
+							Default:     map[string]interface{}{},
+							Ref:         ref(runtimev1alpha1.HostReference{}.OpenAPIModelName()),
 						},
 					},
 					"providerRef": {
 						SchemaProps: spec.SchemaProps{
-							Default: map[string]interface{}{},
-							Ref:     ref(runtimev1alpha1.ProviderReference{}.OpenAPIModelName()),
+							Description: "ProviderRef is the provider.",
+							Default:     map[string]interface{}{},
+							Ref:         ref(runtimev1alpha1.ProviderReference{}.OpenAPIModelName()),
 						},
 					},
 					"addresses": {
@@ -5003,7 +5106,7 @@ func schema_ectobase_api_runtime_v1alpha1_HostProviderStatusSpec(ref common.Refe
 							},
 						},
 						SchemaProps: spec.SchemaProps{
-							Description: "Addresses are the Host's storage-network addresses, what a host-wide fence is judged against.",
+							Description: "Addresses are the storage addresses of the host. The provider looks by them whether it has the host cut off.",
 							Type:        []string{"array"},
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
@@ -5017,7 +5120,7 @@ func schema_ectobase_api_runtime_v1alpha1_HostProviderStatusSpec(ref common.Refe
 					},
 					"livenessEpoch": {
 						SchemaProps: spec.SchemaProps{
-							Description: "LivenessEpoch moves the report's generation when central finds the provider not live: its Lease expired, or its assessment sequence stands still. Central's report reconciler increments it, so the last assessment, of an older generation, is no longer current and blocks until the provider assesses the host again. It never decreases, and is no epoch of a grant.",
+							Description: "LivenessEpoch is raised by central when the provider has stopped working: its Lease has expired, or its assessments no longer progress. That makes its last report outdated, and nothing is placed by it until the provider reports again. It is no epoch of a Machine or Volume.",
 							Type:        []string{"integer"},
 							Format:      "int64",
 						},
@@ -5035,19 +5138,19 @@ func schema_ectobase_api_runtime_v1alpha1_HostProviderStatusStatus(ref common.Re
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "HostProviderStatusStatus is the provider's report.",
+				Description: "HostProviderStatusStatus is what the provider reports.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"observedHostUID": {
 						SchemaProps: spec.SchemaProps{
-							Description: "ObservedHostUID is the Host incarnation the provider assessed; it is spec.hostRef.uid.",
+							Description: "ObservedHostUID is the UID of the Host that the provider looked at.",
 							Type:        []string{"string"},
 							Format:      "",
 						},
 					},
 					"observedGeneration": {
 						SchemaProps: spec.SchemaProps{
-							Description: "ObservedGeneration is the spec generation the provider assessed.",
+							Description: "ObservedGeneration is the metadata.generation that the provider looked at. If it is not the present one, the report is outdated.",
 							Type:        []string{"integer"},
 							Format:      "int64",
 						},
@@ -5062,7 +5165,7 @@ func schema_ectobase_api_runtime_v1alpha1_HostProviderStatusStatus(ref common.Re
 							},
 						},
 						SchemaProps: spec.SchemaProps{
-							Description: "Conditions are Ready and FenceIntegrityHealthy, each applied by its one writer under its own field manager.",
+							Description: "Conditions are Ready and FenceIntegrityHealthy.",
 							Type:        []string{"array"},
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
@@ -5083,7 +5186,7 @@ func schema_ectobase_api_runtime_v1alpha1_HostProviderStatusStatus(ref common.Re
 							},
 						},
 						SchemaProps: spec.SchemaProps{
-							Description: "Incidents are the provider's open integrity incidents that cover the host, by immutable ID, with their scopes.",
+							Description: "Incidents are the open integrity incidents of the provider that cover the host.",
 							Type:        []string{"array"},
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
@@ -5096,7 +5199,7 @@ func schema_ectobase_api_runtime_v1alpha1_HostProviderStatusStatus(ref common.Re
 					},
 					"exclusionGuarantee": {
 						SchemaProps: spec.SchemaProps{
-							Description: "ExclusionGuarantee is the provider's declaration: Provided when it fences (its FenceIntegrityHealthy is then a placement input), NotProvided when it holds no exclusion (FenceIntegrityHealthy does not apply). Unset is undeclared, and blocks a placement needing the provider. A provider with outstanding obligations or dependent grants cannot withdraw Provided.",
+							Description: "ExclusionGuarantee is what the provider declares: Provided or NotProvided. As long as it is not set, nothing that needs the provider is placed on the host. A provider that still has something cut off, or still serves grants, cannot take Provided back.",
 							Type:        []string{"string"},
 							Format:      "",
 						},
@@ -5113,28 +5216,31 @@ func schema_ectobase_api_runtime_v1alpha1_HostReference(ref common.ReferenceCall
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "HostReference names a Host incarnation: its name and the UID it had when the cell scheduler bound to it. A Host recreated under the same name is another incarnation (cell allocation and fencing design §4.14).\n\nGeneration is the host's generation (Host status.hostGeneration.name) that the binding is of: what was given for the binding is over with it, also while the Host lives on under another one. It never changes in a binding.",
+				Description: "HostReference names a Host by name and UID, and its generation. A Host that is created again under the same name is another Host.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"name": {
 						SchemaProps: spec.SchemaProps{
-							Default: "",
-							Type:    []string{"string"},
-							Format:  "",
+							Description: "Name of the Host.",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 					"uid": {
 						SchemaProps: spec.SchemaProps{
-							Default: "",
-							Type:    []string{"string"},
-							Format:  "",
+							Description: "UID of the Host.",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 					"generation": {
 						SchemaProps: spec.SchemaProps{
-							Default: "",
-							Type:    []string{"string"},
-							Format:  "",
+							Description: "Generation is the host's generation (status.hostGeneration.name of the Host) at the time of the binding. What was bound under a generation ends with it, even if the host goes on under another one.",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 				},
@@ -5148,12 +5254,12 @@ func schema_ectobase_api_runtime_v1alpha1_HostSpec(ref common.ReferenceCallback)
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "HostSpec is what a host offers to instances.",
+				Description: "HostSpec is what the host offers.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"resources": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Resources are the cpu and memory the host offers, configured on its computelet.",
+							Description: "Resources are the cpu and memory that the host offers to VMs, as its computelet is configured.",
 							Type:        []string{"object"},
 							AdditionalProperties: &spec.SchemaOrBool{
 								Allows: true,
@@ -5167,7 +5273,7 @@ func schema_ectobase_api_runtime_v1alpha1_HostSpec(ref common.ReferenceCallback)
 					},
 					"drain": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Drain, set by the operator, binds nothing new to the host and asks the instances bound to it to migrate away.",
+							Description: "Drain, set by an operator, places nothing new on the host and moves away what runs there.",
 							Type:        []string{"boolean"},
 							Format:      "",
 						},
@@ -5185,25 +5291,25 @@ func schema_ectobase_api_runtime_v1alpha1_HostStatus(ref common.ReferenceCallbac
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "HostStatus is reported by the host's computelet (Ready, addresses) and the hostwatch (Lost, Drained).",
+				Description: "HostStatus is written by the host's computelet, and for the conditions Lost and Drained by the cell controller manager.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"hostGeneration": {
 						SchemaProps: spec.SchemaProps{
-							Description: "HostGeneration names the present stretch of the host's work. The computelet writes it before it renews the host's Lease or does any work, by a compare-and-swap, and takes another one when the host restarted, or when this one has ended and it let go of everything under it. What is bound to the host is bound under one generation, and is never started under another.",
+							Description: "HostGeneration names the present stretch of the host's work. The host takes a new one when it boots, and when the present one was ended and it has let go of everything. What is bound to the host is bound under one generation, and never starts under another.",
 							Ref:         ref(runtimev1alpha1.HostGeneration{}.OpenAPIModelName()),
 						},
 					},
 					"endedHostGeneration": {
 						SchemaProps: spec.SchemaProps{
-							Description: "EndedHostGeneration is a generation of the host that is over although the host may still have worked under it. If it is the present one, nothing may start on the host until it takes another. The host itself writes it if it does not work under the name shown (after a restore of the cell), and only with the present generation's name. It never says that the host is cut off.",
+							Description: "EndedHostGeneration is a generation that is over, although the host may still have worked under it. If it is the present one, nothing starts on the host until it takes a new one. It does not say that the host is cut off.",
 							Type:        []string{"string"},
 							Format:      "",
 						},
 					},
 					"returnedFrom": {
 						SchemaProps: spec.SchemaProps{
-							Description: "ReturnedFrom is the loss that the host has returned from: the lost marker of its Lease (AnnotationLost), which its computelet writes here once it works again, and once it let go of everything if its generation has ended. The hostwatch then takes Lost off the Host, and the marker off the Lease. It says nothing about another loss, whose marker is another one.",
+							Description: "ReturnedFrom says which loss the host has returned from: the value of runtime.ectobase.dev/lost on its Lease. The host writes it once it works again. If its generation was ended, it first lets go of everything. The cell controller manager then takes back Lost.",
 							Type:        []string{"string"},
 							Format:      "",
 						},
@@ -5215,7 +5321,7 @@ func schema_ectobase_api_runtime_v1alpha1_HostStatus(ref common.ReferenceCallbac
 							},
 						},
 						SchemaProps: spec.SchemaProps{
-							Description: "Addresses are the host's storage-network (underlay) addresses, each a plain IP, never a CIDR, written by its computelet on every heartbeat: its configured storage addresses, or else its global unicast addresses. A lost host is fenced at them (Fence spec.hostAddresses), so a client of the shared backends on it that comes back is cut off as a whole.",
+							Description: "Addresses are the storage addresses of the host, as plain IP addresses: those that its computelet is configured with, or else all of its global ones. If the host is lost, the storage backends cut it off by them.",
 							Type:        []string{"array"},
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
@@ -5237,7 +5343,7 @@ func schema_ectobase_api_runtime_v1alpha1_HostStatus(ref common.ReferenceCallbac
 							},
 						},
 						SchemaProps: spec.SchemaProps{
-							Description: "NetworkPlugins are the network plugins the host has, written by its computelet: one per socket that passed its check, but none whose name two sockets report.",
+							Description: "NetworkPlugins are the network plugins that the host has. If two report the same name, neither is listed.",
 							Type:        []string{"array"},
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
@@ -5258,7 +5364,7 @@ func schema_ectobase_api_runtime_v1alpha1_HostStatus(ref common.ReferenceCallbac
 							},
 						},
 						SchemaProps: spec.SchemaProps{
-							Description: "VolumePlugins are the volume plugins the host has, written by its computelet: one per plugin name, and none whose name two sockets report. The host serves a driver when exactly one entry supports it, is Ready and does not list it ambiguous.",
+							Description: "VolumePlugins are the volume plugins that the host has. If two report the same name, neither is listed. The host serves a volume driver if exactly one ready plugin supports it.",
 							Type:        []string{"array"},
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
@@ -5271,13 +5377,13 @@ func schema_ectobase_api_runtime_v1alpha1_HostStatus(ref common.ReferenceCallbac
 					},
 					"inventory": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Inventory is the runtime inventory of the host's current session, written by its computelet (cell allocation and fencing design §4.19): the evidence that clears an inventory quarantine of its record.",
+							Description: "Inventory is the list of what the host's machine runtime and plugins really have, compared with what they should have.",
 							Ref:         ref(runtimev1alpha1.HostInventory{}.OpenAPIModelName()),
 						},
 					},
 					"trustNumber": {
 						SchemaProps: spec.SchemaProps{
-							Description: "TrustNumber is the number of the bundle of CAs by which the host's live migrations check the other host, by its machine runtime's word: 0 for none. A host that can migrate live and is behind the cell (CellIdentity status.trustConfirmed) is not Ready.",
+							Description: "TrustNumber is the number of the set of CAs by which the host checks another host in a live migration. 0 means none. A host that can migrate live and is behind its cell (status.trustConfirmed of the CellIdentity) is not Ready.",
 							Type:        []string{"integer"},
 							Format:      "int64",
 						},
@@ -5292,7 +5398,8 @@ func schema_ectobase_api_runtime_v1alpha1_HostStatus(ref common.ReferenceCallbac
 							},
 						},
 						SchemaProps: spec.SchemaProps{
-							Type: []string{"array"},
+							Description: "Conditions are Ready, Lost, Drained, NetworkPluginsReady, VolumePluginsReady, InventoryComplete and ForeignMachines.",
+							Type:        []string{"array"},
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
@@ -5314,19 +5421,21 @@ func schema_ectobase_api_runtime_v1alpha1_InstanceClass(ref common.ReferenceCall
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "InstanceClass is the machine class an instance was resolved with.",
+				Description: "InstanceClass is what the MachineClass said when the instance was created.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"name": {
 						SchemaProps: spec.SchemaProps{
-							Default: "",
-							Type:    []string{"string"},
-							Format:  "",
+							Description: "Name of the MachineClass.",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 					"resources": {
 						SchemaProps: spec.SchemaProps{
-							Type: []string{"object"},
+							Description: "Resources are the cpu and memory of the VM.",
+							Type:        []string{"object"},
 							AdditionalProperties: &spec.SchemaOrBool{
 								Allows: true,
 								Schema: &spec.Schema{
@@ -5339,7 +5448,7 @@ func schema_ectobase_api_runtime_v1alpha1_InstanceClass(ref common.ReferenceCall
 					},
 					"migration": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Migration is the class's migration, copied with its resources; nil allows Live and Offline.",
+							Description: "Migration is how the VM may move. If it is not set, both Live and Offline are allowed.",
 							Ref:         ref(runtimev1alpha1.InstanceClassMigration{}.OpenAPIModelName()),
 						},
 					},
@@ -5356,7 +5465,7 @@ func schema_ectobase_api_runtime_v1alpha1_InstanceClassMigration(ref common.Refe
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "InstanceClassMigration is how the class of an instance lets it migrate.",
+				Description: "InstanceClassMigration is how the MachineClass allows its Machines to move.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"modes": {
@@ -5366,7 +5475,7 @@ func schema_ectobase_api_runtime_v1alpha1_InstanceClassMigration(ref common.Refe
 							},
 						},
 						SchemaProps: spec.SchemaProps{
-							Description: "Modes are the modes allowed; none means never.",
+							Description: "Modes that are allowed. An empty list means none.",
 							Type:        []string{"array"},
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
@@ -5388,12 +5497,12 @@ func schema_ectobase_api_runtime_v1alpha1_InstanceDelegationStatus(ref common.Re
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "InstanceDelegationStatus is the state of an assignment's delegation over all its backends.",
+				Description: "InstanceDelegationStatus is the state of an assignment's delegation at all of its backends.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"phase": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Phase is written by central. The broker delivers it to the cell's copy, and nothing else of this status.",
+							Description: "Phase is how far the delegation is. Central writes it, and the broker copies it to the cell. The other fields are in central only.",
 							Default:     "",
 							Type:        []string{"string"},
 							Format:      "",
@@ -5401,14 +5510,14 @@ func schema_ectobase_api_runtime_v1alpha1_InstanceDelegationStatus(ref common.Re
 					},
 					"revokeReason": {
 						SchemaProps: spec.SchemaProps{
-							Description: "RevokeReason is the reason of the Fence that ends the delegation: CellLost, Manual or Migration. It is set with Revoking, and never changes. Empty with Revoking: the assignment is deleted, and the release of its grants ends it; a Fence may still be needed, which then sets it. On central's assignment only.",
+							Description: "RevokeReason is the reason of the Fence that ends the delegation: CellLost or Manual. It is set in the phase Revoking and never changes.\n\nIf it is empty in that phase, no Fence is needed so far: the delegation ends with the release of its grants. If that is not enough, central makes a Fence and sets the reason then.",
 							Type:        []string{"string"},
 							Format:      "",
 						},
 					},
 					"subjects": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Subjects is the record of the delegated subjects. Revoking freezes it. Revoked without a RevokeReason needs it empty: all of it was released. On central's assignment only.",
+							Description: "Subjects are the volumes and interfaces of the delegation. From Revoking on nothing is added. If the delegation ended without a Fence, all of them were released and the record is empty.",
 							Ref:         ref(runtimev1alpha1.DelegatedSubjects{}.OpenAPIModelName()),
 						},
 					},
@@ -5425,12 +5534,12 @@ func schema_ectobase_api_runtime_v1alpha1_InstanceExecution(ref common.Reference
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "InstanceExecution is the cell's record of the execution that runs an assignment's Machine.",
+				Description: "InstanceExecution is a cell's record of the current run of a Machine. The cell controller manager writes it on the cell's copy of the assignment and decides by it.\n\nCentral only gets a report of some of it, to show: epoch, hostRef, handover, missingWrites, and release if the cell gives the Machine back.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"epoch": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Epoch is the epoch of the current execution, in the assignment's range. It only rises, and never goes: the cell moves the Machine by raising it to the next unused one, once the epoch before is over: released, with nothing left of it, or frozen (FenceReason) and its Fence Complete. At the switchover of a live migration it becomes LastEpoch.",
+							Description: "Epoch is the epoch of the current execution. It only rises. The cell raises it once the epoch before is over: either its host has let go of everything, or a Fence has cut it off. At the end of a live migration it becomes lastEpoch.",
 							Default:     0,
 							Type:        []string{"integer"},
 							Format:      "int64",
@@ -5438,51 +5547,51 @@ func schema_ectobase_api_runtime_v1alpha1_InstanceExecution(ref common.Reference
 					},
 					"hostRef": {
 						SchemaProps: spec.SchemaProps{
-							Description: "HostRef is the host the execution was last seen bound to: a report, as decisions read the execution's own spec.hostRef. The write that sets Release or FenceReason takes it from there a last time, and freezes it. If Release found none, FenceReason may still name one: the execution was bound while the release was written. A Release for NoRoom keeps the last one, which refused the execution: its word on a grant may still be missing.",
+							Description: "HostRef is the host that the execution was last seen on. Once release or fenceReason is set it no longer changes, but for this: if no host was known at the release, one that turns up afterwards is still recorded.",
 							Ref:         ref(runtimev1alpha1.HostReference{}.OpenAPIModelName()),
 						},
 					},
 					"release": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Release, once set, ends the epoch for good: its execution and grants are deleted, its host lets go of them, and the next epoch begins once nothing is left. Nothing is made or bound for the epoch any more. After NoRoom no epoch begins: the broker reports that release to central, which ends the range. Any other one, and Previous, FenceReason, Subjects, LastEpoch and Migration, are on the cell's copy only.",
+							Description: "Release, once set, ends the epoch for good. Its execution and grants are deleted, its host lets go of them, and the next epoch begins once nothing is left.\n\nAfter the reason NoRoom no further epoch begins. The broker reports it to central, which ends the range and places the Machine anew.",
 							Ref:         ref(runtimev1alpha1.ExecutionRelease{}.OpenAPIModelName()),
 						},
 					},
 					"previous": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Previous is how the epoch before this one ended, unset for the first.",
+							Description: "Previous is how the epoch before this one ended. It is not set for the first one.",
 							Ref:         ref(runtimev1alpha1.ExecutionEnd{}.OpenAPIModelName()),
 						},
 					},
 					"fenceReason": {
 						SchemaProps: spec.SchemaProps{
-							Description: "FenceReason, once set, freezes the epoch, and is the reason of the Fence that is then made of this record. HostLost (of HostRef) cuts off a host that will not let go, also after a Release. ReleaseUnsure cuts off an epoch that was given up, whose host let go without knowing whether every write arrived. No subject is added any more and nothing is bound. It goes only with the next Epoch.",
+							Description: "FenceReason, once set, says that the epoch is cut off by a Fence, and why. It goes only with the next epoch.\n\n  - HostLost: the host is lost and will not let go.\n  - ReleaseUnsure: the host is alive. It let go without knowing whether every write\n    arrived, or did not let go in time.",
 							Type:        []string{"string"},
 							Format:      "",
 						},
 					},
 					"subjects": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Subjects is the record of the execution's subjects, at Epoch.",
+							Description: "Subjects are the volumes and interfaces that the execution has grants for.",
 							Ref:         ref(runtimev1alpha1.DelegatedSubjects{}.OpenAPIModelName()),
 						},
 					},
 					"lastEpoch": {
 						SchemaProps: spec.SchemaProps{
-							Description: "LastEpoch is the last epoch that the cell used, while that is above Epoch: a live migration goes there, or did not get there. Backends may have heard of it, and refuse an epoch that was released once, so the next one is above it.",
+							Description: "LastEpoch is the last epoch that the cell used, if that is above epoch: a live migration goes there, or did not get there. The next epoch is above it, since a backend may already know it.",
 							Type:        []string{"integer"},
 							Format:      "int64",
 						},
 					},
 					"migration": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Migration is the live migration that is under way, to LastEpoch. Until it ends nothing changes in Subjects, and it ends with the epoch.",
+							Description: "Migration is the live migration within the cell that is under way, to lastEpoch.",
 							Ref:         ref(runtimev1alpha1.ExecutionMigrationStatus{}.OpenAPIModelName()),
 						},
 					},
 					"handover": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Handover is the cell's part in a live migration from or to another cell. The broker reports it to central.",
+							Description: "Handover is this cell's part in a live migration from or to another cell.",
 							Ref:         ref(runtimev1alpha1.ExecutionHandover{}.OpenAPIModelName()),
 						},
 					},
@@ -5496,7 +5605,7 @@ func schema_ectobase_api_runtime_v1alpha1_InstanceExecution(ref common.Reference
 							},
 						},
 						SchemaProps: spec.SchemaProps{
-							Description: "MissingWrites names the volumes whose last writes may be missing, each with the latest epoch of the range that ended so. An entry stays as long as the range, whatever epoch follows, so that central still reads it after it was away. The broker reports it.",
+							Description: "MissingWrites names the volumes that may lack their last writes, each with the latest epoch that ended so. An entry stays as long as the assignment, so that central still learns of it after it was away.",
 							Type:        []string{"array"},
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
@@ -5520,21 +5629,23 @@ func schema_ectobase_api_runtime_v1alpha1_InstanceInterface(ref common.Reference
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "InstanceInterface links an interface to its NetworkAttachment.",
+				Description: "InstanceInterface is an interface and its grant.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"name": {
 						SchemaProps: spec.SchemaProps{
-							Default: "",
-							Type:    []string{"string"},
-							Format:  "",
+							Description: "Name of the interface in the Machine.",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 					"attachmentName": {
 						SchemaProps: spec.SchemaProps{
-							Default: "",
-							Type:    []string{"string"},
-							Format:  "",
+							Description: "AttachmentName is the name of its NetworkAttachment.",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 				},
@@ -5548,47 +5659,47 @@ func schema_ectobase_api_runtime_v1alpha1_InstanceMigration(ref common.Reference
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "InstanceMigration is the migration the lifecycle controller asks of a live migration's source, and the attempt a live migration's target receives.",
+				Description: "InstanceMigration is what an instance has to do in a live migration.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"receiveAttemptID": {
 						SchemaProps: spec.SchemaProps{
-							Description: "ReceiveAttemptID is, on a live migration's target, the attempt it receives (the Machine's status.migration.attemptID when the target was created): its PrepareMigration and Promote name it, so its host binds the receive to the attempt. It is set when the target is created, never changes, and stays once the target is promoted.",
+							Description: "ReceiveAttemptID is, on the instance that receives the guest, the attempt that it takes part in. It is set when the instance is created and never changes.",
 							Type:        []string{"string"},
 							Format:      "",
 						},
 					},
 					"targetEndpoint": {
 						SchemaProps: spec.SchemaProps{
-							Description: "TargetEndpoint is the target's endpoint the source migrates to.",
+							Description: "TargetEndpoint is, on the instance that the guest leaves, where its host sends the guest.",
 							Type:        []string{"string"},
 							Format:      "",
 						},
 					},
 					"attemptID": {
 						SchemaProps: spec.SchemaProps{
-							Description: "AttemptID is the attempt the source migrates as (the Machine's status.migration.attemptID), handed with targetEndpoint and required with it. It names the attempt in every Migrate and CancelMigration, and is set once per targetEndpoint.",
+							Description: "AttemptID names the attempt that targetEndpoint belongs to. Both are set together.",
 							Type:        []string{"string"},
 							Format:      "",
 						},
 					},
 					"targetCell": {
 						SchemaProps: spec.SchemaProps{
-							Description: "TargetCell is, on an assignment, the cell of targetEndpoint, for people to see.",
+							Description: "TargetCell is, on an assignment, the cell that targetEndpoint is in. It is there to be seen.",
 							Type:        []string{"string"},
 							Format:      "",
 						},
 					},
 					"withdrawn": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Withdrawn takes targetEndpoint back (a rollback): the source must not start a migration to it, and answers for its attempt in status.migration with what CancelMigration of the attempt returns: a durable Cancelled, Succeeded if the transfer won, CancelRequested while it stops, or the Failed it ended in.",
+							Description: "Withdrawn calls the attempt off. The host does not start it any more, or stops it, and says in status.migration what became of it: Cancelled, or Succeeded if the guest had already left.",
 							Type:        []string{"boolean"},
 							Format:      "",
 						},
 					},
 					"durableWrites": {
 						SchemaProps: spec.SchemaProps{
-							Description: "DurableWrites is, on a live migration's target, what the host of its source said of the transfer (the Machine's status.migration.durableWrites): the target's volumes have every write its guest was told is done, however the source ended. It is set together with the role Execution and never changes after that.",
+							Description: "DurableWrites is, on the instance that received the guest, the word of the host that the guest left: every write that the guest was told is done is in the volumes. It is set when the instance becomes the execution, and never changes after that.",
 							Type:        []string{"boolean"},
 							Format:      "",
 						},
@@ -5603,59 +5714,61 @@ func schema_ectobase_api_runtime_v1alpha1_InstanceMigrationStatus(ref common.Ref
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "InstanceMigrationStatus is a migration as an instance's computelet reports it.",
+				Description: "InstanceMigrationStatus is what a host reports of a live migration.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"endpoint": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Endpoint is, on a target, the endpoint PrepareMigration returned.",
+							Description: "Endpoint is, on the receiving instance, where its host waits for the guest.",
 							Type:        []string{"string"},
 							Format:      "",
 						},
 					},
 					"targetEndpoint": {
 						SchemaProps: spec.SchemaProps{
-							Description: "TargetEndpoint is, on a source, the endpoint its machine migrates to.",
+							Description: "TargetEndpoint is, on the instance that the guest leaves, where it goes to.",
 							Type:        []string{"string"},
 							Format:      "",
 						},
 					},
 					"attemptID": {
 						SchemaProps: spec.SchemaProps{
-							Description: "AttemptID is, on a source, the attempt the report is of.",
+							Description: "AttemptID is, on the instance that the guest leaves, the attempt that the report is about.",
 							Type:        []string{"string"},
 							Format:      "",
 						},
 					},
 					"phase": {
 						SchemaProps: spec.SchemaProps{
-							Type:   []string{"string"},
-							Format: "",
+							Description: "Phase is how far the attempt is, on the instance that the guest leaves.",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 					"message": {
 						SchemaProps: spec.SchemaProps{
-							Type:   []string{"string"},
-							Format: "",
+							Description: "Message says why the attempt failed or cannot begin.",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 					"transferStarted": {
 						SchemaProps: spec.SchemaProps{
-							Description: "TransferStarted: the transfer may have handed the machine over. A Failed report with it set does not tell where the machine runs.",
+							Description: "TransferStarted: the guest may have left. If the phase is Failed too, this host does not know where the guest is.",
 							Type:        []string{"boolean"},
 							Format:      "",
 						},
 					},
 					"durable": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Durable: the host holds this outcome durably as the attempt's last (a tombstone, or a persisted terminal phase): a Cancelled attempt never transfers the machine, and a Failed one without transferStarted never did. Only a durable Cancelled or Failed lets the lifecycle controller roll an attempt back.",
+							Description: "Durable: the host has this outcome on its disk as the final one. A Cancelled attempt then never sends the guest, and a Failed one without transferStarted never did. An attempt is given up only on such a report.",
 							Type:        []string{"boolean"},
 							Format:      "",
 						},
 					},
 					"durableWrites": {
 						SchemaProps: spec.SchemaProps{
-							Description: "DurableWrites, on a source whose migration Succeeded: every write its guest was told is done is at the storage (the ERI's durable_writes).",
+							Description: "DurableWrites, with the phase Succeeded: every write that the guest was told is done is in the volumes.",
 							Type:        []string{"boolean"},
 							Format:      "",
 						},
@@ -5670,7 +5783,7 @@ func schema_ectobase_api_runtime_v1alpha1_InstanceReservation(ref common.Referen
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "InstanceReservation is what an instance without grants asks of its cell and host, taken from the grants of the run before.",
+				Description: "InstanceReservation says what the grants of an instance will need of its cell and its host. It is taken from the grants of the Machine's current epoch.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"interfaces": {
@@ -5704,7 +5817,7 @@ func schema_ectobase_api_runtime_v1alpha1_InstanceReservation(ref common.Referen
 							},
 						},
 						SchemaProps: spec.SchemaProps{
-							Description: "Volumes are those of spec.volumes that have an attachment, by name.",
+							Description: "Volumes are those of spec.volumes that have a VolumeAttachment, by name.",
 							Type:        []string{"array"},
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
@@ -5727,21 +5840,23 @@ func schema_ectobase_api_runtime_v1alpha1_InstanceVolume(ref common.ReferenceCal
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "InstanceVolume links a volume to its VolumeAttachment.",
+				Description: "InstanceVolume is a volume and its grant.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"name": {
 						SchemaProps: spec.SchemaProps{
-							Default: "",
-							Type:    []string{"string"},
-							Format:  "",
+							Description: "Name of the volume in the Machine.",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 					"attachmentName": {
 						SchemaProps: spec.SchemaProps{
-							Default: "",
-							Type:    []string{"string"},
-							Format:  "",
+							Description: "AttachmentName is the name of its VolumeAttachment.",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 				},
@@ -5755,21 +5870,23 @@ func schema_ectobase_api_runtime_v1alpha1_InventoryJournal(ref common.ReferenceC
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "InventoryJournal names a computelet's operation journal.",
+				Description: "InventoryJournal names an operation journal: the file in which a host notes each call to its runtime before it makes it.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"journalID": {
 						SchemaProps: spec.SchemaProps{
-							Default: "",
-							Type:    []string{"string"},
-							Format:  "",
+							Description: "JournalID is the ID of the journal. It is random, and made with the journal.",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 					"generation": {
 						SchemaProps: spec.SchemaProps{
-							Default: 0,
-							Type:    []string{"integer"},
-							Format:  "int64",
+							Description: "Generation rises each time the file is written anew without its finished calls. So an older copy of it is noticed.",
+							Default:     0,
+							Type:        []string{"integer"},
+							Format:      "int64",
 						},
 					},
 				},
@@ -5783,26 +5900,28 @@ func schema_ectobase_api_runtime_v1alpha1_InventoryResolution(ref common.Referen
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "InventoryResolution is an operator's audited resolution of an uncertain journal entry (`ectobase-computelet journal resolve`).",
+				Description: "InventoryResolution is an operator's word on what became of such a call, given with \"ectobase-computelet journal resolve\".",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"entry": {
 						SchemaProps: spec.SchemaProps{
-							Default: 0,
-							Type:    []string{"integer"},
-							Format:  "int64",
+							Description: "Entry is the number of the call in the journal.",
+							Default:     0,
+							Type:        []string{"integer"},
+							Format:      "int64",
 						},
 					},
 					"op": {
 						SchemaProps: spec.SchemaProps{
-							Default: "",
-							Type:    []string{"string"},
-							Format:  "",
+							Description: "Op is the name of the call.",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 					"outcome": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Outcome is absent or present.",
+							Description: "Outcome is present if the call took effect, or absent if it did not.",
 							Default:     "",
 							Type:        []string{"string"},
 							Format:      "",
@@ -5810,27 +5929,31 @@ func schema_ectobase_api_runtime_v1alpha1_InventoryResolution(ref common.Referen
 					},
 					"operator": {
 						SchemaProps: spec.SchemaProps{
-							Default: "",
-							Type:    []string{"string"},
-							Format:  "",
+							Description: "Operator is who said so.",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 					"reason": {
 						SchemaProps: spec.SchemaProps{
-							Default: "",
-							Type:    []string{"string"},
-							Format:  "",
+							Description: "Reason that they gave.",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 					"at": {
 						SchemaProps: spec.SchemaProps{
-							Ref: ref(metav1.Time{}.OpenAPIModelName()),
+							Description: "At is when.",
+							Ref:         ref(metav1.Time{}.OpenAPIModelName()),
 						},
 					},
 					"bootID": {
 						SchemaProps: spec.SchemaProps{
-							Type:   []string{"string"},
-							Format: "",
+							Description: "BootID is the kernel's ID of the boot in which they said so.",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 				},
@@ -5846,14 +5969,15 @@ func schema_ectobase_api_runtime_v1alpha1_LocalObjectReference(ref common.Refere
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "LocalObjectReference references an object by name in the same namespace.",
+				Description: "LocalObjectReference names an object in the same namespace.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"name": {
 						SchemaProps: spec.SchemaProps{
-							Default: "",
-							Type:    []string{"string"},
-							Format:  "",
+							Description: "Name of the object.",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 				},
@@ -5867,7 +5991,7 @@ func schema_ectobase_api_runtime_v1alpha1_MachineInstance(ref common.ReferenceCa
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "MachineInstance is the realization of one Machine at one epoch on one cell.",
+				Description: "MachineInstance is what becomes of a Machine at one epoch.\n\nCentral makes an assignment for each cell that a Machine is given to, and the broker copies it into that cell. There the cell makes an execution for each run of the VM. spec.role says which of them an instance is.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"kind": {
@@ -5962,65 +6086,68 @@ func schema_ectobase_api_runtime_v1alpha1_MachineInstanceSpec(ref common.Referen
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "MachineInstanceSpec is the realization of one Machine at one epoch.",
+				Description: "MachineInstanceSpec says what is to run, and where it was placed.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"machineRef": {
 						SchemaProps: spec.SchemaProps{
-							Default: map[string]interface{}{},
-							Ref:     ref(runtimev1alpha1.MachineReference{}.OpenAPIModelName()),
+							Description: "MachineRef is the Machine.",
+							Default:     map[string]interface{}{},
+							Ref:         ref(runtimev1alpha1.MachineReference{}.OpenAPIModelName()),
 						},
 					},
 					"epoch": {
 						SchemaProps: spec.SchemaProps{
-							Default: 0,
-							Type:    []string{"integer"},
-							Format:  "int64",
+							Description: "Epoch is the Machine's epoch that the instance is for. Of two instances of a Machine the one with the higher epoch is the later one.",
+							Default:     0,
+							Type:        []string{"integer"},
+							Format:      "int64",
 						},
 					},
 					"role": {
 						SchemaProps: spec.SchemaProps{
-							Default: "",
-							Type:    []string{"string"},
-							Format:  "",
+							Description: "Role is Assignment, Execution, MigrationTarget or Reservation.",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 					"power": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Power is the desired power state, copied from the Machine.",
+							Description: "Power is On or Off, copied from the Machine.",
 							Type:        []string{"string"},
 							Format:      "",
 						},
 					},
 					"evictionStrategy": {
 						SchemaProps: spec.SchemaProps{
-							Description: "EvictionStrategy, on an assignment, is the Machine's: with External its cell does not move it off a drained host, and asks for its eviction (EvictionRequested). It may change at any time.",
+							Description: "EvictionStrategy is, on an assignment, copied from the Machine. With External the cell does not move the VM off a drained host, and shows EvictionRequested instead. It can change at any time.",
 							Type:        []string{"string"},
 							Format:      "",
 						},
 					},
 					"class": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Class is the machine class resolved when the instance was expanded.",
+							Description: "Class is what the MachineClass said when the instance was created.",
 							Default:     map[string]interface{}{},
 							Ref:         ref(runtimev1alpha1.InstanceClass{}.OpenAPIModelName()),
 						},
 					},
 					"cellSelector": {
 						SchemaProps: spec.SchemaProps{
-							Description: "CellSelector restricts the cells the instance may be placed on: it selects over ComputeCell labels.",
+							Description: "CellSelector restricts the cells that the instance may be placed on, by the labels of the ComputeCells.",
 							Ref:         ref(metav1.LabelSelector{}.OpenAPIModelName()),
 						},
 					},
 					"cellRef": {
 						SchemaProps: spec.SchemaProps{
-							Description: "CellRef is the ComputeCell the scheduler placed the instance on, by name and UID: set once (the commit), never changed. A cell recreated under the name is another cell, and inherits nothing.",
+							Description: "CellRef is the ComputeCell that central's scheduler placed the instance on. It is set once and never changes. A cell that is created again under the same name is another cell.",
 							Ref:         ref(runtimev1alpha1.CellObjectReference{}.OpenAPIModelName()),
 						},
 					},
 					"previousCellRef": {
 						SchemaProps: spec.SchemaProps{
-							Description: "PreviousCellRef is the cell the previous epoch's instance was placed on, set by the instance controller when it expands the next epoch. The scheduler prefers it among the cells that fit.",
+							Description: "PreviousCellRef is the cell that the Machine was in before. The scheduler prefers it among the cells that fit.",
 							Ref:         ref(runtimev1alpha1.CellObjectReference{}.OpenAPIModelName()),
 						},
 					},
@@ -6031,7 +6158,7 @@ func schema_ectobase_api_runtime_v1alpha1_MachineInstanceSpec(ref common.Referen
 							},
 						},
 						SchemaProps: spec.SchemaProps{
-							Description: "AvoidCells are cells that had no host for the Machine in an earlier attempt to move it, or gave it back for want of room, by name: the scheduler takes one of them only if no other cell fits, and the first named first. It goes before previousCellRef.",
+							Description: "AvoidCells are the names of cells that had no room for the Machine when it was last tried there. The scheduler takes one of them only if no other cell fits, and then the one named first. This comes before previousCellRef.",
 							Type:        []string{"array"},
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
@@ -6045,32 +6172,32 @@ func schema_ectobase_api_runtime_v1alpha1_MachineInstanceSpec(ref common.Referen
 					},
 					"hostRef": {
 						SchemaProps: spec.SchemaProps{
-							Description: "HostRef is the host incarnation the host scheduler bound the instance to: the Host's name and UID. It is set only on a cell copy.",
+							Description: "HostRef is the host that the cell's host scheduler bound the instance to. It is set only in the cell.",
 							Ref:         ref(runtimev1alpha1.HostReference{}.OpenAPIModelName()),
 						},
 					},
 					"migration": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Migration, on a live migration's source, carries the target's endpoint.",
+							Description: "Migration is what the instance has to do in a live migration.",
 							Ref:         ref(runtimev1alpha1.InstanceMigration{}.OpenAPIModelName()),
 						},
 					},
 					"migrationGroup": {
 						SchemaProps: spec.SchemaProps{
-							Description: "MigrationGroup, on a live migration's target, is the source host's migration group: the host scheduler binds the target only to a host of the same group.",
+							Description: "MigrationGroup is, on an instance that is to receive a live migration, the group of the host that the guest leaves (label runtime.ectobase.dev/migration-group). Only a host of the same group takes the instance.",
 							Type:        []string{"string"},
 							Format:      "",
 						},
 					},
 					"targetHostRef": {
 						SchemaProps: spec.SchemaProps{
-							Description: "TargetHostRef is the host that an execution prefers: it goes to another one if that has no room for it. No other instance has it.",
+							Description: "TargetHostRef is a host that an execution prefers. If that has no room, it goes to another one.",
 							Ref:         ref(runtimev1alpha1.LocalObjectReference{}.OpenAPIModelName()),
 						},
 					},
 					"reservation": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Reservation is set on an instance that only holds a place yet: the next run of a Machine that moves. It has no grants, and nobody acts on it: no provider, and no computelet. It says what its grants will ask of a cell and a host, so that it is placed by that. It is set when the instance is made, and removed once: the instance then gets its grants, on the host it has.",
+							Description: "Reservation is set while the instance only holds a place for a Machine that is to move. It has no grants then, and no provider and no host does anything for it. The field says what its grants will need, so that a cell and a host can be found for it. It is removed once, and the instance then gets its grants.",
 							Ref:         ref(runtimev1alpha1.InstanceReservation{}.OpenAPIModelName()),
 						},
 					},
@@ -6084,7 +6211,8 @@ func schema_ectobase_api_runtime_v1alpha1_MachineInstanceSpec(ref common.Referen
 							},
 						},
 						SchemaProps: spec.SchemaProps{
-							Type: []string{"array"},
+							Description: "Interfaces of the VM, each with its NetworkAttachment.",
+							Type:        []string{"array"},
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
@@ -6104,7 +6232,7 @@ func schema_ectobase_api_runtime_v1alpha1_MachineInstanceSpec(ref common.Referen
 							},
 						},
 						SchemaProps: spec.SchemaProps{
-							Description: "Volumes are the machine's disks, in the Machine's order. The first entry is the boot volume.",
+							Description: "Volumes are the disks of the VM in the Machine's order, each with its VolumeAttachment. The first one is the boot disk.",
 							Type:        []string{"array"},
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
@@ -6117,13 +6245,13 @@ func schema_ectobase_api_runtime_v1alpha1_MachineInstanceSpec(ref common.Referen
 					},
 					"delegation": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Delegation is the range of Machine epochs an assignment's cell may use: required on role Assignment, forbidden on any other. Immutable.",
+							Description: "Delegation is, on an assignment, the range of epochs that the cell may use. It never changes.",
 							Ref:         ref(runtimev1alpha1.EpochDelegation{}.OpenAPIModelName()),
 						},
 					},
 					"assignmentRef": {
 						SchemaProps: spec.SchemaProps{
-							Description: "AssignmentRef is the assignment an execution belongs to: required on role Execution, forbidden on any other. Immutable.",
+							Description: "AssignmentRef is, on an execution, the assignment that it belongs to. It never changes.",
 							Ref:         ref(runtimev1alpha1.AssignmentReference{}.OpenAPIModelName()),
 						},
 					},
@@ -6140,26 +6268,26 @@ func schema_ectobase_api_runtime_v1alpha1_MachineInstanceStatus(ref common.Refer
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "MachineInstanceStatus reports the instance's progress.",
+				Description: "MachineInstanceStatus is how far the instance is. In the cell the computelet, the host scheduler and the cell controller manager write it. In central most of it is what the broker of the cell reports.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"host": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Host is the host the instance runs on, written by its computelet.",
+							Description: "Host is the name of the host that the VM runs on. The computelet of that host writes it.",
 							Type:        []string{"string"},
 							Format:      "",
 						},
 					},
 					"state": {
 						SchemaProps: spec.SchemaProps{
-							Description: "State is the observed machine state, written by its computelet.",
+							Description: "State is what the VM does. The computelet writes it.",
 							Type:        []string{"string"},
 							Format:      "",
 						},
 					},
 					"migration": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Migration is the migration its computelet reports: on a target, its endpoint; on a source, the phase of its migration to targetEndpoint.",
+							Description: "Migration is what the host reports of a live migration.",
 							Ref:         ref(runtimev1alpha1.InstanceMigrationStatus{}.OpenAPIModelName()),
 						},
 					},
@@ -6170,7 +6298,7 @@ func schema_ectobase_api_runtime_v1alpha1_MachineInstanceStatus(ref common.Refer
 							},
 						},
 						SchemaProps: spec.SchemaProps{
-							Description: "HostCapabilities, HostMigrationGroup and HostDraining are, on a central instance, the broker's reflection of the host the copy is bound to. The lifecycle controller reads the capabilities and the group to decide whether the instance can migrate live, and the group becomes a live target's migrationGroup.",
+							Description: "HostCapabilities are, in central, what the host of the instance is capable of: live-migration, or nothing. Together with hostMigrationGroup they decide whether the Machine can migrate live to another cell.",
 							Type:        []string{"array"},
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
@@ -6184,20 +6312,21 @@ func schema_ectobase_api_runtime_v1alpha1_MachineInstanceStatus(ref common.Refer
 					},
 					"hostMigrationGroup": {
 						SchemaProps: spec.SchemaProps{
-							Type:   []string{"string"},
-							Format: "",
+							Description: "HostMigrationGroup is, in central, the migration group of that host.",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 					"hostDraining": {
 						SchemaProps: spec.SchemaProps{
-							Description: "HostDraining is informational: it shows central that the host drains. No controller acts on it: the cell moves what runs there, and asks central only if it has no place for it (MigrationRequested, NoPlaceInCell).",
+							Description: "HostDraining is, in central, whether that host is drained. It is there to be seen, and nothing acts on it: the cell moves the VM by itself, and asks central only if it has no place for it.",
 							Type:        []string{"boolean"},
 							Format:      "",
 						},
 					},
 					"hostRef": {
 						SchemaProps: spec.SchemaProps{
-							Description: "HostRef is, on a central instance, the broker's reflection of the host the cell's copy is bound to (its spec.hostRef): the host the reflected facts, hostAddresses above all, are of. It is there from the binding on, while host waits for the host's computelet: a host can be lost before.",
+							Description: "HostRef is, in central, the host that the cell bound the instance to. It is there from the binding on, before the VM runs.",
 							Ref:         ref(runtimev1alpha1.HostReference{}.OpenAPIModelName()),
 						},
 					},
@@ -6208,7 +6337,7 @@ func schema_ectobase_api_runtime_v1alpha1_MachineInstanceStatus(ref common.Refer
 							},
 						},
 						SchemaProps: spec.SchemaProps{
-							Description: "HostAddresses is, on a central instance, the broker's reflection of the bound host's storage-network addresses (Host status.addresses). A Host that is gone keeps its last reflection, as a lost host must stay fenceable. The lifecycle controller copies it into its Fence of the assignment's range (spec.hostAddresses).",
+							Description: "HostAddresses are, in central, the storage addresses of that host. They stay after the Host is gone, so that central can still have a lost host cut off by them.",
 							Type:        []string{"array"},
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
@@ -6222,19 +6351,19 @@ func schema_ectobase_api_runtime_v1alpha1_MachineInstanceStatus(ref common.Refer
 					},
 					"delegation": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Delegation is, on an assignment, the state of its delegation; absent means Preparing. Central writes it: the instance controller the record of its subjects and Active, the lifecycle controller Revoking and Revoked.",
+							Description: "Delegation is, on an assignment, the state of its delegation. Absent means Preparing. Central writes it.",
 							Ref:         ref(runtimev1alpha1.InstanceDelegationStatus{}.OpenAPIModelName()),
 						},
 					},
 					"execution": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Execution is, on an assignment, the execution that runs its Machine. On the cell's copy it is the authoritative record, written by the cell's controller manager alone; on the central assignment it is the broker's report of its epoch and host, from which nothing is decided.",
+							Description: "Execution is, on an assignment, the run of the VM in the cell. In the cell it is the record that the cell decides by. In central it is a report, by which nothing is decided but what becomes of a Machine that the cell gives back or that moves between cells.",
 							Ref:         ref(runtimev1alpha1.InstanceExecution{}.OpenAPIModelName()),
 						},
 					},
 					"responsible": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Responsible is, on an assignment, who has its Machine, as its cell knows it: unset in the cell that a live migration goes to, until that has the Machine. It repeats what the record says, and nothing is decided by it.",
+							Description: "Responsible is, on an assignment, who has the Machine, as its cell knows it. It is there to be seen, and nothing is decided by it.\n\nIt is not set in a cell that a live migration goes to, until that cell has the Machine.",
 							Ref:         ref(runtimev1alpha1.Responsibility{}.OpenAPIModelName()),
 						},
 					},
@@ -6248,7 +6377,8 @@ func schema_ectobase_api_runtime_v1alpha1_MachineInstanceStatus(ref common.Refer
 							},
 						},
 						SchemaProps: spec.SchemaProps{
-							Type: []string{"array"},
+							Description: "Conditions of the instance. Ready says whether the VM does what it should.",
+							Type:        []string{"array"},
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
@@ -6270,21 +6400,23 @@ func schema_ectobase_api_runtime_v1alpha1_MachineReference(ref common.ReferenceC
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "MachineReference identifies the Machine an instance realizes.",
+				Description: "MachineReference names a Machine in the same namespace.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"name": {
 						SchemaProps: spec.SchemaProps{
-							Default: "",
-							Type:    []string{"string"},
-							Format:  "",
+							Description: "Name of the Machine.",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 					"uid": {
 						SchemaProps: spec.SchemaProps{
-							Default: "",
-							Type:    []string{"string"},
-							Format:  "",
+							Description: "UID of the Machine. A Machine that is created again under the same name is another one.",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 				},
@@ -6298,19 +6430,20 @@ func schema_ectobase_api_runtime_v1alpha1_MissingWrites(ref common.ReferenceCall
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "MissingWrites is a volume whose guest was told of writes that may not be in it: the host did not confirm that every one arrived, and was cut off.",
+				Description: "MissingWrites is a volume that may lack writes that its guest was told are done: the host did not confirm that all of them arrived, and was cut off.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"volumeUID": {
 						SchemaProps: spec.SchemaProps{
-							Default: "",
-							Type:    []string{"string"},
-							Format:  "",
+							Description: "VolumeUID is the UID of the Volume.",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 					"epoch": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Epoch is the volume's own epoch that ended so.",
+							Description: "Epoch is the epoch of the Volume that ended so.",
 							Default:     0,
 							Type:        []string{"integer"},
 							Format:      "int64",
@@ -6318,7 +6451,7 @@ func schema_ectobase_api_runtime_v1alpha1_MissingWrites(ref common.ReferenceCall
 					},
 					"host": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Host is that host, empty if the cell does not know it: the guest came from another cell.",
+							Description: "Host is that host. It is empty if the guest came from another cell, so that this one does not know it.",
 							Type:        []string{"string"},
 							Format:      "",
 						},
@@ -6334,7 +6467,7 @@ func schema_ectobase_api_runtime_v1alpha1_NetworkAttachment(ref common.Reference
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "NetworkAttachment grants an instance's interface access to a network provider.",
+				Description: "NetworkAttachment allows an instance to use one network interface. It is a grant: the network provider prepares the interface for the epoch in it, and the host attaches the VM by it.\n\nAn assignment has one for each interface. It delegates epochs, and no host uses it. In the cell each execution gets its own.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"kind": {
@@ -6429,12 +6562,12 @@ func schema_ectobase_api_runtime_v1alpha1_NetworkAttachmentSpec(ref common.Refer
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "NetworkAttachmentSpec is a grant of network access for one interface of one instance.",
+				Description: "NetworkAttachmentSpec says which interface of which instance it is for, and which provider serves it.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"className": {
 						SchemaProps: spec.SchemaProps{
-							Description: "ClassName selects the network provider.",
+							Description: "ClassName is the NetworkAttachmentClass, which selected the provider.",
 							Default:     "",
 							Type:        []string{"string"},
 							Format:      "",
@@ -6442,14 +6575,15 @@ func schema_ectobase_api_runtime_v1alpha1_NetworkAttachmentSpec(ref common.Refer
 					},
 					"instanceName": {
 						SchemaProps: spec.SchemaProps{
-							Default: "",
-							Type:    []string{"string"},
-							Format:  "",
+							Description: "InstanceName is the instance that has the grant. It never changes.",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 					"instanceUID": {
 						SchemaProps: spec.SchemaProps{
-							Description: "InstanceUID is the UID of the instance InstanceName names (on a cell copy: of the central instance). Set on create, immutable with InstanceName (cell-controllers spec §12).",
+							Description: "InstanceUID is the UID of that instance. In a cell, on the copy of an assignment's grant, it is still the UID that the assignment has in central. It never changes.",
 							Default:     "",
 							Type:        []string{"string"},
 							Format:      "",
@@ -6457,45 +6591,49 @@ func schema_ectobase_api_runtime_v1alpha1_NetworkAttachmentSpec(ref common.Refer
 					},
 					"interface": {
 						SchemaProps: spec.SchemaProps{
-							Default: "",
-							Type:    []string{"string"},
-							Format:  "",
+							Description: "Interface is the name of the interface in the Machine.",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 					"backendRef": {
 						SchemaProps: spec.SchemaProps{
-							Description: "BackendRef is the user-owned provider object, copied verbatim from the Machine.",
+							Description: "BackendRef is the provider's own object that the Machine names, unchanged. It is in central only.",
 							Ref:         ref(runtimev1alpha1.TypedObjectReference{}.OpenAPIModelName()),
 						},
 					},
 					"parameters": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Parameters is opaque provider input, copied verbatim from the Machine.",
+							Description: "Parameters are for the provider alone, copied from the Machine unchanged. They are in central only.",
 							Ref:         ref(runtime.RawExtension{}.OpenAPIModelName()),
 						},
 					},
 					"cellRef": {
 						SchemaProps: spec.SchemaProps{
-							Ref: ref(runtimev1alpha1.CellObjectReference{}.OpenAPIModelName()),
+							Description: "CellRef is the cell that the instance was placed on.",
+							Ref:         ref(runtimev1alpha1.CellObjectReference{}.OpenAPIModelName()),
 						},
 					},
 					"epoch": {
 						SchemaProps: spec.SchemaProps{
-							Default: 0,
-							Type:    []string{"integer"},
-							Format:  "int64",
+							Description: "Epoch is the Machine's epoch that the grant is for.",
+							Default:     0,
+							Type:        []string{"integer"},
+							Format:      "int64",
 						},
 					},
 					"mode": {
 						SchemaProps: spec.SchemaProps{
-							Default: "",
-							Type:    []string{"string"},
-							Format:  "",
+							Description: "Mode is Active or MigrationTarget.",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 					"pluginRef": {
 						SchemaProps: spec.SchemaProps{
-							Description: "PluginRef is the NetworkPlugin that serves the grant, by name (the plugin that realizes it on a host) and UID. It is pinned from the interface's NetworkAttachmentClass at its first grant, and from its previous grant at later epochs. Set once and immutable, as a volume grant's storageProviderRef; a grant without one fits no host.",
+							Description: "PluginRef is the NetworkPlugin that serves the grant. The first grant of an interface takes it from the NetworkAttachmentClass, and each later one from the grant before. It never changes. No host takes a grant without one.",
 							Ref:         ref(runtimev1alpha1.NetworkPluginReference{}.OpenAPIModelName()),
 						},
 					},
@@ -6506,7 +6644,7 @@ func schema_ectobase_api_runtime_v1alpha1_NetworkAttachmentSpec(ref common.Refer
 							},
 						},
 						SchemaProps: spec.SchemaProps{
-							Description: "Selectors are the class's CEL selectors, pinned with PluginRef: every one must be true for the host's plugin. Immutable.",
+							Description: "Selectors are the conditions of the NetworkAttachmentClass that the plugin on the host has to meet, all of them. They are taken over together with pluginRef and never change.",
 							Type:        []string{"array"},
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
@@ -6524,7 +6662,7 @@ func schema_ectobase_api_runtime_v1alpha1_NetworkAttachmentSpec(ref common.Refer
 							},
 						},
 						SchemaProps: spec.SchemaProps{
-							Description: "DeviceKinds restrict the device kinds, pinned with PluginRef; empty allows any kind the plugin and the host's MachineRuntime share. Immutable.",
+							Description: "DeviceKinds are the kinds of device that are allowed. Empty allows any that the plugin and the host's machine runtime have in common. They are taken over together with pluginRef and never change.",
 							Type:        []string{"array"},
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
@@ -6538,20 +6676,20 @@ func schema_ectobase_api_runtime_v1alpha1_NetworkAttachmentSpec(ref common.Refer
 					},
 					"liveMigration": {
 						SchemaProps: spec.SchemaProps{
-							Description: "LiveMigration is the class's policy, pinned with PluginRef: the grant migrates live only if this and the provider's status.liveMigration are both true. Immutable.",
+							Description: "LiveMigration is whether the NetworkAttachmentClass allows a live migration. The provider has to support it too (status.liveMigration). It is taken over together with pluginRef and never changes.",
 							Type:        []string{"boolean"},
 							Format:      "",
 						},
 					},
 					"delegation": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Delegation is the range of Machine epochs a cell may use after this grant's own: set on every grant of an assignment, which no host ever holds, and on no other. Immutable.",
+							Description: "Delegation is, on a grant of an assignment, the range of the Machine's epochs that the cell may use for this interface. It is set on no other grant.",
 							Ref:         ref(runtimev1alpha1.EpochDelegation{}.OpenAPIModelName()),
 						},
 					},
 					"assignmentRef": {
 						SchemaProps: spec.SchemaProps{
-							Description: "AssignmentRef is set on every grant of an execution, and on no other: the assignment, and its grant this one derives from. Immutable.",
+							Description: "AssignmentRef is, on a grant of an execution, the assignment and the grant there that this one comes from. It is set on no other grant and never changes.",
 							Ref:         ref(runtimev1alpha1.GrantAssignmentReference{}.OpenAPIModelName()),
 						},
 					},
@@ -6568,12 +6706,12 @@ func schema_ectobase_api_runtime_v1alpha1_NetworkAttachmentStatus(ref common.Ref
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "NetworkAttachmentStatus is written by the grant's network provider: its phase, topology and context, whether it can be held from two hosts at once, the epochs it committed and promoted the grant at, and Ready. Its binding is written by the computelet on the cell copy, and by the broker on the central grant.",
+				Description: "NetworkAttachmentStatus is how far the grant is. The network provider writes it, except for binding and hostBinding. Those are only on the grant of an execution, in the cell.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"phase": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Phase is the grant's progress; empty means Pending.",
+							Description: "Phase is Pending, Constrained or Ready. Empty means Pending.",
 							Type:        []string{"string"},
 							Format:      "",
 						},
@@ -6585,7 +6723,7 @@ func schema_ectobase_api_runtime_v1alpha1_NetworkAttachmentStatus(ref common.Ref
 							},
 						},
 						SchemaProps: spec.SchemaProps{
-							Description: "AllowedTopology lists the cells, as label selectors over ComputeCell labels, on which the provider can realize the grant. Any term may match; empty once Constrained means any cell.",
+							Description: "AllowedTopology are the cells in which the provider can serve the grant, as selectors over the labels of the ComputeCells. One of them has to match. Empty means any cell, once the phase is Constrained.",
 							Type:        []string{"array"},
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
@@ -6598,47 +6736,47 @@ func schema_ectobase_api_runtime_v1alpha1_NetworkAttachmentStatus(ref common.Ref
 					},
 					"context": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Context is opaque provider data for its cell's node agents, written once the grant is Ready.",
+							Description: "Context is what the network plugin on the host needs to attach the interface. Only the provider understands it. It is written before the grant becomes Ready.",
 							Type:        []string{"string"},
 							Format:      "byte",
 						},
 					},
 					"liveMigration": {
 						SchemaProps: spec.SchemaProps{
-							Description: "LiveMigration says the provider can hold the grant from two hosts at once (dual-hold), as a live migration needs.",
+							Description: "LiveMigration: the provider can serve the interface on two hosts at once, as a live migration needs it.",
 							Type:        []string{"boolean"},
 							Format:      "",
 						},
 					},
 					"promotedEpoch": {
 						SchemaProps: spec.SchemaProps{
-							Description: "PromotedEpoch is the epoch at which the provider promoted the grant from a migration target to active.",
+							Description: "PromotedEpoch is the epoch at which the provider made this host the active one after a live migration.",
 							Type:        []string{"integer"},
 							Format:      "int64",
 						},
 					},
 					"binding": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Binding is where the host plumbed the grant.",
+							Description: "Binding is where the host has attached the interface. Its computelet writes it once the VM exists.",
 							Ref:         ref(runtimev1alpha1.NetworkBinding{}.OpenAPIModelName()),
 						},
 					},
 					"hostBinding": {
 						SchemaProps: spec.SchemaProps{
-							Description: "HostBinding is the host the cell committed the grant to, written by the cell's broker on the central grant only. It is never removed, only replaced by a higher revision, so that no revision is used twice.",
+							Description: "HostBinding is the host that the grant is bound to. The cell controller manager writes it. It is only ever replaced by one with a higher revision.",
 							Ref:         ref(runtimev1alpha1.HostBinding{}.OpenAPIModelName()),
 						},
 					},
 					"committedEpoch": {
 						SchemaProps: spec.SchemaProps{
-							Description: "CommittedEpoch is the epoch at which the provider last committed the grant with its binding.",
+							Description: "CommittedEpoch is the epoch at which the provider last told its backend the binding.",
 							Type:        []string{"integer"},
 							Format:      "int64",
 						},
 					},
 					"committedBinding": {
 						SchemaProps: spec.SchemaProps{
-							Description: "CommittedBinding is the binding the provider last committed the grant with, written with committedEpoch and Ready: Ready speaks of the grant's current binding only while the two are the same.",
+							Description: "CommittedBinding is the binding that the provider last told its backend. The grant is Ready for the present binding only if the two are the same.",
 							Ref:         ref(runtimev1alpha1.NetworkBinding{}.OpenAPIModelName()),
 						},
 					},
@@ -6652,7 +6790,7 @@ func schema_ectobase_api_runtime_v1alpha1_NetworkAttachmentStatus(ref common.Ref
 							},
 						},
 						SchemaProps: spec.SchemaProps{
-							Description: "Conditions holds Ready: whether the provider prepared the grant, and committed it once it was bound. Central adds ProviderAvailable=False (NoProvider) while the grant is Pending and no networkprovider serves its plugin.",
+							Description: "Conditions are Ready, Delegated on a grant of an assignment, and ProviderAvailable while no provider serves the plugin.",
 							Type:        []string{"array"},
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
@@ -6675,19 +6813,19 @@ func schema_ectobase_api_runtime_v1alpha1_NetworkBinding(ref common.ReferenceCal
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "NetworkBinding is where a host plumbed a network grant: the computelet writes it on the execution's grant once its machine is created. The network provider commits the grant with it (the ERI NetworkRuntime.Commit's binding). Core never looks into Data: two bindings are the same when their bytes and epochs are.",
+				Description: "NetworkBinding is where a host has attached an interface. Only the network provider understands it. For example, it tells the backend on which node and port the VM is.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"data": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Data is NetworkPlugin.Attach's binding, opaque to core and compared byte by byte: at most MaxNetworkBindingSize bytes, empty when the plugin answered none.",
+							Description: "Data is what the network plugin on the host answered, 4096 bytes at most. ectobase does not look into it.",
 							Type:        []string{"string"},
 							Format:      "byte",
 						},
 					},
 					"epoch": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Epoch is the epoch the grant was attached at: its spec.epoch.",
+							Description: "Epoch is the spec.epoch of the grant at which it was attached.",
 							Default:     0,
 							Type:        []string{"integer"},
 							Format:      "int64",
@@ -6704,12 +6842,12 @@ func schema_ectobase_api_runtime_v1alpha1_NetworkPlugin(ref common.ReferenceCall
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "NetworkPlugin is a network plugin a host has, as its computelet found it on a socket in its --plugin-dir.",
+				Description: "NetworkPlugin is a network plugin on a host, as the computelet found it.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"name": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Name is the plugin name, the socket's Identity provider.",
+							Description: "Name of the plugin, as it reports it.",
 							Default:     "",
 							Type:        []string{"string"},
 							Format:      "",
@@ -6717,7 +6855,7 @@ func schema_ectobase_api_runtime_v1alpha1_NetworkPlugin(ref common.ReferenceCall
 					},
 					"attributes": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Attributes are the plugin's typed attributes, which classes select by.",
+							Description: "Attributes of the plugin. A NetworkAttachmentClass can select by them.",
 							Type:        []string{"object"},
 							AdditionalProperties: &spec.SchemaOrBool{
 								Allows: true,
@@ -6736,7 +6874,7 @@ func schema_ectobase_api_runtime_v1alpha1_NetworkPlugin(ref common.ReferenceCall
 							},
 						},
 						SchemaProps: spec.SchemaProps{
-							Description: "DeviceKinds are the kinds the host realizes through the plugin: those it advertises that the host's MachineRuntime consumes.",
+							Description: "DeviceKinds are the kinds of device that the plugin makes and that the host's machine runtime can give to a VM.",
 							Type:        []string{"array"},
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
@@ -6750,21 +6888,21 @@ func schema_ectobase_api_runtime_v1alpha1_NetworkPlugin(ref common.ReferenceCall
 					},
 					"capacity": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Capacity is how many NICs the plugin takes on the host; 0 is none, unless unlimited.",
+							Description: "Capacity is how many interfaces the plugin takes on this host. 0 means none, unless unlimited is set.",
 							Type:        []string{"integer"},
 							Format:      "int64",
 						},
 					},
 					"unlimited": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Unlimited says the plugin takes any number of NICs: only this marker means unlimited, never a capacity of 0. Not set with a capacity.",
+							Description: "Unlimited: the plugin takes any number of interfaces. Capacity is not set then.",
 							Type:        []string{"boolean"},
 							Format:      "",
 						},
 					},
 					"ready": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Ready: the plugin passed its last check. Its entry stays, with what it supports, while it does not; no NIC is placed or attached meanwhile.",
+							Description: "Ready: the plugin passed its last check. While it does not, its entry stays, and nothing new is placed or attached with it.",
 							Default:     false,
 							Type:        []string{"boolean"},
 							Format:      "",
@@ -6783,30 +6921,33 @@ func schema_ectobase_api_runtime_v1alpha1_NetworkPluginAttribute(ref common.Refe
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "NetworkPluginAttribute is one typed attribute of a network plugin: exactly one field is set (as DRA's DeviceAttribute).",
+				Description: "NetworkPluginAttribute is one typed attribute of a network plugin. Exactly one field is set.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"string": {
 						SchemaProps: spec.SchemaProps{
-							Type:   []string{"string"},
-							Format: "",
+							Description: "String is a text.",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 					"int": {
 						SchemaProps: spec.SchemaProps{
-							Type:   []string{"integer"},
-							Format: "int64",
+							Description: "Int is a whole number.",
+							Type:        []string{"integer"},
+							Format:      "int64",
 						},
 					},
 					"bool": {
 						SchemaProps: spec.SchemaProps{
-							Type:   []string{"boolean"},
-							Format: "",
+							Description: "Bool is true or false.",
+							Type:        []string{"boolean"},
+							Format:      "",
 						},
 					},
 					"version": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Version is a semantic version (semver 2.0.0).",
+							Description: "Version is a semantic version, such as 1.4.0.",
 							Type:        []string{"string"},
 							Format:      "",
 						},
@@ -6826,21 +6967,23 @@ func schema_ectobase_api_runtime_v1alpha1_NetworkPluginReference(ref common.Refe
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "NetworkPluginReference names the NetworkPlugin serving a network grant, by name and UID: the UID is one installation of the provider, so a plugin registered again under the name is another provider. A restart of the provider's process changes neither.",
+				Description: "NetworkPluginReference names the NetworkPlugin that serves an interface. A plugin that is registered again under the same name is another one. A restart of the provider changes neither name nor UID.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"name": {
 						SchemaProps: spec.SchemaProps{
-							Default: "",
-							Type:    []string{"string"},
-							Format:  "",
+							Description: "Name of the NetworkPlugin.",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 					"uid": {
 						SchemaProps: spec.SchemaProps{
-							Default: "",
-							Type:    []string{"string"},
-							Format:  "",
+							Description: "UID of the NetworkPlugin.",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 				},
@@ -6854,12 +6997,12 @@ func schema_ectobase_api_runtime_v1alpha1_NetworkPluginSelector(ref common.Refer
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "NetworkPluginSelector selects a host's network plugin.",
+				Description: "NetworkPluginSelector is a condition that the network plugin of a host has to meet.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"cel": {
 						SchemaProps: spec.SchemaProps{
-							Description: "CEL is an expression over the variable plugin (plugin.name, plugin.attributes); it must be true for the plugin.",
+							Description: "CEL is an expression over the variable plugin, with plugin.name and plugin.attributes.",
 							Ref:         ref(runtimev1alpha1.CELSelector{}.OpenAPIModelName()),
 						},
 					},
@@ -6880,16 +7023,18 @@ func schema_ectobase_api_runtime_v1alpha1_ProviderIncident(ref common.ReferenceC
 				Properties: map[string]spec.Schema{
 					"id": {
 						SchemaProps: spec.SchemaProps{
-							Default: "",
-							Type:    []string{"string"},
-							Format:  "",
+							Description: "ID of the incident at the provider. It never changes.",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 					"scope": {
 						SchemaProps: spec.SchemaProps{
-							Default: "",
-							Type:    []string{"string"},
-							Format:  "",
+							Description: "Scope is what it blocks.",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 				},
@@ -6903,28 +7048,31 @@ func schema_ectobase_api_runtime_v1alpha1_ProviderReference(ref common.Reference
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "ProviderReference names a provider: a VolumePool (its UID), a network plugin (its NetworkPlugin's UID), or the host's machine runtime (by its Identity name; the Host's UID).",
+				Description: "ProviderReference names a provider.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"kind": {
 						SchemaProps: spec.SchemaProps{
-							Default: "",
-							Type:    []string{"string"},
-							Format:  "",
+							Description: "Kind is VolumePool, NetworkPlugin or MachineRuntime.",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 					"name": {
 						SchemaProps: spec.SchemaProps{
-							Default: "",
-							Type:    []string{"string"},
-							Format:  "",
+							Description: "Name of the VolumePool or NetworkPlugin, or machineruntime.",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 					"uid": {
 						SchemaProps: spec.SchemaProps{
-							Default: "",
-							Type:    []string{"string"},
-							Format:  "",
+							Description: "UID of the VolumePool or NetworkPlugin. For a machine runtime it is the UID of the Host.",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 				},
@@ -6938,19 +7086,21 @@ func schema_ectobase_api_runtime_v1alpha1_ReservedInterface(ref common.Reference
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "ReservedInterface is what the NetworkAttachment of an interface will ask for: see NetworkAttachmentSpec, and allowedTopology in its status.",
+				Description: "ReservedInterface is what the NetworkAttachment of an interface will need. The fields mean what they mean in its spec and status.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"name": {
 						SchemaProps: spec.SchemaProps{
-							Default: "",
-							Type:    []string{"string"},
-							Format:  "",
+							Description: "Name of the interface.",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 					"pluginRef": {
 						SchemaProps: spec.SchemaProps{
-							Ref: ref(runtimev1alpha1.NetworkPluginReference{}.OpenAPIModelName()),
+							Description: "PluginRef is the NetworkPlugin that has to serve it.",
+							Ref:         ref(runtimev1alpha1.NetworkPluginReference{}.OpenAPIModelName()),
 						},
 					},
 					"selectors": {
@@ -6960,7 +7110,8 @@ func schema_ectobase_api_runtime_v1alpha1_ReservedInterface(ref common.Reference
 							},
 						},
 						SchemaProps: spec.SchemaProps{
-							Type: []string{"array"},
+							Description: "Selectors are conditions that the plugin on the host has to meet.",
+							Type:        []string{"array"},
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
@@ -6977,7 +7128,8 @@ func schema_ectobase_api_runtime_v1alpha1_ReservedInterface(ref common.Reference
 							},
 						},
 						SchemaProps: spec.SchemaProps{
-							Type: []string{"array"},
+							Description: "DeviceKinds are the kinds of device that are allowed. Empty allows any.",
+							Type:        []string{"array"},
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
@@ -6995,7 +7147,8 @@ func schema_ectobase_api_runtime_v1alpha1_ReservedInterface(ref common.Reference
 							},
 						},
 						SchemaProps: spec.SchemaProps{
-							Type: []string{"array"},
+							Description: "AllowedTopology are the cells in which the provider can serve it.",
+							Type:        []string{"array"},
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
@@ -7018,24 +7171,26 @@ func schema_ectobase_api_runtime_v1alpha1_ReservedVolume(ref common.ReferenceCal
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "ReservedVolume is what the VolumeAttachment of a volume will ask for: see VolumeAttachmentSpec, and allowedTopology in its status.",
+				Description: "ReservedVolume is what the VolumeAttachment of a volume will need.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"name": {
 						SchemaProps: spec.SchemaProps{
-							Default: "",
-							Type:    []string{"string"},
-							Format:  "",
+							Description: "Name of the volume in the Machine.",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 					"storageProviderRef": {
 						SchemaProps: spec.SchemaProps{
-							Ref: ref(runtimev1alpha1.StorageProviderReference{}.OpenAPIModelName()),
+							Description: "StorageProviderRef is the VolumePool that has to serve it.",
+							Ref:         ref(runtimev1alpha1.StorageProviderReference{}.OpenAPIModelName()),
 						},
 					},
 					"driver": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Driver is the volume driver that a volume plugin of the host has to serve.",
+							Description: "Driver is the volume driver that a volume plugin of the host has to support.",
 							Type:        []string{"string"},
 							Format:      "",
 						},
@@ -7047,7 +7202,8 @@ func schema_ectobase_api_runtime_v1alpha1_ReservedVolume(ref common.ReferenceCal
 							},
 						},
 						SchemaProps: spec.SchemaProps{
-							Type: []string{"array"},
+							Description: "AllowedTopology are the cells in which the provider can serve it.",
+							Type:        []string{"array"},
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
@@ -7070,33 +7226,34 @@ func schema_ectobase_api_runtime_v1alpha1_Responsibility(ref common.ReferenceCal
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "Responsibility says who has a Machine: who may start it, and recovers it.",
+				Description: "Responsibility says who has a Machine: who may start it, and who recovers it.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"name": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Name is the cell, or \"central\"; empty while the Machine changes hands.",
+							Description: "Name of the cell, or \"central\". It is empty while the Machine changes hands.",
 							Type:        []string{"string"},
 							Format:      "",
 						},
 					},
 					"movingTo": {
 						SchemaProps: spec.SchemaProps{
-							Description: "MovingTo is the cell the Machine goes to, until that has it or it stays.",
+							Description: "MovingTo is the cell that the Machine is moving to. It goes once that cell has the Machine, or the Machine stays.",
 							Type:        []string{"string"},
 							Format:      "",
 						},
 					},
 					"sinceEpoch": {
 						SchemaProps: spec.SchemaProps{
-							Description: "SinceEpoch is the first epoch that the one responsible may run, and Since when that began.",
+							Description: "SinceEpoch is the first epoch that the one responsible may run.",
 							Type:        []string{"integer"},
 							Format:      "int64",
 						},
 					},
 					"since": {
 						SchemaProps: spec.SchemaProps{
-							Ref: ref(metav1.Time{}.OpenAPIModelName()),
+							Description: "Since is when that began.",
+							Ref:         ref(metav1.Time{}.OpenAPIModelName()),
 						},
 					},
 				},
@@ -7111,7 +7268,7 @@ func schema_ectobase_api_runtime_v1alpha1_RevokedHostCredential(ref common.Refer
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "RevokedHostCredential retires one certificate of a hypervisor or of a provider in this cell (cell allocation and fencing design §4.20, T3), named \"sha256-\" and the lowercase hex SHA-256 of the certificate's DER encoding. Only a cell serves it, and only a cell admin writes it. Its creation refuses the certificate from then on and ends every open watch of its host. A provider's open watches go on until their connection ends. Renewed certificates have other fingerprints and are unaffected.",
+				Description: "RevokedHostCredential shuts out one certificate of a host or of a provider in this cell. From its creation on the API server of the cell refuses that certificate. A certificate that the host or provider gets later is not affected.\n\nThe name is \"sha256-\" and the SHA-256 of the certificate (DER) in lower-case hex. Only a cell has it, and only an administrator of the cell writes it.\n\nIt ends the open watches of a host at once. Those of a provider go on until their connection ends.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"kind": {
@@ -7201,39 +7358,39 @@ func schema_ectobase_api_runtime_v1alpha1_RevokedHostCredentialSpec(ref common.R
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "RevokedHostCredentialSpec is immutable.",
+				Description: "RevokedHostCredentialSpec says which certificate it is. It never changes. Either host or provider is set.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"host": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Host is the host the certificate authenticates: its CN is system:hypervisor:<host>. Exactly one of host and provider is set.",
+							Description: "Host is the host that the certificate is for. The CN of the certificate is system:hypervisor:<host>.",
 							Type:        []string{"string"},
 							Format:      "",
 						},
 					},
 					"provider": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Provider is the provider the certificate authenticates, by its name on a Fence (volumepool/<pool> or the network plugin's): its CN is system:provider:<provider>.",
+							Description: "Provider is the provider that the certificate is for: volumepool/<pool>, or the name of the network plugin. The CN of the certificate is system:provider:<provider>.",
 							Type:        []string{"string"},
 							Format:      "",
 						},
 					},
 					"revokedAt": {
 						SchemaProps: spec.SchemaProps{
-							Description: "RevokedAt is when the credential was retired.",
+							Description: "RevokedAt is when it was shut out.",
 							Ref:         ref(metav1.Time{}.OpenAPIModelName()),
 						},
 					},
 					"reason": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Reason says why, for the operator.",
+							Description: "Reason that the administrator gave.",
 							Type:        []string{"string"},
 							Format:      "",
 						},
 					},
 					"notAfter": {
 						SchemaProps: spec.SchemaProps{
-							Description: "NotAfter is the certificate's expiry: the object may be deleted once it and the cell's clock skew bound have passed.",
+							Description: "NotAfter is when the certificate expires. After that the object can be deleted.",
 							Ref:         ref(metav1.Time{}.OpenAPIModelName()),
 						},
 					},
@@ -7250,21 +7407,23 @@ func schema_ectobase_api_runtime_v1alpha1_StorageProviderReference(ref common.Re
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "StorageProviderReference names the VolumePool serving a volume grant, by name and UID: a pool recreated under the name is another provider.",
+				Description: "StorageProviderReference names the VolumePool that serves a volume. A pool that is created again under the same name is another one.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"name": {
 						SchemaProps: spec.SchemaProps{
-							Default: "",
-							Type:    []string{"string"},
-							Format:  "",
+							Description: "Name of the VolumePool.",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 					"uid": {
 						SchemaProps: spec.SchemaProps{
-							Default: "",
-							Type:    []string{"string"},
-							Format:  "",
+							Description: "UID of the VolumePool.",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 				},
@@ -7278,27 +7437,30 @@ func schema_ectobase_api_runtime_v1alpha1_TypedObjectReference(ref common.Refere
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "TypedObjectReference references an object of any group in the same namespace.",
+				Description: "TypedObjectReference names an object of any kind in the same namespace.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"apiGroup": {
 						SchemaProps: spec.SchemaProps{
-							Type:   []string{"string"},
-							Format: "",
+							Description: "APIGroup of the object. Empty is the core group.",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 					"kind": {
 						SchemaProps: spec.SchemaProps{
-							Default: "",
-							Type:    []string{"string"},
-							Format:  "",
+							Description: "Kind of the object.",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 					"name": {
 						SchemaProps: spec.SchemaProps{
-							Default: "",
-							Type:    []string{"string"},
-							Format:  "",
+							Description: "Name of the object.",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 				},
@@ -7312,58 +7474,65 @@ func schema_ectobase_api_runtime_v1alpha1_UnresolvedOperation(ref common.Referen
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "UnresolvedOperation is a journal entry of uncertain outcome.",
+				Description: "UnresolvedOperation is a call of which nobody knows whether it took effect, for example because the host stopped before the answer came.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"entry": {
 						SchemaProps: spec.SchemaProps{
-							Default: 0,
-							Type:    []string{"integer"},
-							Format:  "int64",
+							Description: "Entry is its number in the journal.",
+							Default:     0,
+							Type:        []string{"integer"},
+							Format:      "int64",
 						},
 					},
 					"op": {
 						SchemaProps: spec.SchemaProps{
-							Default: "",
-							Type:    []string{"string"},
-							Format:  "",
+							Description: "Op is the name of the call, such as CreateMachine.",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 					"target": {
 						SchemaProps: spec.SchemaProps{
-							Default: "",
-							Type:    []string{"string"},
-							Format:  "",
+							Description: "Target is what the call was about.",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 					"machineUID": {
 						SchemaProps: spec.SchemaProps{
-							Description: "MachineUID and Epoch name the VM that the operation is about, by its Machine and its instance copy's epoch, and Attachment the grant copy that an Attach is for. They are empty if the host has no such copy any more. See HostAllocationSpec.HoldsHost.",
+							Description: "MachineUID is the UID of the Machine that the call was about. It is empty if the host has no instance of it any more.",
 							Type:        []string{"string"},
 							Format:      "",
 						},
 					},
 					"epoch": {
 						SchemaProps: spec.SchemaProps{
-							Type:   []string{"integer"},
-							Format: "int64",
+							Description: "Epoch is the epoch of that instance.",
+							Type:        []string{"integer"},
+							Format:      "int64",
 						},
 					},
 					"attachment": {
 						SchemaProps: spec.SchemaProps{
-							Type:   []string{"string"},
-							Format: "",
+							Description: "Attachment is the NetworkAttachment that the call was about, if any.",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 					"session": {
 						SchemaProps: spec.SchemaProps{
-							Type:   []string{"string"},
-							Format: "",
+							Description: "Session names the run of the computelet that made the call.",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 					"since": {
 						SchemaProps: spec.SchemaProps{
-							Ref: ref(metav1.Time{}.OpenAPIModelName()),
+							Description: "Since is when the call was made.",
+							Ref:         ref(metav1.Time{}.OpenAPIModelName()),
 						},
 					},
 				},
@@ -7379,7 +7548,7 @@ func schema_ectobase_api_runtime_v1alpha1_VolumeAttachment(ref common.ReferenceC
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "VolumeAttachment grants an instance access to a volume.",
+				Description: "VolumeAttachment allows an instance to use one volume. It is a grant: the storage provider admits one writer by it, and refuses every earlier epoch.\n\nAn assignment has one for each volume. It delegates epochs, and no host uses it. In the cell each execution gets its own.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"kind": {
@@ -7474,25 +7643,27 @@ func schema_ectobase_api_runtime_v1alpha1_VolumeAttachmentSpec(ref common.Refere
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "VolumeAttachmentSpec is a grant of access to one volume for one instance.",
+				Description: "VolumeAttachmentSpec says which volume of which instance it is for, and which provider serves it.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"volumeRef": {
 						SchemaProps: spec.SchemaProps{
-							Default: map[string]interface{}{},
-							Ref:     ref(runtimev1alpha1.LocalObjectReference{}.OpenAPIModelName()),
+							Description: "VolumeRef is the Volume.",
+							Default:     map[string]interface{}{},
+							Ref:         ref(runtimev1alpha1.LocalObjectReference{}.OpenAPIModelName()),
 						},
 					},
 					"instanceName": {
 						SchemaProps: spec.SchemaProps{
-							Default: "",
-							Type:    []string{"string"},
-							Format:  "",
+							Description: "InstanceName is the instance that has the grant. It never changes.",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 					"instanceUID": {
 						SchemaProps: spec.SchemaProps{
-							Description: "InstanceUID is the UID of the instance InstanceName names (on a cell copy: of the central instance). Set on create, immutable with InstanceName (cell-controllers spec §12).",
+							Description: "InstanceUID is the UID of that instance. In a cell, on the copy of an assignment's grant, it is still the UID that the assignment has in central. It never changes.",
 							Default:     "",
 							Type:        []string{"string"},
 							Format:      "",
@@ -7500,45 +7671,49 @@ func schema_ectobase_api_runtime_v1alpha1_VolumeAttachmentSpec(ref common.Refere
 					},
 					"volume": {
 						SchemaProps: spec.SchemaProps{
-							Default: "",
-							Type:    []string{"string"},
-							Format:  "",
+							Description: "Volume is the name of the volume in the Machine.",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 					"cellRef": {
 						SchemaProps: spec.SchemaProps{
-							Ref: ref(runtimev1alpha1.CellObjectReference{}.OpenAPIModelName()),
+							Description: "CellRef is the cell that the instance was placed on.",
+							Ref:         ref(runtimev1alpha1.CellObjectReference{}.OpenAPIModelName()),
 						},
 					},
 					"epoch": {
 						SchemaProps: spec.SchemaProps{
-							Default: 0,
-							Type:    []string{"integer"},
-							Format:  "int64",
+							Description: "Epoch is the Volume's epoch that the grant is for. Each Volume counts its own, so it is not the Machine's epoch.",
+							Default:     0,
+							Type:        []string{"integer"},
+							Format:      "int64",
 						},
 					},
 					"mode": {
 						SchemaProps: spec.SchemaProps{
-							Default: "",
-							Type:    []string{"string"},
-							Format:  "",
+							Description: "Mode is Active or MigrationTarget.",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 					"storageProviderRef": {
 						SchemaProps: spec.SchemaProps{
-							Description: "StorageProviderRef is the VolumePool that serves the grant, by name and UID: set once, when the Volume is placed and the pool registered, and immutable. A cell reads the provider of a delivered grant from it, never from a label (design §4.26); a grant without one fits no host.",
+							Description: "StorageProviderRef is the VolumePool that serves the grant. It is set once the Volume has its place, and never changes. No host takes a grant without one.",
 							Ref:         ref(runtimev1alpha1.StorageProviderReference{}.OpenAPIModelName()),
 						},
 					},
 					"delegation": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Delegation is the range of volume epochs a cell may use after this grant's own: set on every grant of an assignment, which no host ever holds, and on no other. Immutable.",
+							Description: "Delegation is, on a grant of an assignment, the range of the Volume's epochs that the cell may use. It is set on no other grant.",
 							Ref:         ref(runtimev1alpha1.EpochDelegation{}.OpenAPIModelName()),
 						},
 					},
 					"assignmentRef": {
 						SchemaProps: spec.SchemaProps{
-							Description: "AssignmentRef is set on every grant of an execution, and on no other: the assignment, and its grant this one derives from. Immutable.",
+							Description: "AssignmentRef is, on a grant of an execution, the assignment and the grant there that this one comes from. It is set on no other grant and never changes.",
 							Ref:         ref(runtimev1alpha1.GrantAssignmentReference{}.OpenAPIModelName()),
 						},
 					},
@@ -7555,12 +7730,12 @@ func schema_ectobase_api_runtime_v1alpha1_VolumeAttachmentStatus(ref common.Refe
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "VolumeAttachmentStatus is written by the volumeprovider of the Volume's pool: the grant's phase, topology and connection, whether its VolumeClass allows a live migration's dual hold, the epoch it promoted the grant at, and Ready.",
+				Description: "VolumeAttachmentStatus is how far the grant is. The volume provider writes it, except for hostBinding. hostBinding and authorization are only on the grant of an execution, in the cell.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"phase": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Phase is the grant's progress; empty means Pending.",
+							Description: "Phase is Pending, Constrained or Ready. Empty means Pending.",
 							Type:        []string{"string"},
 							Format:      "",
 						},
@@ -7572,7 +7747,7 @@ func schema_ectobase_api_runtime_v1alpha1_VolumeAttachmentStatus(ref common.Refe
 							},
 						},
 						SchemaProps: spec.SchemaProps{
-							Description: "AllowedTopology lists the cells, as label selectors over ComputeCell labels, on which the provider can realize the grant. Any term may match; empty once Constrained means any cell.",
+							Description: "AllowedTopology are the cells in which the provider can serve the grant, as selectors over the labels of the ComputeCells. One of them has to match. Empty means any cell, once the phase is Constrained.",
 							Type:        []string{"array"},
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
@@ -7585,47 +7760,47 @@ func schema_ectobase_api_runtime_v1alpha1_VolumeAttachmentStatus(ref common.Refe
 					},
 					"context": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Context is the protobuf-encoded ERI VolumeConnection, written once the grant is Ready.",
+							Description: "Context is how the host reaches the volume: an encoded VolumeConnection message of the ERI. It is written before the grant becomes Ready.",
 							Type:        []string{"string"},
 							Format:      "byte",
 						},
 					},
 					"liveMigration": {
 						SchemaProps: spec.SchemaProps{
-							Description: "LiveMigration says a live migration may hold the grant from two hosts at once (dual-hold): its VolumeClass allows it AND its pool's VolumeRuntime implements the writer handoff (cell allocation and fencing design §4.24). Policy can only take it away.",
+							Description: "LiveMigration: the volume allows a live migration. Its VolumeClass permits it, and the provider can pass the volume from one host to another while the VM runs.",
 							Type:        []string{"boolean"},
 							Format:      "",
 						},
 					},
 					"liveMigrationRefusal": {
 						SchemaProps: spec.SchemaProps{
-							Description: "LiveMigrationRefusal says why liveMigration is false; empty when it is true.",
+							Description: "LiveMigrationRefusal says why liveMigration is not true.",
 							Type:        []string{"string"},
 							Format:      "",
 						},
 					},
 					"promotedEpoch": {
 						SchemaProps: spec.SchemaProps{
-							Description: "PromotedEpoch is the epoch at which the provider promoted the grant from a migration target to active.",
+							Description: "PromotedEpoch is the epoch at which the provider made this host the writer after a live migration.",
 							Type:        []string{"integer"},
 							Format:      "int64",
 						},
 					},
 					"handover": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Handover is how the last holder before this one that could write ended, on the grant of a live migration's target, as the storage backend has it on record. It is written once, with promotedEpoch. Absent means that it is not decided, never that it ended well.",
+							Description: "Handover is, after a live migration, how the host before this one ended as the volume's writer, as the storage backend has it on record. It is written once, together with promotedEpoch. If it is absent, that is not known.",
 							Ref:         ref(runtimev1alpha1.VolumeHandover{}.OpenAPIModelName()),
 						},
 					},
 					"hostBinding": {
 						SchemaProps: spec.SchemaProps{
-							Description: "HostBinding is the host the cell committed the grant to, written by the cell's broker on the central grant, and delivered to the cell copy, so that the host knows which binding it lets go of. It is never removed, only replaced by a higher revision, so that no revision is used twice.",
+							Description: "HostBinding is the host that the grant is bound to. The cell controller manager writes it. It is only ever replaced by one with a higher revision.",
 							Ref:         ref(runtimev1alpha1.HostBinding{}.OpenAPIModelName()),
 						},
 					},
 					"authorization": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Authorization is the provider's permission for the current hostBinding, written by the volumeprovider on the central grant only for the binding revision it shows, and delivered by the broker to the cell copy. Absent while nothing is authorized; Authorized says why.",
+							Description: "Authorization is the provider's permission for that host. The host does not touch the volume without it. The condition Authorized says why there is none.",
 							Ref:         ref(runtimev1alpha1.VolumeAuthorization{}.OpenAPIModelName()),
 						},
 					},
@@ -7639,7 +7814,7 @@ func schema_ectobase_api_runtime_v1alpha1_VolumeAttachmentStatus(ref common.Refe
 							},
 						},
 						SchemaProps: spec.SchemaProps{
-							Description: "Conditions holds Ready, whether the grant is published, and, once it has a hostBinding, Authorized, whether its provider permits that binding. Neither implies the other.",
+							Description: "Conditions are Ready, Authorized once there is a hostBinding, Delegated on a grant of an assignment, and ProviderAvailable while no provider serves the pool.",
 							Type:        []string{"array"},
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
@@ -7662,12 +7837,12 @@ func schema_ectobase_api_runtime_v1alpha1_VolumeAuthorization(ref common.Referen
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "VolumeAuthorization is a provider's permission for one committed host binding of a volume grant to use the volume, with the credential that binding uses.",
+				Description: "VolumeAuthorization is a storage provider's permission for one host binding of a grant to use the volume.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"bindingRevision": {
 						SchemaProps: spec.SchemaProps{
-							Description: "BindingRevision is the status.hostBinding revision it was given for.",
+							Description: "BindingRevision is the revision of the status.hostBinding that it was given for.",
 							Default:     0,
 							Type:        []string{"integer"},
 							Format:      "int64",
@@ -7675,14 +7850,14 @@ func schema_ectobase_api_runtime_v1alpha1_VolumeAuthorization(ref common.Referen
 					},
 					"hostRef": {
 						SchemaProps: spec.SchemaProps{
-							Description: "HostRef is that binding's host incarnation. Its computelet stages the volume only when both are its Host's.",
+							Description: "HostRef is the host of that binding. The host uses the volume only if the revision and the host are its own.",
 							Default:     map[string]interface{}{},
 							Ref:         ref(runtimev1alpha1.HostReference{}.OpenAPIModelName()),
 						},
 					},
 					"credential": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Credential is the backend's credential of this grant and binding; empty when the backend uses none. It is secret: never logged, and delivered only to the cell, and there to the host, it was given for.",
+							Description: "Credential is what the host logs in to the storage backend with. It is empty if the backend needs none. It is secret, and only for this host.",
 							Type:        []string{"string"},
 							Format:      "byte",
 						},
@@ -7700,19 +7875,20 @@ func schema_ectobase_api_runtime_v1alpha1_VolumeHandover(ref common.ReferenceCal
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "VolumeHandover is how a live migration's source gave a volume up.",
+				Description: "VolumeHandover is how a volume changed hands in a live migration.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"source": {
 						SchemaProps: spec.SchemaProps{
-							Default: "",
-							Type:    []string{"string"},
-							Format:  "",
+							Description: "Source is how the host that the guest left ended as the volume's writer.",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 					"complete": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Complete: the source's host said that every write its guest was told is done is in the volume, so that the guest's memory matches it. Never with Unknown.",
+							Description: "Complete: that host said that every write the guest was told is done is in the volume, so the volume matches the guest's memory. It is never set with Unknown.",
 							Default:     false,
 							Type:        []string{"boolean"},
 							Format:      "",
@@ -7729,12 +7905,12 @@ func schema_ectobase_api_runtime_v1alpha1_VolumePlugin(ref common.ReferenceCallb
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "VolumePlugin is a volume plugin a host has, as its computelet found it. An entry stays while the plugin fails its check: Ready says so, and what the plugin supports does not change with it.",
+				Description: "VolumePlugin is a volume plugin on a host, as the computelet found it.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"name": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Name is the plugin name, the socket's Identity provider.",
+							Description: "Name of the plugin, as it reports it.",
 							Default:     "",
 							Type:        []string{"string"},
 							Format:      "",
@@ -7747,7 +7923,7 @@ func schema_ectobase_api_runtime_v1alpha1_VolumePlugin(ref common.ReferenceCallb
 							},
 						},
 						SchemaProps: spec.SchemaProps{
-							Description: "Drivers are the volume connection drivers the plugin supports (eri.ectobase.dev/volume-drivers).",
+							Description: "Drivers are the volume drivers that the plugin supports.",
 							Type:        []string{"array"},
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
@@ -7766,7 +7942,7 @@ func schema_ectobase_api_runtime_v1alpha1_VolumePlugin(ref common.ReferenceCallb
 							},
 						},
 						SchemaProps: spec.SchemaProps{
-							Description: "AmbiguousDrivers are those of Drivers that another plugin of the host claims too. No volume is dispatched to either plugin by such a driver. An attachment made before keeps the plugin that made it, by name.",
+							Description: "AmbiguousDrivers are those drivers that another plugin of the host supports too. No volume is attached with them. What is already attached stays with the plugin that did it.",
 							Type:        []string{"array"},
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
@@ -7780,7 +7956,7 @@ func schema_ectobase_api_runtime_v1alpha1_VolumePlugin(ref common.ReferenceCallb
 					},
 					"ready": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Ready: the plugin passed its last check.",
+							Description: "Ready: the plugin passed its last check. While it does not, its entry stays.",
 							Default:     false,
 							Type:        []string{"boolean"},
 							Format:      "",
@@ -7788,7 +7964,7 @@ func schema_ectobase_api_runtime_v1alpha1_VolumePlugin(ref common.ReferenceCallb
 					},
 					"instanceID": {
 						SchemaProps: spec.SchemaProps{
-							Description: "InstanceID is the plugin's process (Identity instance_id) at its last answer, for diagnosis. Another one is a restart, which invalidates no attachment: nothing is keyed on it.",
+							Description: "InstanceID names the running process of the plugin. It changes when the plugin restarts, which affects no volume.",
 							Type:        []string{"string"},
 							Format:      "",
 						},
@@ -7804,14 +7980,15 @@ func schema_ectobase_api_storage_v1alpha1_LocalObjectReference(ref common.Refere
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "LocalObjectReference references an object by name.",
+				Description: "LocalObjectReference names an object. A Secret is in the namespace of the Volume. A VolumeClass and a VolumePool have no namespace.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"name": {
 						SchemaProps: spec.SchemaProps{
-							Default: "",
-							Type:    []string{"string"},
-							Format:  "",
+							Description: "Name of the object.",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 				},
@@ -7825,12 +8002,12 @@ func schema_ectobase_api_storage_v1alpha1_OCIImageSource(ref common.ReferenceCal
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "OCIImageSource names an OCI disk artifact and how to pull it.",
+				Description: "OCIImageSource is a disk image in an OCI registry, and how to pull it.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"reference": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Reference is the artifact's OCI reference, with a tag, a digest or both, e.g. registry.example.com/disks/ubuntu:24.04. A short name is on docker.io, as Docker normalizes it. Immutable, compared as spelled: an equivalent spelling (ubuntu:24.04 for docker.io/library/ubuntu:24.04) is a change, and refused.",
+							Description: "Reference to the image with a tag, a digest or both, such as registry.example.com/disks/ubuntu:24.04. A name without a registry is taken from docker.io, as Docker does it.\n\nIt never changes. Another spelling of the same reference counts as a change too, and is refused.",
 							Default:     "",
 							Type:        []string{"string"},
 							Format:      "",
@@ -7838,7 +8015,7 @@ func schema_ectobase_api_storage_v1alpha1_OCIImageSource(ref common.ReferenceCal
 					},
 					"pullSecretRef": {
 						SchemaProps: spec.SchemaProps{
-							Description: "PullSecretRef names a kubernetes.io/dockerconfigjson Secret in the Volume's namespace holding the registry's credentials. Without one, or without an entry for the reference's registry in it, the artifact is pulled anonymously. Mutable, so a mistyped name can be fixed: the Secret is read at each attempt to start the import. An import the backend already failed stays Failed.",
+							Description: "PullSecretRef names a Secret of the type kubernetes.io/dockerconfigjson in the namespace of the Volume, with the credentials for the registry. Without one, or if it has no entry for this registry, the image is pulled anonymously.\n\nIt can be changed, so that a wrong name can be corrected: the Secret is read each time the import is tried. A Volume that is already Failed stays so.",
 							Ref:         ref(storagev1alpha1.LocalObjectReference{}.OpenAPIModelName()),
 						},
 					},
@@ -7855,21 +8032,23 @@ func schema_ectobase_api_storage_v1alpha1_ProviderIdentityReference(ref common.R
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "ProviderIdentityReference names a provider's identity: a ServiceAccount of the providers' namespace, by name and UID, so a ServiceAccount recreated under the name is another identity.",
+				Description: "ProviderIdentityReference names a ServiceAccount in the namespace ectobase-providers. A ServiceAccount that is created again under the same name is another one.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"name": {
 						SchemaProps: spec.SchemaProps{
-							Default: "",
-							Type:    []string{"string"},
-							Format:  "",
+							Description: "Name of the ServiceAccount.",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 					"uid": {
 						SchemaProps: spec.SchemaProps{
-							Default: "",
-							Type:    []string{"string"},
-							Format:  "",
+							Description: "UID of the ServiceAccount.",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 				},
@@ -7883,7 +8062,7 @@ func schema_ectobase_api_storage_v1alpha1_Volume(ref common.ReferenceCallback) c
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "Volume is a user's request for a volume, written by at most one Machine.",
+				Description: "Volume is a disk that a user asks for. One Machine at a time can use it. It exists on its own and keeps its contents when the Machine is deleted.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"kind": {
@@ -7930,7 +8109,7 @@ func schema_ectobase_api_storage_v1alpha1_VolumeClass(ref common.ReferenceCallba
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "VolumeClass is an operator-defined kind of Volume.",
+				Description: "VolumeClass is a kind of Volume that an operator offers.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"kind": {
@@ -8019,12 +8198,12 @@ func schema_ectobase_api_storage_v1alpha1_VolumeClassSpec(ref common.ReferenceCa
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "VolumeClassSpec describes the Volumes of a class.",
+				Description: "VolumeClassSpec says how the Volumes of the class are made.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"provisioner": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Provisioner selects the volumeproviders that serve the class: those configured with this provisioner.",
+							Description: "Provisioner is the name of the storage backend's software. The volume providers that are configured with it serve the class.",
 							Default:     "",
 							Type:        []string{"string"},
 							Format:      "",
@@ -8032,7 +8211,7 @@ func schema_ectobase_api_storage_v1alpha1_VolumeClassSpec(ref common.ReferenceCa
 					},
 					"parameters": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Parameters are passed to the backend's CreateVolume.",
+							Description: "Parameters are passed to the backend unchanged when it creates a volume.",
 							Type:        []string{"object"},
 							AdditionalProperties: &spec.SchemaOrBool{
 								Allows: true,
@@ -8054,7 +8233,7 @@ func schema_ectobase_api_storage_v1alpha1_VolumeClassSpec(ref common.ReferenceCa
 					},
 					"liveMigration": {
 						SchemaProps: spec.SchemaProps{
-							Description: "LiveMigration says the backend supports dual-hold and Promote, so a live migration can hold a Volume of the class from two hosts at once.",
+							Description: "LiveMigration allows a Machine to migrate live with a Volume of the class. The backend has to be capable of it too (writer-handoff in the capabilities of the VolumePool).",
 							Type:        []string{"boolean"},
 							Format:      "",
 						},
@@ -8070,21 +8249,23 @@ func schema_ectobase_api_storage_v1alpha1_VolumeHolder(ref common.ReferenceCallb
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "VolumeHolder names a Machine in the Volume's namespace.",
+				Description: "VolumeHolder names a Machine in the namespace of the Volume.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"name": {
 						SchemaProps: spec.SchemaProps{
-							Default: "",
-							Type:    []string{"string"},
-							Format:  "",
+							Description: "Name of the Machine.",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 					"uid": {
 						SchemaProps: spec.SchemaProps{
-							Default: "",
-							Type:    []string{"string"},
-							Format:  "",
+							Description: "UID of the Machine.",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 				},
@@ -8146,7 +8327,7 @@ func schema_ectobase_api_storage_v1alpha1_VolumePool(ref common.ReferenceCallbac
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "VolumePool is a storage backend that Volumes can be placed on.",
+				Description: "VolumePool is a storage backend, or a part of one, that Volumes are placed on. An operator creates it, and one volume provider serves it. Its labels say where it is.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"kind": {
@@ -8193,24 +8374,24 @@ func schema_ectobase_api_storage_v1alpha1_VolumePoolCapacity(ref common.Referenc
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "VolumePoolCapacity is a pool's capacity in bytes.",
+				Description: "VolumePoolCapacity is the capacity of a pool in bytes.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"total": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Total is the configured capacity.",
+							Description: "Total is the capacity that the provider is configured with.",
 							Ref:         ref(resource.Quantity{}.OpenAPIModelName()),
 						},
 					},
 					"allocated": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Allocated is the sum of the sizes of the Volumes the pool accounts for: those placed on it that have not failed.",
+							Description: "Allocated is the sum of the sizes of the Volumes on the pool, without the failed ones.",
 							Ref:         ref(resource.Quantity{}.OpenAPIModelName()),
 						},
 					},
 					"available": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Available is Total minus Allocated, and never negative.",
+							Description: "Available is total minus allocated, and never negative.",
 							Ref:         ref(resource.Quantity{}.OpenAPIModelName()),
 						},
 					},
@@ -8227,14 +8408,15 @@ func schema_ectobase_api_storage_v1alpha1_VolumePoolClassStatus(ref common.Refer
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "VolumePoolClassStatus is one class the pool serves.",
+				Description: "VolumePoolClassStatus is a VolumeClass that the pool serves.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"name": {
 						SchemaProps: spec.SchemaProps{
-							Default: "",
-							Type:    []string{"string"},
-							Format:  "",
+							Description: "Name of the VolumeClass.",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 				},
@@ -8296,12 +8478,12 @@ func schema_ectobase_api_storage_v1alpha1_VolumePoolSpec(ref common.ReferenceCal
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "VolumePoolSpec is the operator's registration of the pool; a pool's labels are its topology.",
+				Description: "VolumePoolSpec registers the pool's provider.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"identityRef": {
 						SchemaProps: spec.SchemaProps{
-							Description: "IdentityRef registers the pool's provider: the ServiceAccount ectobase-providers/<name> of UID uid, the one identity central admits as the pool's provider (its status, its Fence entries, its reports and its Volumes' integrity condition). Unset, no identity is the pool's provider. Set by an operator; changing it replaces the provider's identity, and the old one is refused from then on.",
+							Description: "IdentityRef is the ServiceAccount of the pool's volume provider, in the namespace ectobase-providers. Central accepts the provider's reports and its word on a Fence only from this identity. As long as it is not set, nobody can serve the pool. If it is changed, the identity before is refused from then on.",
 							Ref:         ref(storagev1alpha1.ProviderIdentityReference{}.OpenAPIModelName()),
 						},
 					},
@@ -8317,7 +8499,7 @@ func schema_ectobase_api_storage_v1alpha1_VolumePoolStatus(ref common.ReferenceC
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "VolumePoolStatus is reported by the pool's volumeprovider, which writes it whole.",
+				Description: "VolumePoolStatus is what the volume provider reports of the pool.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"classes": {
@@ -8330,7 +8512,7 @@ func schema_ectobase_api_storage_v1alpha1_VolumePoolStatus(ref common.ReferenceC
 							},
 						},
 						SchemaProps: spec.SchemaProps{
-							Description: "Classes are the VolumeClasses the pool serves.",
+							Description: "Classes are the VolumeClasses that the pool serves.",
 							Type:        []string{"array"},
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
@@ -8343,14 +8525,14 @@ func schema_ectobase_api_storage_v1alpha1_VolumePoolStatus(ref common.ReferenceC
 					},
 					"capacity": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Capacity is the pool's capacity in bytes.",
+							Description: "Capacity of the pool in bytes.",
 							Default:     map[string]interface{}{},
 							Ref:         ref(storagev1alpha1.VolumePoolCapacity{}.OpenAPIModelName()),
 						},
 					},
 					"reachableFrom": {
 						SchemaProps: spec.SchemaProps{
-							Description: "ReachableFrom selects, over ComputeCell labels, the cells from which the pool's volumes can be attached.",
+							Description: "ReachableFrom selects the cells whose hosts can reach the pool, by the labels of the ComputeCells.",
 							Ref:         ref(metav1.LabelSelector{}.OpenAPIModelName()),
 						},
 					},
@@ -8361,7 +8543,7 @@ func schema_ectobase_api_storage_v1alpha1_VolumePoolStatus(ref common.ReferenceC
 							},
 						},
 						SchemaProps: spec.SchemaProps{
-							Description: "Capabilities are what the pool's backend does beyond provisioning, as its VolumeRuntime advertises it: oci-disk (VolumePoolCapabilityOCIDisk) when it imports Volumes from OCI disk artifacts. The volume scheduler places a Volume only on a pool with every capability it needs.",
+							Description: "Capabilities are what the backend can do beyond plain volumes: oci-disk (fill a Volume from a disk image in an OCI registry) and writer-handoff (pass a volume to another host while the VM runs).",
 							Type:        []string{"array"},
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
@@ -8383,7 +8565,8 @@ func schema_ectobase_api_storage_v1alpha1_VolumePoolStatus(ref common.ReferenceC
 							},
 						},
 						SchemaProps: spec.SchemaProps{
-							Type: []string{"array"},
+							Description: "Conditions has Ready: whether the pool can be used.",
+							Type:        []string{"array"},
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{
@@ -8405,12 +8588,12 @@ func schema_ectobase_api_storage_v1alpha1_VolumeSource(ref common.ReferenceCallb
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "VolumeSource populates a Volume when it is created. Image is its only kind.",
+				Description: "VolumeSource is what a Volume is filled with. An image is the only kind.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"image": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Image imports an OCI disk artifact (docs/providers/disk-artifact.md in the core repo). Only a VolumePool with the oci-disk capability takes it.",
+							Description: "Image is a disk image in an OCI registry. Only a VolumePool with the capability oci-disk can import it. The format is described at https://ectobase.dev/providers/disk-artifact/.",
 							Ref:         ref(storagev1alpha1.OCIImageSource{}.OpenAPIModelName()),
 						},
 					},
@@ -8426,38 +8609,38 @@ func schema_ectobase_api_storage_v1alpha1_VolumeSpec(ref common.ReferenceCallbac
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "VolumeSpec is a user's request for a volume.",
+				Description: "VolumeSpec is what the user asks for.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"volumeClassRef": {
 						SchemaProps: spec.SchemaProps{
-							Description: "VolumeClassRef names the VolumeClass. Immutable.",
+							Description: "VolumeClassRef names the VolumeClass. It never changes.",
 							Default:     map[string]interface{}{},
 							Ref:         ref(storagev1alpha1.LocalObjectReference{}.OpenAPIModelName()),
 						},
 					},
 					"size": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Size is the requested size. It may only grow, and only when the class allows expansion.",
+							Description: "Size of the disk. It can only grow, and only if the VolumeClass allows it.",
 							Ref:         ref(resource.Quantity{}.OpenAPIModelName()),
 						},
 					},
 					"volumePoolSelector": {
 						SchemaProps: spec.SchemaProps{
-							Description: "VolumePoolSelector restricts the VolumePools the Volume may be placed on.",
+							Description: "VolumePoolSelector restricts the VolumePools that the Volume can be placed on, by their labels.",
 							Ref:         ref(metav1.LabelSelector{}.OpenAPIModelName()),
 						},
 					},
 					"accessMode": {
 						SchemaProps: spec.SchemaProps{
-							Description: "AccessMode is SingleWriter, the only mode, when empty. Immutable.",
+							Description: "AccessMode is SingleWriter, also if it is empty. It never changes.",
 							Type:        []string{"string"},
 							Format:      "",
 						},
 					},
 					"source": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Source populates the volume when it is created: its content is imported from an OCI disk artifact. It can be neither added nor removed once the Volume exists, and its image reference is immutable; its pull Secret may change. While the import runs, the Volume is Provisioning with Ready=False/Importing.",
+							Description: "Source is what the volume is filled with when it is created. Without one the volume is empty. A source cannot be added or removed later. Its image reference never changes, but its pull Secret may.\n\nWhile the volume is being filled, the phase is Provisioning, and Ready is False with Importing.",
 							Ref:         ref(storagev1alpha1.VolumeSource{}.OpenAPIModelName()),
 						},
 					},
@@ -8474,44 +8657,44 @@ func schema_ectobase_api_storage_v1alpha1_VolumeStatus(ref common.ReferenceCallb
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "VolumeStatus has four writers, on disjoint fields: the volume scheduler (volumePoolRef, Scheduled), the volumeprovider (phase, capacity, handle, Ready), the instance controller (holder, attachmentEpoch) and the lifecycle controller (LastWritesMissing).",
+				Description: "VolumeStatus is how far the Volume is. The volume provider and central's controllers write it, each their own fields.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"volumePoolRef": {
 						SchemaProps: spec.SchemaProps{
-							Description: "VolumePoolRef is the pool the volume scheduler placed the Volume on. Sticky.",
+							Description: "VolumePoolRef is the VolumePool that the Volume was placed on. It never changes.",
 							Ref:         ref(storagev1alpha1.LocalObjectReference{}.OpenAPIModelName()),
 						},
 					},
 					"phase": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Phase is the Volume's progress; empty means Pending.",
+							Description: "Phase is Pending, Provisioning, Available or Failed. Empty means Pending.",
 							Type:        []string{"string"},
 							Format:      "",
 						},
 					},
 					"capacity": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Capacity is the Volume's size. While the Volume is Provisioning, it is the size the volume is being created with (the volumeprovider's CreationSize); once it is Available, the size the backend reports.",
+							Description: "Capacity is the size that the backend reports. While the volume is being created, it is the size that was asked for.",
 							Ref:         ref(resource.Quantity{}.OpenAPIModelName()),
 						},
 					},
 					"handle": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Handle is the backend's id of the volume.",
+							Description: "Handle is what the backend calls the volume.",
 							Type:        []string{"string"},
 							Format:      "",
 						},
 					},
 					"holder": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Holder is the Machine that has the Volume; empty while none does. No other Machine takes epochs of it, or has an attachment made. It is set together with new epochs, and never replaced: it is cleared once the Machine does not want the Volume any more and the Machine's attachments are gone.",
+							Description: "Holder is the Machine that has the Volume. No other Machine gets it meanwhile. It is empty once the Machine no longer names the Volume, or is deleted, and everything that it had of the Volume is released.",
 							Ref:         ref(storagev1alpha1.VolumeHolder{}.OpenAPIModelName()),
 						},
 					},
 					"attachmentEpoch": {
 						SchemaProps: spec.SchemaProps{
-							Description: "AttachmentEpoch is the epoch of the last VolumeAttachment allocated for the Volume: a monotonic counter (ERI spec §7.2).",
+							Description: "AttachmentEpoch is the last epoch of the Volume that was given out. It only rises. Each writer of the Volume has its own epoch, and the backend refuses every earlier one.",
 							Type:        []string{"integer"},
 							Format:      "int64",
 						},
@@ -8526,7 +8709,8 @@ func schema_ectobase_api_storage_v1alpha1_VolumeStatus(ref common.ReferenceCallb
 							},
 						},
 						SchemaProps: spec.SchemaProps{
-							Type: []string{"array"},
+							Description: "Conditions are Scheduled, Ready, FenceIntegrity while there is an integrity incident, and LastWritesMissing if writes may be missing.",
+							Type:        []string{"array"},
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
 									SchemaProps: spec.SchemaProps{

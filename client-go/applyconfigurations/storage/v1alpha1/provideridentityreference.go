@@ -12,12 +12,13 @@ import (
 // ProviderIdentityReferenceApplyConfiguration represents a declarative configuration of the ProviderIdentityReference type for use
 // with apply.
 //
-// ProviderIdentityReference names a provider's identity: a ServiceAccount
-// of the providers' namespace, by name and UID, so a ServiceAccount
-// recreated under the name is another identity.
+// ProviderIdentityReference names a ServiceAccount in the namespace ectobase-providers. A
+// ServiceAccount that is created again under the same name is another one.
 type ProviderIdentityReferenceApplyConfiguration struct {
-	Name *string    `json:"name,omitempty"`
-	UID  *types.UID `json:"uid,omitempty"`
+	// Name of the ServiceAccount.
+	Name *string `json:"name,omitempty"`
+	// UID of the ServiceAccount.
+	UID *types.UID `json:"uid,omitempty"`
 }
 
 // ProviderIdentityReferenceApplyConfiguration constructs a declarative configuration of the ProviderIdentityReference type for use with

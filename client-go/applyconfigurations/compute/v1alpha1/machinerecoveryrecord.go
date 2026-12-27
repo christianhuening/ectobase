@@ -14,8 +14,8 @@ import (
 //
 // MachineRecoveryRecord is when a Machine was last recovered.
 type MachineRecoveryRecordApplyConfiguration struct {
-	// EndedAt is when the epoch that was recovered ended: its Fence's
-	// creation, or its release.
+	// EndedAt is when the epoch that was recovered ended: when its Fence was made, or when
+	// it was released.
 	EndedAt *v1.Time `json:"endedAt,omitempty"`
 	// AdvancedAt is when the Machine moved to the next epoch.
 	AdvancedAt *v1.Time `json:"advancedAt,omitempty"`

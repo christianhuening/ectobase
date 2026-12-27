@@ -18,9 +18,9 @@ the usual `metadata`, an [ObjectMeta](https://kubernetes.io/docs/reference/gener
 
 | Kind | Scope | What it is |
 | --- | --- | --- |
-| [Machine](compute.md#machine) | Namespaced | Machine is a user's request for a virtual machine. |
-| [MachineClass](compute.md#machineclass) | Cluster | MachineClass is an operator-defined size of Machine. |
-| [ComputeCell](compute.md#computecell) | Cluster | ComputeCell is a cell registered with central, the unit of central compute placement (direct cell placement): its principal, its capacity and its health. |
+| [Machine](compute.md#machine) | Namespaced | Machine is a virtual machine that a user asks for. |
+| [MachineClass](compute.md#machineclass) | Cluster | MachineClass is a size of Machine, which an operator defines. |
+| [ComputeCell](compute.md#computecell) | Cluster | ComputeCell is a cell, registered with central: a group of hosts with an API server of its own. |
 
 ## [Storage](storage.md) { #storage }
 
@@ -28,9 +28,9 @@ the usual `metadata`, an [ObjectMeta](https://kubernetes.io/docs/reference/gener
 
 | Kind | Scope | What it is |
 | --- | --- | --- |
-| [Volume](storage.md#volume) | Namespaced | Volume is a user's request for a volume, written by at most one Machine. |
-| [VolumeClass](storage.md#volumeclass) | Cluster | VolumeClass is an operator-defined kind of Volume. |
-| [VolumePool](storage.md#volumepool) | Cluster | VolumePool is a storage backend that Volumes can be placed on. |
+| [Volume](storage.md#volume) | Namespaced | Volume is a disk that a user asks for. |
+| [VolumeClass](storage.md#volumeclass) | Cluster | VolumeClass is a kind of Volume that an operator offers. |
+| [VolumePool](storage.md#volumepool) | Cluster | VolumePool is a storage backend, or a part of one, that Volumes are placed on. |
 
 ## [Networking](networking.md) { #networking }
 
@@ -38,8 +38,8 @@ the usual `metadata`, an [ObjectMeta](https://kubernetes.io/docs/reference/gener
 
 | Kind | Scope | What it is |
 | --- | --- | --- |
-| [NetworkAttachmentClass](networking.md#networkattachmentclass) | Cluster | NetworkAttachmentClass is an operator-defined kind of network attachment: a Machine interface's `attachment.className` names one. |
-| [NetworkPlugin](networking.md#networkplugin) | Cluster | NetworkPlugin registers a network plugin's provider with central: its name is the plugin's, the name hosts advertise and classes name, and its UID is the provider UID the plugin's HostProviderStatus reports carry, so a plugin registered again under its name is another provider. |
+| [NetworkAttachmentClass](networking.md#networkattachmentclass) | Cluster | NetworkAttachmentClass is a kind of network interface that an operator offers. |
+| [NetworkPlugin](networking.md#networkplugin) | Cluster | NetworkPlugin registers a network provider with central. |
 
 ## [Runtime](runtime.md) { #runtime }
 
@@ -47,13 +47,13 @@ the usual `metadata`, an [ObjectMeta](https://kubernetes.io/docs/reference/gener
 
 | Kind | Scope | What it is |
 | --- | --- | --- |
-| [MachineInstance](runtime.md#machineinstance) | Namespaced | MachineInstance is the realization of one Machine at one epoch on one cell. |
-| [VolumeAttachment](runtime.md#volumeattachment) | Namespaced | VolumeAttachment grants an instance access to a volume. |
-| [NetworkAttachment](runtime.md#networkattachment) | Namespaced | NetworkAttachment grants an instance's interface access to a network provider. |
-| [Fence](runtime.md#fence) | Namespaced | Fence cuts one epoch of one Machine off at the shared backends. |
-| [Host](runtime.md#host) | Cluster | Host is one host of a cell, registered by its computelet. |
-| [HostAllocation](runtime.md#hostallocation) | Cluster | HostAllocation is the allocation record of one Host incarnation, named after the Host: its effective capacity, its quarantine, and one entry per instance copy holding capacity on the host. |
-| [HostProviderStatus](runtime.md#hostproviderstatus) | Cluster | HostProviderStatus is one provider's readiness for one Host incarnation, named `<cell UID>.<host UID>.<provider kind, lowercase>.<provider UID>`, the cell UID being its ComputeCell's. |
-| [CellConfiguration](runtime.md#cellconfiguration) | Cluster | CellConfiguration is a cell's one configuration: the cluster-scoped singleton `local`, written only by a cell admin (the installer creates it), read by the broker, the cell scheduler, the cell controller manager and (`maxClockSkew`) the cell-apiserver. |
-| [CellIdentity](runtime.md#cellidentity) | Cluster | CellIdentity is a cell's identity: the cluster-scoped singleton `local` of a cell-apiserver, created once by the broker. |
-| [RevokedHostCredential](runtime.md#revokedhostcredential) | Cluster | RevokedHostCredential retires one certificate of a hypervisor or of a provider in this cell, named `sha256-` and the lowercase hex SHA-256 of the certificate's DER encoding. |
+| [MachineInstance](runtime.md#machineinstance) | Namespaced | MachineInstance is what becomes of a Machine at one epoch. |
+| [VolumeAttachment](runtime.md#volumeattachment) | Namespaced | VolumeAttachment allows an instance to use one volume. |
+| [NetworkAttachment](runtime.md#networkattachment) | Namespaced | NetworkAttachment allows an instance to use one network interface. |
+| [Fence](runtime.md#fence) | Namespaced | Fence cuts one epoch of a Machine off from its volumes and its networks. |
+| [Host](runtime.md#host) | Cluster | Host is one host of a cell. |
+| [HostAllocation](runtime.md#hostallocation) | Cluster | HostAllocation is the record of what is given out on one host: how much the host has, and one entry for each instance that takes some of it. |
+| [HostProviderStatus](runtime.md#hostproviderstatus) | Cluster | HostProviderStatus is the report of one provider on one host: whether it can serve that host. |
+| [CellConfiguration](runtime.md#cellconfiguration) | Cluster | CellConfiguration has the settings of a cell. |
+| [CellIdentity](runtime.md#cellidentity) | Cluster | CellIdentity says which cell this is and to which central it belongs. |
+| [RevokedHostCredential](runtime.md#revokedhostcredential) | Cluster | RevokedHostCredential shuts out one certificate of a host or of a provider in this cell. |

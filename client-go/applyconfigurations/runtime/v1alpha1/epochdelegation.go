@@ -8,21 +8,18 @@ package v1alpha1
 // EpochDelegationApplyConfiguration represents a declarative configuration of the EpochDelegation type for use
 // with apply.
 //
-// EpochDelegation is the range of epochs a cell may use after the epoch of
-// the object that carries it: spec.epoch+1 to UpToEpoch. The epoch itself is
-// never used by anyone.
+// EpochDelegation is the range of epochs that a cell may use: from spec.epoch+1 of the
+// object that has it, to upToEpoch. Nobody ever uses spec.epoch itself.
 type EpochDelegationApplyConfiguration struct {
-	// UpToEpoch is the last epoch of the range: spec.epoch+DelegatedEpochs.
+	// UpToEpoch is the last epoch of the range: spec.epoch+1000.
 	UpToEpoch *int64 `json:"upToEpoch,omitempty"`
-	// From names the assignment in another cell that has the Machine, and that a live
-	// migration to this one comes from. The range is only prepared then: it gives no
-	// right to write until this cell promotes the guest that arrived, which ends the
-	// other one at the backend.
+	// From names the assignment in another cell from which a live migration to this one
+	// comes. The range is then only prepared: it gives no right to write until this cell
+	// runs the guest that arrived. That ends the other cell's range at the backend.
 	From *DelegationSourceApplyConfiguration `json:"from,omitempty"`
-	// Withdrawn is set by central on a grant that it takes back before anybody was to
-	// take over under it (From). Its release then ends the range only if it never became
-	// the valid one: the backend refuses it otherwise, as this cell has the Machine then.
-	// It is the one field of a delegation that changes, and only grants have it.
+	// Withdrawn: central takes the prepared range back, before anybody took over with it.
+	// The backend refuses that if this cell has the Machine by then. Only grants have it,
+	// and it is the only field here that changes.
 	Withdrawn *bool `json:"withdrawn,omitempty"`
 }
 

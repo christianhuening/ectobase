@@ -12,11 +12,14 @@ import (
 // AllocationResourcesApplyConfiguration represents a declarative configuration of the AllocationResources type for use
 // with apply.
 //
-// AllocationResources are cpu, memory and NIC slots per plugin.
+// AllocationResources is an amount of cpu, memory and interfaces.
 type AllocationResourcesApplyConfiguration struct {
-	CPU    *resource.Quantity `json:"cpu,omitempty"`
+	// CPU in cores.
+	CPU *resource.Quantity `json:"cpu,omitempty"`
+	// Memory in bytes.
 	Memory *resource.Quantity `json:"memory,omitempty"`
-	NICs   map[string]int64   `json:"nics,omitempty"`
+	// NICs is the number of interfaces for each network plugin.
+	NICs map[string]int64 `json:"nics,omitempty"`
 }
 
 // AllocationResourcesApplyConfiguration constructs a declarative configuration of the AllocationResources type for use with

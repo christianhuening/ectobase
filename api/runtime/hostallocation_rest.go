@@ -90,7 +90,7 @@ func (s *HostAllocationSpec) Allocated() AllocationResources {
 }
 
 // Overcommitted names every dimension in which the record holds more than
-// its limit (design §4.2, §4.15): cpu or memory allocated beyond capacity;
+// its limit: cpu or memory allocated beyond capacity;
 // a finite plugin whose foreign usage and allocated slots exceed its slots
 // (0 slots are none); a plugin absent from the capacity with any allocated
 // or foreign slot on it. An unlimited plugin (UnlimitedNICs) is never over.

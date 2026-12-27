@@ -12,21 +12,22 @@ import (
 // NetworkAttachmentClassSpecApplyConfiguration represents a declarative configuration of the NetworkAttachmentClassSpec type for use
 // with apply.
 //
-// NetworkAttachmentClassSpec says which network plugin realizes the
-// interfaces of the class, on which hosts, with which device kinds, and
-// whether they may migrate live. A change of selectors, liveMigration or deviceKinds
-// affects only grants created after it: a grant pins them.
+// NetworkAttachmentClassSpec says which network plugin serves the interfaces of the class,
+// on which hosts, and how.
+//
+// A change affects only interfaces that are added to a Machine after it. An interface
+// keeps what the class said when it got its first grant.
 type NetworkAttachmentClassSpecApplyConfiguration struct {
-	// Plugin is the plugin name hosts advertise (a DNS-1123 subdomain of
-	// at most 63 characters). Immutable.
+	// Plugin is the name of the network plugin, as the hosts and the NetworkPlugin have
+	// it: a DNS name of at most 63 characters. It never changes.
 	Plugin *string `json:"plugin,omitempty"`
-	// Selectors must all be true for a host's plugin.
+	// Selectors are conditions that the plugin on the host has to meet, all of them.
 	Selectors []NetworkPluginSelectorApplyConfiguration `json:"selectors,omitempty"`
-	// LiveMigration is the class's policy: its interfaces migrate live only
-	// if it is true and their provider allows it too.
+	// LiveMigration allows a Machine to migrate live with an interface of the class. The
+	// provider has to support it too.
 	LiveMigration *bool `json:"liveMigration,omitempty"`
-	// DeviceKinds restrict the device kinds; empty allows any kind the
-	// plugin and the host's MachineRuntime share.
+	// DeviceKinds are the kinds of device that are allowed. Empty allows any that the
+	// plugin and the host's machine runtime have in common.
 	DeviceKinds []networkingv1alpha1.DeviceKind `json:"deviceKinds,omitempty"`
 }
 

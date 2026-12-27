@@ -8,8 +8,10 @@ package v1alpha1
 // LocalObjectReferenceApplyConfiguration represents a declarative configuration of the LocalObjectReference type for use
 // with apply.
 //
-// LocalObjectReference references an object by name.
+// LocalObjectReference names an object. A Secret is in the namespace of the Volume. A
+// VolumeClass and a VolumePool have no namespace.
 type LocalObjectReferenceApplyConfiguration struct {
+	// Name of the object.
 	Name *string `json:"name,omitempty"`
 }
 

@@ -16,7 +16,7 @@ A user writes a **Machine**. An operator offers **MachineClasses** and registers
 
 *Namespaced.*
 
-Machine is a user's request for a virtual machine.
+Machine is a virtual machine that a user asks for.
 
 ```yaml
 apiVersion: compute.ectobase.dev/v1alpha1
@@ -40,31 +40,54 @@ spec:
 
 ### Machine spec { #machinespec }
 
-`power`{ #machinespec-power } string
-:   One of `On`, `Off`.
+The spec is what a user asks for.
+
+`power`{ #machinespec-power } [Power](#power)
+:   `power` is whether the VM is to run. Empty means On.
 
 `machineClassRef`{ #machinespec-machineclassref } [LocalObjectReference](#localobjectreference) · **required**
-:   `machineClassRef` names the MachineClass, which sets the Machine's resources.
+:   `machineClassRef` names the MachineClass, which sets the cpu and memory of the VM.
 
 `cellSelector`{ #machinespec-cellselector } [LabelSelector](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.33/#labelselector-v1-meta)
-:   `cellSelector` restricts the cells the Machine may be placed on: it selects over ComputeCell labels.
+:   `cellSelector` restricts the cells that the Machine may be given to, by the labels of the ComputeCells. Empty allows every cell.
 
 `interfaces`{ #machinespec-interfaces } list of [MachineInterface](#machineinterface) · one per `name`
-:   `interfaces` are the network interfaces; each is realized by a NetworkAttachment.
+:   `interfaces` are the network interfaces of the VM. One that is added to a running VM reaches it with its next epoch, for example when it moves. One that is removed is taken off the network at once.
 
 `volumes`{ #machinespec-volumes } list of [MachineVolume](#machinevolume) · one per `name`
-:   `volumes` are the disks; each `volumeRef` names a Volume in the Machine's namespace, attached through a VolumeAttachment. The first entry is the boot volume: it is booted from, and it may not be removed, replaced or moved, nor its source changed. Later entries may be added or removed; a removed one is hot-unplugged from a running machine, and an added one reaches it with its next power cycle.
+:   `volumes` are the disks of the VM, at least one. Each names a Volume in the Machine's namespace.
+
+    The VM boots from the first one. That one cannot be removed, replaced or moved to another position.
+
+    The others can be added and removed. A running VM loses a removed disk at once, and gets an added one with its next power cycle.
 
 `evictionStrategy`{ #machinespec-evictionstrategy } [EvictionStrategy](#evictionstrategy)
-:   `evictionStrategy` says what a planned drain does with the Machine. Empty, ectobase moves it. External, it runs on, and shows `EvictionRequested` for as long as it is to leave: its controller makes a replacement and deletes it, and until then the drain waits. It is never moved live. An operator can still have it moved (the annotation `compute.ectobase.dev/reschedule`). It changes nothing of what follows the loss of a host or a cell. It may be changed at any time.
+:   `evictionStrategy` says who moves the Machine when its host or its cell is drained. Empty: when its host is drained, ectobase moves it. When its cell is drained, it stays until somebody reschedules or deletes it.
+
+    External: in both cases the Machine runs on and shows `EvictionRequested`. Its own controller makes a replacement and deletes it, and the drain waits for that. Such a Machine is never moved live. An operator can still have it moved with the annotation `compute.ectobase.dev/reschedule`.
+
+    It has no effect on what follows the loss of a host or a cell. It can be changed at any time.
+
+### Power { #power }
+
+*In [`Machine.spec.power`](#machinespec-power)*
+
+Power is whether a VM is to run.
+
+`On`{ #power-on }
+:   The VM is to run.
+
+`Off`{ #power-off }
+:   The VM is to be shut down. The Machine keeps its cell, its volumes and its interfaces.
 
 ### LocalObjectReference { #localobjectreference }
 
 *In [`Machine.spec.machineClassRef`](#machinespec-machineclassref), [`MachineVolume.volumeRef`](#machinevolume-volumeref)*
 
-LocalObjectReference references an object by name in the same namespace.
+LocalObjectReference names an object in the same namespace.
 
 `name`{ #localobjectreference-name } string · **required**
+:   `name` of the object.
 
 ### MachineInterface { #machineinterface }
 
@@ -72,17 +95,23 @@ LocalObjectReference references an object by name in the same namespace.
 
 MachineInterface is one network interface of a Machine.
 
-`name`{ #machineinterface-name } string · **required**<br>
+`name`{ #machineinterface-name } string · **required**
+:   `name` of the interface, unique in the Machine. The provider knows the interface by it, so it keeps its address through every move.
+
 `attachment`{ #machineinterface-attachment } [NetworkAttachmentSource](#networkattachmentsource) · **required**
+:   `attachment` says which network it joins, and through which provider.
 
 ### MachineVolume { #machinevolume }
 
 *In [`Machine.spec.volumes`](#machinespec-volumes)*
 
-MachineVolume is one disk of a Machine: a Volume of its namespace. A local disk that lives as long as a run of the Machine is one too, of a class for that.
+MachineVolume is one disk of a Machine. A local disk that is lost with each run of the VM is one too, of a VolumeClass for that.
 
-`name`{ #machinevolume-name } string · **required**<br>
+`name`{ #machinevolume-name } string · **required**
+:   `name` of the disk, unique in the Machine.
+
 `volumeRef`{ #machinevolume-volumeref } [LocalObjectReference](#localobjectreference) · **required**
+:   `volumeRef` names the Volume.
 
 ### EvictionStrategy { #evictionstrategy }
 
@@ -91,75 +120,92 @@ MachineVolume is one disk of a Machine: a Volume of its namespace. A local disk 
 EvictionStrategy says who moves a Machine off a host or a cell that is drained.
 
 `External`{ #evictionstrategy-external }
-:   A controller outside of ectobase does. It is told by the Machine's condition `EvictionRequested`.
+:   A controller outside of ectobase does. The Machine's condition `EvictionRequested` tells it when.
 
 ### NetworkAttachmentSource { #networkattachmentsource }
 
 *In [`MachineInterface.attachment`](#machineinterface-attachment)*
 
-NetworkAttachmentSource selects the network provider and what it attaches. Core copies it verbatim into the NetworkAttachment and never interprets Ref or Parameters.
+NetworkAttachmentSource says which network an interface joins. Ref and parameters are for the network provider alone: ectobase hands them on and does not read them.
 
 `className`{ #networkattachmentsource-classname } string · **required**
-:   `className` names the NetworkAttachmentClass, which selects the provider.
+:   `className` names the NetworkAttachmentClass, which selects the network provider.
 
 `ref`{ #networkattachmentsource-ref } [TypedObjectReference](#typedobjectreference)
-:   `ref` points at a user-owned provider object in the Machine's namespace.
+:   `ref` names an object of the network provider in the Machine's namespace, a network for example.
 
 `parameters`{ #networkattachmentsource-parameters } object, any fields
-:   `parameters` is opaque provider input for ephemeral attachments.
+:   `parameters` are further input for the network provider. Their form is up to the provider.
 
 ### TypedObjectReference { #typedobjectreference }
 
 *In [`NetworkAttachmentSource.ref`](#networkattachmentsource-ref)*
 
-TypedObjectReference references an object of any group in the same namespace.
+TypedObjectReference names an object of any API group in the same namespace.
 
-`apiGroup`{ #typedobjectreference-apigroup } string<br>
-`kind`{ #typedobjectreference-kind } string · **required**<br>
+`apiGroup`{ #typedobjectreference-apigroup } string
+:   `apiGroup` is the object's API group, without a version. Empty is the core group.
+
+`kind`{ #typedobjectreference-kind } string · **required**
+:   `kind` of the object.
+
 `name`{ #typedobjectreference-name } string · **required**
+:   `name` of the object.
 
 ### Machine status { #machinestatus }
 
+The status is what became of the request.
+
 `state`{ #machinestatus-state } [MachineState](#machinestate)
+:   `state` is what the VM does, as its host reported it last.
 
 `host`{ #machinestatus-host } string
-:   `host` is the host the current instance runs on.
+:   `host` is the name of the host that the VM runs on, in the Machine's cell.
 
 `epoch`{ #machinestatus-epoch } integer
-:   `epoch` is the current realization epoch; 0 means not yet expanded.
+:   `epoch` is the epoch of the Machine's current assignment. 0: there is none yet. The runs in the cell have the epochs above it, up to `delegatedUpToEpoch`.
 
 `delegatedUpToEpoch`{ #machinestatus-delegateduptoepoch } integer
-:   `delegatedUpToEpoch` is the end of the last range of epochs that was delegated to a cell: epoch+1000 while the current epoch is an assignment. It never goes down, and the next epoch is above it.
+:   `delegatedUpToEpoch` is the last epoch of the range that the cell got with the assignment: epoch+1000. It never goes down, and the next assignment begins above it.
 
 `executionEpoch`{ #machinestatus-executionepoch } integer
-:   `executionEpoch` is the epoch at which the cell of a delegated Machine last reported to run it. It is an observation.
+:   `executionEpoch` is the epoch at which the VM runs, as its cell reported it last. Nothing is decided by it.
 
 `responsible`{ #machinestatus-responsible } [MachineResponsibility](#machineresponsibility)
-:   `responsible` is who has the Machine: central, or the cell it is delegated to. It is an observation, and shows what the cells reported last.
+:   `responsible` is who has the Machine: central, or its cell. It shows what the cells reported last, and nothing is decided by it.
 
 `migration`{ #machinestatus-migration } [MachineMigrationStatus](#machinemigrationstatus)
-:   `migration` is the lifecycle controller's account of the Machine's migration; nil until the Machine was first asked to migrate.
+:   `migration` is the state of the Machine's migration, as far as central leads it. It is absent until the Machine is first asked to migrate.
 
 `lastRecovery`{ #machinestatus-lastrecovery } [MachineRecoveryRecord](#machinerecoveryrecord)
-:   `lastRecovery` is the Machine's last recovery, by which the next one backs off. A migration is none. That every cell gave a delegated Machine back, as no host takes it, counts as one.
+:   `lastRecovery` is when central last recovered the Machine. The next recovery waits longer if it follows soon. It also counts if the cell gave the Machine back because it had no host for it. A migration does not count.
 
 `reschedule`{ #machinestatus-reschedule } [MachineReschedule](#machinereschedule)
-:   `reschedule` is what the lifecycle controller recorded of the reschedule annotation; nil until the Machine first had one.
+:   `reschedule` is the last value of the annotation `compute.ectobase.dev/reschedule` that central took note of.
 
 `conditions`{ #machinestatus-conditions } list of [Condition](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.33/#condition-v1-meta) · one per `type`
-:   `conditions` holds `VolumesReady`, written by the instance controller, Recovery, written by the lifecycle controller while it recovers the Machine from a lost host or cell or on the recover annotation, and Migration, written by the lifecycle controller while it migrates it. `DelegationReady` and `LocalEpochsAvailable` are written by the instance controller for a Machine whose class asks for local recovery.
+:   `conditions` say what the Machine waits for, and what central does with it. `VolumesReady`, `DelegationReady` and `LocalEpochsAvailable` are there as a rule. `NetworkReady`, `HostScheduled`, `InstanceReady`, `VolumesAuthorized` and `EvictionRequested` are there only while something needs attention, and Migration and Recovery once there was one.
 
 ### MachineState { #machinestate }
 
 *In [`Machine.status.state`](#machinestatus-state)*
 
-`Pending`{ #machinestate-pending }<br>
-`Running`{ #machinestate-running }<br>
-`Stopped`{ #machinestate-stopped }<br>
+MachineState is what the VM of a Machine does, as its host reported it last.
+
+`Pending`{ #machinestate-pending }
+:   The VM has not started yet, or its host has not reported it.
+
+`Running`{ #machinestate-running }
+:   The hypervisor runs the VM.
+
+`Stopped`{ #machinestate-stopped }
+:   The VM is powered off.
+
 `Terminated`{ #machinestate-terminated }
+:   The VM ended without an order to. It is started again at the next epoch.
 
 `Paused`{ #machinestate-paused }
-:   Its guest exists and stands still since a live migration failed. Its host gets it to run again.
+:   The guest stands still since a live migration failed. Its host gets it to run again.
 
 ### MachineResponsibility { #machineresponsibility }
 
@@ -171,59 +217,71 @@ MachineResponsibility says who has a Machine: who may start it, and recovers it.
 :   `name` is the cell, or `central`; empty while the Machine changes hands.
 
 `movingTo`{ #machineresponsibility-movingto } string
-:   `movingTo` is the cell the Machine goes to, until that has it or it stays.
+:   `movingTo` is the cell that the Machine goes to, while it changes hands.
 
 `sinceEpoch`{ #machineresponsibility-sinceepoch } integer
-:   `sinceEpoch` is the first epoch that the one responsible may run, and Since when that began.
+:   `sinceEpoch` is the first epoch that the one responsible may run.
 
 `since`{ #machineresponsibility-since } [Time](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.33/#time-v1-meta)
+:   `since` is when that began.
 
 ### MachineMigrationStatus { #machinemigrationstatus }
 
 *In [`Machine.status.migration`](#machinestatus-migration)*
 
-MachineMigrationStatus is the lifecycle controller's account of a Machine's migration. An attempt is in progress while phase is set; its fields are cleared when it ends, the others are kept.
+MachineMigrationStatus is the state of a Machine's migration. An attempt is in progress while phase is set.
+
+When it ends, `targetEpoch`, phase, mode, `offlineReason`, trigger, `sourceCell`, `sourceHost`, `startTime`, message, `attemptID` and `handedOff` are cleared. The others stay, for the next attempt.
 
 `targetEpoch`{ #machinemigrationstatus-targetepoch } integer
-:   `targetEpoch` is the epoch the attempt moves the Machine to: above `status.epoch`, and equal to it once the switchover advanced the epoch. Of a delegated Machine it is the epoch that only holds the next place: its next range starts above it.
+:   `targetEpoch` is the epoch that holds the Machine's place at the target. It is above `status.epoch`. The Machine never runs at it: its next range begins above it.
 
 `phase`{ #machinemigrationstatus-phase } [MigrationPhase](#migrationphase)
+:   `phase` is how far the attempt got. Empty while there is none.
 
 `mode`{ #machinemigrationstatus-mode } [MigrationMode](#migrationmode)
 :   `mode` is the mode the attempt runs in, chosen when it started.
 
 `offlineReason`{ #machinemigrationstatus-offlinereason } string
-:   `offlineReason` is why an attempt asked for in Auto runs Offline: the level that refuses Live, the Machine being stopped, or an earlier live attempt from the source epoch that failed. It is empty for an attempt asked for in Offline. Like the attempt's other fields it is cleared when the attempt ends; the Migration condition it ended with names it.
+:   `offlineReason` is why an attempt that was asked for in Auto runs Offline: what refuses Live, that the VM is off, or an earlier live attempt that failed.
 
 `trigger`{ #machinemigrationstatus-trigger } [MigrationTrigger](#migrationtrigger)
+:   `trigger` is what asked for the attempt.
 
 `sourceCell`{ #machinemigrationstatus-sourcecell } string
-:   `sourceCell` and `sourceHost` are where the source epoch ran when the attempt started.
+:   `sourceCell` is the cell that the Machine leaves.
 
-`sourceHost`{ #machinemigrationstatus-sourcehost } string<br>
-`startTime`{ #machinemigrationstatus-starttime } [Time](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.33/#time-v1-meta)<br>
+`sourceHost`{ #machinemigrationstatus-sourcehost } string
+:   `sourceHost` is the host that the Machine leaves.
+
+`startTime`{ #machinemigrationstatus-starttime } [Time](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.33/#time-v1-meta)
+:   `startTime` is when the attempt started.
+
 `message`{ #machinemigrationstatus-message } string
+:   `message` says what the attempt waits for, or why it is given up.
 
 `attemptID`{ #machinemigrationstatus-attemptid } string
-:   `attemptID` names a live attempt: a UUID minted when it starts, never reused, and set once per attempt. The hand-off records it with `handedOff`, and hands both to the source (its `spec.migration`); the source's reports are of it.
+:   `attemptID` names a live attempt: a UUID that is never used again. What the hosts report of the migration names it too.
 
 `handedOff`{ #machinemigrationstatus-handedoff } string
-:   `handedOff` is the target endpoint a live attempt handed to its source, recorded before the source is handed it, with `attemptID`. While the attempt rolls back with it set, the source's outcome for it is not known: the transfer may have succeeded, so the target is kept. It is cleared only on positive evidence that the attempt never handed the Machine over: the source reports it durably Cancelled, or durably Failed before its transfer started.
+:   `handedOff` is the address of the target that a live attempt gave to its source. It is recorded before the source gets it.
+
+    From then on the guest may have moved, whatever else is known. So an attempt that is given up with it set keeps the target until the source says for certain that the guest stayed.
 
 `lastAttemptEpoch`{ #machinemigrationstatus-lastattemptepoch } integer
-:   `lastAttemptEpoch` is the target epoch of the latest attempt. No later attempt, and no recovery, takes an epoch at or below it.
+:   `lastAttemptEpoch` is the highest epoch that the latest attempt took. For a live one it is the end of the range that was prepared for the target. No later attempt and no recovery takes an epoch at or below it.
 
 `sourceEpoch`{ #machinemigrationstatus-sourceepoch } integer
-:   `sourceEpoch` is the epoch `liveAttempts` and `targetTimedOut` count from.
+:   `sourceEpoch` is the epoch that `liveAttempts`, `targetTimedOut` and unplaced are about.
 
 `liveAttempts`{ #machinemigrationstatus-liveattempts } integer
-:   `liveAttempts` counts the live attempts from `sourceEpoch` that rolled back with Migrate failing.
+:   `liveAttempts` counts the live attempts from `sourceEpoch` whose transfer failed.
 
 `targetTimedOut`{ #machinemigrationstatus-targettimedout } boolean
-:   `targetTimedOut` is set once a live attempt from `sourceEpoch` rolled back as no compatible target became Ready in time.
+:   `targetTimedOut` is set once a live attempt from `sourceEpoch` was given up because no host got ready to receive the guest in time.
 
 `unplaced`{ #machinemigrationstatus-unplaced } [MigrationUnplaced](#migrationunplaced)
-:   `unplaced` is set once a live attempt from `sourceEpoch` was given up because a scheduler found no place for its target. It goes once nothing asks for a migration any more.
+:   `unplaced` is set once an attempt from `sourceEpoch` was given up because there was no place for the Machine. It goes once nothing asks for a migration any more.
 
 `endTime`{ #machinemigrationstatus-endtime } [Time](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.33/#time-v1-meta)
 :   `endTime` is when the latest attempt ended.
@@ -235,7 +293,7 @@ MachineMigrationStatus is the lifecycle controller's account of a Machine's migr
 MachineRecoveryRecord is when a Machine was last recovered.
 
 `endedAt`{ #machinerecoveryrecord-endedat } [Time](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.33/#time-v1-meta) · **required**
-:   `endedAt` is when the epoch that was recovered ended: its Fence's creation, or its release.
+:   `endedAt` is when the epoch that was recovered ended: when its Fence was made, or when it was released.
 
 `advancedAt`{ #machinerecoveryrecord-advancedat } [Time](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.33/#time-v1-meta) · **required**
 :   `advancedAt` is when the Machine moved to the next epoch.
@@ -244,16 +302,16 @@ MachineRecoveryRecord is when a Machine was last recovered.
 
 *In [`Machine.status.reschedule`](#machinestatus-reschedule)*
 
-MachineReschedule is the value of the reschedule annotation that central saw last, and what it asks for: a new place for the Machine, instead of the one it had then.
+MachineReschedule is the value of the annotation `compute.ectobase.dev/reschedule` that central saw last, and what it asks for.
 
 `value`{ #machinereschedule-value } string · **required**
-:   `value` is the annotation's value. The same one asks for nothing again.
+:   `value` is the annotation's value. The same value asks for nothing again.
 
 `epoch`{ #machinereschedule-epoch } integer · **required**
-:   `epoch` is the epoch that ran then, of a delegated Machine the execution's. The value is used up once another one runs, whatever moved the Machine. It is 0 if none had a place: the next place is a new one anyway.
+:   `epoch` is the epoch that ran in the cell when central saw the value. Once another one runs the value is used up, whatever moved the Machine. 0: nothing ran then, so the next place is a new one anyway.
 
 `whileHeld`{ #machinereschedule-whileheld } boolean
-:   The Machine showed then that its host is lost and that no recovery starts (Recovery, reason `HostsLost`), and that has not changed since. Only then is the value the go-ahead to cut that host off, and otherwise it asks for a migration.
+:   `whileHeld` is set if the Machine's host was lost and its cell held every recovery back (`HostsLost`) when central saw the value, and that is still so. Only then is the value the order to cut that host off. Otherwise it asks for a migration.
 
 ### MigrationPhase { #migrationphase }
 
@@ -262,19 +320,19 @@ MachineReschedule is the value of the reschedule annotation that central saw las
 MigrationPhase is how far a migration attempt got.
 
 `Preparing`{ #migrationphase-preparing }
-:   A live target is expanded, placed, granted and prepared.
+:   A place at the target is looked for. For a live move its grants are made ready too.
 
 `Migrating`{ #migrationphase-migrating }
-:   The source has the target's endpoint and transfers the machine.
+:   Live only. The source has the address of the target, and sends the guest.
 
 `SwitchingOver`{ #migrationphase-switchingover }
-:   The epoch is advanced (or about to be) to the target epoch, which is to run.
+:   The Machine moves on to its next epoch, which is to run.
 
 `RollingBack`{ #migrationphase-rollingback }
-:   A live attempt releases its target; the source keeps running.
+:   The attempt is given up, and what it reserved is let go. The source keeps the VM.
 
 `Stopping`{ #migrationphase-stopping }
-:   An offline attempt stops the source, then fences it.
+:   Offline only. The guest is stopped, and then its host lets go of it. It is cut off by a Fence only if the host does not do so, or is not sure of the last writes.
 
 ### MigrationMode { #migrationmode }
 
@@ -283,13 +341,13 @@ MigrationPhase is how far a migration attempt got.
 MigrationMode is how a Machine moves to another host.
 
 `Live`{ #migrationmode-live }
-:   `Live` moves the running machine with a live memory transfer.
+:   `Live` moves the running VM with its memory.
 
 `Offline`{ #migrationmode-offline }
-:   `Offline` stops the machine, fences its epoch and boots the next one fresh.
+:   `Offline` stops the VM, waits until its host has let go of it, and boots it at the new place.
 
 `Auto`{ #migrationmode-auto }
-:   `Auto`, asked for by annotation only, is Live where possible and Offline otherwise.
+:   `Auto` is Live where that is possible, and Offline otherwise. It is only asked for, and never the mode of an attempt.
 
 ### MigrationTrigger { #migrationtrigger }
 
@@ -298,28 +356,28 @@ MigrationMode is how a Machine moves to another host.
 MigrationTrigger is what asked for a migration.
 
 `Manual`{ #migrationtrigger-manual }
-:   The `compute.ectobase.dev/migrate` annotation.
+:   The annotation `compute.ectobase.dev/migrate` or `compute.ectobase.dev/reschedule`.
 
 `Drain`{ #migrationtrigger-drain }
-:   The source host drains.
+:   The Machine has to leave its host, and its cell has no other place for it.
 
 ### MigrationUnplaced { #migrationunplaced }
 
 *In [`MachineMigrationStatus.unplaced`](#machinemigrationstatus-unplaced)*
 
-MigrationUnplaced is what the attempts of a Machine that found no place leave for the next one.
+MigrationUnplaced is what is kept of attempts that found no place.
 
 `since`{ #migrationunplaced-since } [Time](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.33/#time-v1-meta) · **required**
-:   `since` is when the first of them started.
+:   `since` is when the first of these attempts started.
 
 `avoidCells`{ #migrationunplaced-avoidcells } list of string
-:   `avoidCells` are the cells without a host for the Machine: the next attempt goes to another one if any fits. They start over with a cell that had none again.
+:   `avoidCells` are the cells that had no host for the Machine. The next attempt goes to another cell if one fits. The list begins anew once a cell in it is tried again without success.
 
 ## MachineClass { #machineclass }
 
 *Cluster-scoped.*
 
-MachineClass is an operator-defined size of Machine.
+MachineClass is a size of Machine, which an operator defines.
 
 ```yaml
 apiVersion: compute.ectobase.dev/v1alpha1
@@ -334,49 +392,69 @@ spec:
 
 ### MachineClass spec { #machineclassspec }
 
-The spec describes the resources a Machine of this class gets.
+The spec is what every Machine of the class gets.
 
 `resources`{ #machineclassspec-resources } map of resource name to [Quantity](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.33/#quantity-resource-core) · **required**
-:   `resources` are the resources (cpu, memory) a Machine of this class gets.
+:   `resources` are the cpu and memory of the VM.
 
 `migration`{ #machineclassspec-migration } [MachineClassMigration](#machineclassmigration)
-:   `migration` is copied into each instance with the resources. Nil allows Live and Offline.
+:   `migration` says how the Machines may migrate. Unset allows Live and Offline.
 
 ### MachineClassMigration { #machineclassmigration }
 
 *In [`MachineClass.spec.migration`](#machineclassspec-migration)*
 
-MachineClassMigration is how Machines of the class may migrate.
+MachineClassMigration says how Machines of a class may migrate.
 
 `modes`{ #machineclassmigration-modes } list of [MigrationMode](#migrationmode)
-:   `modes` are the modes allowed, Live and Offline; none means the class never migrates.
+:   `modes` are the modes that are allowed, Live and Offline. An empty list means that the Machines never migrate.
 
 ## ComputeCell { #computecell }
 
 *Cluster-scoped.*
 
-ComputeCell is a cell registered with central, the unit of central compute placement (direct cell placement): its principal, its capacity and its health. Central selects a cell; the cell selects a host.
+ComputeCell is a cell, registered with central: a group of hosts with an API server of its own. Central picks the cell for a Machine, and the cell picks the host.
 
 ### ComputeCell spec { #computecellspec }
 
-The spec is the operator's. The cell's labels are its placement topology: a Machine's `spec.cellSelector`, a grant's allowed topology and a VolumePool's `reachableFrom` select over them.
+The spec is written by an operator. What a cell is placed by are the labels of the ComputeCell: a Machine's `cellSelector`, a volume pool's `reachableFrom` and the topology of a grant select over them.
 
-`lifecycle`{ #computecellspec-lifecycle } string · default `Active`
-:   Active (the default), Cordoned (no new placement), Draining (Machines migrated or deleted), Retired (empty, verified; final). A cell is created Active or Cordoned; it moves Active ↔ Cordoned ↔ Draining → Retired.
+`lifecycle`{ #computecellspec-lifecycle } [CellLifecycle](#celllifecycle) · default `Active`
+:   `lifecycle` is Active, Cordoned, Draining or Retired. A cell is created Active (the default) or Cordoned. From then on it moves one step at a time, in either direction: Active, Cordoned, Draining, Retired.
 
-    One of `Active`, `Cordoned`, `Draining`, `Retired`.
+    A retired cell can go back to Draining only while something is still in it. Once the condition Retired is True, the cell is empty and Retired is final.
 
 `revoked`{ #computecellspec-revoked } boolean
-:   `revoked` denies the cell's principal at once (emergency revocation).
+:   `revoked` shuts the cell out of central at once, for an emergency. Its VMs run on.
 
 `credentialGeneration`{ #computecellspec-credentialgeneration } integer
-:   `credentialGeneration` is the number in the name of the cell's certificate for central. To raise it takes every certificate issued until then back, at once; the cell has to join again, and keeps its registration. It is never lowered.
+:   `credentialGeneration` is the number in the name of the cell's certificate for central. To raise it makes every certificate issued until then useless at once. The cell then has to join again, and keeps its registration. It is never lowered.
 
 `failureDomain`{ #computecellspec-failuredomain } [CellFailureDomain](#cellfailuredomain)
-:   `failureDomain` is where the cell runs.
+:   `failureDomain` is where the cell runs. It is for people: nothing is placed by it.
 
 `hostRanges`{ #computecellspec-hostranges } list of string
-:   `hostRanges` are the prefixes that the storage-network addresses of the cell's hosts are in. An address says by them which cell it is of: central fences a lost host of the cell at no other address, and what another cell states about an address in them counts for nothing. They are canonical, set at creation and never changed, and no two cells' overlap. A cell without any has no address that central can fence.
+:   `hostRanges` are the address ranges (CIDRs) that the storage addresses of the cell's hosts are in. Central cuts a lost host of the cell off only at addresses in them, so no cell can have a host of another cell cut off. Without any, central cuts no host of the cell off by address.
+
+    They are set at creation, never change, and overlap no other cell's.
+
+### CellLifecycle { #celllifecycle }
+
+*In [`ComputeCell.spec.lifecycle`](#computecellspec-lifecycle)*
+
+CellLifecycle is what an operator wants done with a cell.
+
+`Active`{ #celllifecycle-active }
+:   The cell takes new Machines.
+
+`Cordoned`{ #celllifecycle-cordoned }
+:   The cell takes no new Machines. Those that it has stay.
+
+`Draining`{ #celllifecycle-draining }
+:   The cell takes no new Machines, and is to become empty. Its Machines are not moved by it: migrate or delete them.
+
+`Retired`{ #celllifecycle-retired }
+:   The cell is over. It is final once the condition Retired is True, which says that the cell is empty.
 
 ### CellFailureDomain { #cellfailuredomain }
 
@@ -385,116 +463,128 @@ The spec is the operator's. The cell's labels are its placement topology: a Mach
 CellFailureDomain is where a cell runs.
 
 `zone`{ #cellfailuredomain-zone } string
+:   `zone` is the name of a zone or site.
 
 ### ComputeCell status { #computecellstatus }
 
-ComputeCellStatus: registration, health, classes and network profiles are the cell's broker's; conditions are one writer each.
+The status is what the cell reports and what central makes of it. The cell's broker writes all but the providers and central's conditions.
 
 `registration`{ #computecellstatus-registration } [CellRegistration](#cellregistration)
-:   `registration` binds the cell's CellIdentity and its principal.
+:   `registration` is which cell joined under this ComputeCell.
 
 `health`{ #computecellstatus-health } [CellHealth](#cellhealth)
-:   `health` is the broker's report.
+:   `health` is the last health report of the cell.
 
 `classes`{ #computecellstatus-classes } list of [CellClassStatus](#cellclassstatus) · one per `name`
-:   `classes` reports the cell's capacity per machine class, written by its broker's capacity reporter.
+:   `classes` are how much room the cell has for each MachineClass.
 
 `networkProfiles`{ #computecellstatus-networkprofiles } list of [CellNetworkProfile](#cellnetworkprofile)
-:   `networkProfiles` are the combinations of network plugins the cell's live hosts have, deduplicated, written by its broker's capacity reporter: the central scheduler places a Machine only on a cell one of whose profiles realizes every NIC. Capacity is left out.
+:   `networkProfiles` are the combinations of network plugins that live hosts of the cell have, each once. A Machine goes only to a cell with a profile that can realize all its interfaces. How many interfaces a host takes is not in it.
 
 `conditions`{ #computecellstatus-conditions } list of [Condition](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.33/#condition-v1-meta) · one per `type`
-:   The broker's cell-owned ones and central's, Lost among them (written by central; only an operator clears it).
+:   `conditions` are written by central (Registered, Connected, `HealthReported`, Trusted, Lost, Retired) and by the cell (the others). An operator clears Lost.
 
 `providers`{ #computecellstatus-providers } list of [CellProvider](#cellprovider)
-:   `providers` are the central providers that apply to the cell, projected by central's controller manager: the VolumePools reachable from the cell's labels or holding a grant assigned to it, the network plugins its network profiles list or a grant assigned to it names, and every provider with an outstanding obligation (a Fence) of an instance of the cell, until the obligation is settled. Stable identity and applicability only, never readiness: the broker reads it from its own ComputeCell, and reads no provider object.
+:   `providers` are the storage and network providers that have something to do with the cell: they can be reached from it, or have a grant in it, or a Fence to carry out for it. Central writes them. They say nothing about whether a provider is ready.
 
 `hosts`{ #computecellstatus-hosts } list of [CellHost](#cellhost)
-:   `hosts` are the cell's current Host incarnations with their storage-network addresses, written by its broker: central makes one HostProviderStatus per host and provider from them.
+:   `hosts` are the cell's hosts, by the name and UID of their present registration. Central has no other object for a host.
 
 `endpoint`{ #computecellstatus-endpoint } [CellEndpoint](#cellendpoint)
-:   `endpoint` is where the cell's API is and which CAs its certificates are of, written by its broker. The providers connect to it, and every other cell gets the CAs. A cell without one takes no work (Trusted). It is replaced, never taken away.
+:   `endpoint` is where the cell's API server is, and which CAs it has. Providers that serve the cell connect to it, and other cells get the CAs. A cell without one gets no Machine (Trusted).
 
 `servingProviders`{ #computecellstatus-servingproviders } list of [CellServingProvider](#cellservingprovider)
-:   `servingProviders` are the providers whose Lease in the cell is live, by its broker's observation, and that are well on at least one of its healthy hosts: a delegated Machine is placed only where every provider of its volumes and interfaces is one of them.
+:   `servingProviders` are the providers that serve the cell right now and are well on at least one of its healthy hosts. A Machine goes only to a cell where every provider of its volumes and interfaces is one of them.
 
 `trustConfirmed`{ #computecellstatus-trustconfirmed } integer
-:   `trustConfirmed` is the number of the newest bundle of CAs (central's ConfigMap ectobase-trust) that the cell has, every host of it that needs it included, written by its broker. 0: none yet.
+:   `trustConfirmed` is the number of the newest set of CAs (central's ConfigMap ectobase-trust) that the cell and all its hosts have. 0: none yet.
 
 ### CellRegistration { #cellregistration }
 
 *In [`ComputeCell.status.registration`](#computecellstatus-registration)*
 
-CellRegistration binds the ComputeCell to the cell's CellIdentity, set by the broker's compare-and-swap: a second cell that joins under the same name has another CellIdentity and is refused.
+CellRegistration ties a ComputeCell to one cell. A second cell that tries to join under the same name has another CellIdentity, and is refused.
 
 `cellIdentityUID`{ #cellregistration-cellidentityuid } string, a UID · **required**
-:   `cellIdentityUID` is the UID of the cell's CellIdentity `local`.
+:   `cellIdentityUID` is the UID of the cell's CellIdentity.
 
 `registeredAt`{ #cellregistration-registeredat } [Time](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.33/#time-v1-meta) · **required**
+:   `registeredAt` is when the cell joined.
 
 ### CellHealth { #cellhealth }
 
 *In [`ComputeCell.status.health`](#computecellstatus-health)*
 
-CellHealth is the broker's report.
+CellHealth is a health report of a cell.
 
 `sequence`{ #cellhealth-sequence } integer · **required**
-:   `sequence` increases by one with every report.
+:   `sequence` goes up by one with every report. Central sees by it that the cell still reports.
 
 `reportedAt`{ #cellhealth-reportedat } [Time](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.33/#time-v1-meta) · **required**
-:   `reportedAt` is the broker's clock, informative only.
+:   `reportedAt` is when the report was made, by the cell's clock. Nothing is decided by it.
 
 `hosts`{ #cellhealth-hosts } [CellHostCounts](#cellhostcounts) · **required**
+:   `hosts` counts the cell's hosts.
 
 ### CellClassStatus { #cellclassstatus }
 
 *In [`ComputeCell.status.classes`](#computecellstatus-classes)*
 
-CellClassStatus is the cell's capacity for one machine class.
+CellClassStatus is the room of a cell for one MachineClass.
 
 `name`{ #cellclassstatus-name } string · **required**
-:   `name` is the MachineClass name.
+:   `name` of the MachineClass.
 
 `allocatable`{ #cellclassstatus-allocatable } integer · **required**
-:   `allocatable` is how many more instances of the class the cell can place, computed by the cell against its hosts.
+:   `allocatable` is how many more VMs of the class fit on the cell's hosts.
 
 `allocated`{ #cellclassstatus-allocated } integer · **required**
-:   `allocated` is how many instances of the class the cell has already accounted for in Allocatable.
+:   `allocated` is how many VMs of the class are already taken into account in allocatable.
 
 ### CellNetworkProfile { #cellnetworkprofile }
 
 *In [`ComputeCell.status.networkProfiles`](#computecellstatus-networkprofiles)*
 
-CellNetworkProfile is the network plugins some live host of a cell has.
+CellNetworkProfile is a set of network plugins that a live host of the cell has.
 
 `plugins`{ #cellnetworkprofile-plugins } list of [CellNetworkPlugin](#cellnetworkplugin) · **required** · one per `name`
+:   `plugins` are the network plugins.
 
 ### CellProvider { #cellprovider }
 
 *In [`ComputeCell.status.providers`](#computecellstatus-providers)*
 
-CellProvider is one provider that applies to a cell.
+CellProvider names a provider that has something to do with a cell.
 
 `kind`{ #cellprovider-kind } string · **required**
 :   `kind` is VolumePool or NetworkPlugin.
 
-`name`{ #cellprovider-name } string · **required**<br>
+`name`{ #cellprovider-name } string · **required**
+:   `name` of the VolumePool or NetworkPlugin.
+
 `uid`{ #cellprovider-uid } string, a UID · **required**
+:   `uid` of the VolumePool or NetworkPlugin.
 
 ### CellHost { #cellhost }
 
 *In [`ComputeCell.status.hosts`](#computecellstatus-hosts)*
 
-CellHost is one current Host incarnation of a cell.
+CellHost is a host of a cell.
 
-`name`{ #cellhost-name } string · **required**<br>
-`uid`{ #cellhost-uid } string, a UID · **required**<br>
+`name`{ #cellhost-name } string · **required**
+:   `name` of the Host object in the cell.
+
+`uid`{ #cellhost-uid } string, a UID · **required**
+:   `uid` of the Host object. A host that is registered again under its name has another one.
+
 `addresses`{ #cellhost-addresses } list of string
+:   `addresses` are the addresses at which the host uses the storage. A lost host is cut off at them.
 
 `generation`{ #cellhost-generation } string
-:   `generation` is the host's present one, `""` before its computelet took one.
+:   `generation` is the name of the host's present generation. Empty until its computelet took one.
 
 `lost`{ #cellhost-lost } boolean
-:   The cell declared the host lost.
+:   `lost` is set once the cell declared the host lost.
 
 ### CellEndpoint { #cellendpoint }
 
@@ -503,153 +593,202 @@ CellHost is one current Host incarnation of a cell.
 CellEndpoint is where a cell's API is.
 
 `server`{ #cellendpoint-server } string · **required**
-:   `server` is its URL: https, a host and maybe a port, nothing else.
+:   `server` is its URL: https, a host and maybe a port, and nothing else.
 
 `caBundle`{ #cellendpoint-cabundle } bytes, in base64 · **required**
-:   `caBundle` are the CAs (PEM, certificates only) that its certificates are of: one, or two while the cell changes its CA's key.
+:   `caBundle` are the CAs of the cell's certificates, in PEM. There are two while the cell changes its CA.
 
 ### CellServingProvider { #cellservingprovider }
 
 *In [`ComputeCell.status.servingProviders`](#computecellstatus-servingproviders)*
 
-CellServingProvider is a provider that serves a cell.
+CellServingProvider names a provider that serves a cell.
 
 `kind`{ #cellservingprovider-kind } string · **required**
 :   `kind` is VolumePool or NetworkPlugin.
 
 `name`{ #cellservingprovider-name } string · **required**
+:   `name` of the VolumePool or NetworkPlugin.
 
 ### CellHostCounts { #cellhostcounts }
 
 *In [`CellHealth.hosts`](#cellhealth-hosts)*
 
-CellHostCounts overlap: a host can be lost and quarantined, say.
+CellHostCounts counts the hosts of a cell. A host can be in several of the counts, lost and quarantined for example.
 
-`total`{ #cellhostcounts-total } integer · **required**<br>
-`ready`{ #cellhostcounts-ready } integer · **required**<br>
-`lost`{ #cellhostcounts-lost } integer · **required**<br>
-`unavailable`{ #cellhostcounts-unavailable } integer · **required**<br>
-`draining`{ #cellhostcounts-draining } integer · **required**<br>
-`quarantined`{ #cellhostcounts-quarantined } integer · **required**<br>
+`total`{ #cellhostcounts-total } integer · **required**
+:   `total` is the number of all hosts.
+
+`ready`{ #cellhostcounts-ready } integer · **required**
+:   `ready` are the hosts whose condition Ready is True.
+
+`lost`{ #cellhostcounts-lost } integer · **required**
+:   `lost` are the hosts that the cell declared lost.
+
+`unavailable`{ #cellhostcounts-unavailable } integer · **required**
+:   `unavailable` are the hosts that are not Ready or do not renew their Lease, but are not lost.
+
+`draining`{ #cellhostcounts-draining } integer · **required**
+:   `draining` are the hosts that an operator drains.
+
+`quarantined`{ #cellhostcounts-quarantined } integer · **required**
+:   `quarantined` are the hosts that take nothing new, because their HostAllocation is quarantined.
+
 `schedulable`{ #cellhostcounts-schedulable } integer · **required**
+:   `schedulable` are the hosts that take a new VM, as far as they have room.
 
 ### CellNetworkPlugin { #cellnetworkplugin }
 
 *In [`CellNetworkProfile.plugins`](#cellnetworkprofile-plugins)*
 
-CellNetworkPlugin is one network plugin of a profile: a host's NetworkPlugin without its capacity.
+CellNetworkPlugin is a network plugin of a host.
 
-`name`{ #cellnetworkplugin-name } string · **required**<br>
+`name`{ #cellnetworkplugin-name } string · **required**
+:   `name` of the plugin.
+
 `attributes`{ #cellnetworkplugin-attributes } map of string to [NetworkPluginAttribute](#networkpluginattribute)
+:   `attributes` are what a NetworkAttachmentClass selects the plugin by.
 
 `deviceKinds`{ #cellnetworkplugin-devicekinds } list of string
-:   `deviceKinds` are the kinds the hosts realize through the plugin.
+:   `deviceKinds` are the kinds of device that a VM can get through the plugin.
 
 ### NetworkPluginAttribute { #networkpluginattribute }
 
 *In [`CellNetworkPlugin.attributes`](#cellnetworkplugin-attributes)*
 
-NetworkPluginAttribute is one typed attribute: exactly one field is set.
+NetworkPluginAttribute is a value with a type. Exactly one of its fields is set.
 
-`string`{ #networkpluginattribute-string } string<br>
-`int`{ #networkpluginattribute-int } integer<br>
-`bool`{ #networkpluginattribute-bool } boolean<br>
+`string`{ #networkpluginattribute-string } string
+:   `string` is a text.
+
+`int`{ #networkpluginattribute-int } integer
+:   `int` is a whole number.
+
+`bool`{ #networkpluginattribute-bool } boolean
+:   `bool` is true or false.
+
 `version`{ #networkpluginattribute-version } string
+:   `version` is a semantic version (semver), and compares as one.
 
 ## Conditions { #conditions }
 
 The types in `status.conditions` of the kinds above.
 
 `VolumesReady`{ #condition-volumesready }
-:   `VolumesReady` reports whether every `volumeRef` volume of the Machine has its VolumeAttachment at the current epoch. It is also False while the storage provider of one that is not Ready yet does not run (`NoProvider`) or is not ready (`ProviderUnavailable`); the reasons that a volume has no attachment come first.
+:   `VolumesReady` reports whether every volume of the Machine has its VolumeAttachment at the current epoch.
+
+    It is also False while the storage provider of a volume that is not Ready yet does not run (`NoProvider`) or is not ready (`ProviderUnavailable`). If a volume has no attachment at all, the reason says why, and that comes first.
 
 `NetworkReady`{ #condition-networkready }
-:   `NetworkReady` reports, while it is False, that an interface of the Machine's current epoch has no usable network grant; it is absent otherwise. Its reasons, the first that holds wins: `ClassNotFound`, `NoProvider`, `ProviderUnavailable`, `BindingConflict`.
+:   `NetworkReady` is there only while it is False: an interface of the Machine's current epoch has no usable network grant. The reason is the first that holds of `ClassNotFound`, `NoProvider`, `ProviderUnavailable`, `DelegationEnded` and `BindingConflict`.
+
+    `DelegationEnded`: the interface was removed and added again under the same name. It gets no epochs until the Machine has its next assignment.
 
 `HostScheduled`{ #condition-hostscheduled }
-:   `HostScheduled` reports, while it is False, that no host takes the Machine's current epoch: none of its cell, or there is no cell for it. It is absent otherwise. Its reason and message are those of the epoch's instance, unchanged. Before it has a cell they are of `Scheduled=False`: Unschedulable says how many cells central looked at and what each lacks. In its cell they are of `HostScheduled=False`: `ProviderIneligible` names the provider whose readiness blocks it, `NoProvider`, of a delegated Machine, the one that does not serve its cell, and `IntegrityIncident` the volume that its provider refuses for one.
+:   `HostScheduled` is there only while it is False: the Machine's current epoch has no host. Either no cell takes it, or no host of its cell does. Reason and message are those of the assignment.
+
+    Unschedulable: no cell takes it. The message says how many cells central looked at, and what each lacks.
+
+    `ProviderIneligible`: a provider is not ready, and the message names it. `NoProvider`: a provider does not serve the cell. `IntegrityIncident`: a storage provider refuses a volume because of an open integrity incident.
 
 `InstanceReady`{ #condition-instanceready }
-:   `InstanceReady` reports, while it is not True, why the machine of the Machine's current epoch has not reached what it should do; it is absent otherwise, and while the epoch's instance says nothing of it. Its status, reason and message are those of the instance (Ready), which its host or cell writes; the message begins with the epoch that runs.
+:   `InstanceReady` is there only while it is not True: the VM of the Machine's current epoch has not reached what it should do. Status, reason and message are those of Ready on the assignment, which the host or the cell writes. The message begins with the epoch that runs.
 
 `VolumesAuthorized`{ #condition-volumesauthorized }
-:   `VolumesAuthorized` reports, while it is False, that the provider of a volume of the Machine's current epoch refuses the host it is bound to; it is absent otherwise. Its reason is that of the grant (`Authorized=False`), and its message names the volume. It is apart from `VolumesReady`, which a refusal does not change.
+:   `VolumesAuthorized` is there only while it is False: the provider of a volume refuses the host that the VM is bound to. The reason is that of the volume's grant (`Authorized=False`), and the message names the volume. `VolumesReady` does not change with it.
 
 `EvictionRequested`{ #condition-evictionrequested }
-:   `EvictionRequested` is True while a Machine whose `evictionStrategy` is External is to leave the host or the cell it runs on, as an operator drains it: `HostDrain`, `CellDrain`. Nothing happens to it by itself: its controller makes a replacement and deletes it. The condition is absent otherwise, and goes once the drain is taken back or the Machine runs elsewhere.
+:   `EvictionRequested` is there only while it is True: a Machine whose `evictionStrategy` is External is to leave its host or its cell, because an operator drains it.
+
+    Nothing happens to the Machine by itself. Its controller makes a replacement and deletes it. The condition goes once the drain is taken back or the Machine runs elsewhere.
 
 `DelegationReady`{ #condition-delegationready }
-:   `DelegationReady` reports whether the Machine's current epoch is delegated to its cell. While it is False the Machine does not start, or a delegation is being ended. The message names the volume or interface and its provider.
+:   `DelegationReady` reports whether the Machine's current range of epochs is delegated to its cell. While it is False, the Machine does not start, or central is ending the delegation. The message names the volume or interface, and its provider.
 
-    A volume or interface added later that cannot be delegated is not added, and does not change this condition: `VolumesReady` or `NetworkReady` is False with the reason why.
+    A volume or interface that is added later and cannot be delegated does not change this condition. It is not added, and `VolumesReady` or `NetworkReady` says why.
 
 `LocalEpochsAvailable`{ #condition-localepochsavailable }
-:   `LocalEpochsAvailable` is that of the current assignment (the runtime API's), with its reason and message, unchanged; absent while the current epoch is not delegated.
+:   `LocalEpochsAvailable` is the condition of the same name on the current assignment, unchanged: whether the cell still has epochs left in its range. It is absent while the assignment does not show it.
 
 `Registered`{ #condition-registered }
+:   `Registered` reports whether a cell has joined under this ComputeCell: its broker recorded the UID of its CellIdentity in `status.registration`. Central writes it.
+
 `Connected`{ #condition-connected }
+:   `Connected` reports whether the cell's broker renews the cell's heartbeat Lease. Central writes it. A cell that is not Connected gets no new Machine, and its VMs run on.
+
 `HealthReported`{ #condition-healthreported }
+:   `HealthReported` reports whether the cell's broker still sends new health reports (`status.health`). Central writes it.
+
 `SchedulingReady`{ #condition-schedulingready }
+:   `SchedulingReady` reports whether the cell can place a VM now: its scheduler works, and at least one host is eligible. The cell's broker writes it. Central gives a Machine only to a cell where it is True.
+
 `ExecutionHealthy`{ #condition-executionhealthy }
+:   `ExecutionHealthy` reports whether every host in service is live and Ready. A host that is lost or draining is not in service. The cell's broker writes it.
+
 `RecoveryControllerReady`{ #condition-recoverycontrollerready }
-:   Conditions of a ComputeCell, one writer each.
+:   `RecoveryControllerReady` reports whether the cell's controller manager works, which recovers and moves the VMs of the cell. The cell's broker writes it.
 
 `DeliveryHealthy`{ #condition-deliveryhealthy }
-:   `DeliveryHealthy` is False while the broker has a delivery the cell refused outstanding: one that changes a bound copy's frozen fields.
+:   `DeliveryHealthy` reports whether the cell takes everything that central delivers. It is False while the cell refuses a delivery, because that would change what is fixed once an instance has a host. The cell's broker writes it.
+
+`Retired`{ #condition-retired }
+:   `Retired` reports whether a cell with the lifecycle Retired is empty: no instance and no grant names it, and no Fence still needs its word. Central writes it. It is absent while the lifecycle is another one, unless the cell is being deleted.
 
 `Trusted`{ #condition-trusted }
-:   The cell's CA is with every other connected cell, and it has theirs. Central's.
+:   `Trusted` reports whether every other connected cell has the CA of this cell, and this cell has theirs. Live migrations between cells need that, and a cell gets no Machine before. Central writes it.
 
 `CredentialRenewal`{ #condition-credentialrenewal }
-:   `CredentialRenewal` is the broker's report of its certificate for central: informational, not a placement input. Once the credential has expired the broker cannot write, so the last `RenewalFailing` or `CredentialExpiring` stays (and Connected turns False).
+:   `CredentialRenewal` reports whether the broker renews its certificate for central in time. It is for the operator and has no effect on placement.
+
+    A broker whose certificate has expired cannot write any more. So the condition then keeps the value it had last, and Connected turns False.
 
 `Migration`{ #condition-migration }
-:   `Migration` reports, on a Machine, the lifecycle controller's migration of it.
+:   `Migration` reports, on a Machine, the last migration that central led: a move to another cell, or one that was asked for. A move that the cell makes by itself shows on the assignment.
 
 `Recovery`{ #condition-recovery }
-:   `Recovery` reports, on a Machine, the lifecycle controller's recovery of its current epoch: from a lost host or cell, or from the end of its machine on a host that is alive.
+:   `Recovery` reports, on a Machine, how central ends its current epoch and gets it to the next: after the loss of a cell, on an operator's order, or because the Machine is deleted. What the cell recovers by itself, after the loss of a host for example, shows as `LocalRecovery` on the assignment.
 
 `Lost`{ #condition-lost }
-:   `Lost` reports, on a ComputeCell, that central declared the cell lost: its heartbeat Lease carries the loss marker (`compute.ectobase.dev/lost`), which the CellReconciler wrote once the Lease stayed expired longer than the cell grace period. The condition is the marker's projection: its message names the loss ID, its `lastTransitionTime` is the declaration's. Only the operator's readmission (`compute.ectobase.dev/readmit`) clears it.
+:   `Lost`, on a ComputeCell, is True once central declared the cell lost, because its heartbeat Lease stayed expired for longer than the grace period. The message begins with the ID of the loss ("loss `<ID>`: ...").
 
-Without a description: `Retired`.
+    It does not go by itself, also if the cell comes back. An operator readmits the cell with the annotation `compute.ectobase.dev/readmit`.
 
 ## Reasons { #reasons }
 
 The reasons of these conditions, by name. The message of a condition has the details.
 
 `Advancing`{ #reason-advancing }
-:   The epoch is fenced, or released, and the Machine moved to the next.
+:   The epoch was fenced or released, and the Machine has moved on to the next one.
 
 `AwaitingExclusion`{ #reason-awaitingexclusion }
-:   The epoch's cell is Lost, and nothing fences or recovers the Machine until an operator confirms that the cell's execution is excluded, for that loss (`compute.ectobase.dev/exclusion-confirmed` on the ComputeCell).
+:   The Machine's cell is Lost. Nothing is fenced or recovered until an operator confirms that nothing runs in the cell any more, with the annotation `compute.ectobase.dev/exclusion-confirmed` on the ComputeCell.
 
 `AwaitingOperator`{ #reason-awaitingoperator }
-:   Nothing moves the Machine on by itself, only the `compute.ectobase.dev/recover` annotation, or what the message names.
+:   Nothing goes on by itself. The Machine needs the annotation `compute.ectobase.dev/recover`, or what the message names.
 
 `BackingOff`{ #reason-backingoff }
-:   The epoch has ended, but the Machine advanced moments ago and its new epochs keep getting lost: the controller waits out the Machine's advance backoff before it moves to the next epoch.
+:   The epoch has ended, but the Machine was recovered a moment ago already. It waits before it moves to the next epoch, and longer each time that its epochs keep getting lost.
 
 `BindingConflict`{ #reason-bindingconflict }
-:   The network backend refused a grant's binding: its attachment is committed with another one.
+:   The network backend refused the binding of a grant, because the attachment is committed with another one.
 
 `Blocked`{ #reason-blocked }
-:   The Machine is asked to migrate but cannot; the message names the level that refuses.
+:   The Machine is asked to migrate but cannot. The message names what refuses it.
 
 `CellConfigurationMissing`{ #reason-cellconfigurationmissing }
-:   `SchedulingReady=False`, `ExecutionHealthy=Unknown`: the cell has no CellConfiguration, so it binds nothing and declares no host Lost.
+:   `SchedulingReady=False`, `ExecutionHealthy=Unknown`: the cell has no CellConfiguration. Without one it places nothing, and declares no host lost.
 
 `CellDrain`{ #reason-celldrain }
-:   The Machine's cell is drained (ComputeCell `spec.lifecycle`).
+:   The Machine's cell is drained (`spec.lifecycle` of the ComputeCell).
 
 `ClassNotFound`{ #reason-classnotfound }
-:   An interface has no grant to copy (its first, or its class changed) and its NetworkAttachmentClass does not exist. No grant of the epoch is created or changed until the class exists.
+:   The NetworkAttachmentClass of an interface does not exist, and the interface has no earlier grant to go by. No grant of the epoch is created or changed until the class exists.
 
 `ControllerManagerStalled`{ #reason-controllermanagerstalled }
-:   `RecoveryControllerReady=False`: a cell controller manager leads, but its progress Lease is not renewed.
+:   `RecoveryControllerReady=False`: a cell controller manager leads, but makes no progress.
 
 `ControllerManagerUnavailable`{ #reason-controllermanagerunavailable }
-:   `RecoveryControllerReady=False`: no cell controller manager holds its election Lease live.
+:   `RecoveryControllerReady=False`: no cell controller manager is running as the leader.
 
 `CredentialExpired`{ #reason-credentialexpired }
 :   `False`: the certificate has expired. The cell has to join again.
@@ -658,91 +797,119 @@ The reasons of these conditions, by name. The message of a condition has the det
 :   `False`: under a tenth of the certificate's lifetime is left. It should have been renewed before.
 
 `Delegated`{ #reason-delegated }
-:   `True`: every backend holds the delegation, and the assignment is Active.
+:   `True`: every backend has the delegation on record.
 
 `DelegationPreparing`{ #reason-delegationpreparing }
-:   The assignment exists, and a backend has not accepted its delegation yet; the message gives the grant's reason (its Delegated condition).
+:   A backend has not accepted the delegation yet. The message says why, in the words of the grant's Delegated condition.
 
 `DelegationRevoking`{ #reason-delegationrevoking }
-:   Central ends the delegation, to move the Machine away from its cell or to delete it, and a backend has not confirmed it yet.
+:   Central ends the delegation, to move the Machine away from its cell or to delete it, and a backend has not confirmed that yet.
 
 `DeletionWaits`{ #reason-deletionwaits }
-:   `Retired=False`: the cell is being deleted, and its deletion waits for lifecycle Retired and an empty cell.
+:   `Retired=False`: the ComputeCell is being deleted, and that waits until its lifecycle is Retired and it is empty.
 
 `Delivering`{ #reason-delivering }
-:   `DeliveryHealthy=True`: no refused delivery remains.
+:   `DeliveryHealthy=True`: the cell refuses nothing.
+
+`Empty`{ #reason-empty }
+:   `Retired=True`: nothing is on the cell any more.
 
 `EpochsExhausted`{ #reason-epochsexhausted }
-:   The Machine's or a Volume's epochs leave no room for another range (MaxDelegatedMachineEpoch, MaxDelegatedVolumeEpoch).
+:   The epochs of the Machine or of a Volume leave no room for another range of 1000.
 
 `FenceFailed`{ #reason-fencefailed }
-:   An enforcer reported Failed; the controller keeps waiting for it.
+:   An enforcer of the Fence reported Failed. It tries again, and the Machine waits for it.
 
 `Fencing`{ #reason-fencing }
-:   The epoch's Fence waits for its enforcers.
+:   The epoch is being cut off by a Fence, and not every enforcer has reported yet.
 
 `FrozenFieldChange`{ #reason-frozenfieldchange }
-:   `DeliveryHealthy=False`: central changed a bound copy's allocation fields; the cell refuses the delivery.
+:   `DeliveryHealthy=False`: central changed a field of an instance that is fixed once the instance has a host, and the cell refuses that.
+
+`HeartbeatFresh`{ #reason-heartbeatfresh }
+:   `Connected=True`: the cell's broker renews the heartbeat Lease.
 
 `HeartbeatLost`{ #reason-heartbeatlost }
-:   A ComputeCell is Lost because its heartbeat Lease stayed expired for the cell grace.
+:   `Lost=True`: the cell's heartbeat Lease stayed expired for longer than the grace period.
+
+`HeartbeatStale`{ #reason-heartbeatstale }
+:   `Connected=False`: the heartbeat Lease has expired, or the registered cell never renewed it.
 
 `HostDrain`{ #reason-hostdrain }
 :   The host that runs the Machine is drained.
 
 `HostsHealthy`{ #reason-hostshealthy }
-:   `ExecutionHealthy=True`: every in-service host is live and Ready.
+:   `ExecutionHealthy=True`: every host in service is live and Ready.
 
 `HostsLost`{ #reason-hostslost }
-:   The Machine's host is lost, and with it more than half of the cell's hosts, so the cell recovers nothing: that looks more like a fault of its network. It goes on by itself when hosts come back, and the message names the operator's ways out.
+:   The Machine's host is lost, and with it more than half of the cell's hosts. That looks more like a fault of the network, so the cell recovers nothing. It goes on by itself when hosts come back. The message says what an operator can do.
 
 `HostsUnhealthy`{ #reason-hostsunhealthy }
-:   `ExecutionHealthy=False`: an in-service host is not live or not Ready.
+:   `ExecutionHealthy=False`: a host in service is not live or not Ready.
 
 `InsufficientObservation`{ #reason-insufficientobservation }
-:   `ExecutionHealthy`, `SchedulingReady`, `RecoveryControllerReady=Unknown`: the broker has not observed its hosts' Leases, or the cell process's Leases, for long enough yet.
+:   `ExecutionHealthy`, `SchedulingReady`, `RecoveryControllerReady=Unknown`: the cell's broker started a moment ago, and has not watched the Leases of the hosts or processes for long enough yet.
 
 `IntegrityIncident`{ #reason-integrityincident }
-:   A provider reports an open integrity incident. (One that is not ready is `ProviderUnavailable`, one that does not run `NoProvider`.)
+:   A provider reports an open integrity incident: it is not sure that it can keep an old writer out.
 
 `LeaseExpired`{ #reason-leaseexpired }
-:   The Lease was not renewed in time.
+:   `LeaseExpired` is not used: a ComputeCell is Lost with the reason `HeartbeatLost`, and a Host has a constant of its own.
 
 `Migrating`{ #reason-migrating }
-:   The source transfers the machine to the target.
+:   The source sends the guest to the target.
 
 `NoEligibleHosts`{ #reason-noeligiblehosts }
 :   `SchedulingReady=False`: no host is eligible.
+
+`NoEndpoint`{ #reason-noendpoint }
+:   `Trusted=False`: the cell has not published its address and CA yet (`status.endpoint`).
 
 `NoHostInService`{ #reason-nohostinservice }
 :   `ExecutionHealthy=False`: no host is in service.
 
 `NoProvider`{ #reason-noprovider }
-:   A network grant of the Machine's current epoch has no networkprovider serving its plugin, or belongs to an earlier registration of it, or the plugin of an interface's class is not registered (no NetworkPlugin of its name) and no grant of the epoch is created until it is. On `VolumesReady`: a volume grant has no volumeprovider serving its VolumePool.
+:   A provider that the Machine needs does not run.
+
+    On `NetworkReady`: nothing serves the plugin of an interface, or the interface's grant belongs to an earlier registration of the plugin, or no NetworkPlugin of that name is registered. In the last case no grant of the epoch is created until one is.
+
+    On `VolumesReady`: nothing serves the VolumePool of a volume.
+
+`NoReport`{ #reason-noreport }
+:   `HealthReported=False`: the cell has never sent a health report.
+
+`NotEmpty`{ #reason-notempty }
+:   `Retired=False`: something is still on the cell. The message names it.
+
+`NotRegistered`{ #reason-notregistered }
+:   `Registered=False`: no cell has joined under this name yet.
 
 `Observing`{ #reason-observing }
-:   Since this controller started observing (a restart, a leadership change) the heartbeat or health report has not been seen to progress yet (Connected, `HealthReported` Unknown).
+:   Connected, `HealthReported=Unknown`: central's controller started a moment ago, and has not seen the heartbeat or the health report change yet.
 
 `Preparing`{ #reason-preparing }
-:   A live target is being expanded, placed, granted and prepared.
+:   A place at the target is looked for. For a live move its grants are made ready too.
 
 `ProviderUnavailable`{ #reason-providerunavailable }
-:   `NetworkReady`, `VolumesReady`: the provider of a grant of the current epoch runs, but its backend is not ready, and the grant was not Ready before. One that was is not affected.
+:   `NetworkReady`, `VolumesReady`: the provider of a grant runs, but its backend is not ready, and the grant was not Ready before. A grant that was Ready before is not affected.
 
 `Queued`{ #reason-queued }
-:   The Machine waits, and goes on by itself: for its draining host's migration concurrency, or to move live, until its cell is Connected and Trusted.
+:   The Machine waits, and goes on by itself. Either other Machines of its cell leave a draining host first, or a live move waits until the cell is Connected and Trusted.
 
 `Ready`{ #reason-ready }
-:   Reasons of the broker-owned conditions. `Ready` (`SchedulingReady`, `RecoveryControllerReady` True): the cell process is operational (its election and progress Leases are live by the broker's observation) and, for `SchedulingReady`, at least one host is eligible.
+:   `SchedulingReady`, `RecoveryControllerReady=True`: the process has a leader that makes progress. For `SchedulingReady`, at least one host is eligible too.
 
 `Recomputing`{ #reason-recomputing }
-:   `DeliveryHealthy=Unknown`: a broker that started leading has not reconciled every copy yet, so it does not know which deliveries the cell refuses.
+:   `DeliveryHealthy=Unknown`: the broker started a moment ago, and does not know yet which deliveries the cell refuses.
 
 `Recovered`{ #reason-recovered }
 :   `True`: the Machine runs at the epoch it moved to.
 
+`Registered`{ #reason-registered }
+:   `Registered=True`: a cell has joined.
+
 `Releasing`{ #reason-releasing }
-:   The epoch has ended for good, and the Machine waits until its hosts let go of its volumes and interfaces.
+:   The epoch has ended for good, and the Machine waits until its hosts have let go of its volumes and interfaces. A Machine that is being deleted shows this too.
 
 `RenewalFailing`{ #reason-renewalfailing }
 :   `False`: the last attempt at a new certificate failed.
@@ -750,31 +917,41 @@ The reasons of these conditions, by name. The message of a condition has the det
 `Renewing`{ #reason-renewing }
 :   `True`: the certificate is valid, and the broker renews it in time.
 
+`ReportStale`{ #reason-reportstale }
+:   `HealthReported=False`: no new health report arrived within 100 seconds (`--cell-health-deadline`).
+
+`Reporting`{ #reason-reporting }
+:   `HealthReported=True`: new health reports arrive in time.
+
+`Revoked`{ #reason-revoked }
+:   `Registered=False`: the cell is shut out by `spec.revoked`.
+
 `RolledBack`{ #reason-rolledback }
-:   The attempt ended without moving the Machine; the message carries the cause.
+:   The attempt ended without moving the Machine, or a live one ended without the guest's memory. The message says why.
 
 `RollingBack`{ #reason-rollingback }
-:   A live attempt releases its target.
+:   The attempt is given up, and what it reserved is let go.
 
 `SchedulerStalled`{ #reason-schedulerstalled }
-:   `SchedulingReady=False`: a cell scheduler leads, but its progress Lease is not renewed (caches unsynced, or a reconcile in flight past its bound).
+:   `SchedulingReady=False`: a cell scheduler leads, but makes no progress: its caches are not filled, or one of its passes hangs.
 
 `SchedulerUnavailable`{ #reason-schedulerunavailable }
-:   `SchedulingReady=False`: no cell scheduler holds its election Lease live.
+:   `SchedulingReady=False`: no cell scheduler is running as the leader.
 
 `Stopping`{ #reason-stopping }
-:   An offline attempt stops the source, and then waits until its host let go of it. In Recovery, the Machine is being deleted, and its guest is to stop before its epoch ends.
+:   An offline move stops the guest, and then waits until its host has let go of it.
 
 `Succeeded`{ #reason-succeeded }
-:   `True`: the Machine runs at the epoch it migrated to.
+:   `True`: the Machine runs at the epoch that it migrated to.
 
 `SwitchingOver`{ #reason-switchingover }
-:   The Machine moves to the target epoch.
+:   The Machine moves on to its next epoch.
+
+`TrustPending`{ #reason-trustpending }
+:   `Trusted=False`: other cells do not have the cell's CA yet, or it does not have theirs. The message names who is behind.
 
 `Trusted`{ #reason-trusted }
-`NoEndpoint`{ #reason-noendpoint }
-`TrustPending`{ #reason-trustpending }
-:   Reasons of Trusted: `Trusted` (True); `NoEndpoint` (False), the cell published no address and CA; `TrustPending` (False), other cells do not have its CA yet, or it does not have theirs.
+:   `Trusted=True`: the CAs are where they have to be.
 
 `VolumeInUse`{ #reason-volumeinuse }
 :   Another Machine holds a Volume the Machine names.
@@ -788,23 +965,25 @@ The reasons of these conditions, by name. The message of a condition has the det
 `VolumesReady`{ #reason-volumesready }
 :   Every volume has its attachment.
 
-Without a description: `Empty`, `HeartbeatFresh`, `HeartbeatStale`, `NoReport`, `NotEmpty`, `NotRegistered`, `Registered`, `ReportStale`, `Reporting`, `Revoked`.
-
 ## Annotations { #annotations }
 
 `compute.ectobase.dev/lost`{ #annotation-compute-ectobase-dev-lost }
-:   `compute.ectobase.dev/lost`, on a cell's heartbeat Lease, is central's declaration of the cell's loss: a UUID, the loss ID. The CellReconciler writes it by an update conditional on the `resourceVersion` it saw the Lease expired at, so a renewal that commits first wins.
+:   `compute.ectobase.dev/lost`, on a cell's heartbeat Lease, marks the cell as lost. Its value is the ID of the loss, a UUID. Central writes it only if the Lease was not renewed in between.
 
 `compute.ectobase.dev/lost-at`{ #annotation-compute-ectobase-dev-lost-at }
-:   `compute.ectobase.dev/lost-at`, beside `compute.ectobase.dev/lost`, is when the loss was declared (RFC 3339, the controller manager's clock): diagnostics, and the Lost condition's `lastTransitionTime`.
+:   `compute.ectobase.dev/lost-at`, on a cell's heartbeat Lease, is when central declared the cell lost (RFC 3339).
 
 `compute.ectobase.dev/exclusion-confirmed`{ #annotation-compute-ectobase-dev-exclusion-confirmed }
-:   `compute.ectobase.dev/exclusion-confirmed`, on a ComputeCell, is the operator's confirmation that nothing executes in the cell any more, for the loss it names: the loss ID of the cell's current Lost. Until it names the current loss, the lifecycle controller fences and recovers nothing placed on the cell. Setting, changing or removing it takes the RBAC verb confirm-exclusion on the ComputeCell, an operator's.
+:   `compute.ectobase.dev/exclusion-confirmed`, on a ComputeCell, is an operator's word that nothing runs in the lost cell any more. Its value is the ID of the loss that it is about, from the message of Lost.
+
+    Central recovers no Machine of the cell before it names the present loss. To set, change or remove it takes the RBAC verb confirm-exclusion on the ComputeCell.
 
 `compute.ectobase.dev/readmit`{ #annotation-compute-ectobase-dev-readmit }
-:   `compute.ectobase.dev/readmit`, on a ComputeCell, is the operator's readmission of the cell from the loss it names: the CellReconciler then removes the Lease's loss marker and clears Lost, once no Machine whose current epoch is on the cell has a Fence in progress. An ID of an earlier loss does nothing. It takes the same verb as `compute.ectobase.dev/exclusion-confirmed`.
+:   `compute.ectobase.dev/readmit`, on a ComputeCell, takes a cell back after a loss. Its value is the ID of that loss. An ID of an earlier loss does nothing.
+
+    Central then clears Lost, once no Machine on the cell has a Fence in progress. It takes the same RBAC verb as the annotation `compute.ectobase.dev/exclusion-confirmed`.
 
 ## Finalizers { #finalizers }
 
 `compute.ectobase.dev/cell-protection`{ #finalizer-compute-ectobase-dev-cell-protection }
-:   `compute.ectobase.dev/cell-protection` holds a ComputeCell until it is Retired and empty.
+:   `compute.ectobase.dev/cell-protection` holds a ComputeCell until its lifecycle is Retired and nothing is left on it.

@@ -12,13 +12,16 @@ import (
 // CellHealthApplyConfiguration represents a declarative configuration of the CellHealth type for use
 // with apply.
 //
-// CellHealth is the broker's report (spec §4).
+// CellHealth is a health report of a cell.
 type CellHealthApplyConfiguration struct {
-	// Sequence increases by one with every report.
+	// Sequence goes up by one with every report. Central sees by it that the cell still
+	// reports.
 	Sequence *int64 `json:"sequence,omitempty"`
-	// ReportedAt is the broker's clock, informative only.
-	ReportedAt *v1.Time                          `json:"reportedAt,omitempty"`
-	Hosts      *CellHostCountsApplyConfiguration `json:"hosts,omitempty"`
+	// ReportedAt is when the report was made, by the cell's clock. Nothing is decided by
+	// it.
+	ReportedAt *v1.Time `json:"reportedAt,omitempty"`
+	// Hosts counts the cell's hosts.
+	Hosts *CellHostCountsApplyConfiguration `json:"hosts,omitempty"`
 }
 
 // CellHealthApplyConfiguration constructs a declarative configuration of the CellHealth type for use with

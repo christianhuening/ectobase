@@ -8,24 +8,20 @@ package v1alpha1
 // VolumePluginApplyConfiguration represents a declarative configuration of the VolumePlugin type for use
 // with apply.
 //
-// VolumePlugin is a volume plugin a host has, as its computelet found it.
-// An entry stays while the plugin fails its check: Ready says so, and what
-// the plugin supports does not change with it.
+// VolumePlugin is a volume plugin on a host, as the computelet found it.
 type VolumePluginApplyConfiguration struct {
-	// Name is the plugin name, the socket's Identity provider.
+	// Name of the plugin, as it reports it.
 	Name *string `json:"name,omitempty"`
-	// Drivers are the volume connection drivers the plugin supports
-	// (eri.ectobase.dev/volume-drivers).
+	// Drivers are the volume drivers that the plugin supports.
 	Drivers []string `json:"drivers,omitempty"`
-	// AmbiguousDrivers are those of Drivers that another plugin of the host
-	// claims too. No volume is dispatched to either plugin by such a driver.
-	// An attachment made before keeps the plugin that made it, by name.
+	// AmbiguousDrivers are those drivers that another plugin of the host supports too. No
+	// volume is attached with them. What is already attached stays with the plugin that
+	// did it.
 	AmbiguousDrivers []string `json:"ambiguousDrivers,omitempty"`
-	// Ready: the plugin passed its last check.
+	// Ready: the plugin passed its last check. While it does not, its entry stays.
 	Ready *bool `json:"ready,omitempty"`
-	// InstanceID is the plugin's process (Identity instance_id) at its last
-	// answer, for diagnosis. Another one is a restart, which invalidates no
-	// attachment: nothing is keyed on it.
+	// InstanceID names the running process of the plugin. It changes when the plugin
+	// restarts, which affects no volume.
 	InstanceID *string `json:"instanceID,omitempty"`
 }
 

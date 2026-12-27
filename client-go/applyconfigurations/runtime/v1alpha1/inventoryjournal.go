@@ -8,10 +8,14 @@ package v1alpha1
 // InventoryJournalApplyConfiguration represents a declarative configuration of the InventoryJournal type for use
 // with apply.
 //
-// InventoryJournal names a computelet's operation journal.
+// InventoryJournal names an operation journal: the file in which a host notes each call to
+// its runtime before it makes it.
 type InventoryJournalApplyConfiguration struct {
-	JournalID  *string `json:"journalID,omitempty"`
-	Generation *int64  `json:"generation,omitempty"`
+	// JournalID is the ID of the journal. It is random, and made with the journal.
+	JournalID *string `json:"journalID,omitempty"`
+	// Generation rises each time the file is written anew without its finished calls. So
+	// an older copy of it is noticed.
+	Generation *int64 `json:"generation,omitempty"`
 }
 
 // InventoryJournalApplyConfiguration constructs a declarative configuration of the InventoryJournal type for use with

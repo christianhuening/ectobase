@@ -8,9 +8,11 @@ package v1alpha1
 // InstanceVolumeApplyConfiguration represents a declarative configuration of the InstanceVolume type for use
 // with apply.
 //
-// InstanceVolume links a volume to its VolumeAttachment.
+// InstanceVolume is a volume and its grant.
 type InstanceVolumeApplyConfiguration struct {
-	Name           *string `json:"name,omitempty"`
+	// Name of the volume in the Machine.
+	Name *string `json:"name,omitempty"`
+	// AttachmentName is the name of its VolumeAttachment.
 	AttachmentName *string `json:"attachmentName,omitempty"`
 }
 

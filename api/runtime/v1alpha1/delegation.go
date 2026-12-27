@@ -5,24 +5,25 @@ package v1alpha1
 
 import runtimeapi "github.com/ectobase/ectobase/api/runtime"
 
+// How large a delegated range of epochs is.
 const (
-	// DelegatedEpochs is the length of every delegated range: an assignment
-	// at epoch N gives its cell N+1 to N+DelegatedEpochs, and each of its
-	// grants as many of its own subject's epochs.
+	// DelegatedEpochs is the length of every range: an assignment at epoch N gives its
+	// cell the epochs N+1 to N+1000. Each of its grants gives as many epochs of its own
+	// volume or interface.
 	DelegatedEpochs = runtimeapi.DelegatedEpochs
-	// DelegatedEpochsLow is the offset into a range from which it runs low
-	// (ReasonLocalEpochsLow).
+	// DelegatedEpochsLow is how many epochs of a range have to be used until it counts as
+	// low.
 	DelegatedEpochsLow = runtimeapi.DelegatedEpochsLow
-	// MaxDelegatedMachineEpoch is the highest epoch a range of a Machine and
-	// its network subjects may end at, and MaxDelegatedVolumeEpoch a
-	// Volume's.
+	// MaxDelegatedMachineEpoch is the highest epoch at which a range of a Machine and its
+	// interfaces may end (2^32-1).
 	MaxDelegatedMachineEpoch = runtimeapi.MaxDelegatedMachineEpoch
-	MaxDelegatedVolumeEpoch  = runtimeapi.MaxDelegatedVolumeEpoch
+	// MaxDelegatedVolumeEpoch is the highest epoch at which a range of a Volume may end
+	// (2^63-1).
+	MaxDelegatedVolumeEpoch = runtimeapi.MaxDelegatedVolumeEpoch
 )
 
-// DelegatedRangeEnd is the last epoch of the range delegated after base, or
-// an error if it would end above limit (MaxDelegatedMachineEpoch,
-// MaxDelegatedVolumeEpoch): the Machine is then not delegated.
+// DelegatedRangeEnd is the last epoch of the range that is delegated after base. It is an
+// error if that is above limit: the Machine is then not delegated.
 func DelegatedRangeEnd(base, limit int64) (int64, error) {
 	return runtimeapi.DelegatedRangeEnd(base, limit)
 }

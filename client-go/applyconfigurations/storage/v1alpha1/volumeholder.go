@@ -12,10 +12,12 @@ import (
 // VolumeHolderApplyConfiguration represents a declarative configuration of the VolumeHolder type for use
 // with apply.
 //
-// VolumeHolder names a Machine in the Volume's namespace.
+// VolumeHolder names a Machine in the namespace of the Volume.
 type VolumeHolderApplyConfiguration struct {
-	Name *string    `json:"name,omitempty"`
-	UID  *types.UID `json:"uid,omitempty"`
+	// Name of the Machine.
+	Name *string `json:"name,omitempty"`
+	// UID of the Machine.
+	UID *types.UID `json:"uid,omitempty"`
 }
 
 // VolumeHolderApplyConfiguration constructs a declarative configuration of the VolumeHolder type for use with

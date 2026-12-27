@@ -14,7 +14,9 @@ import (
 //
 // ProviderIncident is an open integrity incident.
 type ProviderIncidentApplyConfiguration struct {
-	ID    *string                        `json:"id,omitempty"`
+	// ID of the incident at the provider. It never changes.
+	ID *string `json:"id,omitempty"`
+	// Scope is what it blocks.
 	Scope *runtimev1alpha1.IncidentScope `json:"scope,omitempty"`
 }
 

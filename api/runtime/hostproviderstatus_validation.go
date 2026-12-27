@@ -45,7 +45,7 @@ func (o *HostProviderStatus) CopyStatusTo(obj kruntime.Object) {
 }
 
 // SpecChanged opts HostProviderStatus into generation tracking: a report is
-// current only at its spec's generation (design §4.26 item 2).
+// current only at its spec's generation.
 func (o *HostProviderStatus) SpecChanged(old kruntime.Object) bool {
 	p, ok := old.(*HostProviderStatus)
 	return !ok || !apiequality.Semantic.DeepEqual(o.Spec, p.Spec)

@@ -3,7 +3,8 @@
 
 package storage
 
-// LocalObjectReference references an object by name.
+// LocalObjectReference names an object. A Secret is in the namespace of the Volume. A
+// VolumeClass and a VolumePool have no namespace.
 type LocalObjectReference struct {
 	Name string
 }
@@ -12,8 +13,8 @@ type LocalObjectReference struct {
 type AccessMode string
 
 const (
-	// AccessModeSingleWriter: at most one live Machine attaches the Volume.
-	// It is the only mode; an empty access mode means it.
+	// AccessModeSingleWriter: one Machine at a time can have the Volume. It is the only
+	// mode, and an empty access mode means it too.
 	AccessModeSingleWriter AccessMode = "SingleWriter"
 )
 
@@ -25,8 +26,7 @@ func EffectiveAccessMode(m AccessMode) AccessMode {
 	return m
 }
 
-// VolumePhase is a Volume's progress through its volumeprovider. An empty
-// phase means Pending.
+// VolumePhase is how far the provider is with a Volume. Empty means Pending.
 type VolumePhase string
 
 const (

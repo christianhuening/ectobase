@@ -12,53 +12,44 @@ import (
 // HostStatusApplyConfiguration represents a declarative configuration of the HostStatus type for use
 // with apply.
 //
-// HostStatus is reported by the host's computelet (Ready, addresses) and the hostwatch (Lost, Drained).
+// HostStatus is written by the host's computelet, and for the conditions Lost and Drained
+// by the cell controller manager.
 type HostStatusApplyConfiguration struct {
-	// HostGeneration names the present stretch of the host's work. The
-	// computelet writes it before it renews the host's Lease or does any work,
-	// by a compare-and-swap, and takes another one when the host restarted, or
-	// when this one has ended and it let go of everything under it. What is
-	// bound to the host is bound under one generation, and is never started
-	// under another.
+	// HostGeneration names the present stretch of the host's work. The host takes a new
+	// one when it boots, and when the present one was ended and it has let go of
+	// everything. What is bound to the host is bound under one generation, and never
+	// starts under another.
 	HostGeneration *HostGenerationApplyConfiguration `json:"hostGeneration,omitempty"`
-	// EndedHostGeneration is a generation of the host that is over although
-	// the host may still have worked under it. If it is the present one,
-	// nothing may start on the host until it takes another. The host
-	// itself writes it if it does not work under the name shown
-	// (after a restore of the cell), and only with the present generation's name.
-	// It never says that the host is cut off.
+	// EndedHostGeneration is a generation that is over, although the host may still have
+	// worked under it. If it is the present one, nothing starts on the host until it takes
+	// a new one. It does not say that the host is cut off.
 	EndedHostGeneration *string `json:"endedHostGeneration,omitempty"`
-	// ReturnedFrom is the loss that the host has returned from: the lost marker
-	// of its Lease (AnnotationLost), which its computelet writes here once it
-	// works again, and once it let go of everything if its generation has ended.
-	// The hostwatch then takes Lost off the Host, and the marker off the Lease.
-	// It says nothing about another loss, whose marker is another one.
+	// ReturnedFrom says which loss the host has returned from: the value of
+	// runtime.ectobase.dev/lost on its Lease. The host writes it once it works again. If
+	// its generation was ended, it first lets go of everything. The cell controller
+	// manager then takes back Lost.
 	ReturnedFrom *string `json:"returnedFrom,omitempty"`
-	// Addresses are the host's storage-network (underlay) addresses, each a
-	// plain IP, never a CIDR, written by its computelet on every heartbeat: its
-	// configured storage addresses, or else its global unicast addresses.
-	// A lost host is fenced at them (Fence spec.hostAddresses), so a client
-	// of the shared backends on it that comes back is cut off as a whole.
+	// Addresses are the storage addresses of the host, as plain IP addresses: those that
+	// its computelet is configured with, or else all of its global ones. If the host is
+	// lost, the storage backends cut it off by them.
 	Addresses []string `json:"addresses,omitempty"`
-	// NetworkPlugins are the network plugins the host has, written by its
-	// computelet: one per socket that passed its check, but none whose name
-	// two sockets report.
+	// NetworkPlugins are the network plugins that the host has. If two report the same
+	// name, neither is listed.
 	NetworkPlugins []NetworkPluginApplyConfiguration `json:"networkPlugins,omitempty"`
-	// VolumePlugins are the volume plugins the host has, written by its
-	// computelet: one per plugin name, and none whose name two sockets
-	// report. The host serves a driver when exactly one entry supports it,
-	// is Ready and does not list it ambiguous.
+	// VolumePlugins are the volume plugins that the host has. If two report the same name,
+	// neither is listed. The host serves a volume driver if exactly one ready plugin
+	// supports it.
 	VolumePlugins []VolumePluginApplyConfiguration `json:"volumePlugins,omitempty"`
-	// Inventory is the runtime inventory of the host's current session,
-	// written by its computelet (cell allocation and fencing design §4.19):
-	// the evidence that clears an inventory quarantine of its record.
+	// Inventory is the list of what the host's machine runtime and plugins really have,
+	// compared with what they should have.
 	Inventory *HostInventoryApplyConfiguration `json:"inventory,omitempty"`
-	// TrustNumber is the number of the bundle of CAs by which the host's live
-	// migrations check the other host, by its machine runtime's word: 0 for none.
-	// A host that can migrate live and is behind the cell (CellIdentity
-	// status.trustConfirmed) is not Ready.
-	TrustNumber *int64                           `json:"trustNumber,omitempty"`
-	Conditions  []v1.ConditionApplyConfiguration `json:"conditions,omitempty"`
+	// TrustNumber is the number of the set of CAs by which the host checks another host in
+	// a live migration. 0 means none. A host that can migrate live and is behind its cell
+	// (status.trustConfirmed of the CellIdentity) is not Ready.
+	TrustNumber *int64 `json:"trustNumber,omitempty"`
+	// Conditions are Ready, Lost, Drained, NetworkPluginsReady, VolumePluginsReady,
+	// InventoryComplete and ForeignMachines.
+	Conditions []v1.ConditionApplyConfiguration `json:"conditions,omitempty"`
 }
 
 // HostStatusApplyConfiguration constructs a declarative configuration of the HostStatus type for use with

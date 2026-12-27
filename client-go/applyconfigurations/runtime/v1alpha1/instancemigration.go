@@ -8,36 +8,26 @@ package v1alpha1
 // InstanceMigrationApplyConfiguration represents a declarative configuration of the InstanceMigration type for use
 // with apply.
 //
-// InstanceMigration is the migration the lifecycle controller asks of a
-// live migration's source, and the attempt a live migration's target
-// receives.
+// InstanceMigration is what an instance has to do in a live migration.
 type InstanceMigrationApplyConfiguration struct {
-	// ReceiveAttemptID is, on a live migration's target, the attempt it
-	// receives (the Machine's status.migration.attemptID when the target was
-	// created): its PrepareMigration and Promote name it, so its host binds
-	// the receive to the attempt. It is set when the target is created, never
-	// changes, and stays once the target is promoted.
+	// ReceiveAttemptID is, on the instance that receives the guest, the attempt that it
+	// takes part in. It is set when the instance is created and never changes.
 	ReceiveAttemptID *string `json:"receiveAttemptID,omitempty"`
-	// TargetEndpoint is the target's endpoint the source migrates to.
+	// TargetEndpoint is, on the instance that the guest leaves, where its host sends the
+	// guest.
 	TargetEndpoint *string `json:"targetEndpoint,omitempty"`
-	// AttemptID is the attempt the source migrates as (the Machine's
-	// status.migration.attemptID), handed with targetEndpoint and required
-	// with it. It names the attempt in every Migrate and CancelMigration, and
-	// is set once per targetEndpoint.
+	// AttemptID names the attempt that targetEndpoint belongs to. Both are set together.
 	AttemptID *string `json:"attemptID,omitempty"`
-	// TargetCell is, on an assignment, the cell of targetEndpoint, for people to see.
+	// TargetCell is, on an assignment, the cell that targetEndpoint is in. It is there to
+	// be seen.
 	TargetCell *string `json:"targetCell,omitempty"`
-	// Withdrawn takes targetEndpoint back (a rollback): the source must not
-	// start a migration to it, and answers for its attempt in
-	// status.migration with what CancelMigration of the attempt returns: a
-	// durable Cancelled, Succeeded if the transfer won, CancelRequested while
-	// it stops, or the Failed it ended in.
+	// Withdrawn calls the attempt off. The host does not start it any more, or stops it,
+	// and says in status.migration what became of it: Cancelled, or Succeeded if the guest
+	// had already left.
 	Withdrawn *bool `json:"withdrawn,omitempty"`
-	// DurableWrites is, on a live migration's target, what the host of its
-	// source said of the transfer (the Machine's
-	// status.migration.durableWrites): the target's volumes have every write
-	// its guest was told is done, however the source ended. It is set together
-	// with the role Execution and never changes after that.
+	// DurableWrites is, on the instance that received the guest, the word of the host that
+	// the guest left: every write that the guest was told is done is in the volumes. It is
+	// set when the instance becomes the execution, and never changes after that.
 	DurableWrites *bool `json:"durableWrites,omitempty"`
 }
 

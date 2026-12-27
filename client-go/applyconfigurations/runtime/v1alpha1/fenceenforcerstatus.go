@@ -12,21 +12,21 @@ import (
 // FenceEnforcerStatusApplyConfiguration represents a declarative configuration of the FenceEnforcerStatus type for use
 // with apply.
 //
-// FenceEnforcerStatus is one enforcer's report.
+// FenceEnforcerStatus is the report of one enforcer.
 type FenceEnforcerStatusApplyConfiguration struct {
-	Name    *string                             `json:"name,omitempty"`
-	Phase   *runtimev1alpha1.FenceEnforcerPhase `json:"phase,omitempty"`
-	Message *string                             `json:"message,omitempty"`
-	// Block says what still stands at the backend once the Fence is Enforced. The Fence
-	// goes once that is Lifted for every enforcer, or, after its Machine is gone,
-	// EndsByItself. Lifted is for good: no enforcer blocks anybody for the Fence again.
-	// Empty: the enforcer did not say yet.
+	// Name of the enforcer, as in spec.enforcers.
+	Name *string `json:"name,omitempty"`
+	// Phase is Enforced or Failed.
+	Phase *runtimev1alpha1.FenceEnforcerPhase `json:"phase,omitempty"`
+	// Message says why it failed, or what it waits for.
+	Message *string `json:"message,omitempty"`
+	// Block is what the backend still blocks once the epoch is cut off. The Fence goes
+	// once this is Lifted for every enforcer. After the Machine is gone, EndsByItself is
+	// enough. Empty means that the enforcer has not said it yet.
 	Block *runtimev1alpha1.FenceBlock `json:"block,omitempty"`
-	// ObservedGeneration is the metadata.generation of the Fence that the enforcer
-	// read and made its calls from: the number of the Fence's spec, not the
-	// generation of a host. A Fence that takes a further lost host gets another
-	// number, and an entry with an older one no longer counts: the enforcer acts
-	// again. An entry never goes back to an older number.
+	// ObservedGeneration is the metadata.generation of the Fence that the enforcer has
+	// read. If the spec changes afterwards, the entry no longer counts, and the enforcer
+	// acts again.
 	ObservedGeneration *int64 `json:"observedGeneration,omitempty"`
 }
 

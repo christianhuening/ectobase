@@ -13,11 +13,12 @@ import (
 // ExecutionReleaseApplyConfiguration represents a declarative configuration of the ExecutionRelease type for use
 // with apply.
 //
-// ExecutionRelease is the end of an epoch by its own host, without a Fence.
+// ExecutionRelease is the end of an epoch whose host lets go by itself, without a Fence.
 type ExecutionReleaseApplyConfiguration struct {
 	// Reason is Migration, Terminated, MemoryDropped, BindingChanged or NoRoom.
 	Reason *runtimev1alpha1.ExecutionEndReason `json:"reason,omitempty"`
-	Since  *v1.Time                            `json:"since,omitempty"`
+	// Since is when the epoch ended.
+	Since *v1.Time `json:"since,omitempty"`
 }
 
 // ExecutionReleaseApplyConfiguration constructs a declarative configuration of the ExecutionRelease type for use with

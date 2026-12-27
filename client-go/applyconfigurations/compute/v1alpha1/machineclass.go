@@ -14,7 +14,7 @@ import (
 // MachineClassApplyConfiguration represents a declarative configuration of the MachineClass type for use
 // with apply.
 //
-// MachineClass is an operator-defined size of Machine.
+// MachineClass is a size of Machine, which an operator defines.
 type MachineClassApplyConfiguration struct {
 	v1.TypeMetaApplyConfiguration    `json:""`
 	*v1.ObjectMetaApplyConfiguration `json:"metadata,omitempty"`

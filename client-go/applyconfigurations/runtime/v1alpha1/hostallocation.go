@@ -14,11 +14,11 @@ import (
 // HostAllocationApplyConfiguration represents a declarative configuration of the HostAllocation type for use
 // with apply.
 //
-// HostAllocation is the allocation record of one Host incarnation (cell
-// allocation and fencing design §4.2), named after the Host: its effective
-// capacity, its quarantine, and one entry per instance copy holding
-// capacity on the host. Only a cell serves it. Its status is derived by
-// the server on every write; it has no status subresource.
+// HostAllocation is the record of what is given out on one host: how much the host has,
+// and one entry for each instance that takes some of it. It has the name of the Host. The
+// host scheduler places by it, and the host starts nothing that has no entry.
+//
+// Only a cell has it, whose API server derives the status with every write.
 type HostAllocationApplyConfiguration struct {
 	v1.TypeMetaApplyConfiguration    `json:""`
 	*v1.ObjectMetaApplyConfiguration `json:"metadata,omitempty"`

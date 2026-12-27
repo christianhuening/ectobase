@@ -8,11 +8,14 @@ package v1alpha1
 // AllocationInterfaceApplyConfiguration represents a declarative configuration of the AllocationInterface type for use
 // with apply.
 //
-// AllocationInterface is an entry's NIC slot.
+// AllocationInterface is an interface that takes a slot.
 type AllocationInterfaceApplyConfiguration struct {
-	Name       *string `json:"name,omitempty"`
+	// Name of the interface.
+	Name *string `json:"name,omitempty"`
+	// Attachment is the name of its NetworkAttachment.
 	Attachment *string `json:"attachment,omitempty"`
-	Plugin     *string `json:"plugin,omitempty"`
+	// Plugin is the network plugin whose slot it takes.
+	Plugin *string `json:"plugin,omitempty"`
 }
 
 // AllocationInterfaceApplyConfiguration constructs a declarative configuration of the AllocationInterface type for use with

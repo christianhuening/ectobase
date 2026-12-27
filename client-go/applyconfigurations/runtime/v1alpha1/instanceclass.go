@@ -12,12 +12,14 @@ import (
 // InstanceClassApplyConfiguration represents a declarative configuration of the InstanceClass type for use
 // with apply.
 //
-// InstanceClass is the machine class an instance was resolved with.
+// InstanceClass is what the MachineClass said when the instance was created.
 type InstanceClassApplyConfiguration struct {
-	Name      *string          `json:"name,omitempty"`
+	// Name of the MachineClass.
+	Name *string `json:"name,omitempty"`
+	// Resources are the cpu and memory of the VM.
 	Resources *v1.ResourceList `json:"resources,omitempty"`
-	// Migration is the class's migration, copied with its resources; nil
-	// allows Live and Offline.
+	// Migration is how the VM may move. If it is not set, both Live and Offline are
+	// allowed.
 	Migration *InstanceClassMigrationApplyConfiguration `json:"migration,omitempty"`
 }
 

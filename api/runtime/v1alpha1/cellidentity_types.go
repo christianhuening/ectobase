@@ -10,17 +10,17 @@ import (
 	runtimeapi "github.com/ectobase/ectobase/api/runtime"
 )
 
-// CellIdentityName is the name of a cell's one CellIdentity.
+// CellIdentityName is the name of the one CellIdentity of a cell: local.
 const CellIdentityName = runtimeapi.CellIdentityName
 
 // +genclient
 // +genclient:nonNamespaced
 // +k8s:deepcopy-gen:interfaces=k8s.io/apimachinery/pkg/runtime.Object
 
-// CellIdentity is a cell's identity (cell-controllers spec §3.5): the
-// cluster-scoped singleton "local" of a cell-apiserver, created once by the
-// broker. Central records its UID in ComputeCell.status.registration. Only
-// a cell serves it.
+// CellIdentity says which cell this is and to which central it belongs. There is one, with
+// the name local, and only a cell has it. The broker creates it when the cell joins.
+// Central has its UID on record in the ComputeCell (status.registration), so a cell that
+// was set up anew is not taken for the old one.
 type CellIdentity struct {
 	metav1.TypeMeta   `json:",inline"`
 	metav1.ObjectMeta `json:"metadata,omitempty"`
@@ -39,71 +39,66 @@ type CellIdentityList struct {
 	Items []CellIdentity `json:"items"`
 }
 
-// CellIdentitySpec is set once, at creation.
+// CellIdentitySpec is set at creation and never changes.
 type CellIdentitySpec struct {
-	// ComputeCellRef is the ComputeCell this cell is, by name and UID.
+	// ComputeCellRef is the ComputeCell in central that stands for this cell.
 	ComputeCellRef CellObjectReference `json:"computeCellRef"`
-	// Central is the central endpoint the cell belongs to, as configured
-	// when the identity was created.
+	// Central is the central that this cell belongs to.
 	Central CentralEndpoint `json:"central"`
 }
 
-// CellObjectReference names a central object by name and UID.
+// CellObjectReference names a ComputeCell in central.
 type CellObjectReference struct {
-	Name string    `json:"name"`
-	UID  types.UID `json:"uid"`
+	// Name of the ComputeCell.
+	Name string `json:"name"`
+	// UID of the ComputeCell.
+	UID types.UID `json:"uid"`
 }
 
-// CentralEndpoint is the central kube-apiserver a cell belongs to: its
-// normalized URL and the trust anchors the broker verifies it with.
+// CentralEndpoint is the API server of central, and how the broker recognizes it.
 type CentralEndpoint struct {
-	// Server is the central kube-apiserver URL, normalized: scheme https,
-	// lower-case host, explicit port, no trailing slash.
+	// Server is its URL: https, the host in lower case, always with a port, and without a
+	// slash at the end.
 	Server string `json:"server"`
-	// TrustAnchors are the SHA-256 fingerprints (lower-case hex) of the
-	// SubjectPublicKeyInfo of each CA certificate the broker verifies
-	// central with, sorted and without duplicates. In the spec it is the
-	// initial set; the pinned set the broker rolls forward is the status's.
+	// TrustAnchors are the fingerprints of the CAs that the certificate of central is
+	// checked against: the SHA-256 of the public key (SubjectPublicKeyInfo) in lower-case
+	// hex, sorted. This is the set from the creation. status.trustAnchors has the present
+	// one.
 	// +listType=set
 	TrustAnchors []string `json:"trustAnchors"`
 }
 
-// CellRegistrationState is how far a cell's registration with central got.
+// CellRegistrationState is how far a cell is with joining central.
 type CellRegistrationState string
 
 const (
-	// CellRegistrationPending: the identity exists; central's registration
-	// is not confirmed yet.
+	// CellRegistrationPending: central has not confirmed it yet.
 	CellRegistrationPending CellRegistrationState = "Pending"
-	// CellRegistrationRegistered: central's ComputeCell records this
-	// identity.
+	// CellRegistrationRegistered: central has this cell on record.
 	CellRegistrationRegistered CellRegistrationState = "Registered"
 )
 
-// CellIdentityStatus is the broker's.
+// CellIdentityStatus is written by the broker.
 type CellIdentityStatus struct {
 	// Registration is Pending or Registered.
 	// +optional
 	Registration CellRegistrationState `json:"registration,omitempty"`
-	// ConfirmedAt is when the registration was confirmed: set iff
-	// Registered.
+	// ConfirmedAt is when central confirmed it.
 	// +optional
 	ConfirmedAt *metav1.Time `json:"confirmedAt,omitempty"`
-	// TrustAnchors is the pinned set of central's trust anchors (SPKI
-	// SHA-256 fingerprints, sorted): the spec's initial set, rolled forward
-	// by the broker to the configured CA bundle's only after a verified
-	// connection confirmed the registered ComputeCell. A configured bundle
-	// none of whose anchors is pinned is an identity conflict.
+	// TrustAnchors are the fingerprints that the broker accepts for central now. It begins
+	// with those of the spec. When the CA bundle of the broker changes, the broker takes
+	// over the new ones after it has reached the same central with one of the old ones. If
+	// the new bundle has none of the old ones, the broker stops with IdentityConflict.
 	// +optional
 	// +listType=set
 	TrustAnchors []string `json:"trustAnchors,omitempty"`
-	// TrustConfirmed is the number of the newest bundle of CAs that every host of
-	// the cell has that can migrate live. A host that is behind it is not Ready.
-	// It never goes down, and central gets to know it only afterwards
-	// (ComputeCell status.trustConfirmed). 0: none yet.
+	// TrustConfirmed is the number of the newest set of CAs that every host of the cell
+	// that can migrate live has. A host that is behind it is not Ready. It never
+	// decreases, and 0 means none yet. The ComputeCell in central shows it too.
 	// +optional
 	TrustConfirmed int64 `json:"trustConfirmed,omitempty"`
-	// Conditions: IdentityConflict (the broker stopped synchronizing).
+	// Conditions has IdentityConflict: whether the broker has stopped.
 	// +optional
 	// +listType=map
 	// +listMapKey=type

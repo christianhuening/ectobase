@@ -8,11 +8,15 @@ package v1alpha1
 // NetworkPluginAttributeApplyConfiguration represents a declarative configuration of the NetworkPluginAttribute type for use
 // with apply.
 //
-// NetworkPluginAttribute is one typed attribute: exactly one field is set.
+// NetworkPluginAttribute is a value with a type. Exactly one of its fields is set.
 type NetworkPluginAttributeApplyConfiguration struct {
-	String  *string `json:"string,omitempty"`
-	Int     *int64  `json:"int,omitempty"`
-	Bool    *bool   `json:"bool,omitempty"`
+	// String is a text.
+	String *string `json:"string,omitempty"`
+	// Int is a whole number.
+	Int *int64 `json:"int,omitempty"`
+	// Bool is true or false.
+	Bool *bool `json:"bool,omitempty"`
+	// Version is a semantic version (semver), and compares as one.
 	Version *string `json:"version,omitempty"`
 }
 

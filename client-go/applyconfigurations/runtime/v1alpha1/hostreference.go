@@ -12,17 +12,17 @@ import (
 // HostReferenceApplyConfiguration represents a declarative configuration of the HostReference type for use
 // with apply.
 //
-// HostReference names a Host incarnation: its name and the UID it had when
-// the cell scheduler bound to it. A Host recreated under the same name is
-// another incarnation (cell allocation and fencing design §4.14).
-//
-// Generation is the host's generation (Host status.hostGeneration.name) that the
-// binding is of: what was given for the binding is over with it, also while the
-// Host lives on under another one. It never changes in a binding.
+// HostReference names a Host by name and UID, and its generation. A Host that is created
+// again under the same name is another Host.
 type HostReferenceApplyConfiguration struct {
-	Name       *string    `json:"name,omitempty"`
-	UID        *types.UID `json:"uid,omitempty"`
-	Generation *string    `json:"generation,omitempty"`
+	// Name of the Host.
+	Name *string `json:"name,omitempty"`
+	// UID of the Host.
+	UID *types.UID `json:"uid,omitempty"`
+	// Generation is the host's generation (status.hostGeneration.name of the Host) at the
+	// time of the binding. What was bound under a generation ends with it, even if the
+	// host goes on under another one.
+	Generation *string `json:"generation,omitempty"`
 }
 
 // HostReferenceApplyConfiguration constructs a declarative configuration of the HostReference type for use with

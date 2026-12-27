@@ -12,10 +12,10 @@ import (
 // MachineClassMigrationApplyConfiguration represents a declarative configuration of the MachineClassMigration type for use
 // with apply.
 //
-// MachineClassMigration is how Machines of the class may migrate.
+// MachineClassMigration says how Machines of a class may migrate.
 type MachineClassMigrationApplyConfiguration struct {
-	// Modes are the modes allowed, Live and Offline; none means the class
-	// never migrates.
+	// Modes are the modes that are allowed, Live and Offline. An empty list means that the
+	// Machines never migrate.
 	Modes []computev1alpha1.MigrationMode `json:"modes,omitempty"`
 }
 

@@ -8,100 +8,134 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 )
 
+// Power is whether a VM is to run.
 type Power string
 
 const (
-	PowerOn  Power = "On"
+	// PowerOn: the VM is to run.
+	PowerOn Power = "On"
+	// PowerOff: the VM is to be shut down. The Machine keeps its cell, its volumes and its
+	// interfaces.
 	PowerOff Power = "Off"
 )
 
 // EvictionStrategy says who moves a Machine off a host or a cell that is drained.
 type EvictionStrategy string
 
-// EvictionStrategyExternal: a controller outside of ectobase does. It is told by the
-// Machine's condition EvictionRequested.
+// EvictionStrategyExternal: a controller outside of ectobase does. The Machine's condition
+// EvictionRequested tells it when.
 const EvictionStrategyExternal EvictionStrategy = "External"
 
+// MachineSpec is what a user asks for.
 type MachineSpec struct {
+	// Power is whether the VM is to run. Empty means On.
 	// +optional
 	Power Power `json:"power,omitempty" protobuf:"bytes,1,opt,name=power,casttype=Power"`
-	// MachineClassRef names the MachineClass, which sets the Machine's resources.
+	// MachineClassRef names the MachineClass, which sets the cpu and memory of the VM.
 	MachineClassRef LocalObjectReference `json:"machineClassRef"`
-	// CellSelector restricts the cells the Machine may be placed on: it selects
-	// over ComputeCell labels.
+	// CellSelector restricts the cells that the Machine may be given to, by the labels of
+	// the ComputeCells. Empty allows every cell.
 	// +optional
 	CellSelector *metav1.LabelSelector `json:"cellSelector,omitempty"`
-	// Interfaces are the network interfaces; each is realized by a NetworkAttachment.
+	// Interfaces are the network interfaces of the VM. One that is added to a running VM
+	// reaches it with its next epoch, for example when it moves. One that is removed is
+	// taken off the network at once.
 	// +optional
 	// +listType=map
 	// +listMapKey=name
 	Interfaces []MachineInterface `json:"interfaces,omitempty"`
-	// Volumes are the disks; each volumeRef names a Volume in the Machine's namespace, attached through a VolumeAttachment.
-	// The first entry is the boot volume: it is booted from, and it may not be removed, replaced or moved, nor its source changed.
-	// Later entries may be added or removed; a removed one is hot-unplugged from a running machine, and an added one reaches it with its next power cycle.
+	// Volumes are the disks of the VM, at least one. Each names a Volume in the Machine's
+	// namespace.
+	//
+	// The VM boots from the first one. That one cannot be removed, replaced or moved to
+	// another position.
+	//
+	// The others can be added and removed. A running VM loses a removed disk at once, and
+	// gets an added one with its next power cycle.
 	// +optional
 	// +listType=map
 	// +listMapKey=name
 	Volumes []MachineVolume `json:"volumes,omitempty"`
-	// EvictionStrategy says what a planned drain does with the Machine. Empty, ectobase moves
-	// it. External, it runs on, and shows EvictionRequested for as long as it is to leave: its
-	// controller makes a replacement and deletes it, and until then the drain waits. It is
-	// never moved live. An operator can still have it moved (the annotation
-	// compute.ectobase.dev/reschedule). It changes nothing of what follows the loss of a host
-	// or a cell. It may be changed at any time.
+	// EvictionStrategy says who moves the Machine when its host or its cell is drained.
+	// Empty: when its host is drained, ectobase moves it. When its cell is drained, it
+	// stays until somebody reschedules or deletes it.
+	//
+	// External: in both cases the Machine runs on and shows EvictionRequested. Its own
+	// controller makes a replacement and deletes it, and the drain waits for that. Such a
+	// Machine is never moved live. An operator can still have it moved with the annotation
+	// compute.ectobase.dev/reschedule.
+	//
+	// It has no effect on what follows the loss of a host or a cell. It can be changed at
+	// any time.
 	// +optional
 	EvictionStrategy EvictionStrategy `json:"evictionStrategy,omitempty"`
 }
 
 // MachineInterface is one network interface of a Machine.
 type MachineInterface struct {
-	Name       string                  `json:"name"`
+	// Name of the interface, unique in the Machine. The provider knows the interface by
+	// it, so it keeps its address through every move.
+	Name string `json:"name"`
+	// Attachment says which network it joins, and through which provider.
 	Attachment NetworkAttachmentSource `json:"attachment"`
 }
 
-// NetworkAttachmentSource selects the network provider and what it attaches.
-// Core copies it verbatim into the NetworkAttachment and never interprets
-// Ref or Parameters.
+// NetworkAttachmentSource says which network an interface joins. Ref and parameters are
+// for the network provider alone: ectobase hands them on and does not read them.
 type NetworkAttachmentSource struct {
-	// ClassName names the NetworkAttachmentClass, which selects the provider.
+	// ClassName names the NetworkAttachmentClass, which selects the network provider.
 	ClassName string `json:"className"`
-	// Ref points at a user-owned provider object in the Machine's namespace.
+	// Ref names an object of the network provider in the Machine's namespace, a network
+	// for example.
 	// +optional
 	Ref *TypedObjectReference `json:"ref,omitempty"`
-	// Parameters is opaque provider input for ephemeral attachments.
+	// Parameters are further input for the network provider. Their form is up to the
+	// provider.
 	// +optional
 	Parameters *runtime.RawExtension `json:"parameters,omitempty"`
 }
 
-// TypedObjectReference references an object of any group in the same namespace.
+// TypedObjectReference names an object of any API group in the same namespace.
 type TypedObjectReference struct {
+	// APIGroup is the object's API group, without a version. Empty is the core group.
 	// +optional
 	APIGroup string `json:"apiGroup,omitempty"`
-	Kind     string `json:"kind"`
-	Name     string `json:"name"`
-}
-
-// MachineVolume is one disk of a Machine: a Volume of its namespace. A local disk that
-// lives as long as a run of the Machine is one too, of a class for that.
-type MachineVolume struct {
-	Name      string               `json:"name"`
-	VolumeRef LocalObjectReference `json:"volumeRef"`
-}
-
-// LocalObjectReference references an object by name in the same namespace.
-type LocalObjectReference struct {
+	// Kind of the object.
+	Kind string `json:"kind"`
+	// Name of the object.
 	Name string `json:"name"`
 }
 
+// MachineVolume is one disk of a Machine. A local disk that is lost with each run of the
+// VM is one too, of a VolumeClass for that.
+type MachineVolume struct {
+	// Name of the disk, unique in the Machine.
+	Name string `json:"name"`
+	// VolumeRef names the Volume.
+	VolumeRef LocalObjectReference `json:"volumeRef"`
+}
+
+// LocalObjectReference names an object in the same namespace.
+type LocalObjectReference struct {
+	// Name of the object.
+	Name string `json:"name"`
+}
+
+// MachineState is what the VM of a Machine does, as its host reported it last.
 type MachineState string
 
 const (
-	MachineStatePending    MachineState = "Pending"
-	MachineStateRunning    MachineState = "Running"
-	MachineStateStopped    MachineState = "Stopped"
+	// MachineStatePending: the VM has not started yet, or its host has not reported it.
+	MachineStatePending MachineState = "Pending"
+	// MachineStateRunning: the hypervisor runs the VM.
+	MachineStateRunning MachineState = "Running"
+	// MachineStateStopped: the VM is powered off.
+	MachineStateStopped MachineState = "Stopped"
+	// MachineStateTerminated: the VM ended without an order to. It is started again at the
+	// next epoch.
 	MachineStateTerminated MachineState = "Terminated"
-	// MachineStatePaused: its guest exists and stands still since a live
-	// migration failed. Its host gets it to run again.
+	// MachineStatePaused: the guest stands still since a live migration failed. Its host
+	// gets it to run again.
 	MachineStatePaused MachineState = "Paused"
 )
 
@@ -109,13 +143,13 @@ const (
 type MigrationMode string
 
 const (
-	// MigrationModeLive moves the running machine with a live memory transfer.
+	// MigrationModeLive moves the running VM with its memory.
 	MigrationModeLive MigrationMode = "Live"
-	// MigrationModeOffline stops the machine, fences its epoch and boots the
-	// next one fresh.
+	// MigrationModeOffline stops the VM, waits until its host has let go of it, and boots
+	// it at the new place.
 	MigrationModeOffline MigrationMode = "Offline"
-	// MigrationModeAuto, asked for by annotation only, is Live where possible
-	// and Offline otherwise.
+	// MigrationModeAuto is Live where that is possible, and Offline otherwise. It is only
+	// asked for, and never the mode of an attempt.
 	MigrationModeAuto MigrationMode = "Auto"
 )
 
@@ -123,20 +157,21 @@ const (
 type MigrationPhase string
 
 const (
-	// MigrationPhasePreparing: a live target is expanded, placed, granted and
-	// prepared.
+	// MigrationPhasePreparing: a place at the target is looked for. For a live move its
+	// grants are made ready too.
 	MigrationPhasePreparing MigrationPhase = "Preparing"
-	// MigrationPhaseMigrating: the source has the target's endpoint and
-	// transfers the machine.
+	// MigrationPhaseMigrating: live only. The source has the address of the target, and
+	// sends the guest.
 	MigrationPhaseMigrating MigrationPhase = "Migrating"
-	// MigrationPhaseSwitchingOver: the epoch is advanced (or about to be) to
-	// the target epoch, which is to run.
+	// MigrationPhaseSwitchingOver: the Machine moves on to its next epoch, which is to
+	// run.
 	MigrationPhaseSwitchingOver MigrationPhase = "SwitchingOver"
-	// MigrationPhaseRollingBack: a live attempt releases its target; the
-	// source keeps running.
+	// MigrationPhaseRollingBack: the attempt is given up, and what it reserved is let go.
+	// The source keeps the VM.
 	MigrationPhaseRollingBack MigrationPhase = "RollingBack"
-	// MigrationPhaseStopping: an offline attempt stops the source, then
-	// fences it.
+	// MigrationPhaseStopping: offline only. The guest is stopped, and then its host lets
+	// go of it. It is cut off by a Fence only if the host does not do so, or is not sure
+	// of the last writes.
 	MigrationPhaseStopping MigrationPhase = "Stopping"
 )
 
@@ -144,80 +179,80 @@ const (
 type MigrationTrigger string
 
 const (
-	// MigrationTriggerManual: the compute.ectobase.dev/migrate annotation.
+	// MigrationTriggerManual: the annotation compute.ectobase.dev/migrate or
+	// compute.ectobase.dev/reschedule.
 	MigrationTriggerManual MigrationTrigger = "Manual"
-	// MigrationTriggerDrain: the source host drains.
+	// MigrationTriggerDrain: the Machine has to leave its host, and its cell has no other
+	// place for it.
 	MigrationTriggerDrain MigrationTrigger = "Drain"
 )
 
-// MachineMigrationStatus is the lifecycle controller's account of a
-// Machine's migration. An attempt is in progress while phase is set; its
-// fields are cleared when it ends, the others are kept.
+// MachineMigrationStatus is the state of a Machine's migration. An attempt is in progress
+// while phase is set.
+//
+// When it ends, targetEpoch, phase, mode, offlineReason, trigger, sourceCell, sourceHost,
+// startTime, message, attemptID and handedOff are cleared. The others stay, for the next
+// attempt.
 type MachineMigrationStatus struct {
-	// TargetEpoch is the epoch the attempt moves the Machine to: above
-	// status.epoch, and equal to it once the switchover advanced the epoch. Of a
-	// delegated Machine it is the epoch that only holds the next place: its next
-	// range starts above it.
+	// TargetEpoch is the epoch that holds the Machine's place at the target. It is above
+	// status.epoch. The Machine never runs at it: its next range begins above it.
 	// +optional
 	TargetEpoch int64 `json:"targetEpoch,omitempty"`
+	// Phase is how far the attempt got. Empty while there is none.
 	// +optional
 	Phase MigrationPhase `json:"phase,omitempty"`
 	// Mode is the mode the attempt runs in, chosen when it started.
 	// +optional
 	Mode MigrationMode `json:"mode,omitempty"`
-	// OfflineReason is why an attempt asked for in Auto runs Offline: the
-	// level that refuses Live, the Machine being stopped, or an earlier live
-	// attempt from the source epoch that failed. It is empty for an attempt
-	// asked for in Offline. Like the attempt's other fields it is cleared when
-	// the attempt ends; the Migration condition it ended with names it.
+	// OfflineReason is why an attempt that was asked for in Auto runs Offline: what
+	// refuses Live, that the VM is off, or an earlier live attempt that failed.
 	// +optional
 	OfflineReason string `json:"offlineReason,omitempty"`
+	// Trigger is what asked for the attempt.
 	// +optional
 	Trigger MigrationTrigger `json:"trigger,omitempty"`
-	// SourceCell and SourceHost are where the source epoch ran when the attempt
-	// started.
+	// SourceCell is the cell that the Machine leaves.
 	// +optional
 	SourceCell string `json:"sourceCell,omitempty"`
+	// SourceHost is the host that the Machine leaves.
 	// +optional
 	SourceHost string `json:"sourceHost,omitempty"`
+	// StartTime is when the attempt started.
 	// +optional
 	StartTime *metav1.Time `json:"startTime,omitempty"`
+	// Message says what the attempt waits for, or why it is given up.
 	// +optional
 	Message string `json:"message,omitempty"`
-	// AttemptID names a live attempt: a UUID minted when it starts, never
-	// reused, and set once per attempt. The hand-off records it with
-	// handedOff, and hands both to the source (its spec.migration); the
-	// source's reports are of it.
+	// AttemptID names a live attempt: a UUID that is never used again. What the hosts
+	// report of the migration names it too.
 	// +optional
 	AttemptID string `json:"attemptID,omitempty"`
-	// HandedOff is the target endpoint a live attempt handed to its source,
-	// recorded before the source is handed it, with attemptID. While the
-	// attempt rolls back with it set, the source's outcome for it is not
-	// known: the transfer may have succeeded, so the target is kept. It is
-	// cleared only on positive evidence that the attempt never handed the
-	// Machine over: the source reports it durably Cancelled, or durably
-	// Failed before its transfer started.
+	// HandedOff is the address of the target that a live attempt gave to its source. It is
+	// recorded before the source gets it.
+	//
+	// From then on the guest may have moved, whatever else is known. So an attempt that is
+	// given up with it set keeps the target until the source says for certain that the
+	// guest stayed.
 	// +optional
 	HandedOff string `json:"handedOff,omitempty"`
 
-	// LastAttemptEpoch is the target epoch of the latest attempt. No later
-	// attempt, and no recovery, takes an epoch at or below it.
+	// LastAttemptEpoch is the highest epoch that the latest attempt took. For a live one
+	// it is the end of the range that was prepared for the target. No later attempt and no
+	// recovery takes an epoch at or below it.
 	// +optional
 	LastAttemptEpoch int64 `json:"lastAttemptEpoch,omitempty"`
-	// SourceEpoch is the epoch liveAttempts and targetTimedOut count from.
+	// SourceEpoch is the epoch that liveAttempts, targetTimedOut and unplaced are about.
 	// +optional
 	SourceEpoch int64 `json:"sourceEpoch,omitempty"`
-	// LiveAttempts counts the live attempts from sourceEpoch that rolled back
-	// with Migrate failing.
+	// LiveAttempts counts the live attempts from sourceEpoch whose transfer failed.
 	// +optional
 	LiveAttempts int32 `json:"liveAttempts,omitempty"`
-	// TargetTimedOut is set once a live attempt from sourceEpoch rolled back
-	// as no compatible target became Ready in time.
+	// TargetTimedOut is set once a live attempt from sourceEpoch was given up because no
+	// host got ready to receive the guest in time.
 	// +optional
 	TargetTimedOut bool `json:"targetTimedOut,omitempty"`
-	// Unplaced is set once a live attempt from sourceEpoch was given up because a
-	// scheduler found no place for its target. It goes once nothing asks for a
-	// migration any more.
+	// Unplaced is set once an attempt from sourceEpoch was given up because there was no
+	// place for the Machine. It goes once nothing asks for a migration any more.
 	// +optional
 	Unplaced *MigrationUnplaced `json:"unplaced,omitempty"`
 	// EndTime is when the latest attempt ended.
@@ -225,14 +260,13 @@ type MachineMigrationStatus struct {
 	EndTime *metav1.Time `json:"endTime,omitempty"`
 }
 
-// MigrationUnplaced is what the attempts of a Machine that found no place
-// leave for the next one.
+// MigrationUnplaced is what is kept of attempts that found no place.
 type MigrationUnplaced struct {
-	// Since is when the first of them started.
+	// Since is when the first of these attempts started.
 	Since metav1.Time `json:"since"`
-	// AvoidCells are the cells without a host for the Machine: the next
-	// attempt goes to another one if any fits. They start over with a cell that
-	// had none again.
+	// AvoidCells are the cells that had no host for the Machine. The next attempt goes to
+	// another cell if one fits. The list begins anew once a cell in it is tried again
+	// without success.
 	// +optional
 	// +listType=atomic
 	AvoidCells []string `json:"avoidCells,omitempty"`
@@ -240,72 +274,71 @@ type MigrationUnplaced struct {
 
 // MachineRecoveryRecord is when a Machine was last recovered.
 type MachineRecoveryRecord struct {
-	// EndedAt is when the epoch that was recovered ended: its Fence's
-	// creation, or its release.
+	// EndedAt is when the epoch that was recovered ended: when its Fence was made, or when
+	// it was released.
 	EndedAt metav1.Time `json:"endedAt"`
 	// AdvancedAt is when the Machine moved to the next epoch.
 	AdvancedAt metav1.Time `json:"advancedAt"`
 }
 
-// MachineReschedule is the value of the reschedule annotation that central saw
-// last, and what it asks for: a new place for the Machine, instead of the one it had
-// then.
+// MachineReschedule is the value of the annotation compute.ectobase.dev/reschedule that
+// central saw last, and what it asks for.
 type MachineReschedule struct {
-	// Value is the annotation's value. The same one asks for nothing again.
+	// Value is the annotation's value. The same value asks for nothing again.
 	Value string `json:"value"`
-	// Epoch is the epoch that ran then, of a delegated Machine the execution's.
-	// The value is used up once another one runs, whatever moved the Machine. It
-	// is 0 if none had a place: the next place is a new one anyway.
+	// Epoch is the epoch that ran in the cell when central saw the value. Once another one
+	// runs the value is used up, whatever moved the Machine. 0: nothing ran then, so the
+	// next place is a new one anyway.
 	Epoch int64 `json:"epoch"`
-	// WhileHeld: the Machine showed then that its host is lost and that no
-	// recovery starts (Recovery, reason HostsLost), and that has not changed since.
-	// Only then is the value the go-ahead to cut that host off, and otherwise it
-	// asks for a migration.
+	// WhileHeld is set if the Machine's host was lost and its cell held every recovery
+	// back (HostsLost) when central saw the value, and that is still so. Only then is the
+	// value the order to cut that host off. Otherwise it asks for a migration.
 	// +optional
 	WhileHeld bool `json:"whileHeld,omitempty"`
 }
 
+// MachineStatus is what became of the request.
 type MachineStatus struct {
+	// State is what the VM does, as its host reported it last.
 	// +optional
 	State MachineState `json:"state,omitempty" protobuf:"bytes,1,opt,name=state,casttype=MachineState"`
-	// Host is the host the current instance runs on.
+	// Host is the name of the host that the VM runs on, in the Machine's cell.
 	// +optional
 	Host string `json:"host,omitempty"`
-	// Epoch is the current realization epoch; 0 means not yet expanded.
+	// Epoch is the epoch of the Machine's current assignment. 0: there is none yet. The
+	// runs in the cell have the epochs above it, up to delegatedUpToEpoch.
 	// +optional
 	Epoch int64 `json:"epoch,omitempty"`
-	// DelegatedUpToEpoch is the end of the last range of epochs that was
-	// delegated to a cell: epoch+1000 while the current epoch is an
-	// assignment. It never goes down, and the next epoch is above it.
+	// DelegatedUpToEpoch is the last epoch of the range that the cell got with the
+	// assignment: epoch+1000. It never goes down, and the next assignment begins above it.
 	// +optional
 	DelegatedUpToEpoch int64 `json:"delegatedUpToEpoch,omitempty"`
-	// ExecutionEpoch is the epoch at which the cell of a delegated Machine
-	// last reported to run it. It is an observation.
+	// ExecutionEpoch is the epoch at which the VM runs, as its cell reported it last.
+	// Nothing is decided by it.
 	// +optional
 	ExecutionEpoch int64 `json:"executionEpoch,omitempty"`
-	// Responsible is who has the Machine: central, or the cell it is delegated to. It
-	// is an observation, and shows what the cells reported last.
+	// Responsible is who has the Machine: central, or its cell. It shows what the cells
+	// reported last, and nothing is decided by it.
 	// +optional
 	Responsible *MachineResponsibility `json:"responsible,omitempty"`
-	// Migration is the lifecycle controller's account of the Machine's
-	// migration; nil until the Machine was first asked to migrate.
+	// Migration is the state of the Machine's migration, as far as central leads it. It is
+	// absent until the Machine is first asked to migrate.
 	// +optional
 	Migration *MachineMigrationStatus `json:"migration,omitempty"`
-	// LastRecovery is the Machine's last recovery, by which the next one backs
-	// off. A migration is none. That every cell gave a delegated Machine back, as no host
-	// takes it, counts as one.
+	// LastRecovery is when central last recovered the Machine. The next recovery waits
+	// longer if it follows soon. It also counts if the cell gave the Machine back because
+	// it had no host for it. A migration does not count.
 	// +optional
 	LastRecovery *MachineRecoveryRecord `json:"lastRecovery,omitempty"`
-	// Reschedule is what the lifecycle controller recorded of the reschedule
-	// annotation; nil until the Machine first had one.
+	// Reschedule is the last value of the annotation compute.ectobase.dev/reschedule that
+	// central took note of.
 	// +optional
 	Reschedule *MachineReschedule `json:"reschedule,omitempty"`
-	// Conditions holds VolumesReady, written by the instance controller,
-	// Recovery, written by the lifecycle controller while it recovers the
-	// Machine from a lost host or cell or on the recover annotation, and
-	// Migration, written by the lifecycle controller while it migrates it.
-	// DelegationReady and LocalEpochsAvailable are written by the instance
-	// controller for a Machine whose class asks for local recovery.
+	// Conditions say what the Machine waits for, and what central does with it.
+	// VolumesReady, DelegationReady and LocalEpochsAvailable are there as a rule.
+	// NetworkReady, HostScheduled, InstanceReady, VolumesAuthorized and EvictionRequested
+	// are there only while something needs attention, and Migration and Recovery once
+	// there was one.
 	// +optional
 	// +listType=map
 	// +listMapKey=type
@@ -317,13 +350,13 @@ type MachineResponsibility struct {
 	// Name is the cell, or "central"; empty while the Machine changes hands.
 	// +optional
 	Name string `json:"name,omitempty"`
-	// MovingTo is the cell the Machine goes to, until that has it or it stays.
+	// MovingTo is the cell that the Machine goes to, while it changes hands.
 	// +optional
 	MovingTo string `json:"movingTo,omitempty"`
-	// SinceEpoch is the first epoch that the one responsible may run, and Since when
-	// that began.
+	// SinceEpoch is the first epoch that the one responsible may run.
 	// +optional
 	SinceEpoch int64 `json:"sinceEpoch,omitempty"`
+	// Since is when that began.
 	// +optional
 	Since *metav1.Time `json:"since,omitempty"`
 }
@@ -331,7 +364,7 @@ type MachineResponsibility struct {
 // +genclient
 // +k8s:deepcopy-gen:interfaces=k8s.io/apimachinery/pkg/runtime.Object
 
-// Machine is a user's request for a virtual machine.
+// Machine is a virtual machine that a user asks for.
 type Machine struct {
 	metav1.TypeMeta   `json:",inline"`
 	metav1.ObjectMeta `json:"metadata,omitempty" protobuf:"bytes,1,opt,name=metadata"`

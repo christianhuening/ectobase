@@ -8,12 +8,16 @@ package v1alpha1
 // ForeignAttachmentApplyConfiguration represents a declarative configuration of the ForeignAttachment type for use
 // with apply.
 //
-// ForeignAttachment is an open attachment of no explained copy.
+// ForeignAttachment is a volume or interface that is still attached for no VM that is
+// explained.
 type ForeignAttachmentApplyConfiguration struct {
 	// Kind is Network or Volume.
-	Kind    *string `json:"kind,omitempty"`
-	Plugin  *string `json:"plugin,omitempty"`
-	Target  *string `json:"target,omitempty"`
+	Kind *string `json:"kind,omitempty"`
+	// Plugin is the plugin that attached it.
+	Plugin *string `json:"plugin,omitempty"`
+	// Target names the attachment.
+	Target *string `json:"target,omitempty"`
+	// Session names the run of the computelet that attached it.
 	Session *string `json:"session,omitempty"`
 }
 

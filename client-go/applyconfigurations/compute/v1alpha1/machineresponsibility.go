@@ -16,12 +16,12 @@ import (
 type MachineResponsibilityApplyConfiguration struct {
 	// Name is the cell, or "central"; empty while the Machine changes hands.
 	Name *string `json:"name,omitempty"`
-	// MovingTo is the cell the Machine goes to, until that has it or it stays.
+	// MovingTo is the cell that the Machine goes to, while it changes hands.
 	MovingTo *string `json:"movingTo,omitempty"`
-	// SinceEpoch is the first epoch that the one responsible may run, and Since when
-	// that began.
-	SinceEpoch *int64   `json:"sinceEpoch,omitempty"`
-	Since      *v1.Time `json:"since,omitempty"`
+	// SinceEpoch is the first epoch that the one responsible may run.
+	SinceEpoch *int64 `json:"sinceEpoch,omitempty"`
+	// Since is when that began.
+	Since *v1.Time `json:"since,omitempty"`
 }
 
 // MachineResponsibilityApplyConfiguration constructs a declarative configuration of the MachineResponsibility type for use with

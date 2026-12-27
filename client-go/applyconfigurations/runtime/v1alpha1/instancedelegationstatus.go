@@ -12,21 +12,22 @@ import (
 // InstanceDelegationStatusApplyConfiguration represents a declarative configuration of the InstanceDelegationStatus type for use
 // with apply.
 //
-// InstanceDelegationStatus is the state of an assignment's delegation over
-// all its backends.
+// InstanceDelegationStatus is the state of an assignment's delegation at all of its
+// backends.
 type InstanceDelegationStatusApplyConfiguration struct {
-	// Phase is written by central. The broker delivers it to the cell's copy,
-	// and nothing else of this status.
+	// Phase is how far the delegation is. Central writes it, and the broker copies it to
+	// the cell. The other fields are in central only.
 	Phase *runtimev1alpha1.DelegationPhase `json:"phase,omitempty"`
-	// RevokeReason is the reason of the Fence that ends the delegation:
-	// CellLost, Manual or Migration. It is set with Revoking, and never
-	// changes. Empty with Revoking: the assignment is deleted, and the
-	// release of its grants ends it; a Fence may still be needed, which then
-	// sets it. On central's assignment only.
+	// RevokeReason is the reason of the Fence that ends the delegation: CellLost or
+	// Manual. It is set in the phase Revoking and never changes.
+	//
+	// If it is empty in that phase, no Fence is needed so far: the delegation ends with
+	// the release of its grants. If that is not enough, central makes a Fence and sets the
+	// reason then.
 	RevokeReason *runtimev1alpha1.FenceReason `json:"revokeReason,omitempty"`
-	// Subjects is the record of the delegated subjects. Revoking freezes it.
-	// Revoked without a RevokeReason needs it empty: all of it was released.
-	// On central's assignment only.
+	// Subjects are the volumes and interfaces of the delegation. From Revoking on nothing
+	// is added. If the delegation ended without a Fence, all of them were released and the
+	// record is empty.
 	Subjects *DelegatedSubjectsApplyConfiguration `json:"subjects,omitempty"`
 }
 

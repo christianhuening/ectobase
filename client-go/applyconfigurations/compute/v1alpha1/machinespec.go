@@ -12,25 +12,40 @@ import (
 
 // MachineSpecApplyConfiguration represents a declarative configuration of the MachineSpec type for use
 // with apply.
+//
+// MachineSpec is what a user asks for.
 type MachineSpecApplyConfiguration struct {
+	// Power is whether the VM is to run. Empty means On.
 	Power *computev1alpha1.Power `json:"power,omitempty"`
-	// MachineClassRef names the MachineClass, which sets the Machine's resources.
+	// MachineClassRef names the MachineClass, which sets the cpu and memory of the VM.
 	MachineClassRef *LocalObjectReferenceApplyConfiguration `json:"machineClassRef,omitempty"`
-	// CellSelector restricts the cells the Machine may be placed on: it selects
-	// over ComputeCell labels.
+	// CellSelector restricts the cells that the Machine may be given to, by the labels of
+	// the ComputeCells. Empty allows every cell.
 	CellSelector *v1.LabelSelectorApplyConfiguration `json:"cellSelector,omitempty"`
-	// Interfaces are the network interfaces; each is realized by a NetworkAttachment.
+	// Interfaces are the network interfaces of the VM. One that is added to a running VM
+	// reaches it with its next epoch, for example when it moves. One that is removed is
+	// taken off the network at once.
 	Interfaces []MachineInterfaceApplyConfiguration `json:"interfaces,omitempty"`
-	// Volumes are the disks; each volumeRef names a Volume in the Machine's namespace, attached through a VolumeAttachment.
-	// The first entry is the boot volume: it is booted from, and it may not be removed, replaced or moved, nor its source changed.
-	// Later entries may be added or removed; a removed one is hot-unplugged from a running machine, and an added one reaches it with its next power cycle.
+	// Volumes are the disks of the VM, at least one. Each names a Volume in the Machine's
+	// namespace.
+	//
+	// The VM boots from the first one. That one cannot be removed, replaced or moved to
+	// another position.
+	//
+	// The others can be added and removed. A running VM loses a removed disk at once, and
+	// gets an added one with its next power cycle.
 	Volumes []MachineVolumeApplyConfiguration `json:"volumes,omitempty"`
-	// EvictionStrategy says what a planned drain does with the Machine. Empty, ectobase moves
-	// it. External, it runs on, and shows EvictionRequested for as long as it is to leave: its
-	// controller makes a replacement and deletes it, and until then the drain waits. It is
-	// never moved live. An operator can still have it moved (the annotation
-	// compute.ectobase.dev/reschedule). It changes nothing of what follows the loss of a host
-	// or a cell. It may be changed at any time.
+	// EvictionStrategy says who moves the Machine when its host or its cell is drained.
+	// Empty: when its host is drained, ectobase moves it. When its cell is drained, it
+	// stays until somebody reschedules or deletes it.
+	//
+	// External: in both cases the Machine runs on and shows EvictionRequested. Its own
+	// controller makes a replacement and deletes it, and the drain waits for that. Such a
+	// Machine is never moved live. An operator can still have it moved with the annotation
+	// compute.ectobase.dev/reschedule.
+	//
+	// It has no effect on what follows the loss of a host or a cell. It can be changed at
+	// any time.
 	EvictionStrategy *computev1alpha1.EvictionStrategy `json:"evictionStrategy,omitempty"`
 }
 

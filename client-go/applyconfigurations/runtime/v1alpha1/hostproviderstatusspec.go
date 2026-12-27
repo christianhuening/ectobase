@@ -8,20 +8,20 @@ package v1alpha1
 // HostProviderStatusSpecApplyConfiguration represents a declarative configuration of the HostProviderStatusSpec type for use
 // with apply.
 //
-// HostProviderStatusSpec names the report's Host incarnation and provider:
-// both are immutable, but for the host's generation.
+// HostProviderStatusSpec says which provider and which host the report is about. The
+// broker writes it. Neither ever changes, except for the host's generation.
 type HostProviderStatusSpecApplyConfiguration struct {
-	HostRef     *HostReferenceApplyConfiguration     `json:"hostRef,omitempty"`
+	// HostRef is the host.
+	HostRef *HostReferenceApplyConfiguration `json:"hostRef,omitempty"`
+	// ProviderRef is the provider.
 	ProviderRef *ProviderReferenceApplyConfiguration `json:"providerRef,omitempty"`
-	// Addresses are the Host's storage-network addresses, what a host-wide
-	// fence is judged against.
+	// Addresses are the storage addresses of the host. The provider looks by them whether
+	// it has the host cut off.
 	Addresses []string `json:"addresses,omitempty"`
-	// LivenessEpoch moves the report's generation when central finds the
-	// provider not live: its Lease expired, or its assessment sequence
-	// stands still. Central's report reconciler increments it, so the last
-	// assessment, of an older generation, is no longer current and blocks
-	// until the provider assesses the host again. It never decreases, and
-	// is no epoch of a grant.
+	// LivenessEpoch is raised by central when the provider has stopped working: its Lease
+	// has expired, or its assessments no longer progress. That makes its last report
+	// outdated, and nothing is placed by it until the provider reports again. It is no
+	// epoch of a Machine or Volume.
 	LivenessEpoch *int64 `json:"livenessEpoch,omitempty"`
 }
 

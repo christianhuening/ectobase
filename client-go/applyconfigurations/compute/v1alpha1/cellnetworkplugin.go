@@ -12,12 +12,13 @@ import (
 // CellNetworkPluginApplyConfiguration represents a declarative configuration of the CellNetworkPlugin type for use
 // with apply.
 //
-// CellNetworkPlugin is one network plugin of a profile: a host's
-// NetworkPlugin without its capacity.
+// CellNetworkPlugin is a network plugin of a host.
 type CellNetworkPluginApplyConfiguration struct {
-	Name       *string                                             `json:"name,omitempty"`
+	// Name of the plugin.
+	Name *string `json:"name,omitempty"`
+	// Attributes are what a NetworkAttachmentClass selects the plugin by.
 	Attributes map[string]NetworkPluginAttributeApplyConfiguration `json:"attributes,omitempty"`
-	// DeviceKinds are the kinds the hosts realize through the plugin.
+	// DeviceKinds are the kinds of device that a VM can get through the plugin.
 	DeviceKinds []computev1alpha1.DeviceKind `json:"deviceKinds,omitempty"`
 }
 

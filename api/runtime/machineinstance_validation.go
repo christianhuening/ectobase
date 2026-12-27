@@ -24,7 +24,7 @@ func (o *MachineInstance) Validate(_ context.Context) field.ErrorList {
 
 // ValidateUpdate implements apiserver-kit's ValidateUpdater (update and
 // status update). spec.cellRef and the placed-at annotation are set once:
-// the commit of central's scheduler (cell-controllers spec §3.4).
+// the commit of central's scheduler.
 func (o *MachineInstance) ValidateUpdate(_ context.Context, old kruntime.Object) field.ErrorList {
 	errs := validateMachineInstance(o)
 	prev, ok := old.(*MachineInstance)
@@ -69,8 +69,7 @@ func (o *MachineInstance) ValidateUpdate(_ context.Context, old kruntime.Object)
 	return errs
 }
 
-// validateFrozenWhileBound: B-frozen (cell allocation and fencing design
-// §4.16). While the stored instance is bound, and in the write that binds
+// validateFrozenWhileBound: while the stored instance is bound, and in the write that binds
 // it, the fields its host's allocation entry keys on and counts never
 // change, whoever writes: the epoch, the Machine's UID and its label
 // (sibling exclusion), the class's resources, an existing interface's

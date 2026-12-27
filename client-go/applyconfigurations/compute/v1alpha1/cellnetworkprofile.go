@@ -8,8 +8,9 @@ package v1alpha1
 // CellNetworkProfileApplyConfiguration represents a declarative configuration of the CellNetworkProfile type for use
 // with apply.
 //
-// CellNetworkProfile is the network plugins some live host of a cell has.
+// CellNetworkProfile is a set of network plugins that a live host of the cell has.
 type CellNetworkProfileApplyConfiguration struct {
+	// Plugins are the network plugins.
 	Plugins []CellNetworkPluginApplyConfiguration `json:"plugins,omitempty"`
 }
 

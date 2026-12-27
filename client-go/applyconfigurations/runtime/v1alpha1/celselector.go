@@ -8,8 +8,10 @@ package v1alpha1
 // CELSelectorApplyConfiguration represents a declarative configuration of the CELSelector type for use
 // with apply.
 //
-// CELSelector is a CEL expression that evaluates to bool.
+// CELSelector is an expression in the Common Expression Language (CEL) that is true or
+// false.
 type CELSelectorApplyConfiguration struct {
+	// Expression is the text of it.
 	Expression *string `json:"expression,omitempty"`
 }
 

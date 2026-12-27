@@ -14,54 +14,77 @@ import (
 	runtimeapi "github.com/ectobase/ectobase/api/runtime"
 )
 
-// MaxAllocationEntries is the most entries a HostAllocation holds.
+// MaxAllocationEntries is the most entries that a HostAllocation has: 512.
 const MaxAllocationEntries = runtimeapi.MaxAllocationEntries
 
-// MaxAllocationBytes, MaxEntryBytes and MaxInstanceInterfaces are the
-// record's byte budget, one entry's bound and the interfaces of an
-// instance (runtimeapi).
+// Further limits of a HostAllocation: how large a record gets (512 KiB), how large one
+// entry may be (8 KiB), and how many interfaces an instance may have (16).
 const (
 	MaxAllocationBytes    = runtimeapi.MaxAllocationBytes
 	MaxEntryBytes         = runtimeapi.MaxEntryBytes
 	MaxInstanceInterfaces = runtimeapi.MaxInstanceInterfaces
 )
 
-// AllocationFull reports whether rec has no room for another entry
-// whatever its capacity: MaxAllocationEntries entries, or a size within
-// one entry of its byte budget (B7.4b review, I6). Such a host is offered
-// for no placement and reports nothing allocatable.
+// AllocationFull reports whether rec has no room for another entry, whatever cpu and
+// memory are free: it has 512 entries, or is within one entry of its largest size. Nothing
+// new is placed on such a host.
 func AllocationFull(rec *HostAllocation) bool {
 	return len(rec.Spec.Entries) >= MaxAllocationEntries || runtimeapi.AllocationBytes(rec) > MaxAllocationBytes-MaxEntryBytes
 }
 
-// QuarantineReason is why a HostAllocation is quarantined.
+// QuarantineReason is why a HostAllocation is quarantined: ectobase is not sure what the
+// host really has, so nothing new is placed there.
 type QuarantineReason string
 
 const (
-	QuarantineInventoryPending     QuarantineReason = "InventoryPending"
-	QuarantineForeignMachines      QuarantineReason = "ForeignMachines"
+	// QuarantineInventoryPending: the record is new, and the host has not sent a complete
+	// inventory since.
+	QuarantineInventoryPending QuarantineReason = "InventoryPending"
+	// QuarantineForeignMachines: the host has a VM that the record does not explain.
+	QuarantineForeignMachines QuarantineReason = "ForeignMachines"
+	// QuarantineUnresolvedOperations: the host made a call to its runtime of which nobody
+	// knows whether it took effect.
 	QuarantineUnresolvedOperations QuarantineReason = "UnresolvedOperations"
-	QuarantineJournalMissing       QuarantineReason = "JournalMissing"
-	QuarantineMissingRecord        QuarantineReason = "MissingRecord"
-	QuarantineMissingReservation   QuarantineReason = "MissingReservation"
-	QuarantineEntryMismatch        QuarantineReason = "EntryMismatch"
+	// QuarantineJournalMissing: the operation journal of the host is missing or cannot be
+	// used, so nobody knows whether there are such calls.
+	QuarantineJournalMissing QuarantineReason = "JournalMissing"
+	// QuarantineMissingRecord: an instance was bound to the host while there was no
+	// record.
+	QuarantineMissingRecord QuarantineReason = "MissingRecord"
+	// QuarantineMissingReservation: an instance that is bound to the host has no entry.
+	QuarantineMissingReservation QuarantineReason = "MissingReservation"
+	// QuarantineEntryMismatch: an entry says something else than the instance that it
+	// belongs to.
+	QuarantineEntryMismatch QuarantineReason = "EntryMismatch"
 )
 
-// AllocationState is an entry's state.
+// AllocationState is the state of an entry.
 type AllocationState string
 
 const (
+	// AllocationReserved: the place is reserved, and the instance is not bound yet.
 	AllocationReserved AllocationState = "Reserved"
-	AllocationBound    AllocationState = "Bound"
+	// AllocationBound: the instance is bound to the host.
+	AllocationBound AllocationState = "Bound"
 )
 
-// The conditions of a HostAllocation's derived status, and their reasons.
+// The conditions of a HostAllocation and their reasons. The API server of the cell sets
+// them with every write.
 const (
-	ConditionOvercommitted        = runtimeapi.ConditionOvercommitted
+	// ConditionOvercommitted reports whether the entries take more than the host has, for
+	// example after its capacity was lowered.
+	ConditionOvercommitted = runtimeapi.ConditionOvercommitted
+	// ConditionAllocationConsistent is False while the record is quarantined, with the
+	// reason of the quarantine.
 	ConditionAllocationConsistent = runtimeapi.ConditionAllocationConsistent
-	ReasonWithinCapacity          = runtimeapi.ReasonWithinCapacity
-	ReasonOvercommitted           = runtimeapi.ReasonOvercommitted
-	ReasonConsistent              = runtimeapi.ReasonConsistent
+	// ReasonWithinCapacity (Overcommitted False): the entries fit.
+	ReasonWithinCapacity = runtimeapi.ReasonWithinCapacity
+	// ReasonOvercommitted (Overcommitted True): the entries take more than the host has.
+	//
+	// On Ready of an instance (False): the host does not start it for that reason.
+	ReasonOvercommitted = runtimeapi.ReasonOvercommitted
+	// ReasonConsistent (AllocationConsistent True): the record is not quarantined.
+	ReasonConsistent = runtimeapi.ReasonConsistent
 )
 
 // +genclient
@@ -69,11 +92,11 @@ const (
 // +genclient:noStatus
 // +k8s:deepcopy-gen:interfaces=k8s.io/apimachinery/pkg/runtime.Object
 
-// HostAllocation is the allocation record of one Host incarnation (cell
-// allocation and fencing design §4.2), named after the Host: its effective
-// capacity, its quarantine, and one entry per instance copy holding
-// capacity on the host. Only a cell serves it. Its status is derived by
-// the server on every write; it has no status subresource.
+// HostAllocation is the record of what is given out on one host: how much the host has,
+// and one entry for each instance that takes some of it. It has the name of the Host. The
+// host scheduler places by it, and the host starts nothing that has no entry.
+//
+// Only a cell has it, whose API server derives the status with every write.
 type HostAllocation struct {
 	metav1.TypeMeta   `json:",inline"`
 	metav1.ObjectMeta `json:"metadata,omitempty"`
@@ -93,69 +116,66 @@ type HostAllocationList struct {
 	Items []HostAllocation `json:"items"`
 }
 
-// HostAllocationSpec is a record's allocation.
+// HostAllocationSpec is what the host has and what is given out.
 type HostAllocationSpec struct {
-	// HostUID is the Host incarnation the record allocates; immutable.
+	// HostUID is the UID of the Host. A Host that is created again gets a new record.
 	HostUID types.UID `json:"hostUID"`
-	// Capacity is the effective capacity: the Host's reported values at a
-	// Host revision.
+	// Capacity is what the Host reports to have.
 	Capacity AllocationCapacity `json:"capacity"`
-	// Quarantine, when set, keeps the record from admitting reservations,
-	// NIC grows and binds.
+	// Quarantine, if set, keeps anything new off the host. It goes once the evidence is
+	// there that the record is right.
 	// +optional
 	Quarantine *AllocationQuarantine `json:"quarantine,omitempty"`
-	// RestorePending is the restore barrier, independent of the
-	// quarantine: set by the restore procedure, cleared only by a cell
-	// admin.
+	// RestorePending: the cell's etcd was restored from a backup, and nobody has checked
+	// the record against the host yet. Nothing new is placed on the host. Only an
+	// administrator of the cell removes it, at the end of the restore.
 	// +optional
 	RestorePending bool `json:"restorePending,omitempty"`
-	// ForeignUsage is what the record did not allocate but the host holds,
-	// as its inventory reports it; written together with Capacity.
+	// ForeignUsage is what the host has in use without an entry, as its inventory says.
 	// +optional
 	ForeignUsage ForeignUsage `json:"foreignUsage,omitempty"`
-	// Entries are the instance copies holding capacity; at most
-	// MaxAllocationEntries, keyed by instance UID and epoch (validation
-	// refuses a duplicate key). The list is atomic: every writer replaces
-	// it whole, by an update conditional on the record's revision, and
-	// none applies it, so managedFields name the list, not each entry's
-	// fields, which made up about half of a full record (B7.4b.13).
+	// Entries are the instances that have a place on the host, 512 at most. An entry is
+	// known by the instance's UID and epoch.
 	// +optional
 	// +listType=atomic
 	Entries []AllocationEntry `json:"entries,omitempty"`
 }
 
-// AllocationCapacity is a record's effective capacity.
+// AllocationCapacity is what a host has.
 type AllocationCapacity struct {
-	CPU    resource.Quantity `json:"cpu"`
+	// CPU that the host offers to VMs.
+	CPU resource.Quantity `json:"cpu"`
+	// Memory that the host offers to VMs.
 	Memory resource.Quantity `json:"memory"`
-	// NICs are the slots per finite network plugin, as reported: 0 is none.
+	// NICs is how many interfaces each network plugin takes. 0 means none.
 	// +optional
 	NICs map[string]int64 `json:"nics,omitempty"`
-	// UnlimitedNICs are the plugins the Host reports unlimited: they always
-	// have room. A plugin in neither list has no slots.
+	// UnlimitedNICs are the network plugins that take any number. A plugin in neither list
+	// takes none.
 	// +optional
 	// +listType=set
 	UnlimitedNICs []string `json:"unlimitedNICs,omitempty"`
-	// HostResourceVersion is the Host revision the values were read from;
-	// it never decreases.
+	// HostResourceVersion is the version of the Host that this was read from.
 	HostResourceVersion string `json:"hostResourceVersion"`
 }
 
-// AllocationQuarantine is why and since when a record is quarantined.
+// AllocationQuarantine is why a record is quarantined, and since when.
 type AllocationQuarantine struct {
+	// Reason is the first of the reasons.
 	Reason QuarantineReason `json:"reason"`
-	// Reasons are every reason the record is quarantined for, reason
-	// first: each is independent, and holds until its own evidence removes
-	// it, or the whole quarantine clears. Empty is reason alone.
+	// Reasons are all of them. Each stays until there is evidence against it. If the list
+	// is empty, reason is the only one.
 	// +optional
 	// +listType=atomic
 	Reasons []QuarantineReason `json:"reasons,omitempty"`
+	// Message says more about it.
 	// +optional
 	Message string `json:"message,omitempty"`
+	// Since is when the quarantine began.
 	// +optional
 	Since metav1.Time `json:"since,omitempty"`
-	// InventoryNonce is new whenever the quarantine is set, and whenever a
-	// reason is added: a clearing inventory echoes it.
+	// InventoryNonce is random, and new with each reason that is added. An inventory ends
+	// the quarantine only if it repeats this value, so an older one does not.
 	InventoryNonce string `json:"inventoryNonce"`
 }
 
@@ -175,93 +195,109 @@ func (q *AllocationQuarantine) Has(reason QuarantineReason) bool {
 	return slices.Contains(q.All(), reason)
 }
 
-// ForeignUsage is usage the record did not allocate.
+// ForeignUsage is what a host has in use without an entry.
 type ForeignUsage struct {
-	// NICs are the slots per plugin held by leftover attachments of no
-	// explained copy.
+	// NICs is, for each network plugin, how many interfaces are still attached for no VM
+	// that is explained.
 	// +optional
 	NICs map[string]int64 `json:"nics,omitempty"`
-	// InventorySession and InventorySequence name the inventory report the
-	// usage was copied from.
+	// InventorySession is the sessionUID of the inventory that says so.
 	// +optional
 	InventorySession string `json:"inventorySession,omitempty"`
+	// InventorySequence is the sequence of that inventory.
 	// +optional
 	InventorySequence int64 `json:"inventorySequence,omitempty"`
 }
 
-// AllocationEntry is one instance copy's hold.
+// AllocationEntry is the place of one instance.
 type AllocationEntry struct {
+	// InstanceUID is the UID of the instance.
 	InstanceUID types.UID `json:"instanceUID"`
-	// Epoch is the copy's spec.epoch.
-	Epoch      int64              `json:"epoch"`
-	Instance   AllocationInstance `json:"instance"`
-	MachineUID types.UID          `json:"machineUID"`
-	// Resources are the copy's cpu and memory.
+	// Epoch is the instance's spec.epoch.
+	Epoch int64 `json:"epoch"`
+	// Instance is the namespace and name of the instance.
+	Instance AllocationInstance `json:"instance"`
+	// MachineUID is the UID of its Machine.
+	MachineUID types.UID `json:"machineUID"`
+	// Resources are the cpu and memory that it takes.
 	Resources corev1.ResourceList `json:"resources"`
-	// Interfaces hold one NIC slot each.
+	// Interfaces are its interfaces. Each takes one slot of its network plugin.
 	// +optional
 	// +listType=map
 	// +listMapKey=name
 	Interfaces []AllocationInterface `json:"interfaces,omitempty"`
-	State      AllocationState       `json:"state"`
-	// InstanceResourceVersion is the copy as read when reserved: a bind is
-	// admitted only at it.
+	// State is Reserved or Bound.
+	State AllocationState `json:"state"`
+	// InstanceResourceVersion is the version of the instance for which the place was
+	// reserved. If the instance changes before it is bound, the place is reserved again.
 	// +optional
 	InstanceResourceVersion string `json:"instanceResourceVersion,omitempty"`
-	// ReservedBy and ReservedAt are for audit only.
+	// ReservedBy is the scheduler that made the entry, if it said so. Nothing goes by it.
 	// +optional
 	ReservedBy *AllocationHolder `json:"reservedBy,omitempty"`
+	// ReservedAt is when the entry was made. Nothing goes by it.
 	// +optional
 	ReservedAt *metav1.Time `json:"reservedAt,omitempty"`
-	// Adopted marks an entry a cell admin adopted in a repair.
+	// Adopted: an administrator of the cell added the entry for an instance that already
+	// ran.
 	// +optional
 	Adopted bool `json:"adopted,omitempty"`
 }
 
-// AllocationInstance names an entry's instance copy.
+// AllocationInstance names an instance.
 type AllocationInstance struct {
+	// Namespace of the instance.
 	Namespace string `json:"namespace"`
-	Name      string `json:"name"`
+	// Name of the instance.
+	Name string `json:"name"`
 }
 
-// AllocationInterface is an entry's NIC slot.
+// AllocationInterface is an interface that takes a slot.
 type AllocationInterface struct {
-	Name       string `json:"name"`
+	// Name of the interface.
+	Name string `json:"name"`
+	// Attachment is the name of its NetworkAttachment.
 	Attachment string `json:"attachment"`
-	Plugin     string `json:"plugin"`
+	// Plugin is the network plugin whose slot it takes.
+	Plugin string `json:"plugin"`
 }
 
-// AllocationHolder is the scheduler tenure that reserved an entry.
+// AllocationHolder is one term of a leading scheduler.
 type AllocationHolder struct {
-	Holder      string `json:"holder"`
-	Transitions int32  `json:"transitions"`
+	// Holder is the identity in its election Lease.
+	Holder string `json:"holder"`
+	// Transitions is the number of changes of leader in that Lease.
+	Transitions int32 `json:"transitions"`
 }
 
-// HostAllocationStatus is derived from the spec on every write.
+// HostAllocationStatus follows from the spec, with every write.
 type HostAllocationStatus struct {
-	// Allocated sums the entries.
+	// Allocated is the sum of all entries.
 	// +optional
 	Allocated AllocationResources `json:"allocated,omitempty"`
-	// Available is what the record has room for: cpu and memory beyond
-	// Allocated, and the free slots of each finite plugin (an unlimited one
-	// is not listed). Never negative.
+	// Available is what is still free. A network plugin that takes any number of
+	// interfaces is not listed.
 	// +optional
 	Available AllocationResources `json:"available,omitempty"`
-	// Entries counts them.
+	// Entries is how many there are.
 	// +optional
 	Entries int32 `json:"entries,omitempty"`
+	// Conditions are Overcommitted and AllocationConsistent.
 	// +optional
 	// +listType=map
 	// +listMapKey=type
 	Conditions []metav1.Condition `json:"conditions,omitempty"`
 }
 
-// AllocationResources are cpu, memory and NIC slots per plugin.
+// AllocationResources is an amount of cpu, memory and interfaces.
 type AllocationResources struct {
+	// CPU in cores.
 	// +optional
 	CPU resource.Quantity `json:"cpu,omitempty"`
+	// Memory in bytes.
 	// +optional
 	Memory resource.Quantity `json:"memory,omitempty"`
+	// NICs is the number of interfaces for each network plugin.
 	// +optional
 	NICs map[string]int64 `json:"nics,omitempty"`
 }

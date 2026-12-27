@@ -12,73 +12,53 @@ import (
 // FenceSpecApplyConfiguration represents a declarative configuration of the FenceSpec type for use
 // with apply.
 //
-// FenceSpec lists what to cut off at the shared backends for one epoch of
-// one Machine: one Fence per instance epoch, each entry mapping onto an ERI
-// fence verb (subject, up_to_epoch). It never fences beyond what the epoch's own
-// grants held, and is immutable, but that HostExclusionRequired and CellLost may be
-// set later.
+// FenceSpec says what is cut off, for one epoch of one Machine. It names only what that
+// epoch had. It never changes, except that hostExclusionRequired and cellLost may be set
+// later.
 type FenceSpecApplyConfiguration struct {
+	// MachineRef is the Machine.
 	MachineRef *MachineReferenceApplyConfiguration `json:"machineRef,omitempty"`
-	// Epoch is the fenced machine epoch.
-	Epoch  *int64                       `json:"epoch,omitempty"`
+	// Epoch is the epoch that is cut off, with every earlier one.
+	Epoch *int64 `json:"epoch,omitempty"`
+	// Reason is HostLost, CellLost, Manual or ReleaseUnsure.
 	Reason *runtimev1alpha1.FenceReason `json:"reason,omitempty"`
-	// BurnedUpToEpoch, when set, is above Epoch: the highest epoch a
-	// migration attempt of the Machine took (its status.migration.
-	// lastAttemptEpoch when the Fence was made), never handed out again. The
-	// Fence covers the grants of those burned epochs too, a migration target
-	// a recovery cut short above all, and fences no network above it. With
-	// DelegatedUpToEpoch it is the end of the range that a live migration prepared for
-	// another cell, which an operator's recovery ends too.
+	// BurnedUpToEpoch, if set, is above epoch: attempts to migrate the Machine used epochs
+	// up to this one. They are cut off too, and never used again.
 	BurnedUpToEpoch *int64 `json:"burnedUpToEpoch,omitempty"`
-	// DelegatedUpToEpoch, when set, is the end of the range delegated after
-	// Epoch: central's Fence of an assignment covers the whole range, for the
-	// network and for each volume, and ends the delegation at every backend.
+	// DelegatedUpToEpoch is set on a Fence of central. It is the end of the assignment's
+	// range: all of the range is cut off, and the delegation ends at every backend.
 	DelegatedUpToEpoch *int64 `json:"delegatedUpToEpoch,omitempty"`
-	// AssignmentRef is set on every Fence of a delegated Machine. With
-	// DelegatedUpToEpoch the Fence is central's, of that assignment: every
-	// backend records its delegation as ended, also one that never knew it.
-	// Without, it is a cell's, of one execution of the assignment, and never
-	// ends the delegation.
+	// AssignmentRef is the assignment that the epoch belongs to. If delegatedUpToEpoch is
+	// not set, the Fence is a cell's and cuts off one execution. The delegation then goes
+	// on.
 	AssignmentRef *AssignmentReferenceApplyConfiguration `json:"assignmentRef,omitempty"`
-	// Network fences the Machine's interfaces up to Epoch, or up to the
-	// epoch of a burned migration target above it that the epoch's recovery
-	// cuts off too, at most BurnedUpToEpoch.
+	// Network says which interfaces are cut off.
 	Network *FenceNetworkApplyConfiguration `json:"network,omitempty"`
-	// Volumes fences each volume the epoch held, up to the volume epoch of
-	// the epoch's attachment of it: one entry per volume and pool, as a
-	// volume moved between pools may have an attachment in each.
+	// Volumes are the volumes that are cut off, each up to its own epoch. A volume that
+	// has moved between two VolumePools can be named once for each.
 	Volumes []FenceVolumeApplyConfiguration `json:"volumes,omitempty"`
-	// Enforcers must each report Enforced before the Fence is Complete: a
-	// network grant's provider label, and volumepool/<pool> per volume pool.
+	// Enforcers have to report Enforced before the Fence is Complete. The name of a
+	// storage provider is volumepool/<pool>, that of a network provider the name of its
+	// NetworkPlugin.
 	Enforcers []string `json:"enforcers,omitempty"`
-	// HostAddresses are the storage-network addresses (plain IPs, never CIDRs)
-	// of the host the epoch ran on, copied from its central instance's
-	// status.hostAddresses. They are set when that host is lost as a whole:
-	// reason is HostLost or CellLost, or it is Manual and the instance showed
-	// its host's loss, or was on a Lost cell whose exclusion is confirmed, when
-	// the Fence was made. A volume's enforcer passes them
-	// on (the ERI FenceRequest's host_addresses), so a backend that can cuts
-	// off every client at them, not only the fenced holders. A network's does not:
-	// no network fences by address. They
-	// are never set for a live host (any other Manual Fence): fencing its
-	// addresses would cut off healthy workloads on it. Nor are they added for a
-	// host that is lost after the Fence was made: a VolumeRuntime that fences by
-	// address alone then waits for an operator (HostExclusionRequired).
+	// HostAddresses are the storage addresses of a lost host, as plain IP addresses. A
+	// storage backend that can cuts off every client at them, not only this VM. Networks
+	// do not use them.
+	//
+	// They are set only if the host was lost when the Fence was made. For a host that is
+	// alive they are left out, because that would cut off the healthy VMs on it. If the
+	// host is lost only later, they are not added, and hostExclusionRequired is set.
 	HostAddresses []string `json:"hostAddresses,omitempty"`
-	// HostExclusionRequired is set when the host the epoch ran on is lost and
-	// nobody vouched for its exclusion (HostLost, and Manual for a lost host),
-	// whether or not an address of it is known. It is also set if the host is alive and did
-	// not let go in time (ReleaseUnsure); the wait then ends too once that host lets go
-	// (HostHealthy). An enforcer that cannot tell
-	// that the host is cut off then does not report Enforced, until an operator
-	// confirms the exclusion on the Fence (AnnotationHostExclusionConfirmed) or, with
-	// CellLost, did so for the cell. It is also set, and never taken back, once the
-	// host is lost after the Fence was made. No network waits for it: each cuts its
-	// interfaces off on whatever host.
+	// HostExclusionRequired: the host is lost, or did not let go in time, and nobody has
+	// confirmed that it is off. A storage provider that cannot tell that the host is cut
+	// off then does not report Enforced.
+	//
+	// That ends once an operator confirms on the Fence that the host is off
+	// (runtime.ectobase.dev/host-exclusion-confirmed), or a host that is alive lets go.
+	// Networks do not wait for it: they cut an interface off on any host.
 	HostExclusionRequired *bool `json:"hostExclusionRequired,omitempty"`
-	// CellLost is set by central when every cell that the fenced epochs ran in is
-	// Lost and an operator confirmed the exclusion of each. No enforcer waits
-	// for the exclusion of the host then.
+	// CellLost: every cell that ran the epoch is lost, and an operator has confirmed for
+	// each that its hosts are off. No enforcer waits for that any more.
 	CellLost *bool `json:"cellLost,omitempty"`
 }
 

@@ -8,15 +8,14 @@ package v1alpha1
 // CellClassStatusApplyConfiguration represents a declarative configuration of the CellClassStatus type for use
 // with apply.
 //
-// CellClassStatus is the cell's capacity for one machine class.
+// CellClassStatus is the room of a cell for one MachineClass.
 type CellClassStatusApplyConfiguration struct {
-	// Name is the MachineClass name.
+	// Name of the MachineClass.
 	Name *string `json:"name,omitempty"`
-	// Allocatable is how many more instances of the class the cell can
-	// place, computed by the cell against its hosts.
+	// Allocatable is how many more VMs of the class fit on the cell's hosts.
 	Allocatable *int64 `json:"allocatable,omitempty"`
-	// Allocated is how many instances of the class the cell has already
-	// accounted for in Allocatable.
+	// Allocated is how many VMs of the class are already taken into account in
+	// allocatable.
 	Allocated *int64 `json:"allocated,omitempty"`
 }
 

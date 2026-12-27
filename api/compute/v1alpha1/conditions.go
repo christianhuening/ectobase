@@ -6,11 +6,12 @@ package v1alpha1
 import "time"
 
 const (
-	// ConditionVolumesReady reports whether every volumeRef volume of the
-	// Machine has its VolumeAttachment at the current epoch. It is also False
-	// while the storage provider of one that is not Ready yet does not run
-	// (NoProvider) or is not ready (ProviderUnavailable); the reasons that a
-	// volume has no attachment come first.
+	// ConditionVolumesReady reports whether every volume of the Machine has its
+	// VolumeAttachment at the current epoch.
+	//
+	// It is also False while the storage provider of a volume that is not Ready yet does
+	// not run (NoProvider) or is not ready (ProviderUnavailable). If a volume has no
+	// attachment at all, the reason says why, and that comes first.
 	ConditionVolumesReady = "VolumesReady"
 	// ReasonVolumesReady: every volume has its attachment.
 	ReasonVolumesReady = "VolumesReady"
@@ -21,201 +22,226 @@ const (
 	// ReasonVolumeReleasing: an earlier attachment under the same name is
 	// still being released.
 	ReasonVolumeReleasing = "VolumeReleasing"
-	// ConditionNetworkReady reports, while it is False, that an interface of
-	// the Machine's current epoch has no usable network grant; it is absent
-	// otherwise. Its reasons, the first that holds wins: ClassNotFound,
-	// NoProvider, ProviderUnavailable, BindingConflict.
+	// ConditionNetworkReady is there only while it is False: an interface of the Machine's
+	// current epoch has no usable network grant. The reason is the first that holds of
+	// ClassNotFound, NoProvider, ProviderUnavailable, DelegationEnded and BindingConflict.
+	//
+	// DelegationEnded: the interface was removed and added again under the same name. It
+	// gets no epochs until the Machine has its next assignment.
 	ConditionNetworkReady = "NetworkReady"
-	// ReasonClassNotFound: an interface has no grant to copy (its first, or
-	// its class changed) and its NetworkAttachmentClass does not exist. No
-	// grant of the epoch is created or changed until the class exists.
+	// ReasonClassNotFound: the NetworkAttachmentClass of an interface does not exist, and
+	// the interface has no earlier grant to go by. No grant of the epoch is created or
+	// changed until the class exists.
 	ReasonClassNotFound = "ClassNotFound"
-	// ReasonBindingConflict: the network backend refused a grant's binding:
-	// its attachment is committed with another one.
+	// ReasonBindingConflict: the network backend refused the binding of a grant, because
+	// the attachment is committed with another one.
 	ReasonBindingConflict = "BindingConflict"
-	// ReasonNoProvider: a network grant of the Machine's current epoch has
-	// no networkprovider serving its plugin, or belongs to an earlier
-	// registration of it, or the plugin of an interface's class is not
-	// registered (no NetworkPlugin of its name) and no grant of the epoch is
-	// created until it is. On VolumesReady: a volume grant has no
-	// volumeprovider serving its VolumePool.
+	// ReasonNoProvider: a provider that the Machine needs does not run.
+	//
+	// On NetworkReady: nothing serves the plugin of an interface, or the interface's grant
+	// belongs to an earlier registration of the plugin, or no NetworkPlugin of that name
+	// is registered. In the last case no grant of the epoch is created until one is.
+	//
+	// On VolumesReady: nothing serves the VolumePool of a volume.
 	ReasonNoProvider = "NoProvider"
-	// ReasonProviderUnavailable (NetworkReady, VolumesReady): the provider of
-	// a grant of the current epoch runs, but its backend is not ready, and the
-	// grant was not Ready before. One that was is not affected.
+	// ReasonProviderUnavailable (NetworkReady, VolumesReady): the provider of a grant
+	// runs, but its backend is not ready, and the grant was not Ready before. A grant that
+	// was Ready before is not affected.
 	ReasonProviderUnavailable = "ProviderUnavailable"
 
-	// ConditionHostScheduled reports, while it is False, that no host takes the
-	// Machine's current epoch: none of its cell, or there is no cell for it. It is
-	// absent otherwise. Its reason and message are those of the epoch's instance,
-	// unchanged. Before it has a cell they are of Scheduled=False: Unschedulable
-	// says how many cells central looked at and what each lacks. In its cell they
-	// are of HostScheduled=False: ProviderIneligible names the provider whose
-	// readiness blocks it, NoProvider, of a delegated Machine, the one that
-	// does not serve its cell, and IntegrityIncident the volume that its provider
-	// refuses for one.
+	// ConditionHostScheduled is there only while it is False: the Machine's current epoch
+	// has no host. Either no cell takes it, or no host of its cell does. Reason and
+	// message are those of the assignment.
+	//
+	// Unschedulable: no cell takes it. The message says how many cells central looked at,
+	// and what each lacks.
+	//
+	// ProviderIneligible: a provider is not ready, and the message names it. NoProvider: a
+	// provider does not serve the cell. IntegrityIncident: a storage provider refuses a
+	// volume because of an open integrity incident.
 	ConditionHostScheduled = "HostScheduled"
-	// ConditionInstanceReady reports, while it is not True, why the machine of
-	// the Machine's current epoch has not reached what it should do; it is
-	// absent otherwise, and while the epoch's instance says nothing of it. Its
-	// status, reason and message are those of the instance (Ready), which its
-	// host or cell writes; the message begins with the epoch that runs.
+	// ConditionInstanceReady is there only while it is not True: the VM of the Machine's
+	// current epoch has not reached what it should do. Status, reason and message are
+	// those of Ready on the assignment, which the host or the cell writes. The message
+	// begins with the epoch that runs.
 	ConditionInstanceReady = "InstanceReady"
-	// ConditionVolumesAuthorized reports, while it is False, that the
-	// provider of a volume of the Machine's current epoch refuses the host
-	// it is bound to; it is absent otherwise. Its reason is that of the
-	// grant (Authorized=False), and its message names the volume. It is
-	// apart from VolumesReady, which a refusal does not change.
+	// ConditionVolumesAuthorized is there only while it is False: the provider of a volume
+	// refuses the host that the VM is bound to. The reason is that of the volume's grant
+	// (Authorized=False), and the message names the volume. VolumesReady does not change
+	// with it.
 	ConditionVolumesAuthorized = "VolumesAuthorized"
-	// ConditionEvictionRequested is True while a Machine whose evictionStrategy is
-	// External is to leave the host or the cell it runs on, as an operator drains it:
-	// ReasonHostDrain, ReasonCellDrain. Nothing happens to it by itself: its controller
-	// makes a replacement and deletes it. The condition is absent otherwise, and goes
-	// once the drain is taken back or the Machine runs elsewhere.
+	// ConditionEvictionRequested is there only while it is True: a Machine whose
+	// evictionStrategy is External is to leave its host or its cell, because an operator
+	// drains it.
+	//
+	// Nothing happens to the Machine by itself. Its controller makes a replacement and
+	// deletes it. The condition goes once the drain is taken back or the Machine runs
+	// elsewhere.
 	ConditionEvictionRequested = "EvictionRequested"
 	// ReasonHostDrain: the host that runs the Machine is drained.
 	ReasonHostDrain = "HostDrain"
-	// ReasonCellDrain: the Machine's cell is drained (ComputeCell spec.lifecycle).
+	// ReasonCellDrain: the Machine's cell is drained (spec.lifecycle of the ComputeCell).
 	ReasonCellDrain = "CellDrain"
 )
 
 const (
-	// ConditionDelegationReady reports whether the Machine's current epoch is
-	// delegated to its cell. While it is False the Machine does not start, or
-	// a delegation is being ended. The message names the volume or interface
-	// and its provider.
+	// ConditionDelegationReady reports whether the Machine's current range of epochs is
+	// delegated to its cell. While it is False, the Machine does not start, or central is
+	// ending the delegation. The message names the volume or interface, and its provider.
 	//
-	// A volume or interface added later that cannot be delegated is not
-	// added, and does not change this condition: VolumesReady or NetworkReady
-	// is False with the reason why.
+	// A volume or interface that is added later and cannot be delegated does not change
+	// this condition. It is not added, and VolumesReady or NetworkReady says why.
 	ConditionDelegationReady = "DelegationReady"
-	// ReasonDelegated (True): every backend holds the delegation, and the
-	// assignment is Active.
+	// ReasonDelegated (True): every backend has the delegation on record.
 	ReasonDelegated = "Delegated"
-	// ReasonDelegationPreparing: the assignment exists, and a backend has not
-	// accepted its delegation yet; the message gives the grant's reason
-	// (its Delegated condition).
+	// ReasonDelegationPreparing: a backend has not accepted the delegation yet. The
+	// message says why, in the words of the grant's Delegated condition.
 	ReasonDelegationPreparing = "DelegationPreparing"
-	// ReasonDelegationRevoking: central ends the delegation, to move the
-	// Machine away from its cell or to delete it, and a backend has not
-	// confirmed it yet.
+	// ReasonDelegationRevoking: central ends the delegation, to move the Machine away from
+	// its cell or to delete it, and a backend has not confirmed that yet.
 	ReasonDelegationRevoking = "DelegationRevoking"
-	// ReasonIntegrityIncident: a provider reports an open integrity incident.
-	// (One that is not ready is ReasonProviderUnavailable, one that does not
-	// run ReasonNoProvider.)
+	// ReasonIntegrityIncident: a provider reports an open integrity incident: it is not
+	// sure that it can keep an old writer out.
 	ReasonIntegrityIncident = "IntegrityIncident"
-	// ReasonEpochsExhausted: the Machine's or a Volume's epochs leave no room
-	// for another range (MaxDelegatedMachineEpoch, MaxDelegatedVolumeEpoch).
+	// ReasonEpochsExhausted: the epochs of the Machine or of a Volume leave no room for
+	// another range of 1000.
 	ReasonEpochsExhausted = "EpochsExhausted"
 
-	// ConditionLocalEpochsAvailable is that of the current assignment (the
-	// runtime API's), with its reason and message, unchanged; absent while
-	// the current epoch is not delegated.
+	// ConditionLocalEpochsAvailable is the condition of the same name on the current
+	// assignment, unchanged: whether the cell still has epochs left in its range. It is
+	// absent while the assignment does not show it.
 	ConditionLocalEpochsAvailable = "LocalEpochsAvailable"
 )
 
 const (
-	// FinalizerCellProtection holds a ComputeCell until it is Retired and
-	// empty (cell-controllers spec §3.6).
+	// FinalizerCellProtection holds a ComputeCell until its lifecycle is Retired and
+	// nothing is left on it.
 	FinalizerCellProtection = "compute.ectobase.dev/cell-protection"
 	// CellNamespace holds the cells' heartbeat Leases.
 	CellNamespace = "ectobase-cells"
 
-	// Conditions of a ComputeCell (spec §4), one writer each.
-	ConditionRegistered              = "Registered"
-	ConditionConnected               = "Connected"
-	ConditionHealthReported          = "HealthReported"
-	ConditionSchedulingReady         = "SchedulingReady"
-	ConditionExecutionHealthy        = "ExecutionHealthy"
+	// ConditionRegistered reports whether a cell has joined under this ComputeCell: its
+	// broker recorded the UID of its CellIdentity in status.registration. Central writes
+	// it.
+	ConditionRegistered = "Registered"
+	// ConditionConnected reports whether the cell's broker renews the cell's heartbeat
+	// Lease. Central writes it. A cell that is not Connected gets no new Machine, and its
+	// VMs run on.
+	ConditionConnected = "Connected"
+	// ConditionHealthReported reports whether the cell's broker still sends new health
+	// reports (status.health). Central writes it.
+	ConditionHealthReported = "HealthReported"
+	// ConditionSchedulingReady reports whether the cell can place a VM now: its scheduler
+	// works, and at least one host is eligible. The cell's broker writes it. Central gives
+	// a Machine only to a cell where it is True.
+	ConditionSchedulingReady = "SchedulingReady"
+	// ConditionExecutionHealthy reports whether every host in service is live and Ready. A
+	// host that is lost or draining is not in service. The cell's broker writes it.
+	ConditionExecutionHealthy = "ExecutionHealthy"
+	// ConditionRecoveryControllerReady reports whether the cell's controller manager
+	// works, which recovers and moves the VMs of the cell. The cell's broker writes it.
 	ConditionRecoveryControllerReady = "RecoveryControllerReady"
-	// ConditionDeliveryHealthy is False while the broker has a delivery the
-	// cell refused outstanding: one that changes a bound copy's frozen
-	// fields (cell allocation and fencing design §4.16, N5).
+	// ConditionDeliveryHealthy reports whether the cell takes everything that central
+	// delivers. It is False while the cell refuses a delivery, because that would change
+	// what is fixed once an instance has a host. The cell's broker writes it.
 	ConditionDeliveryHealthy = "DeliveryHealthy"
-	ConditionRetired         = "Retired"
-	// ConditionTrusted: the cell's CA is with every other connected cell, and
-	// it has theirs. Central's.
+	// ConditionRetired reports whether a cell with the lifecycle Retired is empty: no
+	// instance and no grant names it, and no Fence still needs its word. Central writes
+	// it. It is absent while the lifecycle is another one, unless the cell is being
+	// deleted.
+	ConditionRetired = "Retired"
+	// ConditionTrusted reports whether every other connected cell has the CA of this cell,
+	// and this cell has theirs. Live migrations between cells need that, and a cell gets
+	// no Machine before. Central writes it.
 	ConditionTrusted = "Trusted"
 
-	ReasonRegistered     = "Registered"
-	ReasonNotRegistered  = "NotRegistered"
-	ReasonRevoked        = "Revoked"
+	// ReasonRegistered (Registered True): a cell has joined.
+	ReasonRegistered = "Registered"
+	// ReasonNotRegistered (Registered False): no cell has joined under this name yet.
+	ReasonNotRegistered = "NotRegistered"
+	// ReasonRevoked (Registered False): the cell is shut out by spec.revoked.
+	ReasonRevoked = "Revoked"
+	// ReasonHeartbeatFresh (Connected True): the cell's broker renews the heartbeat Lease.
 	ReasonHeartbeatFresh = "HeartbeatFresh"
+	// ReasonHeartbeatStale (Connected False): the heartbeat Lease has expired, or the
+	// registered cell never renewed it.
 	ReasonHeartbeatStale = "HeartbeatStale"
-	ReasonReporting      = "Reporting"
-	ReasonReportStale    = "ReportStale"
-	// ReasonObserving: since this controller started observing (a restart,
-	// a leadership change) the heartbeat or health report has not been
-	// seen to progress yet (Connected, HealthReported Unknown).
+	// ReasonReporting (HealthReported True): new health reports arrive in time.
+	ReasonReporting = "Reporting"
+	// ReasonReportStale (HealthReported False): no new health report arrived within 100
+	// seconds (--cell-health-deadline).
+	ReasonReportStale = "ReportStale"
+	// ReasonObserving (Connected, HealthReported Unknown): central's controller started a
+	// moment ago, and has not seen the heartbeat or the health report change yet.
 	ReasonObserving = "Observing"
-	ReasonNoReport  = "NoReport"
-	ReasonEmpty     = "Empty"
-	ReasonNotEmpty  = "NotEmpty"
-	// ReasonDeletionWaits (Retired False): the cell is being deleted, and
-	// its deletion waits for lifecycle Retired and an empty cell.
+	// ReasonNoReport (HealthReported False): the cell has never sent a health report.
+	ReasonNoReport = "NoReport"
+	// ReasonEmpty (Retired True): nothing is on the cell any more.
+	ReasonEmpty = "Empty"
+	// ReasonNotEmpty (Retired False): something is still on the cell. The message names
+	// it.
+	ReasonNotEmpty = "NotEmpty"
+	// ReasonDeletionWaits (Retired False): the ComputeCell is being deleted, and that
+	// waits until its lifecycle is Retired and it is empty.
 	ReasonDeletionWaits = "DeletionWaits"
-	// ReasonHeartbeatLost: a ComputeCell is Lost because its heartbeat
-	// Lease stayed expired for the cell grace.
+	// ReasonHeartbeatLost (Lost True): the cell's heartbeat Lease stayed expired for
+	// longer than the grace period.
 	ReasonHeartbeatLost = "HeartbeatLost"
-	// Reasons of Trusted: ReasonTrusted (True); ReasonNoEndpoint (False), the cell
-	// published no address and CA; ReasonTrustPending (False), other cells do not
-	// have its CA yet, or it does not have theirs.
-	ReasonTrusted      = "Trusted"
-	ReasonNoEndpoint   = "NoEndpoint"
+	// ReasonTrusted (Trusted True): the CAs are where they have to be.
+	ReasonTrusted = "Trusted"
+	// ReasonNoEndpoint (Trusted False): the cell has not published its address and CA yet
+	// (status.endpoint).
+	ReasonNoEndpoint = "NoEndpoint"
+	// ReasonTrustPending (Trusted False): other cells do not have the cell's CA yet, or it
+	// does not have theirs. The message names who is behind.
 	ReasonTrustPending = "TrustPending"
 
-	// Reasons of the broker-owned conditions (plan A D-A15, plan B D-B7).
-	// ReasonReady (SchedulingReady, RecoveryControllerReady True): the
-	// cell process is operational (its election and progress Leases are
-	// live by the broker's observation) and, for SchedulingReady, at least
-	// one host is eligible.
+	// ReasonReady (SchedulingReady, RecoveryControllerReady True): the process has a
+	// leader that makes progress. For SchedulingReady, at least one host is eligible too.
 	ReasonReady = "Ready"
-	// ReasonSchedulerUnavailable (SchedulingReady False): no cell scheduler
-	// holds its election Lease live.
+	// ReasonSchedulerUnavailable (SchedulingReady False): no cell scheduler is running as
+	// the leader.
 	ReasonSchedulerUnavailable = "SchedulerUnavailable"
-	// ReasonSchedulerStalled (SchedulingReady False): a cell scheduler
-	// leads, but its progress Lease is not renewed (caches unsynced, or a
-	// reconcile in flight past its bound).
+	// ReasonSchedulerStalled (SchedulingReady False): a cell scheduler leads, but makes no
+	// progress: its caches are not filled, or one of its passes hangs.
 	ReasonSchedulerStalled = "SchedulerStalled"
 	// ReasonNoEligibleHosts (SchedulingReady False): no host is eligible.
 	ReasonNoEligibleHosts = "NoEligibleHosts"
-	// ReasonControllerManagerUnavailable (RecoveryControllerReady False):
-	// no cell controller manager holds its election Lease live.
+	// ReasonControllerManagerUnavailable (RecoveryControllerReady False): no cell
+	// controller manager is running as the leader.
 	ReasonControllerManagerUnavailable = "ControllerManagerUnavailable"
-	// ReasonControllerManagerStalled (RecoveryControllerReady False): a
-	// cell controller manager leads, but its progress Lease is not renewed.
+	// ReasonControllerManagerStalled (RecoveryControllerReady False): a cell controller
+	// manager leads, but makes no progress.
 	ReasonControllerManagerStalled = "ControllerManagerStalled"
-	// ReasonCellConfigurationMissing (SchedulingReady False,
-	// ExecutionHealthy Unknown): the cell has no CellConfiguration, so it
-	// binds nothing and declares no host Lost.
+	// ReasonCellConfigurationMissing (SchedulingReady False, ExecutionHealthy Unknown):
+	// the cell has no CellConfiguration. Without one it places nothing, and declares no
+	// host lost.
 	ReasonCellConfigurationMissing = "CellConfigurationMissing"
-	// ReasonHostsHealthy (ExecutionHealthy True): every in-service host is
-	// live and Ready.
+	// ReasonHostsHealthy (ExecutionHealthy True): every host in service is live and Ready.
 	ReasonHostsHealthy = "HostsHealthy"
-	// ReasonHostsUnhealthy (ExecutionHealthy False): an in-service host is
-	// not live or not Ready.
+	// ReasonHostsUnhealthy (ExecutionHealthy False): a host in service is not live or not
+	// Ready.
 	ReasonHostsUnhealthy = "HostsUnhealthy"
 	// ReasonNoHostInService (ExecutionHealthy False): no host is in service.
 	ReasonNoHostInService = "NoHostInService"
 	// ReasonInsufficientObservation (ExecutionHealthy, SchedulingReady,
-	// RecoveryControllerReady Unknown): the broker has not observed its
-	// hosts' Leases, or the cell process's Leases, for long enough yet.
+	// RecoveryControllerReady Unknown): the cell's broker started a moment ago, and has
+	// not watched the Leases of the hosts or processes for long enough yet.
 	ReasonInsufficientObservation = "InsufficientObservation"
-	// ReasonFrozenFieldChange (DeliveryHealthy False): central changed a
-	// bound copy's allocation fields; the cell refuses the delivery.
+	// ReasonFrozenFieldChange (DeliveryHealthy False): central changed a field of an
+	// instance that is fixed once the instance has a host, and the cell refuses that.
 	ReasonFrozenFieldChange = "FrozenFieldChange"
-	// ReasonDelivering (DeliveryHealthy True): no refused delivery remains.
+	// ReasonDelivering (DeliveryHealthy True): the cell refuses nothing.
 	ReasonDelivering = "Delivering"
-	// ReasonRecomputing (DeliveryHealthy Unknown): a broker that started
-	// leading has not reconciled every copy yet, so it does not know which
-	// deliveries the cell refuses.
+	// ReasonRecomputing (DeliveryHealthy Unknown): the broker started a moment ago, and
+	// does not know yet which deliveries the cell refuses.
 	ReasonRecomputing = "Recomputing"
 
-	// ConditionCredentialRenewal is the broker's report of its certificate
-	// for central (spec §12): informational, not a placement input. Once
-	// the credential has expired the broker cannot write, so the last
-	// RenewalFailing or CredentialExpiring stays (and Connected turns
-	// False).
+	// ConditionCredentialRenewal reports whether the broker renews its certificate for
+	// central in time. It is for the operator and has no effect on placement.
+	//
+	// A broker whose certificate has expired cannot write any more. So the condition then
+	// keeps the value it had last, and Connected turns False.
 	ConditionCredentialRenewal = "CredentialRenewal"
 	// ReasonRenewing (True): the certificate is valid, and the broker renews
 	// it in time.
@@ -247,9 +273,7 @@ const (
 	CellHealthDeadline = 100 * time.Second
 )
 
-// CellOwnedConditions are the ComputeCell conditions its cell's broker
-// writes (spec §5.4: cell-owned conditions); every other condition has a
-// central writer (the CellReconciler), and a cell principal may not touch
-// it (the CellPrincipalWrites admission plugin).
+// CellOwnedConditions are the ComputeCell conditions that the cell's broker writes. Every
+// other condition is central's, and admission refuses a cell that writes one.
 var CellOwnedConditions = []string{ConditionSchedulingReady, ConditionExecutionHealthy, ConditionRecoveryControllerReady, ConditionCredentialRenewal,
 	ConditionDeliveryHealthy}

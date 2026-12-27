@@ -4,15 +4,14 @@
 package v1alpha1
 
 const (
-	// LabelVolumePool carries the VolumePool a Volume is placed on, on the
-	// Volume (volume scheduler) and on its VolumeAttachments (instance
-	// controller). Volumeproviders select by it.
+	// LabelVolumePool, on a Volume and on its VolumeAttachments, has the VolumePool that
+	// the Volume is placed on. The volume provider selects by it.
 	LabelVolumePool = "storage.ectobase.dev/volume-pool"
-	// LabelVolumeUID, on a VolumeAttachment, carries the UID of the Volume it
-	// grants: the ERI volume_id.
+	// LabelVolumeUID, on a VolumeAttachment, has the UID of the Volume. The storage
+	// backend knows the volume by it (volume_id in the ERI).
 	LabelVolumeUID = "storage.ectobase.dev/volume-uid"
 )
 
-// FinalizerVolumeProvider holds a Volume until its volumeprovider deleted it on
-// the backend, and a VolumeAttachment until it was unpublished.
+// FinalizerVolumeProvider keeps a Volume until its provider has deleted it at the backend,
+// and a VolumeAttachment until its provider has withdrawn it there.
 const FinalizerVolumeProvider = "storage.ectobase.dev/volumeprovider"

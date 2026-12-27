@@ -8,10 +8,10 @@ package v1alpha1
 // NetworkPluginSelectorApplyConfiguration represents a declarative configuration of the NetworkPluginSelector type for use
 // with apply.
 //
-// NetworkPluginSelector selects a host's network plugin.
+// NetworkPluginSelector is a condition that the network plugin of a host has to meet.
 type NetworkPluginSelectorApplyConfiguration struct {
-	// CEL is an expression over the variable plugin (plugin.name,
-	// plugin.attributes); it must be true for the plugin.
+	// CEL is an expression over the variable plugin, with plugin.name and
+	// plugin.attributes.
 	CEL *CELSelectorApplyConfiguration `json:"cel,omitempty"`
 }
 

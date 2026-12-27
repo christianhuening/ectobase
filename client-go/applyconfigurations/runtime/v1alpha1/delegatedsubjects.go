@@ -8,21 +8,19 @@ package v1alpha1
 // DelegatedSubjectsApplyConfiguration represents a declarative configuration of the DelegatedSubjects type for use
 // with apply.
 //
-// DelegatedSubjects is the record of what an assignment's delegation
-// (status.delegation), or its execution (status.execution), has grants for,
-// in the form its Fence takes them: spec.volumes and spec.network.plugins. A
-// subject is recorded before its grant is created, and goes only once that
-// grant is released at its backend, or a Complete Fence of its epoch names
-// it. A grant that is not of an entry here (by epoch and base grant, never by
-// name) is deleted. From the write that begins the fencing on, none is added. The
-// Fence, Revoked and the next epoch go by this record, never by the grants
-// that happen to exist.
+// DelegatedSubjects is the record of the volumes and interfaces that an assignment
+// (status.delegation) or an execution (status.execution) has grants for. A Fence is made
+// from it.
+//
+// A volume or interface is recorded before its grant is created, and taken off only once
+// the backend has released that grant or its epoch is fenced. So everything that a backend
+// may still accept is on record, whichever grants exist. A grant that is not on record is
+// deleted. Nothing is added any more once a Fence is to be made.
 type DelegatedSubjectsApplyConfiguration struct {
-	// Volumes are the volumes, each once. UpToEpoch is, of a delegation, the
-	// end of the volume's range, its grant's epoch plus DelegatedEpochs; of an
-	// execution, the epoch of its grant.
+	// Volumes, each once. upToEpoch is the end of the volume's range for a delegation, and
+	// the epoch of its grant for an execution.
 	Volumes []FenceVolumeApplyConfiguration `json:"volumes,omitempty"`
-	// Plugins are the interfaces, each once, by their network plugin.
+	// Plugins are the interfaces, each once, sorted by their network plugin.
 	Plugins []FenceNetworkPluginApplyConfiguration `json:"plugins,omitempty"`
 }
 

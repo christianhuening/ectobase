@@ -12,13 +12,23 @@ import (
 // ForeignMachineApplyConfiguration represents a declarative configuration of the ForeignMachine type for use
 // with apply.
 //
-// ForeignMachine is a machine no entry of the incarnation explains.
+// ForeignMachine is a VM on the host that ectobase cannot explain. It is left as it is.
 type ForeignMachineApplyConfiguration struct {
-	ID     *string            `json:"id,omitempty"`
-	Name   *string            `json:"name,omitempty"`
-	CPU    *resource.Quantity `json:"cpu,omitempty"`
+	// ID of the VM in the machine runtime.
+	ID *string `json:"id,omitempty"`
+	// Name is the UID of the Machine that the VM says it belongs to.
+	Name *string `json:"name,omitempty"`
+	// CPU of the VM, if known.
+	CPU *resource.Quantity `json:"cpu,omitempty"`
+	// Memory of the VM, if known.
 	Memory *resource.Quantity `json:"memory,omitempty"`
-	// Reason is NoCopy, OtherIncarnation, NoEntry or Mismatch.
+	// Reason why it is foreign:
+	//
+	// - NoCopy: no instance of this host belongs to it.
+	// - OtherIncarnation: its instance, or the allocation record, belongs to an earlier
+	// Host of the same name.
+	// - NoEntry: its instance has no entry in the allocation record.
+	// - Mismatch: its instance or entry names another Machine or epoch.
 	Reason *string `json:"reason,omitempty"`
 }
 

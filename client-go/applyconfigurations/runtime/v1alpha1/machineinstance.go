@@ -14,7 +14,11 @@ import (
 // MachineInstanceApplyConfiguration represents a declarative configuration of the MachineInstance type for use
 // with apply.
 //
-// MachineInstance is the realization of one Machine at one epoch on one cell.
+// MachineInstance is what becomes of a Machine at one epoch.
+//
+// Central makes an assignment for each cell that a Machine is given to, and the broker
+// copies it into that cell. There the cell makes an execution for each run of the VM.
+// spec.role says which of them an instance is.
 type MachineInstanceApplyConfiguration struct {
 	v1.TypeMetaApplyConfiguration    `json:""`
 	*v1.ObjectMetaApplyConfiguration `json:"metadata,omitempty"`

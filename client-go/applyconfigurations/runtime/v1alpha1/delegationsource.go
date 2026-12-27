@@ -14,10 +14,10 @@ import (
 //
 // DelegationSource is what a prepared range takes over from.
 type DelegationSourceApplyConfiguration struct {
-	// AssignmentUID is the UID of the other assignment.
+	// AssignmentUID is the UID of the assignment in the other cell.
 	AssignmentUID *types.UID `json:"assignmentUID,omitempty"`
-	// GrantUID is, on a grant, the UID of the other assignment's grant of the same
-	// volume or interface.
+	// GrantUID is, on a grant, the UID of that assignment's grant for the same volume or
+	// interface.
 	GrantUID *types.UID `json:"grantUID,omitempty"`
 }
 

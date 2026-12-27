@@ -12,9 +12,9 @@ import (
 // NetworkPluginStatusApplyConfiguration represents a declarative configuration of the NetworkPluginStatus type for use
 // with apply.
 //
-// NetworkPluginStatus is written by the plugin's provider.
+// NetworkPluginStatus is written by the provider.
 type NetworkPluginStatusApplyConfiguration struct {
-	// Conditions holds Ready.
+	// Conditions has Ready: whether the provider can reach its backend.
 	Conditions []v1.ConditionApplyConfiguration `json:"conditions,omitempty"`
 }
 

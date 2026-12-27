@@ -14,8 +14,8 @@ import (
 // HostApplyConfiguration represents a declarative configuration of the Host type for use
 // with apply.
 //
-// Host is one host of a cell, registered by its computelet. Its labels are
-// topology.
+// Host is one host of a cell. Its computelet registers it. The labels say where it is, and
+// a Machine's constraints can go by them.
 type HostApplyConfiguration struct {
 	v1.TypeMetaApplyConfiguration    `json:""`
 	*v1.ObjectMetaApplyConfiguration `json:"metadata,omitempty"`

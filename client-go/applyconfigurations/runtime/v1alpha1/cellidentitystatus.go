@@ -14,25 +14,22 @@ import (
 // CellIdentityStatusApplyConfiguration represents a declarative configuration of the CellIdentityStatus type for use
 // with apply.
 //
-// CellIdentityStatus is the broker's.
+// CellIdentityStatus is written by the broker.
 type CellIdentityStatusApplyConfiguration struct {
 	// Registration is Pending or Registered.
 	Registration *runtimev1alpha1.CellRegistrationState `json:"registration,omitempty"`
-	// ConfirmedAt is when the registration was confirmed: set iff
-	// Registered.
+	// ConfirmedAt is when central confirmed it.
 	ConfirmedAt *v1.Time `json:"confirmedAt,omitempty"`
-	// TrustAnchors is the pinned set of central's trust anchors (SPKI
-	// SHA-256 fingerprints, sorted): the spec's initial set, rolled forward
-	// by the broker to the configured CA bundle's only after a verified
-	// connection confirmed the registered ComputeCell. A configured bundle
-	// none of whose anchors is pinned is an identity conflict.
+	// TrustAnchors are the fingerprints that the broker accepts for central now. It begins
+	// with those of the spec. When the CA bundle of the broker changes, the broker takes
+	// over the new ones after it has reached the same central with one of the old ones. If
+	// the new bundle has none of the old ones, the broker stops with IdentityConflict.
 	TrustAnchors []string `json:"trustAnchors,omitempty"`
-	// TrustConfirmed is the number of the newest bundle of CAs that every host of
-	// the cell has that can migrate live. A host that is behind it is not Ready.
-	// It never goes down, and central gets to know it only afterwards
-	// (ComputeCell status.trustConfirmed). 0: none yet.
+	// TrustConfirmed is the number of the newest set of CAs that every host of the cell
+	// that can migrate live has. A host that is behind it is not Ready. It never
+	// decreases, and 0 means none yet. The ComputeCell in central shows it too.
 	TrustConfirmed *int64 `json:"trustConfirmed,omitempty"`
-	// Conditions: IdentityConflict (the broker stopped synchronizing).
+	// Conditions has IdentityConflict: whether the broker has stopped.
 	Conditions []metav1.ConditionApplyConfiguration `json:"conditions,omitempty"`
 }
 

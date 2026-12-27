@@ -22,8 +22,7 @@ import (
 // hostResources are the resources a Host may offer.
 var hostResources = []corev1.ResourceName{corev1.ResourceCPU, corev1.ResourceMemory}
 
-// ValidateHostName is the one validation of a host's name (cell-apiserver
-// spec §4.1): a DNS-1123 label of at most 63 characters, since the name
+// ValidateHostName is the one validation of a host's name: a DNS-1123 label of at most 63 characters, since the name
 // becomes the value of the runtime.ectobase.dev/host label. Host creation,
 // the cell's authentication of a hypervisor certificate and the issuance of
 // one (internal/cellpki) all use it.
@@ -223,7 +222,7 @@ func validateGenerationName(name string, p *field.Path) field.ErrorList {
 	return errs
 }
 
-// validateHostGenerationUpdate holds for every writer (M5 contracts, 13.17.9). A
+// validateHostGenerationUpdate holds for every writer. A
 // host has another generation only after a restart, or once the one before has
 // ended, and never none again. A generation ends while the host has it, and
 // that is never taken back. So the two writes exclude each other if they were

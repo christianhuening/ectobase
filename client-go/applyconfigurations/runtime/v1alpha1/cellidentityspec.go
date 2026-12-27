@@ -8,12 +8,11 @@ package v1alpha1
 // CellIdentitySpecApplyConfiguration represents a declarative configuration of the CellIdentitySpec type for use
 // with apply.
 //
-// CellIdentitySpec is set once, at creation.
+// CellIdentitySpec is set at creation and never changes.
 type CellIdentitySpecApplyConfiguration struct {
-	// ComputeCellRef is the ComputeCell this cell is, by name and UID.
+	// ComputeCellRef is the ComputeCell in central that stands for this cell.
 	ComputeCellRef *CellObjectReferenceApplyConfiguration `json:"computeCellRef,omitempty"`
-	// Central is the central endpoint the cell belongs to, as configured
-	// when the identity was created.
+	// Central is the central that this cell belongs to.
 	Central *CentralEndpointApplyConfiguration `json:"central,omitempty"`
 }
 

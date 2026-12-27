@@ -12,20 +12,16 @@ import (
 // FenceStatusApplyConfiguration represents a declarative configuration of the FenceStatus type for use
 // with apply.
 //
-// FenceStatus is reported by the enforcers and the lifecycle controller.
+// FenceStatus is how far the Fence is.
 type FenceStatusApplyConfiguration struct {
-	// Enforcers holds one entry per enforcer; each enforcer applies only its
-	// own, under its own field manager (FenceEnforcerFieldManager).
+	// Enforcers has one entry for each enforcer, which only that one writes.
 	Enforcers []FenceEnforcerStatusApplyConfiguration `json:"enforcers,omitempty"`
-	// Conditions holds Complete, once every enforcer in spec.enforcers reported
-	// Enforced, HostHealthy, and Lifted, which says what the Fence still waits for. Whoever
-	// made the Fence writes them: central's lifecycle controller, or the cell's.
+	// Conditions are Complete, HostHealthy and Lifted. The controller that made the Fence
+	// writes them, in central or in the cell.
 	Conditions []v1.ConditionApplyConfiguration `json:"conditions,omitempty"`
-	// Cells holds, on central's Fence, one entry for each cell that has nothing left of
-	// what the Fence is about: no execution, no grant, and nothing that a host has not
-	// let go of. That cell's broker writes it, and no other writes there. There is none
-	// from a cell in which the Host object of such a host was deleted: nobody can say
-	// then that it let go.
+	// Cells has, on a Fence of central, one entry for each cell that has nothing left of
+	// what is cut off. The broker of that cell writes it. A cell in which the Host was
+	// deleted writes none, since nobody can say then that the host let go.
 	Cells []FenceCellStatusApplyConfiguration `json:"cells,omitempty"`
 }
 

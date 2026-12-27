@@ -8,18 +8,16 @@ package v1alpha1
 // VolumeAuthorizationApplyConfiguration represents a declarative configuration of the VolumeAuthorization type for use
 // with apply.
 //
-// VolumeAuthorization is a provider's permission for one committed host
-// binding of a volume grant to use the volume, with the credential that
-// binding uses.
+// VolumeAuthorization is a storage provider's permission for one host binding of a grant
+// to use the volume.
 type VolumeAuthorizationApplyConfiguration struct {
-	// BindingRevision is the status.hostBinding revision it was given for.
+	// BindingRevision is the revision of the status.hostBinding that it was given for.
 	BindingRevision *int64 `json:"bindingRevision,omitempty"`
-	// HostRef is that binding's host incarnation. Its computelet stages the
-	// volume only when both are its Host's.
+	// HostRef is the host of that binding. The host uses the volume only if the revision
+	// and the host are its own.
 	HostRef *HostReferenceApplyConfiguration `json:"hostRef,omitempty"`
-	// Credential is the backend's credential of this grant and binding;
-	// empty when the backend uses none. It is secret: never logged, and
-	// delivered only to the cell, and there to the host, it was given for.
+	// Credential is what the host logs in to the storage backend with. It is empty if the
+	// backend needs none. It is secret, and only for this host.
 	Credential []byte `json:"credential,omitempty"`
 }
 

@@ -14,10 +14,10 @@ import (
 // CellIdentityApplyConfiguration represents a declarative configuration of the CellIdentity type for use
 // with apply.
 //
-// CellIdentity is a cell's identity (cell-controllers spec §3.5): the
-// cluster-scoped singleton "local" of a cell-apiserver, created once by the
-// broker. Central records its UID in ComputeCell.status.registration. Only
-// a cell serves it.
+// CellIdentity says which cell this is and to which central it belongs. There is one, with
+// the name local, and only a cell has it. The broker creates it when the cell joins.
+// Central has its UID on record in the ComputeCell (status.registration), so a cell that
+// was set up anew is not taken for the old one.
 type CellIdentityApplyConfiguration struct {
 	v1.TypeMetaApplyConfiguration    `json:""`
 	*v1.ObjectMetaApplyConfiguration `json:"metadata,omitempty"`

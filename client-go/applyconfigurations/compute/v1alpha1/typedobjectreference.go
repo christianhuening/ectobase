@@ -8,11 +8,14 @@ package v1alpha1
 // TypedObjectReferenceApplyConfiguration represents a declarative configuration of the TypedObjectReference type for use
 // with apply.
 //
-// TypedObjectReference references an object of any group in the same namespace.
+// TypedObjectReference names an object of any API group in the same namespace.
 type TypedObjectReferenceApplyConfiguration struct {
+	// APIGroup is the object's API group, without a version. Empty is the core group.
 	APIGroup *string `json:"apiGroup,omitempty"`
-	Kind     *string `json:"kind,omitempty"`
-	Name     *string `json:"name,omitempty"`
+	// Kind of the object.
+	Kind *string `json:"kind,omitempty"`
+	// Name of the object.
+	Name *string `json:"name,omitempty"`
 }
 
 // TypedObjectReferenceApplyConfiguration constructs a declarative configuration of the TypedObjectReference type for use with

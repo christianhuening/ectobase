@@ -12,24 +12,22 @@ import (
 // NetworkPluginApplyConfiguration represents a declarative configuration of the NetworkPlugin type for use
 // with apply.
 //
-// NetworkPlugin is a network plugin a host has, as its computelet found it
-// on a socket in its --plugin-dir.
+// NetworkPlugin is a network plugin on a host, as the computelet found it.
 type NetworkPluginApplyConfiguration struct {
-	// Name is the plugin name, the socket's Identity provider.
+	// Name of the plugin, as it reports it.
 	Name *string `json:"name,omitempty"`
-	// Attributes are the plugin's typed attributes, which classes select by.
+	// Attributes of the plugin. A NetworkAttachmentClass can select by them.
 	Attributes map[string]NetworkPluginAttributeApplyConfiguration `json:"attributes,omitempty"`
-	// DeviceKinds are the kinds the host realizes through the plugin: those
-	// it advertises that the host's MachineRuntime consumes.
+	// DeviceKinds are the kinds of device that the plugin makes and that the host's
+	// machine runtime can give to a VM.
 	DeviceKinds []runtimev1alpha1.DeviceKind `json:"deviceKinds,omitempty"`
-	// Capacity is how many NICs the plugin takes on the host; 0 is none,
-	// unless unlimited.
+	// Capacity is how many interfaces the plugin takes on this host. 0 means none, unless
+	// unlimited is set.
 	Capacity *int64 `json:"capacity,omitempty"`
-	// Unlimited says the plugin takes any number of NICs: only this marker
-	// means unlimited, never a capacity of 0. Not set with a capacity.
+	// Unlimited: the plugin takes any number of interfaces. Capacity is not set then.
 	Unlimited *bool `json:"unlimited,omitempty"`
-	// Ready: the plugin passed its last check. Its entry stays, with what it
-	// supports, while it does not; no NIC is placed or attached meanwhile.
+	// Ready: the plugin passed its last check. While it does not, its entry stays, and
+	// nothing new is placed or attached with it.
 	Ready *bool `json:"ready,omitempty"`
 }
 

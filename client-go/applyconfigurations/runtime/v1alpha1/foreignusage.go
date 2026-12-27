@@ -8,15 +8,15 @@ package v1alpha1
 // ForeignUsageApplyConfiguration represents a declarative configuration of the ForeignUsage type for use
 // with apply.
 //
-// ForeignUsage is usage the record did not allocate.
+// ForeignUsage is what a host has in use without an entry.
 type ForeignUsageApplyConfiguration struct {
-	// NICs are the slots per plugin held by leftover attachments of no
-	// explained copy.
+	// NICs is, for each network plugin, how many interfaces are still attached for no VM
+	// that is explained.
 	NICs map[string]int64 `json:"nics,omitempty"`
-	// InventorySession and InventorySequence name the inventory report the
-	// usage was copied from.
-	InventorySession  *string `json:"inventorySession,omitempty"`
-	InventorySequence *int64  `json:"inventorySequence,omitempty"`
+	// InventorySession is the sessionUID of the inventory that says so.
+	InventorySession *string `json:"inventorySession,omitempty"`
+	// InventorySequence is the sequence of that inventory.
+	InventorySequence *int64 `json:"inventorySequence,omitempty"`
 }
 
 // ForeignUsageApplyConfiguration constructs a declarative configuration of the ForeignUsage type for use with

@@ -12,16 +12,17 @@ import (
 // ResponsibilityApplyConfiguration represents a declarative configuration of the Responsibility type for use
 // with apply.
 //
-// Responsibility says who has a Machine: who may start it, and recovers it.
+// Responsibility says who has a Machine: who may start it, and who recovers it.
 type ResponsibilityApplyConfiguration struct {
-	// Name is the cell, or "central"; empty while the Machine changes hands.
+	// Name of the cell, or "central". It is empty while the Machine changes hands.
 	Name *string `json:"name,omitempty"`
-	// MovingTo is the cell the Machine goes to, until that has it or it stays.
+	// MovingTo is the cell that the Machine is moving to. It goes once that cell has the
+	// Machine, or the Machine stays.
 	MovingTo *string `json:"movingTo,omitempty"`
-	// SinceEpoch is the first epoch that the one responsible may run, and Since when
-	// that began.
-	SinceEpoch *int64   `json:"sinceEpoch,omitempty"`
-	Since      *v1.Time `json:"since,omitempty"`
+	// SinceEpoch is the first epoch that the one responsible may run.
+	SinceEpoch *int64 `json:"sinceEpoch,omitempty"`
+	// Since is when that began.
+	Since *v1.Time `json:"since,omitempty"`
 }
 
 // ResponsibilityApplyConfiguration constructs a declarative configuration of the Responsibility type for use with

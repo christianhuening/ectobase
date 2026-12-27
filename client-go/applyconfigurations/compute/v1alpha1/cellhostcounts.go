@@ -8,14 +8,24 @@ package v1alpha1
 // CellHostCountsApplyConfiguration represents a declarative configuration of the CellHostCounts type for use
 // with apply.
 //
-// CellHostCounts overlap: a host can be lost and quarantined, say.
+// CellHostCounts counts the hosts of a cell. A host can be in several of the counts, lost
+// and quarantined for example.
 type CellHostCountsApplyConfiguration struct {
-	Total       *int32 `json:"total,omitempty"`
-	Ready       *int32 `json:"ready,omitempty"`
-	Lost        *int32 `json:"lost,omitempty"`
+	// Total is the number of all hosts.
+	Total *int32 `json:"total,omitempty"`
+	// Ready are the hosts whose condition Ready is True.
+	Ready *int32 `json:"ready,omitempty"`
+	// Lost are the hosts that the cell declared lost.
+	Lost *int32 `json:"lost,omitempty"`
+	// Unavailable are the hosts that are not Ready or do not renew their Lease, but are
+	// not lost.
 	Unavailable *int32 `json:"unavailable,omitempty"`
-	Draining    *int32 `json:"draining,omitempty"`
+	// Draining are the hosts that an operator drains.
+	Draining *int32 `json:"draining,omitempty"`
+	// Quarantined are the hosts that take nothing new, because their HostAllocation is
+	// quarantined.
 	Quarantined *int32 `json:"quarantined,omitempty"`
+	// Schedulable are the hosts that take a new VM, as far as they have room.
 	Schedulable *int32 `json:"schedulable,omitempty"`
 }
 

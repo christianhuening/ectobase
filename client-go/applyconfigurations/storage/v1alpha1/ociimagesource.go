@@ -8,20 +8,21 @@ package v1alpha1
 // OCIImageSourceApplyConfiguration represents a declarative configuration of the OCIImageSource type for use
 // with apply.
 //
-// OCIImageSource names an OCI disk artifact and how to pull it.
+// OCIImageSource is a disk image in an OCI registry, and how to pull it.
 type OCIImageSourceApplyConfiguration struct {
-	// Reference is the artifact's OCI reference, with a tag, a digest or
-	// both, e.g. registry.example.com/disks/ubuntu:24.04. A short name is on
-	// docker.io, as Docker normalizes it. Immutable, compared as spelled:
-	// an equivalent spelling (ubuntu:24.04 for
-	// docker.io/library/ubuntu:24.04) is a change, and refused.
+	// Reference to the image with a tag, a digest or both, such as
+	// registry.example.com/disks/ubuntu:24.04. A name without a registry is taken from
+	// docker.io, as Docker does it.
+	//
+	// It never changes. Another spelling of the same reference counts as a change too, and
+	// is refused.
 	Reference *string `json:"reference,omitempty"`
-	// PullSecretRef names a kubernetes.io/dockerconfigjson Secret in the
-	// Volume's namespace holding the registry's credentials. Without one,
-	// or without an entry for the reference's registry in it, the artifact
-	// is pulled anonymously. Mutable, so a mistyped name can be fixed: the
-	// Secret is read at each attempt to start the import. An import the
-	// backend already failed stays Failed.
+	// PullSecretRef names a Secret of the type kubernetes.io/dockerconfigjson in the
+	// namespace of the Volume, with the credentials for the registry. Without one, or if
+	// it has no entry for this registry, the image is pulled anonymously.
+	//
+	// It can be changed, so that a wrong name can be corrected: the Secret is read each
+	// time the import is tried. A Volume that is already Failed stays so.
 	PullSecretRef *LocalObjectReferenceApplyConfiguration `json:"pullSecretRef,omitempty"`
 }
 

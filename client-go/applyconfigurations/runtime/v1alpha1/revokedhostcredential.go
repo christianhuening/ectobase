@@ -14,13 +14,15 @@ import (
 // RevokedHostCredentialApplyConfiguration represents a declarative configuration of the RevokedHostCredential type for use
 // with apply.
 //
-// RevokedHostCredential retires one certificate of a hypervisor or of a
-// provider in this cell (cell allocation and fencing design §4.20, T3), named
-// "sha256-" and the lowercase hex SHA-256 of the certificate's DER encoding.
-// Only a cell serves it, and only a cell admin writes it. Its creation refuses
-// the certificate from then on and ends every open watch of its host. A
-// provider's open watches go on until their connection ends. Renewed
-// certificates have other fingerprints and are unaffected.
+// RevokedHostCredential shuts out one certificate of a host or of a provider in this cell.
+// From its creation on the API server of the cell refuses that certificate. A certificate
+// that the host or provider gets later is not affected.
+//
+// The name is "sha256-" and the SHA-256 of the certificate (DER) in lower-case hex. Only a
+// cell has it, and only an administrator of the cell writes it.
+//
+// It ends the open watches of a host at once. Those of a provider go on until their
+// connection ends.
 type RevokedHostCredentialApplyConfiguration struct {
 	v1.TypeMetaApplyConfiguration    `json:""`
 	*v1.ObjectMetaApplyConfiguration `json:"metadata,omitempty"`

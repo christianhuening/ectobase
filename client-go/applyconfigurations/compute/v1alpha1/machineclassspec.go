@@ -12,12 +12,11 @@ import (
 // MachineClassSpecApplyConfiguration represents a declarative configuration of the MachineClassSpec type for use
 // with apply.
 //
-// MachineClassSpec describes the resources a Machine of this class gets.
+// MachineClassSpec is what every Machine of the class gets.
 type MachineClassSpecApplyConfiguration struct {
-	// Resources are the resources (cpu, memory) a Machine of this class gets.
+	// Resources are the cpu and memory of the VM.
 	Resources *v1.ResourceList `json:"resources,omitempty"`
-	// Migration is copied into each instance with the resources. Nil allows
-	// Live and Offline.
+	// Migration says how the Machines may migrate. Unset allows Live and Offline.
 	Migration *MachineClassMigrationApplyConfiguration `json:"migration,omitempty"`
 }
 

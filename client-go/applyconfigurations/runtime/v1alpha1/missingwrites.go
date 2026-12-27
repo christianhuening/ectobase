@@ -12,14 +12,15 @@ import (
 // MissingWritesApplyConfiguration represents a declarative configuration of the MissingWrites type for use
 // with apply.
 //
-// MissingWrites is a volume whose guest was told of writes that may not be in it: the host
-// did not confirm that every one arrived, and was cut off.
+// MissingWrites is a volume that may lack writes that its guest was told are done: the
+// host did not confirm that all of them arrived, and was cut off.
 type MissingWritesApplyConfiguration struct {
+	// VolumeUID is the UID of the Volume.
 	VolumeUID *types.UID `json:"volumeUID,omitempty"`
-	// Epoch is the volume's own epoch that ended so.
+	// Epoch is the epoch of the Volume that ended so.
 	Epoch *int64 `json:"epoch,omitempty"`
-	// Host is that host, empty if the cell does not know it: the guest came from
-	// another cell.
+	// Host is that host. It is empty if the guest came from another cell, so that this one
+	// does not know it.
 	Host *string `json:"host,omitempty"`
 }
 

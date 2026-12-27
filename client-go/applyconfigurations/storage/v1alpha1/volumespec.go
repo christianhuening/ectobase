@@ -14,22 +14,23 @@ import (
 // VolumeSpecApplyConfiguration represents a declarative configuration of the VolumeSpec type for use
 // with apply.
 //
-// VolumeSpec is a user's request for a volume.
+// VolumeSpec is what the user asks for.
 type VolumeSpecApplyConfiguration struct {
-	// VolumeClassRef names the VolumeClass. Immutable.
+	// VolumeClassRef names the VolumeClass. It never changes.
 	VolumeClassRef *LocalObjectReferenceApplyConfiguration `json:"volumeClassRef,omitempty"`
-	// Size is the requested size. It may only grow, and only when the class
-	// allows expansion.
+	// Size of the disk. It can only grow, and only if the VolumeClass allows it.
 	Size *resource.Quantity `json:"size,omitempty"`
-	// VolumePoolSelector restricts the VolumePools the Volume may be placed on.
+	// VolumePoolSelector restricts the VolumePools that the Volume can be placed on, by
+	// their labels.
 	VolumePoolSelector *v1.LabelSelectorApplyConfiguration `json:"volumePoolSelector,omitempty"`
-	// AccessMode is SingleWriter, the only mode, when empty. Immutable.
+	// AccessMode is SingleWriter, also if it is empty. It never changes.
 	AccessMode *storagev1alpha1.AccessMode `json:"accessMode,omitempty"`
-	// Source populates the volume when it is created: its content is
-	// imported from an OCI disk artifact. It can be neither added nor
-	// removed once the Volume exists, and its image reference is immutable;
-	// its pull Secret may change. While the import runs, the Volume is
-	// Provisioning with Ready=False/Importing.
+	// Source is what the volume is filled with when it is created. Without one the volume
+	// is empty. A source cannot be added or removed later. Its image reference never
+	// changes, but its pull Secret may.
+	//
+	// While the volume is being filled, the phase is Provisioning, and Ready is False with
+	// Importing.
 	Source *VolumeSourceApplyConfiguration `json:"source,omitempty"`
 }
 

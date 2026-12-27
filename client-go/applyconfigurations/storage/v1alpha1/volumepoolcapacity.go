@@ -12,14 +12,14 @@ import (
 // VolumePoolCapacityApplyConfiguration represents a declarative configuration of the VolumePoolCapacity type for use
 // with apply.
 //
-// VolumePoolCapacity is a pool's capacity in bytes.
+// VolumePoolCapacity is the capacity of a pool in bytes.
 type VolumePoolCapacityApplyConfiguration struct {
-	// Total is the configured capacity.
+	// Total is the capacity that the provider is configured with.
 	Total *resource.Quantity `json:"total,omitempty"`
-	// Allocated is the sum of the sizes of the Volumes the pool accounts for:
-	// those placed on it that have not failed.
+	// Allocated is the sum of the sizes of the Volumes on the pool, without the failed
+	// ones.
 	Allocated *resource.Quantity `json:"allocated,omitempty"`
-	// Available is Total minus Allocated, and never negative.
+	// Available is total minus allocated, and never negative.
 	Available *resource.Quantity `json:"available,omitempty"`
 }
 

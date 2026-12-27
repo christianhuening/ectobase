@@ -12,22 +12,21 @@ import (
 // VolumePoolStatusApplyConfiguration represents a declarative configuration of the VolumePoolStatus type for use
 // with apply.
 //
-// VolumePoolStatus is reported by the pool's volumeprovider, which writes it
-// whole.
+// VolumePoolStatus is what the volume provider reports of the pool.
 type VolumePoolStatusApplyConfiguration struct {
-	// Classes are the VolumeClasses the pool serves.
+	// Classes are the VolumeClasses that the pool serves.
 	Classes []VolumePoolClassStatusApplyConfiguration `json:"classes,omitempty"`
-	// Capacity is the pool's capacity in bytes.
+	// Capacity of the pool in bytes.
 	Capacity *VolumePoolCapacityApplyConfiguration `json:"capacity,omitempty"`
-	// ReachableFrom selects, over ComputeCell labels, the cells from which
-	// the pool's volumes can be attached.
+	// ReachableFrom selects the cells whose hosts can reach the pool, by the labels of the
+	// ComputeCells.
 	ReachableFrom *v1.LabelSelectorApplyConfiguration `json:"reachableFrom,omitempty"`
-	// Capabilities are what the pool's backend does beyond provisioning, as
-	// its VolumeRuntime advertises it: oci-disk (VolumePoolCapabilityOCIDisk)
-	// when it imports Volumes from OCI disk artifacts. The volume scheduler
-	// places a Volume only on a pool with every capability it needs.
-	Capabilities []string                         `json:"capabilities,omitempty"`
-	Conditions   []v1.ConditionApplyConfiguration `json:"conditions,omitempty"`
+	// Capabilities are what the backend can do beyond plain volumes: oci-disk (fill a
+	// Volume from a disk image in an OCI registry) and writer-handoff (pass a volume to
+	// another host while the VM runs).
+	Capabilities []string `json:"capabilities,omitempty"`
+	// Conditions has Ready: whether the pool can be used.
+	Conditions []v1.ConditionApplyConfiguration `json:"conditions,omitempty"`
 }
 
 // VolumePoolStatusApplyConfiguration constructs a declarative configuration of the VolumePoolStatus type for use with

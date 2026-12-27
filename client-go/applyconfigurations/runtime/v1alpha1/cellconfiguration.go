@@ -14,12 +14,9 @@ import (
 // CellConfigurationApplyConfiguration represents a declarative configuration of the CellConfiguration type for use
 // with apply.
 //
-// CellConfiguration is a cell's one configuration (cell-controllers spec
-// §5.5): the cluster-scoped singleton "local", written only by a cell
-// admin (the installer creates it), read by the broker, the cell
-// scheduler, the cell controller manager and (maxClockSkew) the
-// cell-apiserver. No process defaults it: a process that finds none does
-// not reconcile. Only a cell serves it.
+// CellConfiguration has the settings of a cell. There is one, with the name local, and
+// only a cell has it. The installation creates it, and an administrator of the cell
+// changes it. Without it nothing in the cell is reconciled.
 type CellConfigurationApplyConfiguration struct {
 	v1.TypeMetaApplyConfiguration    `json:""`
 	*v1.ObjectMetaApplyConfiguration `json:"metadata,omitempty"`

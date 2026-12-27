@@ -10,9 +10,9 @@ package v1alpha1
 //
 // HostGeneration is one stretch of a host's work.
 type HostGenerationApplyConfiguration struct {
-	// Name is random, used once, and a label value.
+	// Name is random and used only once.
 	Name *string `json:"name,omitempty"`
-	// BootID is the kernel's boot ID of the boot that the name is for.
+	// BootID is the kernel's ID of the boot that it belongs to.
 	BootID *string `json:"bootID,omitempty"`
 }
 

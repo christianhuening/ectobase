@@ -8,10 +8,12 @@ package v1alpha1
 // AllocationHolderApplyConfiguration represents a declarative configuration of the AllocationHolder type for use
 // with apply.
 //
-// AllocationHolder is the scheduler tenure that reserved an entry.
+// AllocationHolder is one term of a leading scheduler.
 type AllocationHolderApplyConfiguration struct {
-	Holder      *string `json:"holder,omitempty"`
-	Transitions *int32  `json:"transitions,omitempty"`
+	// Holder is the identity in its election Lease.
+	Holder *string `json:"holder,omitempty"`
+	// Transitions is the number of changes of leader in that Lease.
+	Transitions *int32 `json:"transitions,omitempty"`
 }
 
 // AllocationHolderApplyConfiguration constructs a declarative configuration of the AllocationHolder type for use with

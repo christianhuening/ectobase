@@ -8,8 +8,9 @@ package v1alpha1
 // VolumePoolClassStatusApplyConfiguration represents a declarative configuration of the VolumePoolClassStatus type for use
 // with apply.
 //
-// VolumePoolClassStatus is one class the pool serves.
+// VolumePoolClassStatus is a VolumeClass that the pool serves.
 type VolumePoolClassStatusApplyConfiguration struct {
+	// Name of the VolumeClass.
 	Name *string `json:"name,omitempty"`
 }
 

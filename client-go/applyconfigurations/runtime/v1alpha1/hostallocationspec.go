@@ -12,29 +12,23 @@ import (
 // HostAllocationSpecApplyConfiguration represents a declarative configuration of the HostAllocationSpec type for use
 // with apply.
 //
-// HostAllocationSpec is a record's allocation.
+// HostAllocationSpec is what the host has and what is given out.
 type HostAllocationSpecApplyConfiguration struct {
-	// HostUID is the Host incarnation the record allocates; immutable.
+	// HostUID is the UID of the Host. A Host that is created again gets a new record.
 	HostUID *types.UID `json:"hostUID,omitempty"`
-	// Capacity is the effective capacity: the Host's reported values at a
-	// Host revision.
+	// Capacity is what the Host reports to have.
 	Capacity *AllocationCapacityApplyConfiguration `json:"capacity,omitempty"`
-	// Quarantine, when set, keeps the record from admitting reservations,
-	// NIC grows and binds.
+	// Quarantine, if set, keeps anything new off the host. It goes once the evidence is
+	// there that the record is right.
 	Quarantine *AllocationQuarantineApplyConfiguration `json:"quarantine,omitempty"`
-	// RestorePending is the restore barrier, independent of the
-	// quarantine: set by the restore procedure, cleared only by a cell
-	// admin.
+	// RestorePending: the cell's etcd was restored from a backup, and nobody has checked
+	// the record against the host yet. Nothing new is placed on the host. Only an
+	// administrator of the cell removes it, at the end of the restore.
 	RestorePending *bool `json:"restorePending,omitempty"`
-	// ForeignUsage is what the record did not allocate but the host holds,
-	// as its inventory reports it; written together with Capacity.
+	// ForeignUsage is what the host has in use without an entry, as its inventory says.
 	ForeignUsage *ForeignUsageApplyConfiguration `json:"foreignUsage,omitempty"`
-	// Entries are the instance copies holding capacity; at most
-	// MaxAllocationEntries, keyed by instance UID and epoch (validation
-	// refuses a duplicate key). The list is atomic: every writer replaces
-	// it whole, by an update conditional on the record's revision, and
-	// none applies it, so managedFields name the list, not each entry's
-	// fields, which made up about half of a full record (B7.4b.13).
+	// Entries are the instances that have a place on the host, 512 at most. An entry is
+	// known by the instance's UID and epoch.
 	Entries []AllocationEntryApplyConfiguration `json:"entries,omitempty"`
 }
 

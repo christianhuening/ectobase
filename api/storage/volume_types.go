@@ -9,51 +9,50 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 )
 
-// VolumeSpec is a user's request for a volume.
+// VolumeSpec is what the user asks for.
 type VolumeSpec struct {
-	// VolumeClassRef names the VolumeClass. Immutable.
+	// VolumeClassRef names the VolumeClass. It never changes.
 	VolumeClassRef LocalObjectReference
-	// Size is the requested size. It may only grow, and only when the class
-	// allows expansion.
+	// Size of the disk. It can only grow, and only if the VolumeClass allows it.
 	Size resource.Quantity
-	// VolumePoolSelector restricts the VolumePools the Volume may be placed on.
+	// VolumePoolSelector restricts the VolumePools that the Volume can be placed on, by
+	// their labels.
 	VolumePoolSelector *metav1.LabelSelector
-	// AccessMode is SingleWriter, the only mode, when empty. Immutable.
+	// AccessMode is SingleWriter, also if it is empty. It never changes.
 	AccessMode AccessMode
-	// Source populates the volume when it is created: its content is
-	// imported from an OCI disk artifact. It can be neither added nor
-	// removed once the Volume exists, and its image reference is immutable;
-	// its pull Secret may change.
+	// Source is what the volume is filled with when it is created. Without one the volume
+	// is empty. A source cannot be added or removed later. Its image reference never
+	// changes, but its pull Secret may.
+	//
+	// While the volume is being filled, the phase is Provisioning, and Ready is False with
+	// Importing.
 	Source *VolumeSource
 }
 
-// VolumeStatus has four writers, on disjoint fields: the volume scheduler
-// (volumePoolRef, Scheduled), the volumeprovider (phase, capacity, handle,
-// Ready), the instance controller (holder, attachmentEpoch) and the lifecycle
-// controller (LastWritesMissing).
+// VolumeStatus is how far the Volume is. The volume provider and central's controllers
+// write it, each their own fields.
 type VolumeStatus struct {
-	// VolumePoolRef is the pool the volume scheduler placed the Volume on. Sticky.
+	// VolumePoolRef is the VolumePool that the Volume was placed on. It never changes.
 	VolumePoolRef *LocalObjectReference
-	// Phase is the Volume's progress; empty means Pending.
+	// Phase is Pending, Provisioning, Available or Failed. Empty means Pending.
 	Phase VolumePhase
-	// Capacity is the Volume's size. While the Volume is Provisioning, it is
-	// the size the volume is being created with (the volumeprovider's
-	// CreationSize); once it is Available, the size the backend reports.
+	// Capacity is the size that the backend reports. While the volume is being created, it
+	// is the size that was asked for.
 	Capacity *resource.Quantity
-	// Handle is the backend's id of the volume.
+	// Handle is what the backend calls the volume.
 	Handle string
-	// Holder is the Machine that has the Volume; empty while none does. No other
-	// Machine takes epochs of it, or has an attachment made. It is set together with
-	// new epochs, and never replaced: it is cleared once the Machine does not want the
-	// Volume any more and the Machine's attachments are gone.
+	// Holder is the Machine that has the Volume. No other Machine gets it meanwhile. It is
+	// empty once the Machine no longer names the Volume, or is deleted, and everything
+	// that it had of the Volume is released.
 	Holder *VolumeHolder
-	// AttachmentEpoch is the epoch of the last VolumeAttachment allocated for
-	// the Volume: a monotonic counter (ERI spec §7.2).
+	// AttachmentEpoch is the last epoch of the Volume that was given out. It only rises.
+	// Each writer of the Volume has its own epoch, and the backend refuses every earlier
+	// one.
 	AttachmentEpoch int64
 	Conditions      []metav1.Condition
 }
 
-// VolumeHolder names a Machine in the Volume's namespace.
+// VolumeHolder names a Machine in the namespace of the Volume.
 type VolumeHolder struct {
 	Name string
 	UID  types.UID
@@ -62,7 +61,8 @@ type VolumeHolder struct {
 // +genclient
 // +k8s:deepcopy-gen:interfaces=k8s.io/apimachinery/pkg/runtime.Object
 
-// Volume is a user's request for a volume, written by at most one Machine.
+// Volume is a disk that a user asks for. One Machine at a time can use it. It exists on
+// its own and keeps its contents when the Machine is deleted.
 type Volume struct {
 	metav1.TypeMeta
 	metav1.ObjectMeta
@@ -81,21 +81,28 @@ type VolumeList struct {
 	Items []Volume
 }
 
-// VolumeSource populates a Volume when it is created. Image is its only kind.
+// VolumeSource is what a Volume is filled with. An image is the only kind.
 type VolumeSource struct {
-	// Image imports an OCI disk artifact (docs/providers/disk-artifact.md).
+	// Image is a disk image in an OCI registry. Only a VolumePool with the capability
+	// oci-disk can import it. The format is described at
+	// https://ectobase.dev/providers/disk-artifact/.
 	Image *OCIImageSource
 }
 
-// OCIImageSource names an OCI disk artifact and how to pull it.
+// OCIImageSource is a disk image in an OCI registry, and how to pull it.
 type OCIImageSource struct {
-	// Reference is the artifact's OCI reference, with a tag, a digest or both.
-	// Immutable, compared as spelled: an equivalent spelling (ubuntu:24.04
-	// for docker.io/library/ubuntu:24.04) is a change, and refused.
+	// Reference to the image with a tag, a digest or both, such as
+	// registry.example.com/disks/ubuntu:24.04. A name without a registry is taken from
+	// docker.io, as Docker does it.
+	//
+	// It never changes. Another spelling of the same reference counts as a change too, and
+	// is refused.
 	Reference string
-	// PullSecretRef names a kubernetes.io/dockerconfigjson Secret in the
-	// Volume's namespace holding the registry's credentials. Mutable, so a
-	// mistyped name can be fixed: the Secret is read at each attempt to start
-	// the import. An import the backend already failed stays Failed.
+	// PullSecretRef names a Secret of the type kubernetes.io/dockerconfigjson in the
+	// namespace of the Volume, with the credentials for the registry. Without one, or if
+	// it has no entry for this registry, the image is pulled anonymously.
+	//
+	// It can be changed, so that a wrong name can be corrected: the Secret is read each
+	// time the import is tried. A Volume that is already Failed stays so.
 	PullSecretRef *LocalObjectReference
 }

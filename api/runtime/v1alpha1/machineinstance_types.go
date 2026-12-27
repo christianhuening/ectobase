@@ -7,200 +7,211 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
-// MachineInstanceSpec is the realization of one Machine at one epoch.
+// MachineInstanceSpec says what is to run, and where it was placed.
 type MachineInstanceSpec struct {
+	// MachineRef is the Machine.
 	MachineRef MachineReference `json:"machineRef"`
-	Epoch      int64            `json:"epoch"`
-	Role       Role             `json:"role"`
-	// Power is the desired power state, copied from the Machine.
+	// Epoch is the Machine's epoch that the instance is for. Of two instances of a Machine
+	// the one with the higher epoch is the later one.
+	Epoch int64 `json:"epoch"`
+	// Role is Assignment, Execution, MigrationTarget or Reservation.
+	Role Role `json:"role"`
+	// Power is On or Off, copied from the Machine.
 	// +optional
 	Power Power `json:"power,omitempty"`
-	// EvictionStrategy, on an assignment, is the Machine's: with External its cell does not
-	// move it off a drained host, and asks for its eviction (EvictionRequested). It may change
-	// at any time.
+	// EvictionStrategy is, on an assignment, copied from the Machine. With External the
+	// cell does not move the VM off a drained host, and shows EvictionRequested instead.
+	// It can change at any time.
 	// +optional
 	EvictionStrategy EvictionStrategy `json:"evictionStrategy,omitempty"`
-	// Class is the machine class resolved when the instance was expanded.
+	// Class is what the MachineClass said when the instance was created.
 	Class InstanceClass `json:"class"`
-	// CellSelector restricts the cells the instance may be placed on: it
-	// selects over ComputeCell labels.
+	// CellSelector restricts the cells that the instance may be placed on, by the labels
+	// of the ComputeCells.
 	// +optional
 	CellSelector *metav1.LabelSelector `json:"cellSelector,omitempty"`
-	// CellRef is the ComputeCell the scheduler placed the instance on, by
-	// name and UID: set once (the commit), never changed. A cell recreated
-	// under the name is another cell, and inherits nothing.
+	// CellRef is the ComputeCell that central's scheduler placed the instance on. It is
+	// set once and never changes. A cell that is created again under the same name is
+	// another cell.
 	// +optional
 	CellRef *CellObjectReference `json:"cellRef,omitempty"`
-	// PreviousCellRef is the cell the previous epoch's instance was placed
-	// on, set by the instance controller when it expands the next epoch. The
-	// scheduler prefers it among the cells that fit.
+	// PreviousCellRef is the cell that the Machine was in before. The scheduler prefers it
+	// among the cells that fit.
 	// +optional
 	PreviousCellRef *CellObjectReference `json:"previousCellRef,omitempty"`
-	// AvoidCells are cells that had no host for the Machine in an earlier attempt
-	// to move it, or gave it back for want of room, by name: the scheduler takes one
-	// of them only if no other cell fits, and the first named first. It goes before
-	// previousCellRef.
+	// AvoidCells are the names of cells that had no room for the Machine when it was last
+	// tried there. The scheduler takes one of them only if no other cell fits, and then
+	// the one named first. This comes before previousCellRef.
 	// +optional
 	// +listType=atomic
 	AvoidCells []string `json:"avoidCells,omitempty"`
-	// HostRef is the host incarnation the host scheduler bound the instance
-	// to: the Host's name and UID. It is set only on a cell copy.
+	// HostRef is the host that the cell's host scheduler bound the instance to. It is set
+	// only in the cell.
 	// +optional
 	HostRef *HostReference `json:"hostRef,omitempty"`
-	// Migration, on a live migration's source, carries the target's endpoint.
+	// Migration is what the instance has to do in a live migration.
 	// +optional
 	Migration *InstanceMigration `json:"migration,omitempty"`
-	// MigrationGroup, on a live migration's target, is the source host's
-	// migration group: the host scheduler binds the target only to a host of
-	// the same group.
+	// MigrationGroup is, on an instance that is to receive a live migration, the group of
+	// the host that the guest leaves (label runtime.ectobase.dev/migration-group). Only a
+	// host of the same group takes the instance.
 	// +optional
 	MigrationGroup string `json:"migrationGroup,omitempty"`
-	// TargetHostRef is the host that an execution prefers: it goes to another
-	// one if that has no room for it. No other instance has it.
+	// TargetHostRef is a host that an execution prefers. If that has no room, it goes to
+	// another one.
 	// +optional
 	TargetHostRef *LocalObjectReference `json:"targetHostRef,omitempty"`
-	// Reservation is set on an instance that only holds a place yet: the next run
-	// of a Machine that moves. It has no grants, and nobody acts on it: no
-	// provider, and no computelet. It says what its grants will ask of a cell and
-	// a host, so that it is placed by that. It is set when the instance is made,
-	// and removed once: the instance then gets its grants, on the host it has.
+	// Reservation is set while the instance only holds a place for a Machine that is to
+	// move. It has no grants then, and no provider and no host does anything for it. The
+	// field says what its grants will need, so that a cell and a host can be found for it.
+	// It is removed once, and the instance then gets its grants.
 	// +optional
 	Reservation *InstanceReservation `json:"reservation,omitempty"`
+	// Interfaces of the VM, each with its NetworkAttachment.
 	// +optional
 	// +listType=map
 	// +listMapKey=name
 	Interfaces []InstanceInterface `json:"interfaces,omitempty"`
-	// Volumes are the machine's disks, in the Machine's order. The first entry
-	// is the boot volume.
+	// Volumes are the disks of the VM in the Machine's order, each with its
+	// VolumeAttachment. The first one is the boot disk.
 	// +optional
 	// +listType=map
 	// +listMapKey=name
 	Volumes []InstanceVolume `json:"volumes,omitempty"`
-	// Delegation is the range of Machine epochs an assignment's cell may use:
-	// required on role Assignment, forbidden on any other. Immutable.
+	// Delegation is, on an assignment, the range of epochs that the cell may use. It never
+	// changes.
 	// +optional
 	Delegation *EpochDelegation `json:"delegation,omitempty"`
-	// AssignmentRef is the assignment an execution belongs to: required on
-	// role Execution, forbidden on any other. Immutable.
+	// AssignmentRef is, on an execution, the assignment that it belongs to. It never
+	// changes.
 	// +optional
 	AssignmentRef *AssignmentReference `json:"assignmentRef,omitempty"`
 }
 
-// InstanceReservation is what an instance without grants asks of its cell and
-// host, taken from the grants of the run before.
+// InstanceReservation says what the grants of an instance will need of its cell and its
+// host. It is taken from the grants of the Machine's current epoch.
 type InstanceReservation struct {
 	// Interfaces are those of spec.interfaces, by name.
 	// +optional
 	// +listType=map
 	// +listMapKey=name
 	Interfaces []ReservedInterface `json:"interfaces,omitempty"`
-	// Volumes are those of spec.volumes that have an attachment, by name.
+	// Volumes are those of spec.volumes that have a VolumeAttachment, by name.
 	// +optional
 	// +listType=map
 	// +listMapKey=name
 	Volumes []ReservedVolume `json:"volumes,omitempty"`
 }
 
-// ReservedInterface is what the NetworkAttachment of an interface will ask for:
-// see NetworkAttachmentSpec, and allowedTopology in its status.
+// ReservedInterface is what the NetworkAttachment of an interface will need. The fields
+// mean what they mean in its spec and status.
 type ReservedInterface struct {
+	// Name of the interface.
 	Name string `json:"name"`
+	// PluginRef is the NetworkPlugin that has to serve it.
 	// +optional
 	PluginRef *NetworkPluginReference `json:"pluginRef,omitempty"`
+	// Selectors are conditions that the plugin on the host has to meet.
 	// +optional
 	// +listType=atomic
 	Selectors []NetworkPluginSelector `json:"selectors,omitempty"`
+	// DeviceKinds are the kinds of device that are allowed. Empty allows any.
 	// +optional
 	// +listType=set
 	DeviceKinds []DeviceKind `json:"deviceKinds,omitempty"`
+	// AllowedTopology are the cells in which the provider can serve it.
 	// +optional
 	// +listType=atomic
 	AllowedTopology []metav1.LabelSelector `json:"allowedTopology,omitempty"`
 }
 
-// ReservedVolume is what the VolumeAttachment of a volume will ask for: see
-// VolumeAttachmentSpec, and allowedTopology in its status.
+// ReservedVolume is what the VolumeAttachment of a volume will need.
 type ReservedVolume struct {
+	// Name of the volume in the Machine.
 	Name string `json:"name"`
+	// StorageProviderRef is the VolumePool that has to serve it.
 	// +optional
 	StorageProviderRef *StorageProviderReference `json:"storageProviderRef,omitempty"`
-	// Driver is the volume driver that a volume plugin of the host has to serve.
+	// Driver is the volume driver that a volume plugin of the host has to support.
 	// +optional
 	Driver string `json:"driver,omitempty"`
+	// AllowedTopology are the cells in which the provider can serve it.
 	// +optional
 	// +listType=atomic
 	AllowedTopology []metav1.LabelSelector `json:"allowedTopology,omitempty"`
 }
 
-// InstanceInterface links an interface to its NetworkAttachment.
+// InstanceInterface is an interface and its grant.
 type InstanceInterface struct {
-	Name           string `json:"name"`
+	// Name of the interface in the Machine.
+	Name string `json:"name"`
+	// AttachmentName is the name of its NetworkAttachment.
 	AttachmentName string `json:"attachmentName"`
 }
 
-// InstanceVolume links a volume to its VolumeAttachment.
+// InstanceVolume is a volume and its grant.
 type InstanceVolume struct {
-	Name           string `json:"name"`
+	// Name of the volume in the Machine.
+	Name string `json:"name"`
+	// AttachmentName is the name of its VolumeAttachment.
 	AttachmentName string `json:"attachmentName"`
 }
 
-// MachineInstanceStatus reports the instance's progress.
+// MachineInstanceStatus is how far the instance is. In the cell the computelet, the host
+// scheduler and the cell controller manager write it. In central most of it is what the
+// broker of the cell reports.
 type MachineInstanceStatus struct {
-	// Host is the host the instance runs on, written by its computelet.
+	// Host is the name of the host that the VM runs on. The computelet of that host writes
+	// it.
 	// +optional
 	Host string `json:"host,omitempty"`
-	// State is the observed machine state, written by its computelet.
+	// State is what the VM does. The computelet writes it.
 	// +optional
 	State InstanceState `json:"state,omitempty"`
-	// Migration is the migration its computelet reports: on a target, its
-	// endpoint; on a source, the phase of its migration to targetEndpoint.
+	// Migration is what the host reports of a live migration.
 	// +optional
 	Migration *InstanceMigrationStatus `json:"migration,omitempty"`
-	// HostCapabilities, HostMigrationGroup and HostDraining are, on a central
-	// instance, the broker's reflection of the host the copy is bound to.
-	// The lifecycle controller reads the capabilities and the group to decide
-	// whether the instance can migrate live, and the group becomes a live
-	// target's migrationGroup.
+	// HostCapabilities are, in central, what the host of the instance is capable of:
+	// live-migration, or nothing. Together with hostMigrationGroup they decide whether the
+	// Machine can migrate live to another cell.
 	// +optional
 	// +listType=set
 	HostCapabilities []string `json:"hostCapabilities,omitempty"`
+	// HostMigrationGroup is, in central, the migration group of that host.
 	// +optional
 	HostMigrationGroup string `json:"hostMigrationGroup,omitempty"`
-	// HostDraining is informational: it shows central that the host drains.
-	// No controller acts on it: the cell moves what runs there, and asks central
-	// only if it has no place for it (MigrationRequested, NoPlaceInCell).
+	// HostDraining is, in central, whether that host is drained. It is there to be seen,
+	// and nothing acts on it: the cell moves the VM by itself, and asks central only if it
+	// has no place for it.
 	// +optional
 	HostDraining bool `json:"hostDraining,omitempty"`
-	// HostRef is, on a central instance, the broker's reflection of the host
-	// the cell's copy is bound to (its spec.hostRef): the host the reflected
-	// facts, hostAddresses above all, are of. It is there from the binding on,
-	// while host waits for the host's computelet: a host can be lost before.
+	// HostRef is, in central, the host that the cell bound the instance to. It is there
+	// from the binding on, before the VM runs.
 	// +optional
 	HostRef *HostReference `json:"hostRef,omitempty"`
-	// HostAddresses is, on a central instance, the broker's reflection of
-	// the bound host's storage-network addresses (Host status.addresses).
-	// A Host that is gone keeps its last reflection, as a lost host must
-	// stay fenceable. The lifecycle controller copies it into its Fence of the
-	// assignment's range (spec.hostAddresses).
+	// HostAddresses are, in central, the storage addresses of that host. They stay after
+	// the Host is gone, so that central can still have a lost host cut off by them.
 	// +optional
 	// +listType=atomic
 	HostAddresses []string `json:"hostAddresses,omitempty"`
-	// Delegation is, on an assignment, the state of its delegation; absent
-	// means Preparing. Central writes it: the instance controller the record of its
-	// subjects and Active, the lifecycle controller Revoking and Revoked.
+	// Delegation is, on an assignment, the state of its delegation. Absent means
+	// Preparing. Central writes it.
 	// +optional
 	Delegation *InstanceDelegationStatus `json:"delegation,omitempty"`
-	// Execution is, on an assignment, the execution that runs its Machine.
-	// On the cell's copy it is the authoritative record, written by the cell's
-	// controller manager alone; on the central assignment it is the broker's
-	// report of its epoch and host, from which nothing is decided.
+	// Execution is, on an assignment, the run of the VM in the cell. In the cell it is the
+	// record that the cell decides by. In central it is a report, by which nothing is
+	// decided but what becomes of a Machine that the cell gives back or that moves between
+	// cells.
 	// +optional
 	Execution *InstanceExecution `json:"execution,omitempty"`
-	// Responsible is, on an assignment, who has its Machine, as its cell knows it:
-	// unset in the cell that a live migration goes to, until that has the Machine. It
-	// repeats what the record says, and nothing is decided by it.
+	// Responsible is, on an assignment, who has the Machine, as its cell knows it. It is
+	// there to be seen, and nothing is decided by it.
+	//
+	// It is not set in a cell that a live migration goes to, until that cell has the
+	// Machine.
 	// +optional
 	Responsible *Responsibility `json:"responsible,omitempty"`
+	// Conditions of the instance. Ready says whether the VM does what it should.
 	// +optional
 	// +listType=map
 	// +listMapKey=type
@@ -210,7 +221,11 @@ type MachineInstanceStatus struct {
 // +genclient
 // +k8s:deepcopy-gen:interfaces=k8s.io/apimachinery/pkg/runtime.Object
 
-// MachineInstance is the realization of one Machine at one epoch on one cell.
+// MachineInstance is what becomes of a Machine at one epoch.
+//
+// Central makes an assignment for each cell that a Machine is given to, and the broker
+// copies it into that cell. There the cell makes an execution for each run of the VM.
+// spec.role says which of them an instance is.
 type MachineInstance struct {
 	metav1.TypeMeta   `json:",inline"`
 	metav1.ObjectMeta `json:"metadata,omitempty"`
@@ -229,73 +244,64 @@ type MachineInstanceList struct {
 	Items []MachineInstance `json:"items"`
 }
 
-// InstanceMigration is the migration the lifecycle controller asks of a
-// live migration's source, and the attempt a live migration's target
-// receives.
+// InstanceMigration is what an instance has to do in a live migration.
 type InstanceMigration struct {
-	// ReceiveAttemptID is, on a live migration's target, the attempt it
-	// receives (the Machine's status.migration.attemptID when the target was
-	// created): its PrepareMigration and Promote name it, so its host binds
-	// the receive to the attempt. It is set when the target is created, never
-	// changes, and stays once the target is promoted.
+	// ReceiveAttemptID is, on the instance that receives the guest, the attempt that it
+	// takes part in. It is set when the instance is created and never changes.
 	// +optional
 	ReceiveAttemptID string `json:"receiveAttemptID,omitempty"`
-	// TargetEndpoint is the target's endpoint the source migrates to.
+	// TargetEndpoint is, on the instance that the guest leaves, where its host sends the
+	// guest.
 	// +optional
 	TargetEndpoint string `json:"targetEndpoint,omitempty"`
-	// AttemptID is the attempt the source migrates as (the Machine's
-	// status.migration.attemptID), handed with targetEndpoint and required
-	// with it. It names the attempt in every Migrate and CancelMigration, and
-	// is set once per targetEndpoint.
+	// AttemptID names the attempt that targetEndpoint belongs to. Both are set together.
 	// +optional
 	AttemptID string `json:"attemptID,omitempty"`
-	// TargetCell is, on an assignment, the cell of targetEndpoint, for people to see.
+	// TargetCell is, on an assignment, the cell that targetEndpoint is in. It is there to
+	// be seen.
 	// +optional
 	TargetCell string `json:"targetCell,omitempty"`
-	// Withdrawn takes targetEndpoint back (a rollback): the source must not
-	// start a migration to it, and answers for its attempt in
-	// status.migration with what CancelMigration of the attempt returns: a
-	// durable Cancelled, Succeeded if the transfer won, CancelRequested while
-	// it stops, or the Failed it ended in.
+	// Withdrawn calls the attempt off. The host does not start it any more, or stops it,
+	// and says in status.migration what became of it: Cancelled, or Succeeded if the guest
+	// had already left.
 	// +optional
 	Withdrawn bool `json:"withdrawn,omitempty"`
-	// DurableWrites is, on a live migration's target, what the host of its
-	// source said of the transfer (the Machine's
-	// status.migration.durableWrites): the target's volumes have every write
-	// its guest was told is done, however the source ended. It is set together
-	// with the role Execution and never changes after that.
+	// DurableWrites is, on the instance that received the guest, the word of the host that
+	// the guest left: every write that the guest was told is done is in the volumes. It is
+	// set when the instance becomes the execution, and never changes after that.
 	// +optional
 	DurableWrites bool `json:"durableWrites,omitempty"`
 }
 
-// InstanceMigrationStatus is a migration as an instance's computelet reports it.
+// InstanceMigrationStatus is what a host reports of a live migration.
 type InstanceMigrationStatus struct {
-	// Endpoint is, on a target, the endpoint PrepareMigration returned.
+	// Endpoint is, on the receiving instance, where its host waits for the guest.
 	// +optional
 	Endpoint string `json:"endpoint,omitempty"`
-	// TargetEndpoint is, on a source, the endpoint its machine migrates to.
+	// TargetEndpoint is, on the instance that the guest leaves, where it goes to.
 	// +optional
 	TargetEndpoint string `json:"targetEndpoint,omitempty"`
-	// AttemptID is, on a source, the attempt the report is of.
+	// AttemptID is, on the instance that the guest leaves, the attempt that the report is
+	// about.
 	// +optional
 	AttemptID string `json:"attemptID,omitempty"`
+	// Phase is how far the attempt is, on the instance that the guest leaves.
 	// +optional
 	Phase InstanceMigrationPhase `json:"phase,omitempty"`
+	// Message says why the attempt failed or cannot begin.
 	// +optional
 	Message string `json:"message,omitempty"`
-	// TransferStarted: the transfer may have handed the machine over. A
-	// Failed report with it set does not tell where the machine runs.
+	// TransferStarted: the guest may have left. If the phase is Failed too, this host does
+	// not know where the guest is.
 	// +optional
 	TransferStarted bool `json:"transferStarted,omitempty"`
-	// Durable: the host holds this outcome durably as the attempt's last (a
-	// tombstone, or a persisted terminal phase): a Cancelled attempt never
-	// transfers the machine, and a Failed one without transferStarted never
-	// did. Only a durable Cancelled or Failed lets the lifecycle controller
-	// roll an attempt back.
+	// Durable: the host has this outcome on its disk as the final one. A Cancelled attempt
+	// then never sends the guest, and a Failed one without transferStarted never did. An
+	// attempt is given up only on such a report.
 	// +optional
 	Durable bool `json:"durable,omitempty"`
-	// DurableWrites, on a source whose migration Succeeded: every write its
-	// guest was told is done is at the storage (the ERI's durable_writes).
+	// DurableWrites, with the phase Succeeded: every write that the guest was told is done
+	// is in the volumes.
 	// +optional
 	DurableWrites bool `json:"durableWrites,omitempty"`
 }

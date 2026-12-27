@@ -13,13 +13,13 @@ import (
 // CellRegistrationApplyConfiguration represents a declarative configuration of the CellRegistration type for use
 // with apply.
 //
-// CellRegistration binds the ComputeCell to the cell's CellIdentity (spec §3.5),
-// set by the broker's compare-and-swap: a second cell that joins under the same
-// name has another CellIdentity and is refused.
+// CellRegistration ties a ComputeCell to one cell. A second cell that tries to join under
+// the same name has another CellIdentity, and is refused.
 type CellRegistrationApplyConfiguration struct {
-	// CellIdentityUID is the UID of the cell's CellIdentity "local".
+	// CellIdentityUID is the UID of the cell's CellIdentity.
 	CellIdentityUID *types.UID `json:"cellIdentityUID,omitempty"`
-	RegisteredAt    *v1.Time   `json:"registeredAt,omitempty"`
+	// RegisteredAt is when the cell joined.
+	RegisteredAt *v1.Time `json:"registeredAt,omitempty"`
 }
 
 // CellRegistrationApplyConfiguration constructs a declarative configuration of the CellRegistration type for use with

@@ -12,10 +12,13 @@ import (
 // MachineReferenceApplyConfiguration represents a declarative configuration of the MachineReference type for use
 // with apply.
 //
-// MachineReference identifies the Machine an instance realizes.
+// MachineReference names a Machine in the same namespace.
 type MachineReferenceApplyConfiguration struct {
-	Name *string    `json:"name,omitempty"`
-	UID  *types.UID `json:"uid,omitempty"`
+	// Name of the Machine.
+	Name *string `json:"name,omitempty"`
+	// UID of the Machine. A Machine that is created again under the same name is another
+	// one.
+	UID *types.UID `json:"uid,omitempty"`
 }
 
 // MachineReferenceApplyConfiguration constructs a declarative configuration of the MachineReference type for use with

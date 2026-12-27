@@ -12,29 +12,31 @@ import (
 // ComputeCellSpecApplyConfiguration represents a declarative configuration of the ComputeCellSpec type for use
 // with apply.
 //
-// ComputeCellSpec is the operator's. The cell's labels are its placement
-// topology: a Machine's spec.cellSelector, a grant's allowed topology and
-// a VolumePool's reachableFrom select over them.
+// ComputeCellSpec is written by an operator. What a cell is placed by are the labels of
+// the ComputeCell: a Machine's cellSelector, a volume pool's reachableFrom and the
+// topology of a grant select over them.
 type ComputeCellSpecApplyConfiguration struct {
-	// Lifecycle: Active (the default), Cordoned (no new placement),
-	// Draining (Machines migrated or deleted), Retired (empty, verified;
-	// final). A cell is created Active or Cordoned; it moves Active ↔
-	// Cordoned ↔ Draining → Retired.
+	// Lifecycle is Active, Cordoned, Draining or Retired. A cell is created Active (the
+	// default) or Cordoned. From then on it moves one step at a time, in either direction:
+	// Active, Cordoned, Draining, Retired.
+	//
+	// A retired cell can go back to Draining only while something is still in it. Once the
+	// condition Retired is True, the cell is empty and Retired is final.
 	Lifecycle *computev1alpha1.CellLifecycle `json:"lifecycle,omitempty"`
-	// Revoked denies the cell's principal at once (emergency revocation).
+	// Revoked shuts the cell out of central at once, for an emergency. Its VMs run on.
 	Revoked *bool `json:"revoked,omitempty"`
 	// CredentialGeneration is the number in the name of the cell's certificate for
-	// central. To raise it takes every certificate issued until then back, at once;
-	// the cell has to join again, and keeps its registration. It is never lowered.
+	// central. To raise it makes every certificate issued until then useless at once. The
+	// cell then has to join again, and keeps its registration. It is never lowered.
 	CredentialGeneration *int64 `json:"credentialGeneration,omitempty"`
-	// FailureDomain is where the cell runs.
+	// FailureDomain is where the cell runs. It is for people: nothing is placed by it.
 	FailureDomain *CellFailureDomainApplyConfiguration `json:"failureDomain,omitempty"`
-	// HostRanges are the prefixes that the storage-network addresses of the
-	// cell's hosts are in. An address says by them which cell it is of: central
-	// fences a lost host of the cell at no other address, and what another cell
-	// states about an address in them counts for nothing. They are canonical,
-	// set at creation and never changed, and no two cells' overlap. A cell
-	// without any has no address that central can fence.
+	// HostRanges are the address ranges (CIDRs) that the storage addresses of the cell's
+	// hosts are in. Central cuts a lost host of the cell off only at addresses in them, so
+	// no cell can have a host of another cell cut off. Without any, central cuts no host
+	// of the cell off by address.
+	//
+	// They are set at creation, never change, and overlap no other cell's.
 	HostRanges []string `json:"hostRanges,omitempty"`
 }
 

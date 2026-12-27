@@ -14,7 +14,12 @@ import (
 // NetworkAttachmentApplyConfiguration represents a declarative configuration of the NetworkAttachment type for use
 // with apply.
 //
-// NetworkAttachment grants an instance's interface access to a network provider.
+// NetworkAttachment allows an instance to use one network interface. It is a grant: the
+// network provider prepares the interface for the epoch in it, and the host attaches the
+// VM by it.
+//
+// An assignment has one for each interface. It delegates epochs, and no host uses it. In
+// the cell each execution gets its own.
 type NetworkAttachmentApplyConfiguration struct {
 	v1.TypeMetaApplyConfiguration    `json:""`
 	*v1.ObjectMetaApplyConfiguration `json:"metadata,omitempty"`

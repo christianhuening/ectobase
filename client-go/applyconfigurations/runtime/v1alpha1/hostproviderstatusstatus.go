@@ -14,25 +14,20 @@ import (
 // HostProviderStatusStatusApplyConfiguration represents a declarative configuration of the HostProviderStatusStatus type for use
 // with apply.
 //
-// HostProviderStatusStatus is the provider's report.
+// HostProviderStatusStatus is what the provider reports.
 type HostProviderStatusStatusApplyConfiguration struct {
-	// ObservedHostUID is the Host incarnation the provider assessed; it is
-	// spec.hostRef.uid.
+	// ObservedHostUID is the UID of the Host that the provider looked at.
 	ObservedHostUID *types.UID `json:"observedHostUID,omitempty"`
-	// ObservedGeneration is the spec generation the provider assessed.
+	// ObservedGeneration is the metadata.generation that the provider looked at. If it is
+	// not the present one, the report is outdated.
 	ObservedGeneration *int64 `json:"observedGeneration,omitempty"`
-	// Conditions are Ready and FenceIntegrityHealthy, each applied by its
-	// one writer under its own field manager.
+	// Conditions are Ready and FenceIntegrityHealthy.
 	Conditions []v1.ConditionApplyConfiguration `json:"conditions,omitempty"`
-	// Incidents are the provider's open integrity incidents that cover the
-	// host, by immutable ID, with their scopes.
+	// Incidents are the open integrity incidents of the provider that cover the host.
 	Incidents []ProviderIncidentApplyConfiguration `json:"incidents,omitempty"`
-	// ExclusionGuarantee is the provider's declaration: Provided when it
-	// fences (its FenceIntegrityHealthy is then a placement input), NotProvided
-	// when it holds no exclusion (FenceIntegrityHealthy does not apply).
-	// Unset is undeclared, and blocks a placement needing the provider. A
-	// provider with outstanding obligations or dependent grants cannot
-	// withdraw Provided.
+	// ExclusionGuarantee is what the provider declares: Provided or NotProvided. As long
+	// as it is not set, nothing that needs the provider is placed on the host. A provider
+	// that still has something cut off, or still serves grants, cannot take Provided back.
 	ExclusionGuarantee *runtimev1alpha1.ExclusionGuarantee `json:"exclusionGuarantee,omitempty"`
 }
 

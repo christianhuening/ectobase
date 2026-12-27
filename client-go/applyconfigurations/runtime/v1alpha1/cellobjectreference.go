@@ -12,10 +12,12 @@ import (
 // CellObjectReferenceApplyConfiguration represents a declarative configuration of the CellObjectReference type for use
 // with apply.
 //
-// CellObjectReference names a central object by name and UID.
+// CellObjectReference names a ComputeCell in central.
 type CellObjectReferenceApplyConfiguration struct {
-	Name *string    `json:"name,omitempty"`
-	UID  *types.UID `json:"uid,omitempty"`
+	// Name of the ComputeCell.
+	Name *string `json:"name,omitempty"`
+	// UID of the ComputeCell.
+	UID *types.UID `json:"uid,omitempty"`
 }
 
 // CellObjectReferenceApplyConfiguration constructs a declarative configuration of the CellObjectReference type for use with

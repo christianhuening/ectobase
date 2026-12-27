@@ -14,7 +14,8 @@ import (
 // VolumeApplyConfiguration represents a declarative configuration of the Volume type for use
 // with apply.
 //
-// Volume is a user's request for a volume, written by at most one Machine.
+// Volume is a disk that a user asks for. One Machine at a time can use it. It exists on
+// its own and keeps its contents when the Machine is deleted.
 type VolumeApplyConfiguration struct {
 	v1.TypeMetaApplyConfiguration    `json:""`
 	*v1.ObjectMetaApplyConfiguration `json:"metadata,omitempty"`

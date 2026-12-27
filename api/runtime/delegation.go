@@ -6,17 +6,17 @@ package runtime
 import "github.com/ectobase/ectobase/api/internal/delegation"
 
 const (
-	// DelegatedEpochs is the length of every delegated range, and
-	// DelegatedEpochsLow the offset from which one runs low.
+	// DelegatedEpochs is the length of every range: an assignment at epoch N gives its
+	// cell the epochs N+1 to N+1000. Each of its grants gives as many epochs of its own
+	// volume or interface.
 	DelegatedEpochs    = delegation.Epochs
 	DelegatedEpochsLow = delegation.EpochsLow
-	// MaxDelegatedMachineEpoch and MaxDelegatedVolumeEpoch are the highest
-	// epochs a range may end at.
+	// MaxDelegatedMachineEpoch is the highest epoch at which a range of a Machine and its
+	// interfaces may end (2^32-1).
 	MaxDelegatedMachineEpoch = delegation.MaxMachineEpoch
 	MaxDelegatedVolumeEpoch  = delegation.MaxVolumeEpoch
 )
 
-// DelegatedRangeEnd is the last epoch of the range delegated after base, or
-// an error if it would end above limit (MaxDelegatedMachineEpoch,
-// MaxDelegatedVolumeEpoch).
+// DelegatedRangeEnd is the last epoch of the range that is delegated after base. It is an
+// error if that is above limit: the Machine is then not delegated.
 func DelegatedRangeEnd(base, limit int64) (int64, error) { return delegation.RangeEnd(base, limit) }

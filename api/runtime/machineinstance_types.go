@@ -7,72 +7,73 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
-// MachineInstanceSpec is the realization of one Machine at one epoch.
+// MachineInstanceSpec says what is to run, and where it was placed.
 type MachineInstanceSpec struct {
 	MachineRef MachineReference
 	Epoch      int64
 	Role       Role
-	// Power is the desired power state, copied from the Machine.
+	// Power is On or Off, copied from the Machine.
 	Power Power
-	// EvictionStrategy, on an assignment, is the Machine's: with External its cell does not
-	// move it off a drained host, and asks for its eviction (EvictionRequested).
+	// EvictionStrategy is, on an assignment, copied from the Machine. With External the
+	// cell does not move the VM off a drained host, and shows EvictionRequested instead.
+	// It can change at any time.
 	EvictionStrategy EvictionStrategy
-	// Class is the machine class resolved when the instance was expanded.
+	// Class is what the MachineClass said when the instance was created.
 	Class InstanceClass
-	// CellSelector restricts the cells the instance may be placed on: it
-	// selects over ComputeCell labels.
+	// CellSelector restricts the cells that the instance may be placed on, by the labels
+	// of the ComputeCells.
 	CellSelector *metav1.LabelSelector
-	// CellRef is the ComputeCell the scheduler placed the instance on, by
-	// name and UID: set once (the commit), never changed. A cell recreated
-	// under the name is another cell, and inherits nothing.
+	// CellRef is the ComputeCell that central's scheduler placed the instance on. It is
+	// set once and never changes. A cell that is created again under the same name is
+	// another cell.
 	CellRef *CellObjectReference
-	// PreviousCellRef is the cell the previous epoch's instance was placed
-	// on. The scheduler prefers it among the cells that fit.
+	// PreviousCellRef is the cell that the Machine was in before. The scheduler prefers it
+	// among the cells that fit.
 	PreviousCellRef *CellObjectReference
-	// AvoidCells are cells that had no host for the Machine in an earlier attempt
-	// to move it, or gave it back for want of room, by name: the scheduler takes one
-	// of them only if no other cell fits, and the first named first. It goes before
-	// PreviousCellRef.
+	// AvoidCells are the names of cells that had no room for the Machine when it was last
+	// tried there. The scheduler takes one of them only if no other cell fits, and then
+	// the one named first. This comes before previousCellRef.
 	AvoidCells []string
-	// HostRef is the host incarnation the host scheduler bound the instance
-	// to: the Host's name and UID. It is set only on a cell copy.
+	// HostRef is the host that the cell's host scheduler bound the instance to. It is set
+	// only in the cell.
 	HostRef *HostReference
-	// Migration, on a live migration's source, carries the target's endpoint.
+	// Migration is what the instance has to do in a live migration.
 	Migration *InstanceMigration
-	// MigrationGroup, on a live migration's target, is the source host's
-	// migration group: the host scheduler binds the target only to a host of
-	// the same group.
+	// MigrationGroup is, on an instance that is to receive a live migration, the group of
+	// the host that the guest leaves (label runtime.ectobase.dev/migration-group). Only a
+	// host of the same group takes the instance.
 	MigrationGroup string
-	// TargetHostRef is the host that an execution prefers: it goes to another
-	// one if that has no room for it. No other instance has it.
+	// TargetHostRef is a host that an execution prefers. If that has no room, it goes to
+	// another one.
 	TargetHostRef *LocalObjectReference
-	// Reservation is set on an instance that only holds a place yet: the next run
-	// of a Machine that moves. It has no grants, and nobody acts on it: no
-	// provider, and no computelet. It is set when the instance is made, and
-	// removed once: the instance then gets its grants, on the host it has.
+	// Reservation is set while the instance only holds a place for a Machine that is to
+	// move. It has no grants then, and no provider and no host does anything for it. The
+	// field says what its grants will need, so that a cell and a host can be found for it.
+	// It is removed once, and the instance then gets its grants.
 	Reservation *InstanceReservation
 	Interfaces  []InstanceInterface
-	// Volumes are the machine's disks, in the Machine's order. The first
-	// entry is the boot volume.
+	// Volumes are the disks of the VM in the Machine's order, each with its
+	// VolumeAttachment. The first one is the boot disk.
 	Volumes []InstanceVolume
-	// Delegation is the range of Machine epochs an assignment's cell may use:
-	// required on role Assignment, forbidden on any other. Immutable.
+	// Delegation is, on an assignment, the range of epochs that the cell may use. It never
+	// changes.
 	Delegation *EpochDelegation
-	// AssignmentRef is the assignment an execution belongs to: required on
-	// role Execution, forbidden on any other. Immutable.
+	// AssignmentRef is, on an execution, the assignment that it belongs to. It never
+	// changes.
 	AssignmentRef *AssignmentReference
 }
 
-// InstanceReservation is what an instance without grants asks of its cell and
-// host, taken from the grants of the run before.
+// InstanceReservation says what the grants of an instance will need of its cell and its
+// host. It is taken from the grants of the Machine's current epoch.
 type InstanceReservation struct {
 	// Interfaces are those of spec.interfaces, by name.
 	Interfaces []ReservedInterface
-	// Volumes are those of spec.volumes that have an attachment, by name.
+	// Volumes are those of spec.volumes that have a VolumeAttachment, by name.
 	Volumes []ReservedVolume
 }
 
-// ReservedInterface is what the NetworkAttachment of an interface will ask for.
+// ReservedInterface is what the NetworkAttachment of an interface will need. The fields
+// mean what they mean in its spec and status.
 type ReservedInterface struct {
 	Name            string
 	PluginRef       *NetworkPluginReference
@@ -81,136 +82,128 @@ type ReservedInterface struct {
 	AllowedTopology []metav1.LabelSelector
 }
 
-// ReservedVolume is what the VolumeAttachment of a volume will ask for.
+// ReservedVolume is what the VolumeAttachment of a volume will need.
 type ReservedVolume struct {
 	Name               string
 	StorageProviderRef *StorageProviderReference
-	// Driver is the volume driver that a volume plugin of the host has to serve.
+	// Driver is the volume driver that a volume plugin of the host has to support.
 	Driver          string
 	AllowedTopology []metav1.LabelSelector
 }
 
-// InstanceInterface links an interface to its NetworkAttachment.
+// InstanceInterface is an interface and its grant.
 type InstanceInterface struct {
 	Name           string
 	AttachmentName string
 }
 
-// InstanceVolume links a volume to its VolumeAttachment.
+// InstanceVolume is a volume and its grant.
 type InstanceVolume struct {
 	Name           string
 	AttachmentName string
 }
 
-// MachineInstanceStatus reports the instance's progress.
+// MachineInstanceStatus is how far the instance is. In the cell the computelet, the host
+// scheduler and the cell controller manager write it. In central most of it is what the
+// broker of the cell reports.
 type MachineInstanceStatus struct {
-	// Host is the host the instance runs on, written by its computelet.
+	// Host is the name of the host that the VM runs on. The computelet of that host writes
+	// it.
 	Host string
-	// State is the observed machine state, written by its computelet.
+	// State is what the VM does. The computelet writes it.
 	State InstanceState
-	// Migration is the migration its computelet reports: on a target, its
-	// endpoint; on a source, the phase of its migration to TargetEndpoint.
+	// Migration is what the host reports of a live migration.
 	Migration *InstanceMigrationStatus
-	// HostCapabilities, HostMigrationGroup and HostDraining are, on a central
-	// instance, the broker's reflection of the host the copy is bound to.
-	// The lifecycle controller reads the capabilities and the group to decide
-	// whether the instance can migrate live, and the group becomes a live
-	// target's MigrationGroup.
+	// HostCapabilities are, in central, what the host of the instance is capable of:
+	// live-migration, or nothing. Together with hostMigrationGroup they decide whether the
+	// Machine can migrate live to another cell.
 	HostCapabilities   []string
 	HostMigrationGroup string
-	// HostDraining is informational: it shows central that the host drains.
-	// No controller acts on it: the cell moves what runs there, and asks central
-	// only if it has no place for it (MigrationRequested, NoPlaceInCell).
+	// HostDraining is, in central, whether that host is drained. It is there to be seen,
+	// and nothing acts on it: the cell moves the VM by itself, and asks central only if it
+	// has no place for it.
 	HostDraining bool
-	// HostRef is, on a central instance, the host the cell's copy is bound to,
-	// which the reflected host facts are of; set before Host.
+	// HostRef is, in central, the host that the cell bound the instance to. It is there
+	// from the binding on, before the VM runs.
 	HostRef *HostReference
-	// HostAddresses is, on a central instance, the broker's reflection of
-	// the bound host's storage-network addresses (Host status.addresses),
-	// kept once the Host is gone. Central's Fence of the assignment's range
-	// names them.
+	// HostAddresses are, in central, the storage addresses of that host. They stay after
+	// the Host is gone, so that central can still have a lost host cut off by them.
 	HostAddresses []string
-	// Delegation is, on an assignment, the state of its delegation; absent
-	// means Preparing. Central writes it: the instance controller the record of its
-	// subjects and Active, the lifecycle controller Revoking and Revoked.
+	// Delegation is, on an assignment, the state of its delegation. Absent means
+	// Preparing. Central writes it.
 	Delegation *InstanceDelegationStatus
-	// Execution is, on an assignment, the execution that runs its Machine.
-	// On the cell's copy it is the authoritative record, written by the cell's
-	// controller manager alone; on the central assignment it is the broker's
-	// report of its epoch and host, from which nothing is decided.
+	// Execution is, on an assignment, the run of the VM in the cell. In the cell it is the
+	// record that the cell decides by. In central it is a report, by which nothing is
+	// decided but what becomes of a Machine that the cell gives back or that moves between
+	// cells.
 	Execution *InstanceExecution
-	// Responsible is, on an assignment, who has its Machine, as its cell knows it:
-	// unset in the cell that a live migration goes to, until that has the Machine. It
-	// repeats what the record says, and nothing is decided by it.
+	// Responsible is, on an assignment, who has the Machine, as its cell knows it. It is
+	// there to be seen, and nothing is decided by it.
+	//
+	// It is not set in a cell that a live migration goes to, until that cell has the
+	// Machine.
 	Responsible *Responsibility
 	Conditions  []metav1.Condition
 }
 
-// HostCapabilityLiveMigration is the host capability, in a central
-// instance's status.hostCapabilities, of a host labelled live-migration=true.
+// HostCapabilityLiveMigration, in status.hostCapabilities of an instance in central, says
+// that its host supports live migration.
 const HostCapabilityLiveMigration = "live-migration"
 
-// InstanceMigration is the migration the lifecycle controller asks of a
-// live migration's source, and the attempt a live migration's target
-// receives.
+// InstanceMigration is what an instance has to do in a live migration.
 type InstanceMigration struct {
-	// ReceiveAttemptID is, on a live migration's target, the attempt it
-	// receives (the Machine's status.migration.attemptID when the target was
-	// created): its PrepareMigration and Promote name it, so its host binds
-	// the receive to the attempt. It is set when the target is created, never
-	// changes, and stays once the target is promoted.
+	// ReceiveAttemptID is, on the instance that receives the guest, the attempt that it
+	// takes part in. It is set when the instance is created and never changes.
 	ReceiveAttemptID string
-	// TargetEndpoint is the target's endpoint the source migrates to.
+	// TargetEndpoint is, on the instance that the guest leaves, where its host sends the
+	// guest.
 	TargetEndpoint string
-	// AttemptID is the attempt the source migrates as (the Machine's
-	// status.migration.attemptID), handed with targetEndpoint and required
-	// with it. It names the attempt in every Migrate and CancelMigration, and
-	// is set once per targetEndpoint.
+	// AttemptID names the attempt that targetEndpoint belongs to. Both are set together.
 	AttemptID string
-	// TargetCell is, on an assignment, the cell of targetEndpoint, for people to see.
+	// TargetCell is, on an assignment, the cell that targetEndpoint is in. It is there to
+	// be seen.
 	TargetCell string
-	// Withdrawn takes targetEndpoint back (a rollback): the source must not
-	// start a migration to it, and answers for its attempt in
-	// status.migration with what CancelMigration of the attempt returns: a
-	// durable Cancelled, Succeeded if the transfer won, CancelRequested while
-	// it stops, or the Failed it ended in.
+	// Withdrawn calls the attempt off. The host does not start it any more, or stops it,
+	// and says in status.migration what became of it: Cancelled, or Succeeded if the guest
+	// had already left.
 	Withdrawn bool
-	// DurableWrites is, on a live migration's target, what the host of its
-	// source said of the transfer (the Machine's
-	// status.migration.durableWrites): the target's volumes have every write
-	// its guest was told is done, however the source ended. It is set together
-	// with the role Execution and never changes after that.
+	// DurableWrites is, on the instance that received the guest, the word of the host that
+	// the guest left: every write that the guest was told is done is in the volumes. It is
+	// set when the instance becomes the execution, and never changes after that.
 	DurableWrites bool
 }
 
-// InstanceMigrationStatus is a migration as an instance's computelet reports it.
+// InstanceMigrationStatus is what a host reports of a live migration.
 type InstanceMigrationStatus struct {
-	// Endpoint is, on a target, the endpoint PrepareMigration returned.
+	// Endpoint is, on the receiving instance, where its host waits for the guest.
 	Endpoint string
-	// TargetEndpoint is, on a source, the endpoint its machine migrates to.
+	// TargetEndpoint is, on the instance that the guest leaves, where it goes to.
 	TargetEndpoint string
-	// AttemptID is, on a source, the attempt the report is of.
+	// AttemptID is, on the instance that the guest leaves, the attempt that the report is
+	// about.
 	AttemptID string
 	Phase     InstanceMigrationPhase
 	Message   string
-	// TransferStarted: the transfer may have handed the machine over. A
-	// Failed report with it set does not tell where the machine runs.
+	// TransferStarted: the guest may have left. If the phase is Failed too, this host does
+	// not know where the guest is.
 	TransferStarted bool
-	// Durable: the host holds this outcome durably as the attempt's last (a
-	// tombstone, or a persisted terminal phase): a Cancelled attempt never
-	// transfers the machine, and a Failed one without transferStarted never
-	// did. Only a durable Cancelled or Failed lets the lifecycle controller
-	// roll an attempt back.
+	// Durable: the host has this outcome on its disk as the final one. A Cancelled attempt
+	// then never sends the guest, and a Failed one without transferStarted never did. An
+	// attempt is given up only on such a report.
 	Durable bool
-	// DurableWrites, on a source whose migration Succeeded: every write its
-	// guest was told is done is at the storage (the ERI's durable_writes).
+	// DurableWrites, with the phase Succeeded: every write that the guest was told is done
+	// is in the volumes.
 	DurableWrites bool
 }
 
 // +genclient
 // +k8s:deepcopy-gen:interfaces=k8s.io/apimachinery/pkg/runtime.Object
 
-// MachineInstance is the realization of one Machine at one epoch on one cell.
+// MachineInstance is what becomes of a Machine at one epoch.
+//
+// Central makes an assignment for each cell that a Machine is given to, and the broker
+// copies it into that cell. There the cell makes an execution for each run of the VM.
+// spec.role says which of them an instance is.
 type MachineInstance struct {
 	metav1.TypeMeta
 	metav1.ObjectMeta

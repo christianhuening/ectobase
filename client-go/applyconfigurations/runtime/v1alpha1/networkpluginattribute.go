@@ -8,13 +8,16 @@ package v1alpha1
 // NetworkPluginAttributeApplyConfiguration represents a declarative configuration of the NetworkPluginAttribute type for use
 // with apply.
 //
-// NetworkPluginAttribute is one typed attribute of a network plugin:
-// exactly one field is set (as DRA's DeviceAttribute).
+// NetworkPluginAttribute is one typed attribute of a network plugin. Exactly one field is
+// set.
 type NetworkPluginAttributeApplyConfiguration struct {
+	// String is a text.
 	String *string `json:"string,omitempty"`
-	Int    *int64  `json:"int,omitempty"`
-	Bool   *bool   `json:"bool,omitempty"`
-	// Version is a semantic version (semver 2.0.0).
+	// Int is a whole number.
+	Int *int64 `json:"int,omitempty"`
+	// Bool is true or false.
+	Bool *bool `json:"bool,omitempty"`
+	// Version is a semantic version, such as 1.4.0.
 	Version *string `json:"version,omitempty"`
 }
 

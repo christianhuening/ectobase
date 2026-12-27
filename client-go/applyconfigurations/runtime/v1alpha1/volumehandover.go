@@ -12,12 +12,12 @@ import (
 // VolumeHandoverApplyConfiguration represents a declarative configuration of the VolumeHandover type for use
 // with apply.
 //
-// VolumeHandover is how a live migration's source gave a volume up.
+// VolumeHandover is how a volume changed hands in a live migration.
 type VolumeHandoverApplyConfiguration struct {
+	// Source is how the host that the guest left ended as the volume's writer.
 	Source *runtimev1alpha1.HandoverEnd `json:"source,omitempty"`
-	// Complete: the source's host said that every write its guest was told is
-	// done is in the volume, so that the guest's memory matches it. Never with
-	// Unknown.
+	// Complete: that host said that every write the guest was told is done is in the
+	// volume, so the volume matches the guest's memory. It is never set with Unknown.
 	Complete *bool `json:"complete,omitempty"`
 }
 

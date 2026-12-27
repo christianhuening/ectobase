@@ -12,17 +12,16 @@ import (
 // CellConfigurationSpecApplyConfiguration represents a declarative configuration of the CellConfigurationSpec type for use
 // with apply.
 //
-// CellConfigurationSpec is the cell's configuration.
+// CellConfigurationSpec has the settings.
 type CellConfigurationSpecApplyConfiguration struct {
-	// HostGracePeriod is how long a host's Lease must stay expired before
-	// the host is Lost; it must exceed MaxClockSkew.
+	// HostGracePeriod is how long the Lease of a host has to stay expired before the host
+	// counts as lost. It has to be longer than maxClockSkew.
 	HostGracePeriod *v1.Duration `json:"hostGracePeriod,omitempty"`
-	// MaxClockSkew is the pairwise bound between the clocks of the cell's
-	// processes, at most a minute.
+	// MaxClockSkew is how far the clocks of any two machines of the cell may be apart. At
+	// most one minute.
 	MaxClockSkew *v1.Duration `json:"maxClockSkew,omitempty"`
-	// Restore, while present, marks a restore of the cell's etcd in
-	// progress (cell allocation and fencing design §4.17): every
-	// HostAllocation created meanwhile carries restorePending.
+	// Restore is there while the cell's etcd is being restored from a backup. Every
+	// HostAllocation that is created meanwhile gets restorePending.
 	Restore *CellRestoreApplyConfiguration `json:"restore,omitempty"`
 }
 

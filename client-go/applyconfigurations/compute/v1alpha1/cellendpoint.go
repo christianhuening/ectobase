@@ -10,10 +10,10 @@ package v1alpha1
 //
 // CellEndpoint is where a cell's API is.
 type CellEndpointApplyConfiguration struct {
-	// Server is its URL: https, a host and maybe a port, nothing else.
+	// Server is its URL: https, a host and maybe a port, and nothing else.
 	Server *string `json:"server,omitempty"`
-	// CABundle are the CAs (PEM, certificates only) that its certificates are
-	// of: one, or two while the cell changes its CA's key.
+	// CABundle are the CAs of the cell's certificates, in PEM. There are two while the
+	// cell changes its CA.
 	CABundle []byte `json:"caBundle,omitempty"`
 }
 

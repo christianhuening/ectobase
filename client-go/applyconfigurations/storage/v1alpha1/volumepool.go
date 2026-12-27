@@ -14,7 +14,8 @@ import (
 // VolumePoolApplyConfiguration represents a declarative configuration of the VolumePool type for use
 // with apply.
 //
-// VolumePool is a storage backend that Volumes can be placed on.
+// VolumePool is a storage backend, or a part of one, that Volumes are placed on. An
+// operator creates it, and one volume provider serves it. Its labels say where it is.
 type VolumePoolApplyConfiguration struct {
 	v1.TypeMetaApplyConfiguration    `json:""`
 	*v1.ObjectMetaApplyConfiguration `json:"metadata,omitempty"`

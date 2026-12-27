@@ -50,7 +50,7 @@ func (o *Volume) ValidateUpdate(_ context.Context, old runtime.Object) field.Err
 		errs = append(errs, field.Invalid(spec.Child("size"), o.Spec.Size.String(),
 			fmt.Sprintf("may not shrink below %s", prev.Spec.Size.String())))
 	}
-	// The attachment epoch counter is monotonic (ERI §7.2): a lower value
+	// The attachment epoch counter is monotonic: a lower value
 	// would hand an epoch out again.
 	if o.Status.AttachmentEpoch < prev.Status.AttachmentEpoch {
 		errs = append(errs, field.Invalid(field.NewPath("status", "attachmentEpoch"), o.Status.AttachmentEpoch,

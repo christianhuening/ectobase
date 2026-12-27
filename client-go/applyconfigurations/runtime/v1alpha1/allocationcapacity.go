@@ -12,17 +12,18 @@ import (
 // AllocationCapacityApplyConfiguration represents a declarative configuration of the AllocationCapacity type for use
 // with apply.
 //
-// AllocationCapacity is a record's effective capacity.
+// AllocationCapacity is what a host has.
 type AllocationCapacityApplyConfiguration struct {
-	CPU    *resource.Quantity `json:"cpu,omitempty"`
+	// CPU that the host offers to VMs.
+	CPU *resource.Quantity `json:"cpu,omitempty"`
+	// Memory that the host offers to VMs.
 	Memory *resource.Quantity `json:"memory,omitempty"`
-	// NICs are the slots per finite network plugin, as reported: 0 is none.
+	// NICs is how many interfaces each network plugin takes. 0 means none.
 	NICs map[string]int64 `json:"nics,omitempty"`
-	// UnlimitedNICs are the plugins the Host reports unlimited: they always
-	// have room. A plugin in neither list has no slots.
+	// UnlimitedNICs are the network plugins that take any number. A plugin in neither list
+	// takes none.
 	UnlimitedNICs []string `json:"unlimitedNICs,omitempty"`
-	// HostResourceVersion is the Host revision the values were read from;
-	// it never decreases.
+	// HostResourceVersion is the version of the Host that this was read from.
 	HostResourceVersion *string `json:"hostResourceVersion,omitempty"`
 }
 

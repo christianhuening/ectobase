@@ -8,9 +8,11 @@ package v1alpha1
 // InstanceInterfaceApplyConfiguration represents a declarative configuration of the InstanceInterface type for use
 // with apply.
 //
-// InstanceInterface links an interface to its NetworkAttachment.
+// InstanceInterface is an interface and its grant.
 type InstanceInterfaceApplyConfiguration struct {
-	Name           *string `json:"name,omitempty"`
+	// Name of the interface in the Machine.
+	Name *string `json:"name,omitempty"`
+	// AttachmentName is the name of its NetworkAttachment.
 	AttachmentName *string `json:"attachmentName,omitempty"`
 }
 

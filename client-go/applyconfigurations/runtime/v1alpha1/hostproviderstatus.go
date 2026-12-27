@@ -14,15 +14,16 @@ import (
 // HostProviderStatusApplyConfiguration represents a declarative configuration of the HostProviderStatus type for use
 // with apply.
 //
-// HostProviderStatus is one provider's readiness for one Host incarnation
-// (cell allocation and fencing design §4.26), named
-// "<cell UID>.<host UID>.<provider kind, lowercase>.<provider UID>", the cell
-// UID being its ComputeCell's. The broker writes
-// its spec, the provider its status: a VolumePool's or a network plugin's
-// provider in central, from which the broker reflects it into the cell; the
-// host's computelet, for its machine runtime, in the cell, from which the
-// broker reflects it into central. A placement needs, for every provider it
-// uses, a current report with Ready and FenceIntegrityHealthy True.
+// HostProviderStatus is the report of one provider on one host: whether it can serve that
+// host. An instance is placed on a host only if each provider that it needs has a current
+// report with Ready and FenceIntegrityHealthy True. The latter does not count for a
+// provider that declares NotProvided in exclusionGuarantee.
+//
+// The storage and network providers report in central, and the broker copies the report
+// into the cell. A host reports on its own machine runtime in the cell, and the broker
+// copies that to central.
+//
+// The name is <cell UID>.<host UID>.<kind of provider in lower case>.<provider UID>.
 type HostProviderStatusApplyConfiguration struct {
 	v1.TypeMetaApplyConfiguration    `json:""`
 	*v1.ObjectMetaApplyConfiguration `json:"metadata,omitempty"`

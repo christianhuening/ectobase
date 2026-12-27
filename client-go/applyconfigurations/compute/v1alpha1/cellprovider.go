@@ -12,12 +12,14 @@ import (
 // CellProviderApplyConfiguration represents a declarative configuration of the CellProvider type for use
 // with apply.
 //
-// CellProvider is one provider that applies to a cell.
+// CellProvider names a provider that has something to do with a cell.
 type CellProviderApplyConfiguration struct {
 	// Kind is VolumePool or NetworkPlugin.
-	Kind *string    `json:"kind,omitempty"`
-	Name *string    `json:"name,omitempty"`
-	UID  *types.UID `json:"uid,omitempty"`
+	Kind *string `json:"kind,omitempty"`
+	// Name of the VolumePool or NetworkPlugin.
+	Name *string `json:"name,omitempty"`
+	// UID of the VolumePool or NetworkPlugin.
+	UID *types.UID `json:"uid,omitempty"`
 }
 
 // CellProviderApplyConfiguration constructs a declarative configuration of the CellProvider type for use with

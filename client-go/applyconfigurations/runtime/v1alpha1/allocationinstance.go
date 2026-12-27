@@ -8,10 +8,12 @@ package v1alpha1
 // AllocationInstanceApplyConfiguration represents a declarative configuration of the AllocationInstance type for use
 // with apply.
 //
-// AllocationInstance names an entry's instance copy.
+// AllocationInstance names an instance.
 type AllocationInstanceApplyConfiguration struct {
+	// Namespace of the instance.
 	Namespace *string `json:"namespace,omitempty"`
-	Name      *string `json:"name,omitempty"`
+	// Name of the instance.
+	Name *string `json:"name,omitempty"`
 }
 
 // AllocationInstanceApplyConfiguration constructs a declarative configuration of the AllocationInstance type for use with

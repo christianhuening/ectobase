@@ -14,7 +14,11 @@ import (
 // VolumeAttachmentApplyConfiguration represents a declarative configuration of the VolumeAttachment type for use
 // with apply.
 //
-// VolumeAttachment grants an instance access to a volume.
+// VolumeAttachment allows an instance to use one volume. It is a grant: the storage
+// provider admits one writer by it, and refuses every earlier epoch.
+//
+// An assignment has one for each volume. It delegates epochs, and no host uses it. In the
+// cell each execution gets its own.
 type VolumeAttachmentApplyConfiguration struct {
 	v1.TypeMetaApplyConfiguration    `json:""`
 	*v1.ObjectMetaApplyConfiguration `json:"metadata,omitempty"`

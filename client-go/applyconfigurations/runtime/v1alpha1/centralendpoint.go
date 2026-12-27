@@ -8,16 +8,15 @@ package v1alpha1
 // CentralEndpointApplyConfiguration represents a declarative configuration of the CentralEndpoint type for use
 // with apply.
 //
-// CentralEndpoint is the central kube-apiserver a cell belongs to: its
-// normalized URL and the trust anchors the broker verifies it with.
+// CentralEndpoint is the API server of central, and how the broker recognizes it.
 type CentralEndpointApplyConfiguration struct {
-	// Server is the central kube-apiserver URL, normalized: scheme https,
-	// lower-case host, explicit port, no trailing slash.
+	// Server is its URL: https, the host in lower case, always with a port, and without a
+	// slash at the end.
 	Server *string `json:"server,omitempty"`
-	// TrustAnchors are the SHA-256 fingerprints (lower-case hex) of the
-	// SubjectPublicKeyInfo of each CA certificate the broker verifies
-	// central with, sorted and without duplicates. In the spec it is the
-	// initial set; the pinned set the broker rolls forward is the status's.
+	// TrustAnchors are the fingerprints of the CAs that the certificate of central is
+	// checked against: the SHA-256 of the public key (SubjectPublicKeyInfo) in lower-case
+	// hex, sorted. This is the set from the creation. status.trustAnchors has the present
+	// one.
 	TrustAnchors []string `json:"trustAnchors,omitempty"`
 }
 

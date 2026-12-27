@@ -8,20 +8,18 @@ package v1alpha1
 // MachineRescheduleApplyConfiguration represents a declarative configuration of the MachineReschedule type for use
 // with apply.
 //
-// MachineReschedule is the value of the reschedule annotation that central saw
-// last, and what it asks for: a new place for the Machine, instead of the one it had
-// then.
+// MachineReschedule is the value of the annotation compute.ectobase.dev/reschedule that
+// central saw last, and what it asks for.
 type MachineRescheduleApplyConfiguration struct {
-	// Value is the annotation's value. The same one asks for nothing again.
+	// Value is the annotation's value. The same value asks for nothing again.
 	Value *string `json:"value,omitempty"`
-	// Epoch is the epoch that ran then, of a delegated Machine the execution's.
-	// The value is used up once another one runs, whatever moved the Machine. It
-	// is 0 if none had a place: the next place is a new one anyway.
+	// Epoch is the epoch that ran in the cell when central saw the value. Once another one
+	// runs the value is used up, whatever moved the Machine. 0: nothing ran then, so the
+	// next place is a new one anyway.
 	Epoch *int64 `json:"epoch,omitempty"`
-	// WhileHeld: the Machine showed then that its host is lost and that no
-	// recovery starts (Recovery, reason HostsLost), and that has not changed since.
-	// Only then is the value the go-ahead to cut that host off, and otherwise it
-	// asks for a migration.
+	// WhileHeld is set if the Machine's host was lost and its cell held every recovery
+	// back (HostsLost) when central saw the value, and that is still so. Only then is the
+	// value the order to cut that host off. Otherwise it asks for a migration.
 	WhileHeld *bool `json:"whileHeld,omitempty"`
 }
 

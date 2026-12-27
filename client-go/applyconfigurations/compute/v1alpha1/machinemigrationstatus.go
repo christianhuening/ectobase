@@ -13,58 +13,56 @@ import (
 // MachineMigrationStatusApplyConfiguration represents a declarative configuration of the MachineMigrationStatus type for use
 // with apply.
 //
-// MachineMigrationStatus is the lifecycle controller's account of a
-// Machine's migration. An attempt is in progress while phase is set; its
-// fields are cleared when it ends, the others are kept.
+// MachineMigrationStatus is the state of a Machine's migration. An attempt is in progress
+// while phase is set.
+//
+// When it ends, targetEpoch, phase, mode, offlineReason, trigger, sourceCell, sourceHost,
+// startTime, message, attemptID and handedOff are cleared. The others stay, for the next
+// attempt.
 type MachineMigrationStatusApplyConfiguration struct {
-	// TargetEpoch is the epoch the attempt moves the Machine to: above
-	// status.epoch, and equal to it once the switchover advanced the epoch. Of a
-	// delegated Machine it is the epoch that only holds the next place: its next
-	// range starts above it.
-	TargetEpoch *int64                          `json:"targetEpoch,omitempty"`
-	Phase       *computev1alpha1.MigrationPhase `json:"phase,omitempty"`
+	// TargetEpoch is the epoch that holds the Machine's place at the target. It is above
+	// status.epoch. The Machine never runs at it: its next range begins above it.
+	TargetEpoch *int64 `json:"targetEpoch,omitempty"`
+	// Phase is how far the attempt got. Empty while there is none.
+	Phase *computev1alpha1.MigrationPhase `json:"phase,omitempty"`
 	// Mode is the mode the attempt runs in, chosen when it started.
 	Mode *computev1alpha1.MigrationMode `json:"mode,omitempty"`
-	// OfflineReason is why an attempt asked for in Auto runs Offline: the
-	// level that refuses Live, the Machine being stopped, or an earlier live
-	// attempt from the source epoch that failed. It is empty for an attempt
-	// asked for in Offline. Like the attempt's other fields it is cleared when
-	// the attempt ends; the Migration condition it ended with names it.
-	OfflineReason *string                           `json:"offlineReason,omitempty"`
-	Trigger       *computev1alpha1.MigrationTrigger `json:"trigger,omitempty"`
-	// SourceCell and SourceHost are where the source epoch ran when the attempt
-	// started.
-	SourceCell *string  `json:"sourceCell,omitempty"`
-	SourceHost *string  `json:"sourceHost,omitempty"`
-	StartTime  *v1.Time `json:"startTime,omitempty"`
-	Message    *string  `json:"message,omitempty"`
-	// AttemptID names a live attempt: a UUID minted when it starts, never
-	// reused, and set once per attempt. The hand-off records it with
-	// handedOff, and hands both to the source (its spec.migration); the
-	// source's reports are of it.
+	// OfflineReason is why an attempt that was asked for in Auto runs Offline: what
+	// refuses Live, that the VM is off, or an earlier live attempt that failed.
+	OfflineReason *string `json:"offlineReason,omitempty"`
+	// Trigger is what asked for the attempt.
+	Trigger *computev1alpha1.MigrationTrigger `json:"trigger,omitempty"`
+	// SourceCell is the cell that the Machine leaves.
+	SourceCell *string `json:"sourceCell,omitempty"`
+	// SourceHost is the host that the Machine leaves.
+	SourceHost *string `json:"sourceHost,omitempty"`
+	// StartTime is when the attempt started.
+	StartTime *v1.Time `json:"startTime,omitempty"`
+	// Message says what the attempt waits for, or why it is given up.
+	Message *string `json:"message,omitempty"`
+	// AttemptID names a live attempt: a UUID that is never used again. What the hosts
+	// report of the migration names it too.
 	AttemptID *string `json:"attemptID,omitempty"`
-	// HandedOff is the target endpoint a live attempt handed to its source,
-	// recorded before the source is handed it, with attemptID. While the
-	// attempt rolls back with it set, the source's outcome for it is not
-	// known: the transfer may have succeeded, so the target is kept. It is
-	// cleared only on positive evidence that the attempt never handed the
-	// Machine over: the source reports it durably Cancelled, or durably
-	// Failed before its transfer started.
+	// HandedOff is the address of the target that a live attempt gave to its source. It is
+	// recorded before the source gets it.
+	//
+	// From then on the guest may have moved, whatever else is known. So an attempt that is
+	// given up with it set keeps the target until the source says for certain that the
+	// guest stayed.
 	HandedOff *string `json:"handedOff,omitempty"`
-	// LastAttemptEpoch is the target epoch of the latest attempt. No later
-	// attempt, and no recovery, takes an epoch at or below it.
+	// LastAttemptEpoch is the highest epoch that the latest attempt took. For a live one
+	// it is the end of the range that was prepared for the target. No later attempt and no
+	// recovery takes an epoch at or below it.
 	LastAttemptEpoch *int64 `json:"lastAttemptEpoch,omitempty"`
-	// SourceEpoch is the epoch liveAttempts and targetTimedOut count from.
+	// SourceEpoch is the epoch that liveAttempts, targetTimedOut and unplaced are about.
 	SourceEpoch *int64 `json:"sourceEpoch,omitempty"`
-	// LiveAttempts counts the live attempts from sourceEpoch that rolled back
-	// with Migrate failing.
+	// LiveAttempts counts the live attempts from sourceEpoch whose transfer failed.
 	LiveAttempts *int32 `json:"liveAttempts,omitempty"`
-	// TargetTimedOut is set once a live attempt from sourceEpoch rolled back
-	// as no compatible target became Ready in time.
+	// TargetTimedOut is set once a live attempt from sourceEpoch was given up because no
+	// host got ready to receive the guest in time.
 	TargetTimedOut *bool `json:"targetTimedOut,omitempty"`
-	// Unplaced is set once a live attempt from sourceEpoch was given up because a
-	// scheduler found no place for its target. It goes once nothing asks for a
-	// migration any more.
+	// Unplaced is set once an attempt from sourceEpoch was given up because there was no
+	// place for the Machine. It goes once nothing asks for a migration any more.
 	Unplaced *MigrationUnplacedApplyConfiguration `json:"unplaced,omitempty"`
 	// EndTime is when the latest attempt ended.
 	EndTime *v1.Time `json:"endTime,omitempty"`

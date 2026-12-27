@@ -13,32 +13,35 @@ import (
 // HostInventoryApplyConfiguration represents a declarative configuration of the HostInventory type for use
 // with apply.
 //
-// HostInventory is a computelet session's runtime inventory (cell
-// allocation and fencing design §4.19).
+// HostInventory is what a computelet found on its host: the VMs that the machine runtime
+// has, and how many of them the host's allocation record explains.
 type HostInventoryApplyConfiguration struct {
-	// HostUID is the Host incarnation it was taken for.
+	// HostUID is the UID of the Host that it was taken for.
 	HostUID *types.UID `json:"hostUID,omitempty"`
-	// SessionUID is the computelet session that took it, as in the host
-	// Lease's holder.
+	// SessionUID names the run of the computelet that took it.
 	SessionUID *string `json:"sessionUID,omitempty"`
-	// Sequence increases strictly within a session.
-	Sequence   *int64   `json:"sequence,omitempty"`
+	// Sequence rises with every report of that run.
+	Sequence *int64 `json:"sequence,omitempty"`
+	// ObservedAt is when it was taken.
 	ObservedAt *v1.Time `json:"observedAt,omitempty"`
-	// Journal mirrors the host Lease's journal annotation.
+	// Journal is the operation journal that the computelet uses.
 	Journal *InventoryJournalApplyConfiguration `json:"journal,omitempty"`
-	// AllocationNonce echoes the record's quarantine.inventoryNonce.
+	// AllocationNonce repeats quarantine.inventoryNonce of the host's allocation record.
+	// So it is clear that the inventory was taken after the quarantine began.
 	AllocationNonce *string `json:"allocationNonce,omitempty"`
-	// Machines are listed, Explained of them map to an entry of this
-	// incarnation.
-	Machines  *int32 `json:"machines,omitempty"`
+	// Machines is how many VMs the machine runtime has.
+	Machines *int32 `json:"machines,omitempty"`
+	// Explained is how many of them have an entry in the host's allocation record.
 	Explained *int32 `json:"explained,omitempty"`
-	// ForeignMachines are at most 64.
+	// ForeignMachines are the others, 64 at most.
 	ForeignMachines []ForeignMachineApplyConfiguration `json:"foreignMachines,omitempty"`
-	// ForeignAttachments are open attachments of no explained copy.
+	// ForeignAttachments are volumes and interfaces that are still attached on the host,
+	// for no VM that is explained.
 	ForeignAttachments []ForeignAttachmentApplyConfiguration `json:"foreignAttachments,omitempty"`
-	// UnresolvedOperations are runtime operations of uncertain outcome.
+	// UnresolvedOperations are calls to the runtime or a plugin of which nobody knows
+	// whether they took effect.
 	UnresolvedOperations []UnresolvedOperationApplyConfiguration `json:"unresolvedOperations,omitempty"`
-	// Resolutions are the last 16 operator resolutions of the journal.
+	// Resolutions are the last 16 of such calls that an operator has resolved.
 	Resolutions []InventoryResolutionApplyConfiguration `json:"resolutions,omitempty"`
 }
 

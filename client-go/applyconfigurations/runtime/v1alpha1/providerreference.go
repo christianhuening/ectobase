@@ -13,13 +13,15 @@ import (
 // ProviderReferenceApplyConfiguration represents a declarative configuration of the ProviderReference type for use
 // with apply.
 //
-// ProviderReference names a provider: a VolumePool (its UID), a network
-// plugin (its NetworkPlugin's UID), or the host's machine runtime (by its
-// Identity name; the Host's UID).
+// ProviderReference names a provider.
 type ProviderReferenceApplyConfiguration struct {
+	// Kind is VolumePool, NetworkPlugin or MachineRuntime.
 	Kind *runtimev1alpha1.ProviderKind `json:"kind,omitempty"`
-	Name *string                       `json:"name,omitempty"`
-	UID  *types.UID                    `json:"uid,omitempty"`
+	// Name of the VolumePool or NetworkPlugin, or machineruntime.
+	Name *string `json:"name,omitempty"`
+	// UID of the VolumePool or NetworkPlugin. For a machine runtime it is the UID of the
+	// Host.
+	UID *types.UID `json:"uid,omitempty"`
 }
 
 // ProviderReferenceApplyConfiguration constructs a declarative configuration of the ProviderReference type for use with

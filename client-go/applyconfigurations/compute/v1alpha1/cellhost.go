@@ -12,14 +12,20 @@ import (
 // CellHostApplyConfiguration represents a declarative configuration of the CellHost type for use
 // with apply.
 //
-// CellHost is one current Host incarnation of a cell.
+// CellHost is a host of a cell.
 type CellHostApplyConfiguration struct {
-	Name      *string    `json:"name,omitempty"`
-	UID       *types.UID `json:"uid,omitempty"`
-	Addresses []string   `json:"addresses,omitempty"`
-	// Generation is the host's present one, "" before its computelet took one.
+	// Name of the Host object in the cell.
+	Name *string `json:"name,omitempty"`
+	// UID of the Host object. A host that is registered again under its name has another
+	// one.
+	UID *types.UID `json:"uid,omitempty"`
+	// Addresses are the addresses at which the host uses the storage. A lost host is cut
+	// off at them.
+	Addresses []string `json:"addresses,omitempty"`
+	// Generation is the name of the host's present generation. Empty until its computelet
+	// took one.
 	Generation *string `json:"generation,omitempty"`
-	// Lost: the cell declared the host lost.
+	// Lost is set once the cell declared the host lost.
 	Lost *bool `json:"lost,omitempty"`
 }
 

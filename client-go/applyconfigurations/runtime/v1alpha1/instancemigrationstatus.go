@@ -12,27 +12,28 @@ import (
 // InstanceMigrationStatusApplyConfiguration represents a declarative configuration of the InstanceMigrationStatus type for use
 // with apply.
 //
-// InstanceMigrationStatus is a migration as an instance's computelet reports it.
+// InstanceMigrationStatus is what a host reports of a live migration.
 type InstanceMigrationStatusApplyConfiguration struct {
-	// Endpoint is, on a target, the endpoint PrepareMigration returned.
+	// Endpoint is, on the receiving instance, where its host waits for the guest.
 	Endpoint *string `json:"endpoint,omitempty"`
-	// TargetEndpoint is, on a source, the endpoint its machine migrates to.
+	// TargetEndpoint is, on the instance that the guest leaves, where it goes to.
 	TargetEndpoint *string `json:"targetEndpoint,omitempty"`
-	// AttemptID is, on a source, the attempt the report is of.
-	AttemptID *string                                 `json:"attemptID,omitempty"`
-	Phase     *runtimev1alpha1.InstanceMigrationPhase `json:"phase,omitempty"`
-	Message   *string                                 `json:"message,omitempty"`
-	// TransferStarted: the transfer may have handed the machine over. A
-	// Failed report with it set does not tell where the machine runs.
+	// AttemptID is, on the instance that the guest leaves, the attempt that the report is
+	// about.
+	AttemptID *string `json:"attemptID,omitempty"`
+	// Phase is how far the attempt is, on the instance that the guest leaves.
+	Phase *runtimev1alpha1.InstanceMigrationPhase `json:"phase,omitempty"`
+	// Message says why the attempt failed or cannot begin.
+	Message *string `json:"message,omitempty"`
+	// TransferStarted: the guest may have left. If the phase is Failed too, this host does
+	// not know where the guest is.
 	TransferStarted *bool `json:"transferStarted,omitempty"`
-	// Durable: the host holds this outcome durably as the attempt's last (a
-	// tombstone, or a persisted terminal phase): a Cancelled attempt never
-	// transfers the machine, and a Failed one without transferStarted never
-	// did. Only a durable Cancelled or Failed lets the lifecycle controller
-	// roll an attempt back.
+	// Durable: the host has this outcome on its disk as the final one. A Cancelled attempt
+	// then never sends the guest, and a Failed one without transferStarted never did. An
+	// attempt is given up only on such a report.
 	Durable *bool `json:"durable,omitempty"`
-	// DurableWrites, on a source whose migration Succeeded: every write its
-	// guest was told is done is at the storage (the ERI's durable_writes).
+	// DurableWrites, with the phase Succeeded: every write that the guest was told is done
+	// is in the volumes.
 	DurableWrites *bool `json:"durableWrites,omitempty"`
 }
 

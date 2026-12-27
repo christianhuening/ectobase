@@ -13,19 +13,26 @@ import (
 // UnresolvedOperationApplyConfiguration represents a declarative configuration of the UnresolvedOperation type for use
 // with apply.
 //
-// UnresolvedOperation is a journal entry of uncertain outcome.
+// UnresolvedOperation is a call of which nobody knows whether it took effect, for example
+// because the host stopped before the answer came.
 type UnresolvedOperationApplyConfiguration struct {
-	Entry  *int64  `json:"entry,omitempty"`
-	Op     *string `json:"op,omitempty"`
+	// Entry is its number in the journal.
+	Entry *int64 `json:"entry,omitempty"`
+	// Op is the name of the call, such as CreateMachine.
+	Op *string `json:"op,omitempty"`
+	// Target is what the call was about.
 	Target *string `json:"target,omitempty"`
-	// MachineUID and Epoch name the VM that the operation is about, by its Machine and its
-	// instance copy's epoch, and Attachment the grant copy that an Attach is for. They are
-	// empty if the host has no such copy any more. See HostAllocationSpec.HoldsHost.
+	// MachineUID is the UID of the Machine that the call was about. It is empty if the
+	// host has no instance of it any more.
 	MachineUID *types.UID `json:"machineUID,omitempty"`
-	Epoch      *int64     `json:"epoch,omitempty"`
-	Attachment *string    `json:"attachment,omitempty"`
-	Session    *string    `json:"session,omitempty"`
-	Since      *v1.Time   `json:"since,omitempty"`
+	// Epoch is the epoch of that instance.
+	Epoch *int64 `json:"epoch,omitempty"`
+	// Attachment is the NetworkAttachment that the call was about, if any.
+	Attachment *string `json:"attachment,omitempty"`
+	// Session names the run of the computelet that made the call.
+	Session *string `json:"session,omitempty"`
+	// Since is when the call was made.
+	Since *v1.Time `json:"since,omitempty"`
 }
 
 // UnresolvedOperationApplyConfiguration constructs a declarative configuration of the UnresolvedOperation type for use with

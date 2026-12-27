@@ -12,11 +12,14 @@ import (
 // FenceVolumeApplyConfiguration represents a declarative configuration of the FenceVolume type for use
 // with apply.
 //
-// FenceVolume is one volume of a Fence.
+// FenceVolume is a volume and up to which of its epochs it is cut off.
 type FenceVolumeApplyConfiguration struct {
+	// VolumeUID is the UID of the Volume.
 	VolumeUID *types.UID `json:"volumeUID,omitempty"`
-	UpToEpoch *int64     `json:"upToEpoch,omitempty"`
-	// Pool is the VolumePool whose volumeprovider enforces it.
+	// UpToEpoch is the last epoch of the Volume that is cut off. It is not an epoch of the
+	// Machine.
+	UpToEpoch *int64 `json:"upToEpoch,omitempty"`
+	// Pool is the VolumePool whose provider does it.
 	Pool *string `json:"pool,omitempty"`
 }
 

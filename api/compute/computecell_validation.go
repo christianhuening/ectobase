@@ -36,9 +36,8 @@ var CellProviderKinds = []string{"VolumePool", "NetworkPlugin"}
 
 var cellLifecycles = []CellLifecycle{CellActive, CellCordoned, CellDraining, CellRetired}
 
-// cellTransitions are the lifecycle changes an update may make (plan A
-// D-A6): Active ↔ Cordoned ↔ Draining → Retired. Retired goes back to
-// Draining only while the cell is not empty (retiredFinal): a cell retired
+// cellTransitions are the lifecycle changes an update may make: Active ↔ Cordoned ↔
+// Draining → Retired. Retired goes back to Draining only while the cell is not empty (retiredFinal): a cell retired
 // too early keeps its broker's scope to clean up, and Retired is final once
 // the CellReconciler found it empty.
 var cellTransitions = map[CellLifecycle][]CellLifecycle{

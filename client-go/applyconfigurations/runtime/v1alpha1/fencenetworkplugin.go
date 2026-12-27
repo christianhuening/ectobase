@@ -8,10 +8,11 @@ package v1alpha1
 // FenceNetworkPluginApplyConfiguration represents a declarative configuration of the FenceNetworkPlugin type for use
 // with apply.
 //
-// FenceNetworkPlugin is the interfaces of a Fence one network plugin's
-// networkprovider fences.
+// FenceNetworkPlugin is a network plugin and its interfaces.
 type FenceNetworkPluginApplyConfiguration struct {
-	Plugin     *string  `json:"plugin,omitempty"`
+	// Plugin is the name of the NetworkPlugin.
+	Plugin *string `json:"plugin,omitempty"`
+	// Interfaces are the names of the interfaces.
 	Interfaces []string `json:"interfaces,omitempty"`
 }
 

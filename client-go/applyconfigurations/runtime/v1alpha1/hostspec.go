@@ -12,12 +12,13 @@ import (
 // HostSpecApplyConfiguration represents a declarative configuration of the HostSpec type for use
 // with apply.
 //
-// HostSpec is what a host offers to instances.
+// HostSpec is what the host offers.
 type HostSpecApplyConfiguration struct {
-	// Resources are the cpu and memory the host offers, configured on its computelet.
+	// Resources are the cpu and memory that the host offers to VMs, as its computelet is
+	// configured.
 	Resources *v1.ResourceList `json:"resources,omitempty"`
-	// Drain, set by the operator, binds nothing new to the host and asks the
-	// instances bound to it to migrate away.
+	// Drain, set by an operator, places nothing new on the host and moves away what runs
+	// there.
 	Drain *bool `json:"drain,omitempty"`
 }
 

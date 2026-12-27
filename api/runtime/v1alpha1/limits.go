@@ -5,7 +5,8 @@ package v1alpha1
 
 import runtimeapi "github.com/ectobase/ectobase/api/runtime"
 
-// The limits on what a cell reports to central (runtimeapi).
+// How much a cell can report to central at most: 16 storage addresses of a host, 512 bytes
+// for the endpoint of a live migration, 1024 bytes for a message.
 const (
 	MaxHostAddresses         = runtimeapi.MaxHostAddresses
 	MaxEndpointLength        = runtimeapi.MaxEndpointLength

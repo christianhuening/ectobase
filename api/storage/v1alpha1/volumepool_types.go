@@ -9,68 +9,66 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 )
 
-// VolumePoolSpec is the operator's registration of the pool; a pool's
-// labels are its topology.
+// VolumePoolSpec registers the pool's provider.
 type VolumePoolSpec struct {
-	// IdentityRef registers the pool's provider: the ServiceAccount
-	// ectobase-providers/<name> of UID uid, the one identity central admits
-	// as the pool's provider (its status, its Fence entries, its reports and
-	// its Volumes' integrity condition). Unset, no identity is the pool's
-	// provider. Set by an operator; changing it replaces the provider's
-	// identity, and the old one is refused from then on.
+	// IdentityRef is the ServiceAccount of the pool's volume provider, in the namespace
+	// ectobase-providers. Central accepts the provider's reports and its word on a Fence
+	// only from this identity. As long as it is not set, nobody can serve the pool. If it
+	// is changed, the identity before is refused from then on.
 	// +optional
 	IdentityRef *ProviderIdentityReference `json:"identityRef,omitempty"`
 }
 
-// ProviderIdentityReference names a provider's identity: a ServiceAccount
-// of the providers' namespace, by name and UID, so a ServiceAccount
-// recreated under the name is another identity.
+// ProviderIdentityReference names a ServiceAccount in the namespace ectobase-providers. A
+// ServiceAccount that is created again under the same name is another one.
 type ProviderIdentityReference struct {
-	Name string    `json:"name"`
-	UID  types.UID `json:"uid"`
+	// Name of the ServiceAccount.
+	Name string `json:"name"`
+	// UID of the ServiceAccount.
+	UID types.UID `json:"uid"`
 }
 
-// VolumePoolStatus is reported by the pool's volumeprovider, which writes it
-// whole.
+// VolumePoolStatus is what the volume provider reports of the pool.
 type VolumePoolStatus struct {
-	// Classes are the VolumeClasses the pool serves.
+	// Classes are the VolumeClasses that the pool serves.
 	// +optional
 	// +listType=map
 	// +listMapKey=name
 	Classes []VolumePoolClassStatus `json:"classes,omitempty"`
-	// Capacity is the pool's capacity in bytes.
+	// Capacity of the pool in bytes.
 	// +optional
 	Capacity VolumePoolCapacity `json:"capacity,omitempty"`
-	// ReachableFrom selects, over ComputeCell labels, the cells from which
-	// the pool's volumes can be attached.
+	// ReachableFrom selects the cells whose hosts can reach the pool, by the labels of the
+	// ComputeCells.
 	// +optional
 	ReachableFrom *metav1.LabelSelector `json:"reachableFrom,omitempty"`
-	// Capabilities are what the pool's backend does beyond provisioning, as
-	// its VolumeRuntime advertises it: oci-disk (VolumePoolCapabilityOCIDisk)
-	// when it imports Volumes from OCI disk artifacts. The volume scheduler
-	// places a Volume only on a pool with every capability it needs.
+	// Capabilities are what the backend can do beyond plain volumes: oci-disk (fill a
+	// Volume from a disk image in an OCI registry) and writer-handoff (pass a volume to
+	// another host while the VM runs).
 	// +optional
 	// +listType=set
 	Capabilities []string `json:"capabilities,omitempty"`
+	// Conditions has Ready: whether the pool can be used.
 	// +optional
 	// +listType=map
 	// +listMapKey=type
 	Conditions []metav1.Condition `json:"conditions,omitempty"`
 }
 
-// VolumePoolClassStatus is one class the pool serves.
+// VolumePoolClassStatus is a VolumeClass that the pool serves.
 type VolumePoolClassStatus struct {
+	// Name of the VolumeClass.
 	Name string `json:"name"`
 }
 
-// VolumePoolCapacity is a pool's capacity in bytes.
+// VolumePoolCapacity is the capacity of a pool in bytes.
 type VolumePoolCapacity struct {
-	// Total is the configured capacity.
+	// Total is the capacity that the provider is configured with.
 	Total resource.Quantity `json:"total"`
-	// Allocated is the sum of the sizes of the Volumes the pool accounts for:
-	// those placed on it that have not failed.
+	// Allocated is the sum of the sizes of the Volumes on the pool, without the failed
+	// ones.
 	Allocated resource.Quantity `json:"allocated"`
-	// Available is Total minus Allocated, and never negative.
+	// Available is total minus allocated, and never negative.
 	Available resource.Quantity `json:"available"`
 }
 
@@ -78,7 +76,8 @@ type VolumePoolCapacity struct {
 // +genclient:nonNamespaced
 // +k8s:deepcopy-gen:interfaces=k8s.io/apimachinery/pkg/runtime.Object
 
-// VolumePool is a storage backend that Volumes can be placed on.
+// VolumePool is a storage backend, or a part of one, that Volumes are placed on. An
+// operator creates it, and one volume provider serves it. Its labels say where it is.
 type VolumePool struct {
 	metav1.TypeMeta   `json:",inline"`
 	metav1.ObjectMeta `json:"metadata,omitempty"`

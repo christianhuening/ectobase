@@ -8,8 +8,9 @@ package v1alpha1
 // LocalObjectReferenceApplyConfiguration represents a declarative configuration of the LocalObjectReference type for use
 // with apply.
 //
-// LocalObjectReference references an object by name in the same namespace.
+// LocalObjectReference names an object in the same namespace.
 type LocalObjectReferenceApplyConfiguration struct {
+	// Name of the object.
 	Name *string `json:"name,omitempty"`
 }
 

@@ -12,15 +12,16 @@ import (
 // NetworkAttachmentSourceApplyConfiguration represents a declarative configuration of the NetworkAttachmentSource type for use
 // with apply.
 //
-// NetworkAttachmentSource selects the network provider and what it attaches.
-// Core copies it verbatim into the NetworkAttachment and never interprets
-// Ref or Parameters.
+// NetworkAttachmentSource says which network an interface joins. Ref and parameters are
+// for the network provider alone: ectobase hands them on and does not read them.
 type NetworkAttachmentSourceApplyConfiguration struct {
-	// ClassName names the NetworkAttachmentClass, which selects the provider.
+	// ClassName names the NetworkAttachmentClass, which selects the network provider.
 	ClassName *string `json:"className,omitempty"`
-	// Ref points at a user-owned provider object in the Machine's namespace.
+	// Ref names an object of the network provider in the Machine's namespace, a network
+	// for example.
 	Ref *TypedObjectReferenceApplyConfiguration `json:"ref,omitempty"`
-	// Parameters is opaque provider input for ephemeral attachments.
+	// Parameters are further input for the network provider. Their form is up to the
+	// provider.
 	Parameters *runtime.RawExtension `json:"parameters,omitempty"`
 }
 

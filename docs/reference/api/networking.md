@@ -17,83 +17,97 @@ provider's own API. Central serves this group.
 
 *Cluster-scoped.*
 
-NetworkAttachmentClass is an operator-defined kind of network attachment: a Machine interface's `attachment.className` names one.
+NetworkAttachmentClass is a kind of network interface that an operator offers. An interface of a Machine names it in `attachment.className`.
 
 ### NetworkAttachmentClass spec { #networkattachmentclassspec }
 
-The spec says which network plugin realizes the interfaces of the class, on which hosts, with which device kinds, and whether they may migrate live. A change of selectors, `liveMigration` or `deviceKinds` affects only grants created after it: a grant pins them.
+The spec says which network plugin serves the interfaces of the class, on which hosts, and how.
+
+A change affects only interfaces that are added to a Machine after it. An interface keeps what the class said when it got its first grant.
 
 `plugin`{ #networkattachmentclassspec-plugin } string · **required**
-:   `plugin` is the plugin name hosts advertise (a DNS-1123 subdomain of at most 63 characters). Immutable.
+:   `plugin` is the name of the network plugin, as the hosts and the NetworkPlugin have it: a DNS name of at most 63 characters. It never changes.
 
 `selectors`{ #networkattachmentclassspec-selectors } list of [NetworkPluginSelector](#networkpluginselector)
-:   `selectors` must all be true for a host's plugin.
+:   `selectors` are conditions that the plugin on the host has to meet, all of them.
 
 `liveMigration`{ #networkattachmentclassspec-livemigration } boolean
-:   `liveMigration` is the class's policy: its interfaces migrate live only if it is true and their provider allows it too.
+:   `liveMigration` allows a Machine to migrate live with an interface of the class. The provider has to support it too.
 
 `deviceKinds`{ #networkattachmentclassspec-devicekinds } list of string
-:   `deviceKinds` restrict the device kinds; empty allows any kind the plugin and the host's MachineRuntime share.
+:   `deviceKinds` are the kinds of device that are allowed. Empty allows any that the plugin and the host's machine runtime have in common.
 
 ### NetworkPluginSelector { #networkpluginselector }
 
 *In [`NetworkAttachmentClass.spec.selectors`](#networkattachmentclassspec-selectors)*
 
-NetworkPluginSelector selects a host's network plugin.
+NetworkPluginSelector is a condition that the network plugin of a host has to meet.
 
 `cel`{ #networkpluginselector-cel } [CELSelector](#celselector)
-:   `cel` is an expression over the variable plugin: plugin.name (string) and plugin.attributes, a map from a qualified name to a typed attribute with exactly one of string, int, bool or version (semver, compared with the semver library) set. It must be of type bool and within the cost limit; it is compiled on create and update. A runtime error is no match. Reading an attribute the plugin does not have is such an error, so an expression on an attribute a plugin may lack guards it with in, for example `k` in plugin.attributes &amp;&amp; plugin.attributes\[`k`\].string &#61;&#61; `v`.
+:   `cel` is an expression over the variable plugin that is true or false. plugin.name is the name of the plugin. plugin.attributes is a map from the name of an attribute to its value, in one of the fields string, int, bool and version. A version is a semantic version.
+
+    An expression that fails does not match. It fails if it reads an attribute that the plugin does not have. If a plugin may lack one, ask for it first:
+
+    ```text
+    "k" in plugin.attributes && plugin.attributes["k"].string == "v"
+    ```
+
+    The expression is checked when the class is created or changed. One that would cost too much to evaluate is refused.
 
 ### CELSelector { #celselector }
 
 *In [`NetworkPluginSelector.cel`](#networkpluginselector-cel)*
 
-CELSelector is a CEL expression that evaluates to bool.
+CELSelector is an expression in the Common Expression Language (CEL) that is true or false.
 
 `expression`{ #celselector-expression } string · **required**
+:   `expression` is the text of it.
 
 ## NetworkPlugin { #networkplugin }
 
 *Cluster-scoped.*
 
-NetworkPlugin registers a network plugin's provider with central: its name is the plugin's, the name hosts advertise and classes name, and its UID is the provider UID the plugin's HostProviderStatus reports carry, so a plugin registered again under its name is another provider.
+NetworkPlugin registers a network provider with central. Its name is the name of the plugin, as the hosts report it and as a NetworkAttachmentClass names it. A plugin that is registered again under the same name is another one: existing grants belong to the earlier one.
 
 ### NetworkPlugin spec { #networkpluginspec }
 
-The spec is the operator's registration of a network plugin's provider: identity only. The provider's own configuration stays in the provider's API.
+The spec says who the provider is. How the provider works is configured in its own API.
 
 `identityRef`{ #networkpluginspec-identityref } [ProviderIdentityReference](#provideridentityreference) · **required**
-:   `identityRef` is the plugin's provider: the ServiceAccount `ectobase-providers/<name>` of UID uid, the one identity central admits as the plugin's provider (its Fence entries and its reports). Every replica of the provider shares it. Changing it replaces the provider's identity, and the old one is refused from then on.
+:   `identityRef` is the ServiceAccount of the network provider, in the namespace ectobase-providers. All of its replicas share it. Central accepts the provider's reports and its word on a Fence only from this identity. If it is changed, the identity before is refused from then on.
 
 ### ProviderIdentityReference { #provideridentityreference }
 
 *In [`NetworkPlugin.spec.identityRef`](#networkpluginspec-identityref)*
 
-ProviderIdentityReference names a provider's identity: a ServiceAccount of the providers' namespace, by name and UID, so a ServiceAccount recreated under the name is another identity.
+ProviderIdentityReference names a ServiceAccount in the namespace ectobase-providers. A ServiceAccount that is created again under the same name is another one.
 
-`name`{ #provideridentityreference-name } string · **required**<br>
+`name`{ #provideridentityreference-name } string · **required**
+:   `name` of the ServiceAccount.
+
 `uid`{ #provideridentityreference-uid } string, a UID · **required**
+:   `uid` of the ServiceAccount.
 
 ### NetworkPlugin status { #networkpluginstatus }
 
-The status is written by the plugin's provider.
+The status is written by the provider.
 
 `conditions`{ #networkpluginstatus-conditions } list of [Condition](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.33/#condition-v1-meta) · one per `type`
-:   `conditions` holds Ready.
+:   `conditions` has Ready: whether the provider can reach its backend.
 
 ## Conditions { #conditions }
 
 The types in `status.conditions` of the kinds above.
 
 `Ready`{ #condition-ready }
-:   The plugin's networkprovider serves it.
+:   `Ready` reports whether the network provider can reach its backend and passed its check.
 
 ## Reasons { #reasons }
 
 The reasons of these conditions, by name. The message of a condition has the details.
 
 `EndpointsUnavailable`{ #reason-endpointsunavailable }
-:   It did not.
+:   The backend does not answer, or failed its check.
 
 `Ready`{ #reason-ready }
-:   The plugin's NetworkRuntime endpoint passed its probe and contract check.
+:   The backend answers and passed its check.

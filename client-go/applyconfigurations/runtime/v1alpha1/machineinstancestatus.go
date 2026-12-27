@@ -13,51 +13,49 @@ import (
 // MachineInstanceStatusApplyConfiguration represents a declarative configuration of the MachineInstanceStatus type for use
 // with apply.
 //
-// MachineInstanceStatus reports the instance's progress.
+// MachineInstanceStatus is how far the instance is. In the cell the computelet, the host
+// scheduler and the cell controller manager write it. In central most of it is what the
+// broker of the cell reports.
 type MachineInstanceStatusApplyConfiguration struct {
-	// Host is the host the instance runs on, written by its computelet.
+	// Host is the name of the host that the VM runs on. The computelet of that host writes
+	// it.
 	Host *string `json:"host,omitempty"`
-	// State is the observed machine state, written by its computelet.
+	// State is what the VM does. The computelet writes it.
 	State *runtimev1alpha1.InstanceState `json:"state,omitempty"`
-	// Migration is the migration its computelet reports: on a target, its
-	// endpoint; on a source, the phase of its migration to targetEndpoint.
+	// Migration is what the host reports of a live migration.
 	Migration *InstanceMigrationStatusApplyConfiguration `json:"migration,omitempty"`
-	// HostCapabilities, HostMigrationGroup and HostDraining are, on a central
-	// instance, the broker's reflection of the host the copy is bound to.
-	// The lifecycle controller reads the capabilities and the group to decide
-	// whether the instance can migrate live, and the group becomes a live
-	// target's migrationGroup.
-	HostCapabilities   []string `json:"hostCapabilities,omitempty"`
-	HostMigrationGroup *string  `json:"hostMigrationGroup,omitempty"`
-	// HostDraining is informational: it shows central that the host drains.
-	// No controller acts on it: the cell moves what runs there, and asks central
-	// only if it has no place for it (MigrationRequested, NoPlaceInCell).
+	// HostCapabilities are, in central, what the host of the instance is capable of:
+	// live-migration, or nothing. Together with hostMigrationGroup they decide whether the
+	// Machine can migrate live to another cell.
+	HostCapabilities []string `json:"hostCapabilities,omitempty"`
+	// HostMigrationGroup is, in central, the migration group of that host.
+	HostMigrationGroup *string `json:"hostMigrationGroup,omitempty"`
+	// HostDraining is, in central, whether that host is drained. It is there to be seen,
+	// and nothing acts on it: the cell moves the VM by itself, and asks central only if it
+	// has no place for it.
 	HostDraining *bool `json:"hostDraining,omitempty"`
-	// HostRef is, on a central instance, the broker's reflection of the host
-	// the cell's copy is bound to (its spec.hostRef): the host the reflected
-	// facts, hostAddresses above all, are of. It is there from the binding on,
-	// while host waits for the host's computelet: a host can be lost before.
+	// HostRef is, in central, the host that the cell bound the instance to. It is there
+	// from the binding on, before the VM runs.
 	HostRef *HostReferenceApplyConfiguration `json:"hostRef,omitempty"`
-	// HostAddresses is, on a central instance, the broker's reflection of
-	// the bound host's storage-network addresses (Host status.addresses).
-	// A Host that is gone keeps its last reflection, as a lost host must
-	// stay fenceable. The lifecycle controller copies it into its Fence of the
-	// assignment's range (spec.hostAddresses).
+	// HostAddresses are, in central, the storage addresses of that host. They stay after
+	// the Host is gone, so that central can still have a lost host cut off by them.
 	HostAddresses []string `json:"hostAddresses,omitempty"`
-	// Delegation is, on an assignment, the state of its delegation; absent
-	// means Preparing. Central writes it: the instance controller the record of its
-	// subjects and Active, the lifecycle controller Revoking and Revoked.
+	// Delegation is, on an assignment, the state of its delegation. Absent means
+	// Preparing. Central writes it.
 	Delegation *InstanceDelegationStatusApplyConfiguration `json:"delegation,omitempty"`
-	// Execution is, on an assignment, the execution that runs its Machine.
-	// On the cell's copy it is the authoritative record, written by the cell's
-	// controller manager alone; on the central assignment it is the broker's
-	// report of its epoch and host, from which nothing is decided.
+	// Execution is, on an assignment, the run of the VM in the cell. In the cell it is the
+	// record that the cell decides by. In central it is a report, by which nothing is
+	// decided but what becomes of a Machine that the cell gives back or that moves between
+	// cells.
 	Execution *InstanceExecutionApplyConfiguration `json:"execution,omitempty"`
-	// Responsible is, on an assignment, who has its Machine, as its cell knows it:
-	// unset in the cell that a live migration goes to, until that has the Machine. It
-	// repeats what the record says, and nothing is decided by it.
+	// Responsible is, on an assignment, who has the Machine, as its cell knows it. It is
+	// there to be seen, and nothing is decided by it.
+	//
+	// It is not set in a cell that a live migration goes to, until that cell has the
+	// Machine.
 	Responsible *ResponsibilityApplyConfiguration `json:"responsible,omitempty"`
-	Conditions  []v1.ConditionApplyConfiguration  `json:"conditions,omitempty"`
+	// Conditions of the instance. Ready says whether the VM does what it should.
+	Conditions []v1.ConditionApplyConfiguration `json:"conditions,omitempty"`
 }
 
 // MachineInstanceStatusApplyConfiguration constructs a declarative configuration of the MachineInstanceStatus type for use with

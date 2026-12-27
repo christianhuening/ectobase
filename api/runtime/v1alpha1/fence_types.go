@@ -8,220 +8,199 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 )
 
-// FenceReason is why an epoch is fenced. An epoch whose host is alive is
-// released by that host, and gets no Fence unless that host cannot say that every write
-// arrived, or what became of its guest (ReleaseUnsure), or an operator asks for one.
+// FenceReason is why an epoch is cut off.
 type FenceReason string
 
 const (
-	// FenceReasonHostLost: the instance's host is lost (its cell asked).
+	// FenceReasonHostLost: the host is lost. The cell makes the Fence.
 	FenceReasonHostLost FenceReason = "HostLost"
-	// FenceReasonCellLost: the instance's cell is lost.
+	// FenceReasonCellLost: the cell is lost. Central makes the Fence.
 	FenceReasonCellLost FenceReason = "CellLost"
-	// FenceReasonManual: an operator asked, by annotation.
+	// FenceReasonManual: an operator asked for it with an annotation on the Machine.
+	// Central makes the Fence.
 	FenceReasonManual FenceReason = "Manual"
-	// FenceReasonReleaseUnsure: the epoch was given up, and its host let go of a volume
-	// without knowing whether every write arrived, or did not let go in time. Or a live
-	// migration to another cell was given up, and nobody can say whether its guest left, or
-	// it has no target to go on in. That host is alive: only the epoch is cut off, not the host.
+	// FenceReasonReleaseUnsure: the epoch was given up, and its host does not know whether
+	// every write arrived, or did not let go in time. Or a live migration to another cell
+	// was given up, and nobody can say whether the guest left.
+	//
+	// The host is alive, so only the epoch is cut off, not the host.
 	FenceReasonReleaseUnsure FenceReason = "ReleaseUnsure"
 )
 
-// FenceEnforcerPhase is how far one enforcer got with a Fence.
+// FenceEnforcerPhase is how far an enforcer is.
 type FenceEnforcerPhase string
 
 const (
-	// FenceEnforcerEnforced: every backend call the enforcer owed succeeded.
+	// FenceEnforcerEnforced: the backend has cut the epoch off.
 	FenceEnforcerEnforced FenceEnforcerPhase = "Enforced"
-	// FenceEnforcerFailed: a backend refused; the enforcer retries.
+	// FenceEnforcerFailed: the backend refused. The enforcer tries again.
 	FenceEnforcerFailed FenceEnforcerPhase = "Failed"
 )
 
-// FenceBlock is what an enforcer's backend still keeps against the clients that a Fence
-// cut off (ERI FenceBlock). The highest fenced epoch is no part of it: the backend never
-// forgets that, and an old run stays refused.
+// FenceBlock is what a backend still blocks for a Fence. The highest fenced epoch does not
+// count: the backend keeps that for good, and an old run stays refused.
 type FenceBlock string
 
 const (
-	// FenceBlockStands: something stands, a block of the host's addresses, say, and the
-	// enforcer needs the Fence to know when to lift it.
+	// FenceBlockStands: the backend still blocks something, for example the addresses of
+	// the host, until the enforcer lifts it.
 	FenceBlockStands FenceBlock = "Stands"
-	// FenceBlockEndsByItself: something stands, and the backend, which has it on its own
-	// record, lifts it by itself once no client is left.
+	// FenceBlockEndsByItself: the backend still blocks something, and stops by itself once
+	// no client is left.
 	FenceBlockEndsByItself FenceBlock = "EndsByItself"
-	// FenceBlockLifted: nothing stands.
+	// FenceBlockLifted: the backend blocks nothing.
 	FenceBlockLifted FenceBlock = "Lifted"
 )
 
-// FenceSpec lists what to cut off at the shared backends for one epoch of
-// one Machine: one Fence per instance epoch, each entry mapping onto an ERI
-// fence verb (subject, up_to_epoch). It never fences beyond what the epoch's own
-// grants held, and is immutable, but that HostExclusionRequired and CellLost may be
-// set later.
+// FenceSpec says what is cut off, for one epoch of one Machine. It names only what that
+// epoch had. It never changes, except that hostExclusionRequired and cellLost may be set
+// later.
 type FenceSpec struct {
+	// MachineRef is the Machine.
 	MachineRef MachineReference `json:"machineRef"`
-	// Epoch is the fenced machine epoch.
-	Epoch  int64       `json:"epoch"`
+	// Epoch is the epoch that is cut off, with every earlier one.
+	Epoch int64 `json:"epoch"`
+	// Reason is HostLost, CellLost, Manual or ReleaseUnsure.
 	Reason FenceReason `json:"reason"`
-	// BurnedUpToEpoch, when set, is above Epoch: the highest epoch a
-	// migration attempt of the Machine took (its status.migration.
-	// lastAttemptEpoch when the Fence was made), never handed out again. The
-	// Fence covers the grants of those burned epochs too, a migration target
-	// a recovery cut short above all, and fences no network above it. With
-	// DelegatedUpToEpoch it is the end of the range that a live migration prepared for
-	// another cell, which an operator's recovery ends too.
+	// BurnedUpToEpoch, if set, is above epoch: attempts to migrate the Machine used epochs
+	// up to this one. They are cut off too, and never used again.
 	// +optional
 	BurnedUpToEpoch int64 `json:"burnedUpToEpoch,omitempty"`
-	// DelegatedUpToEpoch, when set, is the end of the range delegated after
-	// Epoch: central's Fence of an assignment covers the whole range, for the
-	// network and for each volume, and ends the delegation at every backend.
+	// DelegatedUpToEpoch is set on a Fence of central. It is the end of the assignment's
+	// range: all of the range is cut off, and the delegation ends at every backend.
 	// +optional
 	DelegatedUpToEpoch int64 `json:"delegatedUpToEpoch,omitempty"`
-	// AssignmentRef is set on every Fence of a delegated Machine. With
-	// DelegatedUpToEpoch the Fence is central's, of that assignment: every
-	// backend records its delegation as ended, also one that never knew it.
-	// Without, it is a cell's, of one execution of the assignment, and never
-	// ends the delegation.
+	// AssignmentRef is the assignment that the epoch belongs to. If delegatedUpToEpoch is
+	// not set, the Fence is a cell's and cuts off one execution. The delegation then goes
+	// on.
 	// +optional
 	AssignmentRef *AssignmentReference `json:"assignmentRef,omitempty"`
-	// Network fences the Machine's interfaces up to Epoch, or up to the
-	// epoch of a burned migration target above it that the epoch's recovery
-	// cuts off too, at most BurnedUpToEpoch.
+	// Network says which interfaces are cut off.
 	// +optional
 	Network *FenceNetwork `json:"network,omitempty"`
-	// Volumes fences each volume the epoch held, up to the volume epoch of
-	// the epoch's attachment of it: one entry per volume and pool, as a
-	// volume moved between pools may have an attachment in each.
+	// Volumes are the volumes that are cut off, each up to its own epoch. A volume that
+	// has moved between two VolumePools can be named once for each.
 	// +optional
 	// +listType=atomic
 	Volumes []FenceVolume `json:"volumes,omitempty"`
-	// Enforcers must each report Enforced before the Fence is Complete: a
-	// network grant's provider label, and volumepool/<pool> per volume pool.
+	// Enforcers have to report Enforced before the Fence is Complete. The name of a
+	// storage provider is volumepool/<pool>, that of a network provider the name of its
+	// NetworkPlugin.
 	// +optional
 	// +listType=set
 	Enforcers []string `json:"enforcers,omitempty"`
-	// HostAddresses are the storage-network addresses (plain IPs, never CIDRs)
-	// of the host the epoch ran on, copied from its central instance's
-	// status.hostAddresses. They are set when that host is lost as a whole:
-	// reason is HostLost or CellLost, or it is Manual and the instance showed
-	// its host's loss, or was on a Lost cell whose exclusion is confirmed, when
-	// the Fence was made. A volume's enforcer passes them
-	// on (the ERI FenceRequest's host_addresses), so a backend that can cuts
-	// off every client at them, not only the fenced holders. A network's does not:
-	// no network fences by address. They
-	// are never set for a live host (any other Manual Fence): fencing its
-	// addresses would cut off healthy workloads on it. Nor are they added for a
-	// host that is lost after the Fence was made: a VolumeRuntime that fences by
-	// address alone then waits for an operator (HostExclusionRequired).
+	// HostAddresses are the storage addresses of a lost host, as plain IP addresses. A
+	// storage backend that can cuts off every client at them, not only this VM. Networks
+	// do not use them.
+	//
+	// They are set only if the host was lost when the Fence was made. For a host that is
+	// alive they are left out, because that would cut off the healthy VMs on it. If the
+	// host is lost only later, they are not added, and hostExclusionRequired is set.
 	// +optional
 	// +listType=atomic
 	HostAddresses []string `json:"hostAddresses,omitempty"`
-	// HostExclusionRequired is set when the host the epoch ran on is lost and
-	// nobody vouched for its exclusion (HostLost, and Manual for a lost host),
-	// whether or not an address of it is known. It is also set if the host is alive and did
-	// not let go in time (ReleaseUnsure); the wait then ends too once that host lets go
-	// (HostHealthy). An enforcer that cannot tell
-	// that the host is cut off then does not report Enforced, until an operator
-	// confirms the exclusion on the Fence (AnnotationHostExclusionConfirmed) or, with
-	// CellLost, did so for the cell. It is also set, and never taken back, once the
-	// host is lost after the Fence was made. No network waits for it: each cuts its
-	// interfaces off on whatever host.
+	// HostExclusionRequired: the host is lost, or did not let go in time, and nobody has
+	// confirmed that it is off. A storage provider that cannot tell that the host is cut
+	// off then does not report Enforced.
+	//
+	// That ends once an operator confirms on the Fence that the host is off
+	// (runtime.ectobase.dev/host-exclusion-confirmed), or a host that is alive lets go.
+	// Networks do not wait for it: they cut an interface off on any host.
 	// +optional
 	HostExclusionRequired bool `json:"hostExclusionRequired,omitempty"`
-	// CellLost is set by central when every cell that the fenced epochs ran in is
-	// Lost and an operator confirmed the exclusion of each. No enforcer waits
-	// for the exclusion of the host then.
+	// CellLost: every cell that ran the epoch is lost, and an operator has confirmed for
+	// each that its hosts are off. No enforcer waits for that any more.
 	// +optional
 	CellLost bool `json:"cellLost,omitempty"`
 }
 
-// FenceNetwork is the network part of a Fence: subjects {machineUID,
-// interface}, fenced up to UpToEpoch.
+// FenceNetwork says which interfaces of a Machine are cut off.
 type FenceNetwork struct {
+	// MachineUID is the UID of the Machine.
 	MachineUID types.UID `json:"machineUID"`
-	UpToEpoch  int64     `json:"upToEpoch"`
+	// UpToEpoch is the last epoch that is cut off.
+	UpToEpoch int64 `json:"upToEpoch"`
+	// Interfaces are the names of the interfaces.
 	// +optional
 	// +listType=set
 	Interfaces []string `json:"interfaces,omitempty"`
-	// Plugins says, per network plugin (an enforcer of the Fence: a network
-	// provider's enforcer is its plugin name), which of Interfaces its
-	// networkprovider fences: each interface belongs to every plugin with a
-	// grant on it, at least one. Unset, every network enforcer fences every
-	// interface.
+	// Plugins says which network plugin has to cut off which of the interfaces. If it is
+	// not set, each network enforcer cuts off all of them.
 	// +optional
 	// +listType=map
 	// +listMapKey=plugin
 	Plugins []FenceNetworkPlugin `json:"plugins,omitempty"`
 }
 
-// FenceNetworkPlugin is the interfaces of a Fence one network plugin's
-// networkprovider fences.
+// FenceNetworkPlugin is a network plugin and its interfaces.
 type FenceNetworkPlugin struct {
+	// Plugin is the name of the NetworkPlugin.
 	Plugin string `json:"plugin"`
+	// Interfaces are the names of the interfaces.
 	// +listType=set
 	Interfaces []string `json:"interfaces"`
 }
 
-// FenceVolume is one volume of a Fence.
+// FenceVolume is a volume and up to which of its epochs it is cut off.
 type FenceVolume struct {
+	// VolumeUID is the UID of the Volume.
 	VolumeUID types.UID `json:"volumeUID"`
-	UpToEpoch int64     `json:"upToEpoch"`
-	// Pool is the VolumePool whose volumeprovider enforces it.
+	// UpToEpoch is the last epoch of the Volume that is cut off. It is not an epoch of the
+	// Machine.
+	UpToEpoch int64 `json:"upToEpoch"`
+	// Pool is the VolumePool whose provider does it.
 	Pool string `json:"pool"`
 }
 
-// FenceStatus is reported by the enforcers and the lifecycle controller.
+// FenceStatus is how far the Fence is.
 type FenceStatus struct {
-	// Enforcers holds one entry per enforcer; each enforcer applies only its
-	// own, under its own field manager (FenceEnforcerFieldManager).
+	// Enforcers has one entry for each enforcer, which only that one writes.
 	// +optional
 	// +listType=map
 	// +listMapKey=name
 	Enforcers []FenceEnforcerStatus `json:"enforcers,omitempty"`
-	// Conditions holds Complete, once every enforcer in spec.enforcers reported
-	// Enforced, HostHealthy, and Lifted, which says what the Fence still waits for. Whoever
-	// made the Fence writes them: central's lifecycle controller, or the cell's.
+	// Conditions are Complete, HostHealthy and Lifted. The controller that made the Fence
+	// writes them, in central or in the cell.
 	// +optional
 	// +listType=map
 	// +listMapKey=type
 	Conditions []metav1.Condition `json:"conditions,omitempty"`
-	// Cells holds, on central's Fence, one entry for each cell that has nothing left of
-	// what the Fence is about: no execution, no grant, and nothing that a host has not
-	// let go of. That cell's broker writes it, and no other writes there. There is none
-	// from a cell in which the Host object of such a host was deleted: nobody can say
-	// then that it let go.
+	// Cells has, on a Fence of central, one entry for each cell that has nothing left of
+	// what is cut off. The broker of that cell writes it. A cell in which the Host was
+	// deleted writes none, since nobody can say then that the host let go.
 	// +optional
 	// +listType=map
 	// +listMapKey=name
 	Cells []FenceCellStatus `json:"cells,omitempty"`
 }
 
-// FenceCellStatus is a cell's word that nothing of what a Fence is about is left there.
+// FenceCellStatus is a cell's word that nothing is left there.
 type FenceCellStatus struct {
-	// Name and UID are the ComputeCell's.
-	Name string    `json:"name"`
-	UID  types.UID `json:"uid"`
-	// ObservedGeneration is the metadata.generation of the Fence that the broker read.
+	// Name of the ComputeCell.
+	Name string `json:"name"`
+	// UID of the ComputeCell.
+	UID types.UID `json:"uid"`
+	// ObservedGeneration is the metadata.generation of the Fence that the broker has read.
 	ObservedGeneration int64 `json:"observedGeneration"`
 }
 
-// FenceEnforcerStatus is one enforcer's report.
+// FenceEnforcerStatus is the report of one enforcer.
 type FenceEnforcerStatus struct {
-	Name  string             `json:"name"`
+	// Name of the enforcer, as in spec.enforcers.
+	Name string `json:"name"`
+	// Phase is Enforced or Failed.
 	Phase FenceEnforcerPhase `json:"phase"`
+	// Message says why it failed, or what it waits for.
 	// +optional
 	Message string `json:"message,omitempty"`
-	// Block says what still stands at the backend once the Fence is Enforced. The Fence
-	// goes once that is Lifted for every enforcer, or, after its Machine is gone,
-	// EndsByItself. Lifted is for good: no enforcer blocks anybody for the Fence again.
-	// Empty: the enforcer did not say yet.
+	// Block is what the backend still blocks once the epoch is cut off. The Fence goes
+	// once this is Lifted for every enforcer. After the Machine is gone, EndsByItself is
+	// enough. Empty means that the enforcer has not said it yet.
 	// +optional
 	Block FenceBlock `json:"block,omitempty"`
-	// ObservedGeneration is the metadata.generation of the Fence that the enforcer
-	// read and made its calls from: the number of the Fence's spec, not the
-	// generation of a host. A Fence that takes a further lost host gets another
-	// number, and an entry with an older one no longer counts: the enforcer acts
-	// again. An entry never goes back to an older number.
+	// ObservedGeneration is the metadata.generation of the Fence that the enforcer has
+	// read. If the spec changes afterwards, the entry no longer counts, and the enforcer
+	// acts again.
 	// +optional
 	ObservedGeneration int64 `json:"observedGeneration,omitempty"`
 }
@@ -229,17 +208,22 @@ type FenceEnforcerStatus struct {
 // +genclient
 // +k8s:deepcopy-gen:interfaces=k8s.io/apimachinery/pkg/runtime.Object
 
-// Fence cuts one epoch of one Machine off at the shared backends. It is named
-// <machine>.e<epoch>.<beginning of the Machine's UID> (FenceName). Central makes one for
-// an assignment, and a cell its own for an execution of a delegated Machine. Neither is
-// copied to the other side.
+// Fence cuts one epoch of a Machine off from its volumes and its networks. Once it is
+// Complete, nothing that still runs at that epoch can write or send, wherever it is. Only
+// then does a later epoch start.
 //
-// It goes once its epoch is over and no enforcer needs it any more (FenceBlock), and may
-// outlive its Machine until then. Whoever made it deletes it, never a provider. An
-// operator may delete it before: the enforcers then lift what stands if HostHealthy is
+// A cell makes one for an execution whose host is lost or does not let go. Central makes
+// one for an assignment whose cell is lost, or if an operator asks for it. Neither is
+// copied to the other side. The name is <machine>.e<epoch>.<uid>, with the
+// beginning of the Machine's UID.
+//
+// A Fence goes by itself once the epoch is over and nothing is blocked any more. It may
+// outlive its Machine until then.
+//
+// An operator can delete it earlier. What it blocks is then lifted once HostHealthy is
 // True, or if the operator confirmed that the host is off
-// (AnnotationHostExclusionConfirmed), or ordered it whatever the host does
-// (AnnotationForceLift). Else it waits.
+// (runtime.ectobase.dev/host-exclusion-confirmed), or ordered it whatever the host does
+// (runtime.ectobase.dev/force-lift). Until then the deletion waits.
 type Fence struct {
 	metav1.TypeMeta   `json:",inline"`
 	metav1.ObjectMeta `json:"metadata,omitempty"`

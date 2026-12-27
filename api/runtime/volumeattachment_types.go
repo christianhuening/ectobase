@@ -8,83 +8,73 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 )
 
-// VolumeAttachmentSpec is a grant of access to one volume for one instance.
+// VolumeAttachmentSpec says which volume of which instance it is for, and which provider
+// serves it.
 type VolumeAttachmentSpec struct {
 	VolumeRef    LocalObjectReference
 	InstanceName string
-	// InstanceUID is the UID of the instance InstanceName names (on a cell
-	// copy: of the central instance). Set on create, immutable with
-	// InstanceName: the grant's scope follows its instance by this identity,
-	// never by its mutable ownerReference (cell-controllers spec §12).
+	// InstanceUID is the UID of that instance. In a cell, on the copy of an assignment's
+	// grant, it is still the UID that the assignment has in central. It never changes.
 	InstanceUID types.UID
 	Volume      string
 	CellRef     *CellObjectReference
 	Epoch       int64
 	Mode        GrantMode
-	// StorageProviderRef is the VolumePool that serves the grant, by name
-	// and UID: set once, when the Volume is placed and the pool registered,
-	// and immutable. A cell reads the provider of a delivered grant from
-	// it, never from a label (design §4.26); a grant without one fits no
-	// host.
+	// StorageProviderRef is the VolumePool that serves the grant. It is set once the
+	// Volume has its place, and never changes. No host takes a grant without one.
 	StorageProviderRef *StorageProviderReference
-	// Delegation is the range of volume epochs a cell may use after
-	// this grant's own: set on every grant of an assignment, which no host
-	// ever holds, and on no other. Immutable.
+	// Delegation is, on a grant of an assignment, the range of the Volume's epochs that
+	// the cell may use. It is set on no other grant.
 	Delegation *EpochDelegation
-	// AssignmentRef is set on every grant of an execution, and on no other:
-	// the assignment, and its grant this one derives from. Immutable.
+	// AssignmentRef is, on a grant of an execution, the assignment and the grant there
+	// that this one comes from. It is set on no other grant and never changes.
 	AssignmentRef *GrantAssignmentReference
 }
 
-// VolumeAttachmentStatus is written by the volumeprovider of the Volume's pool:
-// the grant's phase, topology and connection, whether its VolumeClass allows
-// a live migration's dual hold, the epoch it promoted the grant at, and Ready.
+// VolumeAttachmentStatus is how far the grant is. The volume provider writes it, except
+// for hostBinding. hostBinding and authorization are only on the grant of an execution, in
+// the cell.
 type VolumeAttachmentStatus struct {
-	// Phase is the grant's progress; empty means Pending.
+	// Phase is Pending, Constrained or Ready. Empty means Pending.
 	Phase GrantPhase
-	// AllowedTopology lists the cells, as label selectors over ComputeCell
-	// labels, on which the provider can realize the grant. Any term may match;
-	// empty once Constrained means any cell.
+	// AllowedTopology are the cells in which the provider can serve the grant, as
+	// selectors over the labels of the ComputeCells. One of them has to match. Empty means
+	// any cell, once the phase is Constrained.
 	AllowedTopology []metav1.LabelSelector
-	// Context is the protobuf-encoded ERI VolumeConnection, written once the grant is Ready.
+	// Context is how the host reaches the volume: an encoded VolumeConnection message of
+	// the ERI. It is written before the grant becomes Ready.
 	Context []byte
-	// LiveMigration says a live migration may hold the grant from two hosts
-	// at once (dual-hold): its VolumeClass allows it AND its pool's
-	// VolumeRuntime implements the writer handoff (cell allocation and
-	// fencing design §4.24). Policy can only take it away.
+	// LiveMigration: the volume allows a live migration. Its VolumeClass permits it, and
+	// the provider can pass the volume from one host to another while the VM runs.
 	LiveMigration bool
-	// LiveMigrationRefusal says why LiveMigration is false; empty when it is
-	// true.
+	// LiveMigrationRefusal says why liveMigration is not true.
 	LiveMigrationRefusal LiveMigrationRefusal
-	// PromotedEpoch is the epoch at which the provider promoted the grant
-	// from a migration target to active.
+	// PromotedEpoch is the epoch at which the provider made this host the writer after a
+	// live migration.
 	PromotedEpoch int64
-	// Handover is how the last holder before this one that could write ended,
-	// on the grant of a live migration's target, as the storage backend has it
-	// on record. It is written once, with promotedEpoch. Absent means that it is
-	// not decided, never that it ended well.
+	// Handover is, after a live migration, how the host before this one ended as the
+	// volume's writer, as the storage backend has it on record. It is written once,
+	// together with promotedEpoch. If it is absent, that is not known.
 	Handover *VolumeHandover
-	// HostBinding is the host the cell committed the grant to, written by
-	// the cell's broker on the central grant, and delivered to the cell copy,
-	// so that the host knows which binding it lets go of. It is never
-	// removed, only replaced by a higher revision, so that no revision is used
-	// twice.
+	// HostBinding is the host that the grant is bound to. The cell controller manager
+	// writes it. It is only ever replaced by one with a higher revision.
 	HostBinding *HostBinding
-	// Authorization is the provider's permission for the current
-	// hostBinding, written by the volumeprovider on the central grant only
-	// for the binding revision it shows, and delivered by the broker to the
-	// cell copy. Absent while nothing is authorized; Authorized says why.
+	// Authorization is the provider's permission for that host. The host does not touch
+	// the volume without it. The condition Authorized says why there is none.
 	Authorization *VolumeAuthorization
-	// Conditions holds Ready, whether the grant is published, and, once it
-	// has a hostBinding, Authorized, whether its provider permits that
-	// binding. Neither implies the other.
+	// Conditions are Ready, Authorized once there is a hostBinding, Delegated on a grant
+	// of an assignment, and ProviderAvailable while no provider serves the pool.
 	Conditions []metav1.Condition
 }
 
 // +genclient
 // +k8s:deepcopy-gen:interfaces=k8s.io/apimachinery/pkg/runtime.Object
 
-// VolumeAttachment grants an instance access to a volume.
+// VolumeAttachment allows an instance to use one volume. It is a grant: the storage
+// provider admits one writer by it, and refuses every earlier epoch.
+//
+// An assignment has one for each volume. It delegates epochs, and no host uses it. In the
+// cell each execution gets its own.
 type VolumeAttachment struct {
 	metav1.TypeMeta
 	metav1.ObjectMeta

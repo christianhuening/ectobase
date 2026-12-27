@@ -194,7 +194,7 @@ func validateChildName(name string, seen sets.Set[string], p *field.Path) field.
 	return errs
 }
 
-// validateMigrationStatus checks status.migration (migration spec §2): the
+// validateMigrationStatus checks status.migration: the
 // phase, mode and trigger of an attempt in progress, and its target epoch,
 // which stays above status.epoch until the switchover advances the epoch to
 // it. An ended attempt keeps its counters, never a target.
@@ -316,7 +316,7 @@ func migrationInProgress(st *MachineMigrationStatus) bool {
 	return st != nil && st.Phase != ""
 }
 
-// validateInterfaceUpdate keeps each interface's class (spec §3.2): an
+// validateInterfaceUpdate keeps each interface's class: an
 // interface of the same name keeps its className. Changing an interface's
 // network means removing it and adding a new one.
 func validateInterfaceUpdate(m, old *Machine) field.ErrorList {
@@ -333,7 +333,7 @@ func validateInterfaceUpdate(m, old *Machine) field.ErrorList {
 }
 
 // ValidateNetworkClasses checks that every interface m adds names an
-// existing NetworkAttachmentClass (spec §3.2): on create (old nil) every
+// existing NetworkAttachmentClass: on create (old nil) every
 // interface, on update only those whose name old does not have, so a
 // Machine whose class was deleted later keeps running. exists looks a
 // class up; its error is an internal error. The apiserver's

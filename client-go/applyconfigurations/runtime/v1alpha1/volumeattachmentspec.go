@@ -13,30 +13,33 @@ import (
 // VolumeAttachmentSpecApplyConfiguration represents a declarative configuration of the VolumeAttachmentSpec type for use
 // with apply.
 //
-// VolumeAttachmentSpec is a grant of access to one volume for one instance.
+// VolumeAttachmentSpec says which volume of which instance it is for, and which provider
+// serves it.
 type VolumeAttachmentSpecApplyConfiguration struct {
-	VolumeRef    *LocalObjectReferenceApplyConfiguration `json:"volumeRef,omitempty"`
-	InstanceName *string                                 `json:"instanceName,omitempty"`
-	// InstanceUID is the UID of the instance InstanceName names (on a cell
-	// copy: of the central instance). Set on create, immutable with
-	// InstanceName (cell-controllers spec §12).
-	InstanceUID *types.UID                             `json:"instanceUID,omitempty"`
-	Volume      *string                                `json:"volume,omitempty"`
-	CellRef     *CellObjectReferenceApplyConfiguration `json:"cellRef,omitempty"`
-	Epoch       *int64                                 `json:"epoch,omitempty"`
-	Mode        *runtimev1alpha1.GrantMode             `json:"mode,omitempty"`
-	// StorageProviderRef is the VolumePool that serves the grant, by name
-	// and UID: set once, when the Volume is placed and the pool registered,
-	// and immutable. A cell reads the provider of a delivered grant from
-	// it, never from a label (design §4.26); a grant without one fits no
-	// host.
+	// VolumeRef is the Volume.
+	VolumeRef *LocalObjectReferenceApplyConfiguration `json:"volumeRef,omitempty"`
+	// InstanceName is the instance that has the grant. It never changes.
+	InstanceName *string `json:"instanceName,omitempty"`
+	// InstanceUID is the UID of that instance. In a cell, on the copy of an assignment's
+	// grant, it is still the UID that the assignment has in central. It never changes.
+	InstanceUID *types.UID `json:"instanceUID,omitempty"`
+	// Volume is the name of the volume in the Machine.
+	Volume *string `json:"volume,omitempty"`
+	// CellRef is the cell that the instance was placed on.
+	CellRef *CellObjectReferenceApplyConfiguration `json:"cellRef,omitempty"`
+	// Epoch is the Volume's epoch that the grant is for. Each Volume counts its own, so it
+	// is not the Machine's epoch.
+	Epoch *int64 `json:"epoch,omitempty"`
+	// Mode is Active or MigrationTarget.
+	Mode *runtimev1alpha1.GrantMode `json:"mode,omitempty"`
+	// StorageProviderRef is the VolumePool that serves the grant. It is set once the
+	// Volume has its place, and never changes. No host takes a grant without one.
 	StorageProviderRef *StorageProviderReferenceApplyConfiguration `json:"storageProviderRef,omitempty"`
-	// Delegation is the range of volume epochs a cell may use after
-	// this grant's own: set on every grant of an assignment, which no host
-	// ever holds, and on no other. Immutable.
+	// Delegation is, on a grant of an assignment, the range of the Volume's epochs that
+	// the cell may use. It is set on no other grant.
 	Delegation *EpochDelegationApplyConfiguration `json:"delegation,omitempty"`
-	// AssignmentRef is set on every grant of an execution, and on no other:
-	// the assignment, and its grant this one derives from. Immutable.
+	// AssignmentRef is, on a grant of an execution, the assignment and the grant there
+	// that this one comes from. It is set on no other grant and never changes.
 	AssignmentRef *GrantAssignmentReferenceApplyConfiguration `json:"assignmentRef,omitempty"`
 }
 

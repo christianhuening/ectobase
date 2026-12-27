@@ -12,50 +12,39 @@ import (
 // ComputeCellStatusApplyConfiguration represents a declarative configuration of the ComputeCellStatus type for use
 // with apply.
 //
-// ComputeCellStatus: registration, health, classes and network profiles
-// are the cell's broker's; conditions are one writer each (spec §4).
+// ComputeCellStatus is what the cell reports and what central makes of it. The cell's
+// broker writes all but the providers and central's conditions.
 type ComputeCellStatusApplyConfiguration struct {
-	// Registration binds the cell's CellIdentity and its principal.
+	// Registration is which cell joined under this ComputeCell.
 	Registration *CellRegistrationApplyConfiguration `json:"registration,omitempty"`
-	// Health is the broker's report.
+	// Health is the last health report of the cell.
 	Health *CellHealthApplyConfiguration `json:"health,omitempty"`
-	// Classes reports the cell's capacity per machine class, written by its
-	// broker's capacity reporter.
+	// Classes are how much room the cell has for each MachineClass.
 	Classes []CellClassStatusApplyConfiguration `json:"classes,omitempty"`
-	// NetworkProfiles are the combinations of network plugins the cell's
-	// live hosts have, deduplicated, written by its broker's capacity
-	// reporter: the central scheduler places a Machine only on a cell one
-	// of whose profiles realizes every NIC. Capacity is left out.
+	// NetworkProfiles are the combinations of network plugins that live hosts of the cell
+	// have, each once. A Machine goes only to a cell with a profile that can realize all
+	// its interfaces. How many interfaces a host takes is not in it.
 	NetworkProfiles []CellNetworkProfileApplyConfiguration `json:"networkProfiles,omitempty"`
-	// Conditions: the broker's cell-owned ones and central's, Lost among
-	// them (written by central; only an operator clears it).
+	// Conditions are written by central (Registered, Connected, HealthReported, Trusted,
+	// Lost, Retired) and by the cell (the others). An operator clears Lost.
 	Conditions []v1.ConditionApplyConfiguration `json:"conditions,omitempty"`
-	// Providers are the central providers that apply to the cell, projected
-	// by central's controller manager: the VolumePools reachable from the
-	// cell's labels or holding a grant assigned to it, the network plugins
-	// its network profiles list or a grant assigned to it names, and
-	// every provider with an outstanding obligation (a Fence) of an instance
-	// of the cell, until the obligation is settled. Stable identity and
-	// applicability only, never readiness: the broker reads it from its own
-	// ComputeCell, and reads no provider object (design §4.26).
+	// Providers are the storage and network providers that have something to do with the
+	// cell: they can be reached from it, or have a grant in it, or a Fence to carry out
+	// for it. Central writes them. They say nothing about whether a provider is ready.
 	Providers []CellProviderApplyConfiguration `json:"providers,omitempty"`
-	// Hosts are the cell's current Host incarnations with their
-	// storage-network addresses, written by its broker: central makes one
-	// HostProviderStatus per host and provider from them (design §4.26).
+	// Hosts are the cell's hosts, by the name and UID of their present registration.
+	// Central has no other object for a host.
 	Hosts []CellHostApplyConfiguration `json:"hosts,omitempty"`
-	// Endpoint is where the cell's API is and which CAs its certificates are of,
-	// written by its broker. The providers connect to it, and every other cell
-	// gets the CAs. A cell without one takes no work (Trusted). It is replaced,
-	// never taken away.
+	// Endpoint is where the cell's API server is, and which CAs it has. Providers that
+	// serve the cell connect to it, and other cells get the CAs. A cell without one gets
+	// no Machine (Trusted).
 	Endpoint *CellEndpointApplyConfiguration `json:"endpoint,omitempty"`
-	// ServingProviders are the providers whose Lease in the cell is live, by its
-	// broker's observation, and that are well on at least one of its healthy hosts: a
-	// delegated Machine is placed only where every provider of its volumes and
-	// interfaces is one of them.
+	// ServingProviders are the providers that serve the cell right now and are well on at
+	// least one of its healthy hosts. A Machine goes only to a cell where every provider
+	// of its volumes and interfaces is one of them.
 	ServingProviders []CellServingProviderApplyConfiguration `json:"servingProviders,omitempty"`
-	// TrustConfirmed is the number of the newest bundle of CAs (central's
-	// ConfigMap ectobase-trust) that the cell has, every host of it that needs it
-	// included, written by its broker. 0: none yet.
+	// TrustConfirmed is the number of the newest set of CAs (central's ConfigMap
+	// ectobase-trust) that the cell and all its hosts have. 0: none yet.
 	TrustConfirmed *int64 `json:"trustConfirmed,omitempty"`
 }
 

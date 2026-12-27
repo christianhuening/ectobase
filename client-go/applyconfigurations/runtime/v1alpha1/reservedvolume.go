@@ -12,13 +12,15 @@ import (
 // ReservedVolumeApplyConfiguration represents a declarative configuration of the ReservedVolume type for use
 // with apply.
 //
-// ReservedVolume is what the VolumeAttachment of a volume will ask for: see
-// VolumeAttachmentSpec, and allowedTopology in its status.
+// ReservedVolume is what the VolumeAttachment of a volume will need.
 type ReservedVolumeApplyConfiguration struct {
-	Name               *string                                     `json:"name,omitempty"`
+	// Name of the volume in the Machine.
+	Name *string `json:"name,omitempty"`
+	// StorageProviderRef is the VolumePool that has to serve it.
 	StorageProviderRef *StorageProviderReferenceApplyConfiguration `json:"storageProviderRef,omitempty"`
-	// Driver is the volume driver that a volume plugin of the host has to serve.
-	Driver          *string                              `json:"driver,omitempty"`
+	// Driver is the volume driver that a volume plugin of the host has to support.
+	Driver *string `json:"driver,omitempty"`
+	// AllowedTopology are the cells in which the provider can serve it.
 	AllowedTopology []v1.LabelSelectorApplyConfiguration `json:"allowedTopology,omitempty"`
 }
 

@@ -12,20 +12,19 @@ import (
 // ExecutionMigrationStatusApplyConfiguration represents a declarative configuration of the ExecutionMigrationStatus type for use
 // with apply.
 //
-// ExecutionMigrationStatus is a live migration of a delegated Machine inside its
-// cell. The source, the execution of Epoch, runs the Machine until its host says for
-// good that the guest left it (spec and status of its migration, as in central's);
-// the target is the execution of LastEpoch.
+// ExecutionMigrationStatus is a live migration inside a cell. The source is the execution
+// at status.execution.epoch. It runs the VM until its host says for good that the guest
+// has left. The target is the instance at lastEpoch.
 type ExecutionMigrationStatusApplyConfiguration struct {
-	// AttemptID is the attempt that the target receives, and the source's host is
-	// asked about.
-	AttemptID *string  `json:"attemptID,omitempty"`
+	// AttemptID names the attempt.
+	AttemptID *string `json:"attemptID,omitempty"`
+	// StartedAt is when the attempt began.
 	StartedAt *v1.Time `json:"startedAt,omitempty"`
-	// HandedOff is the endpoint of the target, once the source may have been told to
-	// go there. From then on only the source's word ends the migration.
+	// HandedOff is the endpoint of the target. It is set before the source is told to go
+	// there. From then on only the word of the source's host ends the attempt.
 	HandedOff *string `json:"handedOff,omitempty"`
-	// RollingBack is why the migration is given up. If the guest left all the same,
-	// the Machine goes on at LastEpoch.
+	// RollingBack is why the attempt is given up. If the guest has left all the same, the
+	// Machine goes on at the target.
 	RollingBack *string `json:"rollingBack,omitempty"`
 }
 

@@ -14,46 +14,51 @@ import (
 // NetworkAttachmentSpecApplyConfiguration represents a declarative configuration of the NetworkAttachmentSpec type for use
 // with apply.
 //
-// NetworkAttachmentSpec is a grant of network access for one interface of one instance.
+// NetworkAttachmentSpec says which interface of which instance it is for, and which
+// provider serves it.
 type NetworkAttachmentSpecApplyConfiguration struct {
-	// ClassName selects the network provider.
-	ClassName    *string `json:"className,omitempty"`
+	// ClassName is the NetworkAttachmentClass, which selected the provider.
+	ClassName *string `json:"className,omitempty"`
+	// InstanceName is the instance that has the grant. It never changes.
 	InstanceName *string `json:"instanceName,omitempty"`
-	// InstanceUID is the UID of the instance InstanceName names (on a cell
-	// copy: of the central instance). Set on create, immutable with
-	// InstanceName (cell-controllers spec §12).
+	// InstanceUID is the UID of that instance. In a cell, on the copy of an assignment's
+	// grant, it is still the UID that the assignment has in central. It never changes.
 	InstanceUID *types.UID `json:"instanceUID,omitempty"`
-	Interface   *string    `json:"interface,omitempty"`
-	// BackendRef is the user-owned provider object, copied verbatim from the Machine.
+	// Interface is the name of the interface in the Machine.
+	Interface *string `json:"interface,omitempty"`
+	// BackendRef is the provider's own object that the Machine names, unchanged. It is in
+	// central only.
 	BackendRef *TypedObjectReferenceApplyConfiguration `json:"backendRef,omitempty"`
-	// Parameters is opaque provider input, copied verbatim from the Machine.
-	Parameters *runtime.RawExtension                  `json:"parameters,omitempty"`
-	CellRef    *CellObjectReferenceApplyConfiguration `json:"cellRef,omitempty"`
-	Epoch      *int64                                 `json:"epoch,omitempty"`
-	Mode       *runtimev1alpha1.GrantMode             `json:"mode,omitempty"`
-	// PluginRef is the NetworkPlugin that serves the grant, by name (the
-	// plugin that realizes it on a host) and UID. It is pinned from the
-	// interface's NetworkAttachmentClass at its first grant, and from its
-	// previous grant at later epochs. Set once and immutable, as a volume
-	// grant's storageProviderRef; a grant without one fits no host.
+	// Parameters are for the provider alone, copied from the Machine unchanged. They are
+	// in central only.
+	Parameters *runtime.RawExtension `json:"parameters,omitempty"`
+	// CellRef is the cell that the instance was placed on.
+	CellRef *CellObjectReferenceApplyConfiguration `json:"cellRef,omitempty"`
+	// Epoch is the Machine's epoch that the grant is for.
+	Epoch *int64 `json:"epoch,omitempty"`
+	// Mode is Active or MigrationTarget.
+	Mode *runtimev1alpha1.GrantMode `json:"mode,omitempty"`
+	// PluginRef is the NetworkPlugin that serves the grant. The first grant of an
+	// interface takes it from the NetworkAttachmentClass, and each later one from the
+	// grant before. It never changes. No host takes a grant without one.
 	PluginRef *NetworkPluginReferenceApplyConfiguration `json:"pluginRef,omitempty"`
-	// Selectors are the class's CEL selectors, pinned with PluginRef: every
-	// one must be true for the host's plugin. Immutable.
+	// Selectors are the conditions of the NetworkAttachmentClass that the plugin on the
+	// host has to meet, all of them. They are taken over together with pluginRef and never
+	// change.
 	Selectors []NetworkPluginSelectorApplyConfiguration `json:"selectors,omitempty"`
-	// DeviceKinds restrict the device kinds, pinned with PluginRef; empty
-	// allows any kind the plugin and the host's MachineRuntime share.
-	// Immutable.
+	// DeviceKinds are the kinds of device that are allowed. Empty allows any that the
+	// plugin and the host's machine runtime have in common. They are taken over together
+	// with pluginRef and never change.
 	DeviceKinds []runtimev1alpha1.DeviceKind `json:"deviceKinds,omitempty"`
-	// LiveMigration is the class's policy, pinned with PluginRef: the grant
-	// migrates live only if this and the provider's status.liveMigration
-	// are both true. Immutable.
+	// LiveMigration is whether the NetworkAttachmentClass allows a live migration. The
+	// provider has to support it too (status.liveMigration). It is taken over together
+	// with pluginRef and never changes.
 	LiveMigration *bool `json:"liveMigration,omitempty"`
-	// Delegation is the range of Machine epochs a cell may use after
-	// this grant's own: set on every grant of an assignment, which no host
-	// ever holds, and on no other. Immutable.
+	// Delegation is, on a grant of an assignment, the range of the Machine's epochs that
+	// the cell may use for this interface. It is set on no other grant.
 	Delegation *EpochDelegationApplyConfiguration `json:"delegation,omitempty"`
-	// AssignmentRef is set on every grant of an execution, and on no other:
-	// the assignment, and its grant this one derives from. Immutable.
+	// AssignmentRef is, on a grant of an execution, the assignment and the grant there
+	// that this one comes from. It is set on no other grant and never changes.
 	AssignmentRef *GrantAssignmentReferenceApplyConfiguration `json:"assignmentRef,omitempty"`
 }
 

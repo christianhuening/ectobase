@@ -14,11 +14,10 @@ import (
 // NetworkPluginApplyConfiguration represents a declarative configuration of the NetworkPlugin type for use
 // with apply.
 //
-// NetworkPlugin registers a network plugin's provider with central (cell
-// allocation and fencing design §4.26): its name is the plugin's, the name
-// hosts advertise and classes name, and its UID is the provider UID the
-// plugin's HostProviderStatus reports carry, so a plugin registered again
-// under its name is another provider.
+// NetworkPlugin registers a network provider with central. Its name is the name of the
+// plugin, as the hosts report it and as a NetworkAttachmentClass names it. A plugin that
+// is registered again under the same name is another one: existing grants belong to the
+// earlier one.
 type NetworkPluginApplyConfiguration struct {
 	v1.TypeMetaApplyConfiguration    `json:""`
 	*v1.ObjectMetaApplyConfiguration `json:"metadata,omitempty"`

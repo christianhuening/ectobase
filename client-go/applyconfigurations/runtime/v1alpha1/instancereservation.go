@@ -8,12 +8,12 @@ package v1alpha1
 // InstanceReservationApplyConfiguration represents a declarative configuration of the InstanceReservation type for use
 // with apply.
 //
-// InstanceReservation is what an instance without grants asks of its cell and
-// host, taken from the grants of the run before.
+// InstanceReservation says what the grants of an instance will need of its cell and its
+// host. It is taken from the grants of the Machine's current epoch.
 type InstanceReservationApplyConfiguration struct {
 	// Interfaces are those of spec.interfaces, by name.
 	Interfaces []ReservedInterfaceApplyConfiguration `json:"interfaces,omitempty"`
-	// Volumes are those of spec.volumes that have an attachment, by name.
+	// Volumes are those of spec.volumes that have a VolumeAttachment, by name.
 	Volumes []ReservedVolumeApplyConfiguration `json:"volumes,omitempty"`
 }
 

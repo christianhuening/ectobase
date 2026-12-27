@@ -16,7 +16,7 @@ backend as a **VolumePool**, whose status its provider reports. Central serves t
 
 *Namespaced.*
 
-Volume is a user's request for a volume, written by at most one Machine.
+Volume is a disk that a user asks for. One Machine at a time can use it. It exists on its own and keeps its contents when the Machine is deleted.
 
 ```yaml
 apiVersion: storage.ectobase.dev/v1alpha1
@@ -35,30 +35,33 @@ spec:
 
 ### Volume spec { #volumespec }
 
-The spec is a user's request for a volume.
+The spec is what the user asks for.
 
 `volumeClassRef`{ #volumespec-volumeclassref } [LocalObjectReference](#localobjectreference) · **required**
-:   `volumeClassRef` names the VolumeClass. Immutable.
+:   `volumeClassRef` names the VolumeClass. It never changes.
 
 `size`{ #volumespec-size } [Quantity](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.33/#quantity-resource-core) · **required**
-:   `size` is the requested size. It may only grow, and only when the class allows expansion.
+:   `size` of the disk. It can only grow, and only if the VolumeClass allows it.
 
 `volumePoolSelector`{ #volumespec-volumepoolselector } [LabelSelector](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.33/#labelselector-v1-meta)
-:   `volumePoolSelector` restricts the VolumePools the Volume may be placed on.
+:   `volumePoolSelector` restricts the VolumePools that the Volume can be placed on, by their labels.
 
 `accessMode`{ #volumespec-accessmode } [AccessMode](#accessmode)
-:   `accessMode` is `SingleWriter`, the only mode, when empty. Immutable.
+:   `accessMode` is `SingleWriter`, also if it is empty. It never changes.
 
 `source`{ #volumespec-source } [VolumeSource](#volumesource)
-:   `source` populates the volume when it is created: its content is imported from an OCI disk artifact. It can be neither added nor removed once the Volume exists, and its image reference is immutable; its pull Secret may change. While the import runs, the Volume is Provisioning with `Ready=False/Importing`.
+:   `source` is what the volume is filled with when it is created. Without one the volume is empty. A source cannot be added or removed later. Its image reference never changes, but its pull Secret may.
+
+    While the volume is being filled, the phase is Provisioning, and Ready is False with Importing.
 
 ### LocalObjectReference { #localobjectreference }
 
 *In [`Volume.spec.volumeClassRef`](#volumespec-volumeclassref), [`Volume.status.volumePoolRef`](#volumestatus-volumepoolref), [`OCIImageSource.pullSecretRef`](#ociimagesource-pullsecretref)*
 
-LocalObjectReference references an object by name.
+LocalObjectReference names an object. A Secret is in the namespace of the Volume. A VolumeClass and a VolumePool have no namespace.
 
 `name`{ #localobjectreference-name } string · **required**
+:   `name` of the object.
 
 ### AccessMode { #accessmode }
 
@@ -67,247 +70,262 @@ LocalObjectReference references an object by name.
 AccessMode is how a Volume may be attached.
 
 `SingleWriter`{ #accessmode-singlewriter }
-:   At most one live Machine attaches the Volume. It is the only mode; an empty access mode means it.
+:   One Machine at a time can have the Volume. It is the only mode, and an empty access mode means it too.
 
 ### VolumeSource { #volumesource }
 
 *In [`Volume.spec.source`](#volumespec-source)*
 
-VolumeSource populates a Volume when it is created. Image is its only kind.
+VolumeSource is what a Volume is filled with. An image is the only kind.
 
 `image`{ #volumesource-image } [OCIImageSource](#ociimagesource)
-:   `image` imports an OCI disk artifact (`docs/oci-disk-artifact.md` in the core repo). Only a VolumePool with the oci-disk capability takes it.
+:   `image` is a disk image in an OCI registry. Only a VolumePool with the capability oci-disk can import it. The format is described at <https://ectobase.dev/providers/disk-artifact/>.
 
 ### OCIImageSource { #ociimagesource }
 
 *In [`VolumeSource.image`](#volumesource-image)*
 
-OCIImageSource names an OCI disk artifact and how to pull it.
+OCIImageSource is a disk image in an OCI registry, and how to pull it.
 
 `reference`{ #ociimagesource-reference } string · **required**
-:   `reference` is the artifact's OCI reference, with a tag, a digest or both, e.g. registry.example.com/disks/ubuntu:24.04. A short name is on docker.io, as Docker normalizes it. Immutable, compared as spelled: an equivalent spelling (ubuntu:24.04 for docker.io/library/ubuntu:24.04) is a change, and refused.
+:   `reference` to the image with a tag, a digest or both, such as registry.example.com/disks/ubuntu:24.04. A name without a registry is taken from docker.io, as Docker does it.
+
+    It never changes. Another spelling of the same reference counts as a change too, and is refused.
 
 `pullSecretRef`{ #ociimagesource-pullsecretref } [LocalObjectReference](#localobjectreference)
-:   `pullSecretRef` names a kubernetes.io/dockerconfigjson Secret in the Volume's namespace holding the registry's credentials. Without one, or without an entry for the reference's registry in it, the artifact is pulled anonymously. Mutable, so a mistyped name can be fixed: the Secret is read at each attempt to start the import. An import the backend already failed stays Failed.
+:   `pullSecretRef` names a Secret of the type kubernetes.io/dockerconfigjson in the namespace of the Volume, with the credentials for the registry. Without one, or if it has no entry for this registry, the image is pulled anonymously.
+
+    It can be changed, so that a wrong name can be corrected: the Secret is read each time the import is tried. A Volume that is already Failed stays so.
 
 ### Volume status { #volumestatus }
 
-The status has four writers, on disjoint fields: the volume scheduler (`volumePoolRef`, Scheduled), the volumeprovider (phase, capacity, handle, Ready), the instance controller (holder, `attachmentEpoch`) and the lifecycle controller.
+The status is how far the Volume is. The volume provider and central's controllers write it, each their own fields.
 
 `volumePoolRef`{ #volumestatus-volumepoolref } [LocalObjectReference](#localobjectreference)
-:   `volumePoolRef` is the pool the volume scheduler placed the Volume on. Sticky.
+:   `volumePoolRef` is the VolumePool that the Volume was placed on. It never changes.
 
 `phase`{ #volumestatus-phase } [VolumePhase](#volumephase)
-:   `phase` is the Volume's progress; empty means Pending.
+:   `phase` is Pending, Provisioning, Available or Failed. Empty means Pending.
 
 `capacity`{ #volumestatus-capacity } [Quantity](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.33/#quantity-resource-core)
-:   `capacity` is the Volume's size. While the Volume is Provisioning, it is the size the volume is being created with (the volumeprovider's CreationSize); once it is Available, the size the backend reports.
+:   `capacity` is the size that the backend reports. While the volume is being created, it is the size that was asked for.
 
 `handle`{ #volumestatus-handle } string
-:   `handle` is the backend's id of the volume.
+:   `handle` is what the backend calls the volume.
 
 `holder`{ #volumestatus-holder } [VolumeHolder](#volumeholder)
-:   `holder` is the Machine that has the Volume; empty while none does. No other Machine takes epochs of it, or has an attachment made. It is set together with new epochs, and never replaced: it is cleared once the Machine does not want the Volume any more and the Machine's attachments are gone.
+:   `holder` is the Machine that has the Volume. No other Machine gets it meanwhile. It is empty once the Machine no longer names the Volume, or is deleted, and everything that it had of the Volume is released.
 
 `attachmentEpoch`{ #volumestatus-attachmentepoch } integer
-:   `attachmentEpoch` is the epoch of the last VolumeAttachment allocated for the Volume: a monotonic counter.
+:   `attachmentEpoch` is the last epoch of the Volume that was given out. It only rises. Each writer of the Volume has its own epoch, and the backend refuses every earlier one.
 
 `conditions`{ #volumestatus-conditions } list of [Condition](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.33/#condition-v1-meta) · one per `type`
+:   `conditions` are Scheduled, Ready, `FenceIntegrity` while there is an integrity incident, and `LastWritesMissing` if writes may be missing.
 
 ### VolumePhase { #volumephase }
 
 *In [`Volume.status.phase`](#volumestatus-phase)*
 
-VolumePhase is a Volume's progress through its volumeprovider. An empty phase means Pending.
+VolumePhase is how far the provider is with a Volume. Empty means Pending.
 
 `Pending`{ #volumephase-pending }
-:   The Volume is not provisioned yet.
+:   The volume does not exist at the backend yet.
 
 `Provisioning`{ #volumephase-provisioning }
-:   The volumeprovider is creating the volume.
+:   The backend is creating the volume, or filling it from its source.
 
 `Available`{ #volumephase-available }
 :   The volume exists and can be attached.
 
 `Failed`{ #volumephase-failed }
-:   The backend rejected the volume. It stays on its pool.
+:   The backend refused the volume for good. The condition Ready says why.
 
 ### VolumeHolder { #volumeholder }
 
 *In [`Volume.status.holder`](#volumestatus-holder)*
 
-VolumeHolder names a Machine in the Volume's namespace.
+VolumeHolder names a Machine in the namespace of the Volume.
 
-`name`{ #volumeholder-name } string · **required**<br>
+`name`{ #volumeholder-name } string · **required**
+:   `name` of the Machine.
+
 `uid`{ #volumeholder-uid } string, a UID · **required**
+:   `uid` of the Machine.
 
 ## VolumeClass { #volumeclass }
 
 *Cluster-scoped.*
 
-VolumeClass is an operator-defined kind of Volume.
+VolumeClass is a kind of Volume that an operator offers.
 
 ### VolumeClass spec { #volumeclassspec }
 
-The spec describes the Volumes of a class.
+The spec says how the Volumes of the class are made.
 
 `provisioner`{ #volumeclassspec-provisioner } string · **required**
-:   `provisioner` selects the volumeproviders that serve the class: those configured with this provisioner.
+:   `provisioner` is the name of the storage backend's software. The volume providers that are configured with it serve the class.
 
 `parameters`{ #volumeclassspec-parameters } map of string to string
-:   `parameters` are passed to the backend's CreateVolume.
+:   `parameters` are passed to the backend unchanged when it creates a volume.
 
 `allowExpansion`{ #volumeclassspec-allowexpansion } boolean
 :   `allowExpansion` lets the Volumes of the class grow.
 
 `liveMigration`{ #volumeclassspec-livemigration } boolean
-:   `liveMigration` says the backend supports dual-hold and Promote, so a live migration can hold a Volume of the class from two hosts at once.
+:   `liveMigration` allows a Machine to migrate live with a Volume of the class. The backend has to be capable of it too (writer-handoff in the capabilities of the VolumePool).
 
 ## VolumePool { #volumepool }
 
 *Cluster-scoped.*
 
-VolumePool is a storage backend that Volumes can be placed on.
+VolumePool is a storage backend, or a part of one, that Volumes are placed on. An operator creates it, and one volume provider serves it. Its labels say where it is.
 
 ### VolumePool spec { #volumepoolspec }
 
-The spec is the operator's registration of the pool; a pool's labels are its topology.
+The spec registers the pool's provider.
 
 `identityRef`{ #volumepoolspec-identityref } [ProviderIdentityReference](#provideridentityreference)
-:   `identityRef` registers the pool's provider: the ServiceAccount `ectobase-providers/<name>` of UID uid, the one identity central admits as the pool's provider (its status, its Fence entries, its reports and its Volumes' integrity condition). Unset, no identity is the pool's provider. Set by an operator; changing it replaces the provider's identity, and the old one is refused from then on.
+:   `identityRef` is the ServiceAccount of the pool's volume provider, in the namespace ectobase-providers. Central accepts the provider's reports and its word on a Fence only from this identity. As long as it is not set, nobody can serve the pool. If it is changed, the identity before is refused from then on.
 
 ### ProviderIdentityReference { #provideridentityreference }
 
 *In [`VolumePool.spec.identityRef`](#volumepoolspec-identityref)*
 
-ProviderIdentityReference names a provider's identity: a ServiceAccount of the providers' namespace, by name and UID, so a ServiceAccount recreated under the name is another identity.
+ProviderIdentityReference names a ServiceAccount in the namespace ectobase-providers. A ServiceAccount that is created again under the same name is another one.
 
-`name`{ #provideridentityreference-name } string · **required**<br>
+`name`{ #provideridentityreference-name } string · **required**
+:   `name` of the ServiceAccount.
+
 `uid`{ #provideridentityreference-uid } string, a UID · **required**
+:   `uid` of the ServiceAccount.
 
 ### VolumePool status { #volumepoolstatus }
 
-The status is reported by the pool's volumeprovider, which writes it whole.
+The status is what the volume provider reports of the pool.
 
 `classes`{ #volumepoolstatus-classes } list of [VolumePoolClassStatus](#volumepoolclassstatus) · one per `name`
-:   `classes` are the VolumeClasses the pool serves.
+:   `classes` are the VolumeClasses that the pool serves.
 
 `capacity`{ #volumepoolstatus-capacity } [VolumePoolCapacity](#volumepoolcapacity)
-:   `capacity` is the pool's capacity in bytes.
+:   `capacity` of the pool in bytes.
 
 `reachableFrom`{ #volumepoolstatus-reachablefrom } [LabelSelector](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.33/#labelselector-v1-meta)
-:   `reachableFrom` selects, over ComputeCell labels, the cells from which the pool's volumes can be attached.
+:   `reachableFrom` selects the cells whose hosts can reach the pool, by the labels of the ComputeCells.
 
 `capabilities`{ #volumepoolstatus-capabilities } list of string
-:   `capabilities` are what the pool's backend does beyond provisioning, as its VolumeRuntime advertises it: `oci-disk` when it imports Volumes from OCI disk artifacts. The volume scheduler places a Volume only on a pool with every capability it needs.
+:   `capabilities` are what the backend can do beyond plain volumes: oci-disk (fill a Volume from a disk image in an OCI registry) and writer-handoff (pass a volume to another host while the VM runs).
 
 `conditions`{ #volumepoolstatus-conditions } list of [Condition](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.33/#condition-v1-meta) · one per `type`
+:   `conditions` has Ready: whether the pool can be used.
 
 ### VolumePoolClassStatus { #volumepoolclassstatus }
 
 *In [`VolumePool.status.classes`](#volumepoolstatus-classes)*
 
-VolumePoolClassStatus is one class the pool serves.
+VolumePoolClassStatus is a VolumeClass that the pool serves.
 
 `name`{ #volumepoolclassstatus-name } string · **required**
+:   `name` of the VolumeClass.
 
 ### VolumePoolCapacity { #volumepoolcapacity }
 
 *In [`VolumePool.status.capacity`](#volumepoolstatus-capacity)*
 
-VolumePoolCapacity is a pool's capacity in bytes.
+VolumePoolCapacity is the capacity of a pool in bytes.
 
 `total`{ #volumepoolcapacity-total } [Quantity](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.33/#quantity-resource-core) · **required**
-:   `total` is the configured capacity.
+:   `total` is the capacity that the provider is configured with.
 
 `allocated`{ #volumepoolcapacity-allocated } [Quantity](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.33/#quantity-resource-core) · **required**
-:   `allocated` is the sum of the sizes of the Volumes the pool accounts for: those placed on it that have not failed.
+:   `allocated` is the sum of the sizes of the Volumes on the pool, without the failed ones.
 
 `available`{ #volumepoolcapacity-available } [Quantity](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.33/#quantity-resource-core) · **required**
-:   `available` is Total minus Allocated, and never negative.
+:   `available` is total minus allocated, and never negative.
 
 ## Conditions { #conditions }
 
 The types in `status.conditions` of the kinds above.
 
 `Scheduled`{ #condition-scheduled }
-:   `Scheduled` reports whether the volume scheduler placed the Volume on a VolumePool.
+:   `Scheduled` reports whether the Volume has a VolumePool.
 
 `Ready`{ #condition-ready }
-:   `Ready` reports, on a Volume, whether it is available on its backend, and, on a VolumePool, whether its VolumeRuntime endpoint passed its probe and contract check.
+:   `Ready` reports, on a Volume, whether it exists at the storage backend and can be attached. On a VolumePool it reports whether its provider can reach the backend and passed its check.
 
 `FenceIntegrity`{ #condition-fenceintegrity }
-:   `FenceIntegrity`, on a Volume, is False while an integrity incident of its pool's provider names the Volume: only that provider writes it, it names the incident IDs, and it clears on the volume's integrity resolution, never on the fence acknowledgement. Central then refuses an automatic new attachment epoch of the Volume.
+:   `FenceIntegrity` is False while an integrity incident of the storage provider names the Volume: the provider found that something it had cut off may still have access. The message has the IDs of the incidents. Meanwhile central gives the Volume no new epoch. The provider sets the condition, and takes it back once the incident is resolved.
 
 `LastWritesMissing`{ #condition-lastwritesmissing }
-:   `LastWritesMissing`, on a Volume, is True once a guest was told of writes that may not be in it: the host did not confirm that every one arrived, and was cut off. The message names the Volume's epoch, the Machine and the host. It stays, whoever uses the Volume next, until somebody acknowledges that epoch (`storage.ectobase.dev/missing-writes-acknowledged`). The lifecycle controller writes it.
+:   `LastWritesMissing` is True once the Volume may lack writes that a guest was told are done: a host did not confirm that all of them arrived, and was cut off. The message names the Volume's epoch, the Machine and the host.
+
+    It stays, whoever uses the Volume next, until somebody acknowledges it with the annotation `storage.ectobase.dev/missing-writes-acknowledged`.
 
 ## Reasons { #reasons }
 
 The reasons of these conditions, by name. The message of a condition has the details.
 
 `ClassNotFound`{ #reason-classnotfound }
-:   The Volume's VolumeClass does not exist.
+:   The VolumeClass does not exist.
 
 `Conflict`{ #reason-conflict }
-:   The backend holds a conflicting volume.
+:   The backend already has a volume that contradicts this one.
 
 `EndpointsUnavailable`{ #reason-endpointsunavailable }
-:   The pool's VolumeRuntime endpoint failed its probe or contract check.
+:   The backend of the VolumePool does not answer, or failed its check.
 
 `Importing`{ #reason-importing }
-:   The volume is being populated from its source.
+:   The volume is being filled from its source.
 
 `InUse`{ #reason-inuse }
-:   The Volume is being deleted, and a Machine still is its holder, or the backend still has one. The message names it. The volumeprovider deletes the volume once it is free.
+:   The Volume is being deleted, and a Machine still has it, or the backend still has a user of it. The message names it. The volume is deleted once it is free.
 
 `Incident`{ #reason-incident }
 :   An open integrity incident names the Volume.
 
 `Invalid`{ #reason-invalid }
-:   The backend rejected a request as invalid or unsupported, the volumeprovider could not build one, or the class does not allow the Volume to grow.
+:   The request is invalid or not supported, or the VolumeClass does not allow the Volume to grow.
 
 `NoFit`{ #reason-nofit }
-:   No Ready pool offers the Volume's class, matches its selector and has room for its size.
+:   No VolumePool takes the Volume. One has to be Ready, serve the VolumeClass, match the selector, and have room for the size.
 
 `NotConfirmed`{ #reason-notconfirmed }
 :   A host did not confirm that every write arrived.
 
 `Provisioning`{ #reason-provisioning }
-:   The volume is being created.
+:   The backend is creating the volume.
 
 `Ready`{ #reason-ready }
-:   The Volume is available, or the pool's endpoint passed its checks.
+:   The Volume can be attached, or the VolumePool can be used.
 
 `Scheduled`{ #reason-scheduled }
-:   The Volume is placed on a pool.
+:   The Volume was placed on a VolumePool.
 
 `SourceInvalid`{ #reason-sourceinvalid }
-:   The Volume's pool does not import its source's kind. The phase is kept, and the volumeprovider tries again.
+:   The VolumePool cannot import this kind of source. The phase stays as it is, and the provider tries again.
 
 `SourcePullFailed`{ #reason-sourcepullfailed }
-:   The source could not be pulled. With phase Failed, the backend gave up on the import; otherwise the pull Secret does not give the credentials, and the volumeprovider tries again.
+:   The source could not be pulled. If the phase is Failed, the backend has given up. If not, the pull Secret does not have the credentials, and the provider tries again.
 
 `SourceRejected`{ #reason-sourcerejected }
-:   The backend pulled the source and rejected it as no acceptable disk: malformed, unsafe (e.g. it references files outside itself), or inconsistent with its annotations. The Volume is Failed; delete it and create it again from another source.
+:   The backend pulled the source and does not accept it as a disk. It is damaged, does not match its annotations, or is unsafe, for example because it refers to other files. The phase is Failed. Delete the Volume and create it again from another source.
 
 `SourceTooLarge`{ #reason-sourcetoolarge }
-:   The source's disk is larger than the Volume. The Volume is Failed; delete it and create it again with a larger size.
+:   The disk in the source is larger than the Volume. The phase is Failed. Delete the Volume and create it again with a larger size.
 
 ## Labels { #labels }
 
 `storage.ectobase.dev/volume-pool`{ #label-storage-ectobase-dev-volume-pool }
-:   `storage.ectobase.dev/volume-pool` carries the VolumePool a Volume is placed on, on the Volume (volume scheduler) and on its VolumeAttachments (instance controller). Volumeproviders select by it.
+:   `storage.ectobase.dev/volume-pool`, on a Volume and on its VolumeAttachments, has the VolumePool that the Volume is placed on. The volume provider selects by it.
 
 `storage.ectobase.dev/volume-uid`{ #label-storage-ectobase-dev-volume-uid }
-:   `storage.ectobase.dev/volume-uid`, on a VolumeAttachment, carries the UID of the Volume it grants: the ERI `volume_id`.
+:   `storage.ectobase.dev/volume-uid`, on a VolumeAttachment, has the UID of the Volume. The storage backend knows the volume by it (`volume_id` in the ERI).
 
 ## Annotations { #annotations }
 
 `storage.ectobase.dev/missing-writes-acknowledged`{ #annotation-storage-ectobase-dev-missing-writes-acknowledged }
-:   `storage.ectobase.dev/missing-writes-acknowledged`, on a Volume, says up to which of its epochs somebody knows that writes may be missing (`LastWritesMissing`), and takes the condition away. It says nothing of a later epoch.
+:   `storage.ectobase.dev/missing-writes-acknowledged`, on a Volume, says that somebody knows that writes may be missing. Its value is the epoch that the message of `LastWritesMissing` names. That condition then goes, until a later epoch ends in the same way.
 
 ## Finalizers { #finalizers }
 
 `storage.ectobase.dev/volumeprovider`{ #finalizer-storage-ectobase-dev-volumeprovider }
-:   `storage.ectobase.dev/volumeprovider` holds a Volume until its volumeprovider deleted it on the backend, and a VolumeAttachment until it was unpublished.
+:   `storage.ectobase.dev/volumeprovider` keeps a Volume until its provider has deleted it at the backend, and a VolumeAttachment until its provider has withdrawn it there.

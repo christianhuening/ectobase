@@ -12,17 +12,18 @@ import (
 // GrantAssignmentReferenceApplyConfiguration represents a declarative configuration of the GrantAssignmentReference type for use
 // with apply.
 //
-// GrantAssignmentReference is an AssignmentReference of an execution's
-// grant, with the assignment's grant it derives from.
+// GrantAssignmentReference names the assignment that a grant of an execution belongs to,
+// and the assignment's grant that it comes from.
 type GrantAssignmentReferenceApplyConfiguration struct {
+	// Name of the assignment.
 	Name *string `json:"name,omitempty"`
-	// UID is the central instance's UID (AssignmentReference).
+	// UID of the assignment in central, not of its copy in the cell.
 	UID *types.UID `json:"uid,omitempty"`
-	// GrantUID is the UID of the assignment's central grant of the same
-	// volume or interface.
+	// GrantUID is the UID of the assignment's grant for the same volume or interface in
+	// central.
 	GrantUID *types.UID `json:"grantUID,omitempty"`
-	// FromGrantUID is, on a grant that receives a live migration from another cell,
-	// the grant there that it takes over from (DelegationSource).
+	// FromGrantUID is, on a grant that receives a live migration from another cell, the
+	// UID of the grant there that it takes over from.
 	FromGrantUID *types.UID `json:"fromGrantUID,omitempty"`
 }
 

@@ -25,9 +25,8 @@ func (o *HostAllocation) ValidateName(name string, prefix bool) []string {
 	return ValidateHostName(name)
 }
 
-// Validate implements apiserver-kit's Validater (create): the same-object
-// rules of the cell allocation and fencing design §4.2, for every writer
-// and with no reads. The cross-key rules are the cell's allocadmission's.
+// Validate implements apiserver-kit's Validater (create): the rules
+// about one record alone, for every writer and with no reads. The cross-key rules are the cell's allocadmission's.
 func (o *HostAllocation) Validate(_ context.Context) field.ErrorList {
 	return validateHostAllocation(o)
 }
@@ -239,8 +238,7 @@ func nonNegativeSlots(nics map[string]int64, p *field.Path) field.ErrorList {
 	return errs
 }
 
-// parseRV is a resourceVersion as an unsigned integer (cell allocation and
-// fencing design §10 A2), -1 if it is none.
+// parseRV is a resourceVersion as an unsigned integer, -1 if it is none.
 func parseRV(rv string) int64 {
 	n, err := strconv.ParseUint(rv, 10, 63)
 	if err != nil {

@@ -13,48 +13,39 @@ import (
 // VolumeAttachmentStatusApplyConfiguration represents a declarative configuration of the VolumeAttachmentStatus type for use
 // with apply.
 //
-// VolumeAttachmentStatus is written by the volumeprovider of the Volume's pool:
-// the grant's phase, topology and connection, whether its VolumeClass allows
-// a live migration's dual hold, the epoch it promoted the grant at, and Ready.
+// VolumeAttachmentStatus is how far the grant is. The volume provider writes it, except
+// for hostBinding. hostBinding and authorization are only on the grant of an execution, in
+// the cell.
 type VolumeAttachmentStatusApplyConfiguration struct {
-	// Phase is the grant's progress; empty means Pending.
+	// Phase is Pending, Constrained or Ready. Empty means Pending.
 	Phase *runtimev1alpha1.GrantPhase `json:"phase,omitempty"`
-	// AllowedTopology lists the cells, as label selectors over ComputeCell
-	// labels, on which the provider can realize the grant. Any term may match;
-	// empty once Constrained means any cell.
+	// AllowedTopology are the cells in which the provider can serve the grant, as
+	// selectors over the labels of the ComputeCells. One of them has to match. Empty means
+	// any cell, once the phase is Constrained.
 	AllowedTopology []v1.LabelSelectorApplyConfiguration `json:"allowedTopology,omitempty"`
-	// Context is the protobuf-encoded ERI VolumeConnection, written once the grant is Ready.
+	// Context is how the host reaches the volume: an encoded VolumeConnection message of
+	// the ERI. It is written before the grant becomes Ready.
 	Context []byte `json:"context,omitempty"`
-	// LiveMigration says a live migration may hold the grant from two hosts
-	// at once (dual-hold): its VolumeClass allows it AND its pool's
-	// VolumeRuntime implements the writer handoff (cell allocation and
-	// fencing design §4.24). Policy can only take it away.
+	// LiveMigration: the volume allows a live migration. Its VolumeClass permits it, and
+	// the provider can pass the volume from one host to another while the VM runs.
 	LiveMigration *bool `json:"liveMigration,omitempty"`
-	// LiveMigrationRefusal says why liveMigration is false; empty when it is
-	// true.
+	// LiveMigrationRefusal says why liveMigration is not true.
 	LiveMigrationRefusal *runtimev1alpha1.LiveMigrationRefusal `json:"liveMigrationRefusal,omitempty"`
-	// PromotedEpoch is the epoch at which the provider promoted the grant
-	// from a migration target to active.
+	// PromotedEpoch is the epoch at which the provider made this host the writer after a
+	// live migration.
 	PromotedEpoch *int64 `json:"promotedEpoch,omitempty"`
-	// Handover is how the last holder before this one that could write ended,
-	// on the grant of a live migration's target, as the storage backend has it
-	// on record. It is written once, with promotedEpoch. Absent means that it is
-	// not decided, never that it ended well.
+	// Handover is, after a live migration, how the host before this one ended as the
+	// volume's writer, as the storage backend has it on record. It is written once,
+	// together with promotedEpoch. If it is absent, that is not known.
 	Handover *VolumeHandoverApplyConfiguration `json:"handover,omitempty"`
-	// HostBinding is the host the cell committed the grant to, written by
-	// the cell's broker on the central grant, and delivered to the cell copy,
-	// so that the host knows which binding it lets go of. It is never
-	// removed, only replaced by a higher revision, so that no revision is used
-	// twice.
+	// HostBinding is the host that the grant is bound to. The cell controller manager
+	// writes it. It is only ever replaced by one with a higher revision.
 	HostBinding *HostBindingApplyConfiguration `json:"hostBinding,omitempty"`
-	// Authorization is the provider's permission for the current
-	// hostBinding, written by the volumeprovider on the central grant only
-	// for the binding revision it shows, and delivered by the broker to the
-	// cell copy. Absent while nothing is authorized; Authorized says why.
+	// Authorization is the provider's permission for that host. The host does not touch
+	// the volume without it. The condition Authorized says why there is none.
 	Authorization *VolumeAuthorizationApplyConfiguration `json:"authorization,omitempty"`
-	// Conditions holds Ready, whether the grant is published, and, once it
-	// has a hostBinding, Authorized, whether its provider permits that
-	// binding. Neither implies the other.
+	// Conditions are Ready, Authorized once there is a hostBinding, Delegated on a grant
+	// of an assignment, and ProviderAvailable while no provider serves the pool.
 	Conditions []v1.ConditionApplyConfiguration `json:"conditions,omitempty"`
 }
 

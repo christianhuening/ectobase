@@ -12,11 +12,13 @@ import (
 // ExecutionHandoverApplyConfiguration represents a declarative configuration of the ExecutionHandover type for use
 // with apply.
 //
-// ExecutionHandover is a cell's part in a live migration between cells.
+// ExecutionHandover is a cell's part in a live migration between two cells.
 type ExecutionHandoverApplyConfiguration struct {
-	AttemptID *string                        `json:"attemptID,omitempty"`
-	State     *runtimev1alpha1.HandoverState `json:"state,omitempty"`
-	// Endpoint is where the target waits for the guest.
+	// AttemptID is the attempt (status.migration.attemptID of the Machine).
+	AttemptID *string `json:"attemptID,omitempty"`
+	// State is how far this cell is.
+	State *runtimev1alpha1.HandoverState `json:"state,omitempty"`
+	// Endpoint is where the receiving host waits for the guest.
 	Endpoint *string `json:"endpoint,omitempty"`
 	// Message says why the state is Stayed, Lost or NoGuest.
 	Message *string `json:"message,omitempty"`

@@ -12,13 +12,14 @@ import (
 // NetworkPluginReferenceApplyConfiguration represents a declarative configuration of the NetworkPluginReference type for use
 // with apply.
 //
-// NetworkPluginReference names the NetworkPlugin serving a network grant, by
-// name and UID: the UID is one installation of the provider, so a plugin
-// registered again under the name is another provider. A restart of the
-// provider's process changes neither.
+// NetworkPluginReference names the NetworkPlugin that serves an interface. A plugin that
+// is registered again under the same name is another one. A restart of the provider
+// changes neither name nor UID.
 type NetworkPluginReferenceApplyConfiguration struct {
-	Name *string    `json:"name,omitempty"`
-	UID  *types.UID `json:"uid,omitempty"`
+	// Name of the NetworkPlugin.
+	Name *string `json:"name,omitempty"`
+	// UID of the NetworkPlugin.
+	UID *types.UID `json:"uid,omitempty"`
 }
 
 // NetworkPluginReferenceApplyConfiguration constructs a declarative configuration of the NetworkPluginReference type for use with

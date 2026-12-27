@@ -14,13 +14,10 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 )
 
-// MaxAllocationEntries is the most entries a HostAllocation holds: a record
-// that has them has no room, whatever its CPU and memory (cell allocation
-// and fencing design §4.1, §4.11).
+// MaxAllocationEntries is the most entries that a HostAllocation has: 512.
 const MaxAllocationEntries = 512
 
-// MaxAllocationBytes is the byte budget of a HostAllocation (B7.4b review,
-// I6): a record whose serialized size, its managedFields included,
+// MaxAllocationBytes is the byte budget of a HostAllocation: a record whose serialized size, its managedFields included,
 // exceeds it takes no new reservation or NIC slot, though it still
 // releases, is quarantined and follows its Host. With one entry of
 // MaxInstanceInterfaces beyond it, a record stays well under etcd's 1.5 MiB
@@ -33,7 +30,7 @@ const MaxAllocationBytes = 512 << 10
 const MaxEntryBytes = 8 << 10
 
 // MaxInstanceInterfaces is the most interfaces an instance copy has, so
-// the most NIC slots one allocation entry holds (B7.4b review, I6).
+// the most NIC slots one allocation entry holds.
 const MaxInstanceInterfaces = 16
 
 // AllocationBytes is the serialized size of a record (its served form,
@@ -47,30 +44,29 @@ func AllocationBytes(obj any) int {
 	return len(raw)
 }
 
-// QuarantineReason is why a HostAllocation is quarantined (design §4.17).
+// QuarantineReason is why a HostAllocation is quarantined: ectobase is not sure what the
+// host really has, so nothing new is placed there.
 type QuarantineReason string
 
 const (
-	// QuarantineInventoryPending: every new record; it waits for a
-	// complete, quiesced runtime inventory of its incarnation.
+	// QuarantineInventoryPending: the record is new, and the host has not sent a complete
+	// inventory since.
 	QuarantineInventoryPending QuarantineReason = "InventoryPending"
-	// QuarantineForeignMachines: the inventory reports a machine no entry
-	// of this incarnation explains.
+	// QuarantineForeignMachines: the host has a VM that the record does not explain.
 	QuarantineForeignMachines QuarantineReason = "ForeignMachines"
-	// QuarantineUnresolvedOperations: the inventory reports a runtime
-	// operation of uncertain outcome.
+	// QuarantineUnresolvedOperations: the host made a call to its runtime of which nobody
+	// knows whether it took effect.
 	QuarantineUnresolvedOperations QuarantineReason = "UnresolvedOperations"
-	// QuarantineJournalMissing: the inventory reports the host's operation
-	// journal missing or not verified (InventoryComplete=False with a
-	// journal reason): what it would hold uncertain is unknown.
+	// QuarantineJournalMissing: the operation journal of the host is missing or cannot be
+	// used, so nobody knows whether there are such calls.
 	QuarantineJournalMissing QuarantineReason = "JournalMissing"
-	// QuarantineMissingRecord: no record existed while an instance was bound
-	// to the incarnation; the record was created to carry this.
+	// QuarantineMissingRecord: an instance was bound to the host while there was no
+	// record.
 	QuarantineMissingRecord QuarantineReason = "MissingRecord"
-	// QuarantineMissingReservation: an instance bound to the incarnation has
-	// no entry.
+	// QuarantineMissingReservation: an instance that is bound to the host has no entry.
 	QuarantineMissingReservation QuarantineReason = "MissingReservation"
-	// QuarantineEntryMismatch: an entry differs from its bound instance.
+	// QuarantineEntryMismatch: an entry says something else than the instance that it
+	// belongs to.
 	QuarantineEntryMismatch QuarantineReason = "EntryMismatch"
 )
 
@@ -79,7 +75,7 @@ var QuarantineReasons = []QuarantineReason{QuarantineInventoryPending, Quarantin
 	QuarantineJournalMissing, QuarantineMissingRecord, QuarantineMissingReservation, QuarantineEntryMismatch}
 
 // InventoryQuarantine reports whether reason is an inventory quarantine
-// (no gated operation runs), not an allocation one (design §4.8).
+// (no gated operation runs), not an allocation one.
 func InventoryQuarantine(reason QuarantineReason) bool {
 	switch reason {
 	case QuarantineInventoryPending, QuarantineForeignMachines, QuarantineUnresolvedOperations, QuarantineJournalMissing:
@@ -88,23 +84,24 @@ func InventoryQuarantine(reason QuarantineReason) bool {
 	return false
 }
 
-// AllocationState is an entry's state.
+// AllocationState is the state of an entry.
 type AllocationState string
 
 const (
-	// AllocationReserved: reserved; its instance is not bound yet.
+	// AllocationReserved: the place is reserved, and the instance is not bound yet.
 	AllocationReserved AllocationState = "Reserved"
-	// AllocationBound: its instance is bound to the record's incarnation.
+	// AllocationBound: the instance is bound to the host.
 	AllocationBound AllocationState = "Bound"
 )
 
-// The conditions of a HostAllocation's derived status, and their reasons.
+// The conditions of a HostAllocation and their reasons. The API server of the cell sets
+// them with every write.
 const (
-	// ConditionOvercommitted is True iff the record holds more than its
-	// limit in any dimension.
+	// ConditionOvercommitted reports whether the entries take more than the host has, for
+	// example after its capacity was lowered.
 	ConditionOvercommitted = "Overcommitted"
-	// ConditionAllocationConsistent is False, with the quarantine's reason,
-	// iff the record is quarantined.
+	// ConditionAllocationConsistent is False while the record is quarantined, with the
+	// reason of the quarantine.
 	ConditionAllocationConsistent = "AllocationConsistent"
 
 	ReasonWithinCapacity = "WithinCapacity"
@@ -117,13 +114,11 @@ const (
 // +genclient:noStatus
 // +k8s:deepcopy-gen:interfaces=k8s.io/apimachinery/pkg/runtime.Object
 
-// HostAllocation is the allocation record of one Host incarnation (cell
-// allocation and fencing design §4.2): named after the Host, it holds the
-// effective capacity, the quarantine, and one entry per instance copy that
-// holds capacity on the host. Capacity, reservations and quarantine are
-// one object, so every decision admission checks against them is atomic
-// with the commit. Only a cell serves it. It has no status subresource: the
-// registry strategy derives status on every write.
+// HostAllocation is the record of what is given out on one host: how much the host has,
+// and one entry for each instance that takes some of it. It has the name of the Host. The
+// host scheduler places by it, and the host starts nothing that has no entry.
+//
+// Only a cell has it, whose API server derives the status with every write.
 type HostAllocation struct {
 	metav1.TypeMeta
 	metav1.ObjectMeta
@@ -142,53 +137,49 @@ type HostAllocationList struct {
 	Items []HostAllocation
 }
 
-// HostAllocationSpec is a record's allocation.
+// HostAllocationSpec is what the host has and what is given out.
 type HostAllocationSpec struct {
-	// HostUID is the Host incarnation the record allocates; immutable.
+	// HostUID is the UID of the Host. A Host that is created again gets a new record.
 	HostUID types.UID
-	// Capacity is the effective capacity: the Host's reported values at a
-	// Host revision.
+	// Capacity is what the Host reports to have.
 	Capacity AllocationCapacity
-	// Quarantine, when set, keeps the record from admitting reservations,
-	// NIC grows and binds.
+	// Quarantine, if set, keeps anything new off the host. It goes once the evidence is
+	// there that the record is right.
 	Quarantine *AllocationQuarantine
-	// RestorePending is the restore barrier, independent of the quarantine:
-	// set by the restore procedure, cleared only by a cell admin.
+	// RestorePending: the cell's etcd was restored from a backup, and nobody has checked
+	// the record against the host yet. Nothing new is placed on the host. Only an
+	// administrator of the cell removes it, at the end of the restore.
 	RestorePending bool
-	// ForeignUsage is what the record did not allocate but the host holds,
-	// as its inventory reports it; written together with Capacity.
+	// ForeignUsage is what the host has in use without an entry, as its inventory says.
 	ForeignUsage ForeignUsage
-	// Entries are the instance copies holding capacity; at most
-	// MaxAllocationEntries, keyed by instance UID and epoch.
+	// Entries are the instances that have a place on the host, 512 at most. An entry is
+	// known by the instance's UID and epoch.
 	Entries []AllocationEntry
 }
 
-// AllocationCapacity is a record's effective capacity.
+// AllocationCapacity is what a host has.
 type AllocationCapacity struct {
 	CPU    resource.Quantity
 	Memory resource.Quantity
-	// NICs are the slots per finite network plugin, as reported: 0 is none.
+	// NICs is how many interfaces each network plugin takes. 0 means none.
 	NICs map[string]int64
-	// UnlimitedNICs are the plugins the Host reports unlimited (B7.4b
-	// review, I5): they always have room. A plugin in neither list has no
-	// slots.
+	// UnlimitedNICs are the network plugins that take any number. A plugin in neither list
+	// takes none.
 	UnlimitedNICs []string
-	// HostResourceVersion is the Host revision the values were read from;
-	// it never decreases.
+	// HostResourceVersion is the version of the Host that this was read from.
 	HostResourceVersion string
 }
 
-// AllocationQuarantine is why and since when a record is quarantined.
+// AllocationQuarantine is why a record is quarantined, and since when.
 type AllocationQuarantine struct {
 	Reason QuarantineReason
-	// Reasons are every reason the record is quarantined for, Reason first
-	// (design §4.17): each is independent, and holds until its own evidence
-	// removes it, or the whole quarantine clears. Empty is Reason alone.
+	// Reasons are all of them. Each stays until there is evidence against it. If the list
+	// is empty, reason is the only one.
 	Reasons []QuarantineReason
 	Message string
 	Since   metav1.Time
-	// InventoryNonce is new whenever the quarantine is set, and whenever a
-	// reason is added: a clearing inventory echoes it.
+	// InventoryNonce is random, and new with each reason that is added. An inventory ends
+	// the quarantine only if it repeats this value, so an older one does not.
 	InventoryNonce string
 }
 
@@ -209,78 +200,77 @@ func (q *AllocationQuarantine) Has(reason QuarantineReason) bool {
 }
 
 // InventoryQuarantined says whether q holds an inventory reason: no gated
-// operation runs (design §4.8), but the exact repeat of an unresolved
+// operation runs, but the exact repeat of an unresolved
 // operation under UnresolvedOperations alone.
 func (q *AllocationQuarantine) InventoryQuarantined() bool {
 	return slices.ContainsFunc(q.All(), InventoryQuarantine)
 }
 
-// ForeignUsage is usage the record did not allocate.
+// ForeignUsage is what a host has in use without an entry.
 type ForeignUsage struct {
-	// NICs are the slots per plugin held by leftover attachments of no
-	// explained copy.
+	// NICs is, for each network plugin, how many interfaces are still attached for no VM
+	// that is explained.
 	NICs map[string]int64
-	// InventorySession and InventorySequence name the inventory report the
-	// usage was copied from.
+	// InventorySession is the sessionUID of the inventory that says so.
 	InventorySession  string
 	InventorySequence int64
 }
 
-// AllocationEntry is one instance copy's hold.
+// AllocationEntry is the place of one instance.
 type AllocationEntry struct {
 	InstanceUID types.UID
-	// Epoch is the copy's spec.epoch.
+	// Epoch is the instance's spec.epoch.
 	Epoch      int64
 	Instance   AllocationInstance
 	MachineUID types.UID
-	// Resources are the copy's cpu and memory.
+	// Resources are the cpu and memory that it takes.
 	Resources corev1.ResourceList
-	// Interfaces hold one NIC slot each.
+	// Interfaces are its interfaces. Each takes one slot of its network plugin.
 	Interfaces []AllocationInterface
 	State      AllocationState
-	// InstanceResourceVersion is the copy as read when reserved: a bind is
-	// admitted only at it.
+	// InstanceResourceVersion is the version of the instance for which the place was
+	// reserved. If the instance changes before it is bound, the place is reserved again.
 	InstanceResourceVersion string
-	// ReservedBy and ReservedAt are for audit only.
+	// ReservedBy is the scheduler that made the entry, if it said so. Nothing goes by it.
 	ReservedBy *AllocationHolder
 	ReservedAt *metav1.Time
-	// Adopted marks an entry a cell admin adopted in a repair.
+	// Adopted: an administrator of the cell added the entry for an instance that already
+	// ran.
 	Adopted bool
 }
 
-// AllocationInstance names an entry's instance copy.
+// AllocationInstance names an instance.
 type AllocationInstance struct {
 	Namespace string
 	Name      string
 }
 
-// AllocationInterface is an entry's NIC slot.
+// AllocationInterface is an interface that takes a slot.
 type AllocationInterface struct {
 	Name       string
 	Attachment string
 	Plugin     string
 }
 
-// AllocationHolder is the scheduler tenure that reserved an entry.
+// AllocationHolder is one term of a leading scheduler.
 type AllocationHolder struct {
 	Holder      string
 	Transitions int32
 }
 
-// HostAllocationStatus is derived from the spec on every write.
+// HostAllocationStatus follows from the spec, with every write.
 type HostAllocationStatus struct {
-	// Allocated sums the entries.
+	// Allocated is the sum of all entries.
 	Allocated AllocationResources
-	// Available is what the record has room for: cpu and memory beyond
-	// Allocated, and the free slots of each finite plugin (an unlimited one
-	// is not listed). Never negative.
+	// Available is what is still free. A network plugin that takes any number of
+	// interfaces is not listed.
 	Available AllocationResources
-	// Entries counts them.
+	// Entries is how many there are.
 	Entries    int32
 	Conditions []metav1.Condition
 }
 
-// AllocationResources are cpu, memory and NIC slots per plugin.
+// AllocationResources is an amount of cpu, memory and interfaces.
 type AllocationResources struct {
 	CPU    resource.Quantity
 	Memory resource.Quantity

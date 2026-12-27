@@ -7,7 +7,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
-// CellConfigurationName is the name of a cell's one CellConfiguration.
+// CellConfigurationName is the name of the one CellConfiguration of a cell: local.
 const CellConfigurationName = "local"
 
 // +genclient
@@ -15,10 +15,9 @@ const CellConfigurationName = "local"
 // +genclient:noStatus
 // +k8s:deepcopy-gen:interfaces=k8s.io/apimachinery/pkg/runtime.Object
 
-// CellConfiguration is a cell's one configuration (cell-controllers spec
-// §5.5): the cluster-scoped singleton "local", written only by a cell
-// admin, read by the broker, the cell scheduler, the cell controller
-// manager and (maxClockSkew) the cell-apiserver.
+// CellConfiguration has the settings of a cell. There is one, with the name local, and
+// only a cell has it. The installation creates it, and an administrator of the cell
+// changes it. Without it nothing in the cell is reconciled.
 type CellConfiguration struct {
 	metav1.TypeMeta
 	metav1.ObjectMeta
@@ -36,33 +35,32 @@ type CellConfigurationList struct {
 	Items []CellConfiguration
 }
 
-// CellConfigurationSpec is the cell's configuration.
+// CellConfigurationSpec has the settings.
 type CellConfigurationSpec struct {
-	// HostGracePeriod is how long a host's Lease must stay expired before
-	// the host is Lost; it must exceed MaxClockSkew.
+	// HostGracePeriod is how long the Lease of a host has to stay expired before the host
+	// counts as lost. It has to be longer than maxClockSkew.
 	HostGracePeriod metav1.Duration
-	// MaxClockSkew is the pairwise bound between the clocks of the cell's
-	// processes (§6.6), at most a minute.
+	// MaxClockSkew is how far the clocks of any two machines of the cell may be apart. At
+	// most one minute.
 	MaxClockSkew metav1.Duration
-	// Restore, while present, marks a restore of the cell's etcd in
-	// progress (cell allocation and fencing design §4.17): every
-	// HostAllocation created meanwhile carries restorePending.
+	// Restore is there while the cell's etcd is being restored from a backup. Every
+	// HostAllocation that is created meanwhile gets restorePending.
 	Restore *CellRestore
 }
 
-// CellRestorePhase is a restore's progress.
+// CellRestorePhase is how far a restore is.
 type CellRestorePhase string
 
 const (
-	// CellRestoreEstablishing: the restore procedure is setting the barrier
-	// on every record; the broker delivers and reflects nothing.
+	// CellRestoreEstablishing: the restore is still marking the allocation records of all
+	// hosts. The broker copies nothing in either direction.
 	CellRestoreEstablishing CellRestorePhase = "Establishing"
-	// CellRestoreEstablished: every Host's current incarnation has a
-	// restorePending record.
+	// CellRestoreEstablished: the allocation record of every host has restorePending. The
+	// broker works again, and each host stays closed until its record was checked.
 	CellRestoreEstablished CellRestorePhase = "Established"
 )
 
-// CellRestore is the cell-wide restore marker.
+// CellRestore says that a restore is under way.
 type CellRestore struct {
 	Phase     CellRestorePhase
 	StartedAt metav1.Time

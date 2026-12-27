@@ -3,8 +3,10 @@
 
 package v1alpha1
 
-// LocalObjectReference references an object by name.
+// LocalObjectReference names an object. A Secret is in the namespace of the Volume. A
+// VolumeClass and a VolumePool have no namespace.
 type LocalObjectReference struct {
+	// Name of the object.
 	Name string `json:"name"`
 }
 
@@ -12,34 +14,32 @@ type LocalObjectReference struct {
 type AccessMode string
 
 const (
-	// AccessModeSingleWriter: at most one live Machine attaches the Volume.
-	// It is the only mode; an empty access mode means it.
+	// AccessModeSingleWriter: one Machine at a time can have the Volume. It is the only
+	// mode, and an empty access mode means it too.
 	AccessModeSingleWriter AccessMode = "SingleWriter"
 )
 
-// VolumePhase is a Volume's progress through its volumeprovider. An empty
-// phase means Pending.
+// VolumePhase is how far the provider is with a Volume. Empty means Pending.
 type VolumePhase string
 
 const (
-	// VolumePhasePending: the Volume is not provisioned yet.
+	// VolumePhasePending: the volume does not exist at the backend yet.
 	VolumePhasePending VolumePhase = "Pending"
-	// VolumePhaseProvisioning: the volumeprovider is creating the volume.
+	// VolumePhaseProvisioning: the backend is creating the volume, or filling it from its
+	// source.
 	VolumePhaseProvisioning VolumePhase = "Provisioning"
 	// VolumePhaseAvailable: the volume exists and can be attached.
 	VolumePhaseAvailable VolumePhase = "Available"
-	// VolumePhaseFailed: the backend rejected the volume. It stays on its pool.
+	// VolumePhaseFailed: the backend refused the volume for good. The condition Ready says
+	// why.
 	VolumePhaseFailed VolumePhase = "Failed"
 )
 
-// VolumePoolCapabilityOCIDisk is the VolumePool capability of a pool whose
-// backend imports Volumes from OCI disk artifacts: a Volume with a source
-// needs it.
+// VolumePoolCapabilityOCIDisk: the backend can fill a Volume from a disk image in an OCI
+// registry. A Volume with a source is placed only on a VolumePool with this capability.
 const VolumePoolCapabilityOCIDisk = "oci-disk"
 
-// VolumePoolCapabilityWriterHandoff is the VolumePool capability of a pool
-// whose VolumeRuntime advertises eri.ectobase.dev/volume-writer-handoff: only
-// a Volume of such a pool may be held from two hosts by a live migration,
-// and only when its VolumeClass allows it too (cell allocation and fencing
-// design §4.24).
+// VolumePoolCapabilityWriterHandoff: the backend can pass a volume from one host to
+// another while the VM runs. A live migration needs it, for each Volume of the Machine.
+// The VolumeClass has to allow it too.
 const VolumePoolCapabilityWriterHandoff = "writer-handoff"

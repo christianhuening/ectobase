@@ -13,11 +13,14 @@ import (
 // CellRestoreApplyConfiguration represents a declarative configuration of the CellRestore type for use
 // with apply.
 //
-// CellRestore is the cell-wide restore marker.
+// CellRestore says that a restore is under way.
 type CellRestoreApplyConfiguration struct {
-	Phase     *runtimev1alpha1.CellRestorePhase `json:"phase,omitempty"`
-	StartedAt *v1.Time                          `json:"startedAt,omitempty"`
-	Reason    *string                           `json:"reason,omitempty"`
+	// Phase is Establishing or Established.
+	Phase *runtimev1alpha1.CellRestorePhase `json:"phase,omitempty"`
+	// StartedAt is when it began.
+	StartedAt *v1.Time `json:"startedAt,omitempty"`
+	// Reason that the operator gave.
+	Reason *string `json:"reason,omitempty"`
 }
 
 // CellRestoreApplyConfiguration constructs a declarative configuration of the CellRestore type for use with

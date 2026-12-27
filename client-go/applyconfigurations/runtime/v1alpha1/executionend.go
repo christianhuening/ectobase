@@ -13,19 +13,19 @@ import (
 // ExecutionEndApplyConfiguration represents a declarative configuration of the ExecutionEnd type for use
 // with apply.
 //
-// ExecutionEnd is an epoch that is over.
+// ExecutionEnd is how an epoch ended.
 type ExecutionEndApplyConfiguration struct {
+	// Reason why it ended.
 	Reason *runtimev1alpha1.ExecutionEndReason `json:"reason,omitempty"`
-	// EndedAt is when it was released, or its Fence was made.
+	// EndedAt is when its host was told to let go, or its Fence was made.
 	EndedAt *v1.Time `json:"endedAt,omitempty"`
-	// AdvancedAt is when the epoch after it began.
+	// AdvancedAt is when the next epoch began.
 	AdvancedAt *v1.Time `json:"advancedAt,omitempty"`
-	// DurableWrites is, after a live migration, what the source's host said of the
-	// guest's writes: every one that the guest was told is done is at the storage.
+	// DurableWrites is, after a live migration, the word of the host that the guest left:
+	// every write that the guest was told is done is in the volumes.
 	DurableWrites *bool `json:"durableWrites,omitempty"`
-	// HostRef is the host it had, if any. After a live migration that did not bring the
-	// guest's memory along (MemoryDropped) that is the target's, where the next execution
-	// asks to go on.
+	// HostRef is the host it had, if any. After MemoryDropped it is the host that the
+	// guest arrived at, and the next execution prefers that one.
 	HostRef *HostReferenceApplyConfiguration `json:"hostRef,omitempty"`
 }
 

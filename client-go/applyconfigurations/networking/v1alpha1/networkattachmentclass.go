@@ -14,8 +14,8 @@ import (
 // NetworkAttachmentClassApplyConfiguration represents a declarative configuration of the NetworkAttachmentClass type for use
 // with apply.
 //
-// NetworkAttachmentClass is an operator-defined kind of network
-// attachment: a Machine interface's attachment.className names one.
+// NetworkAttachmentClass is a kind of network interface that an operator offers. An
+// interface of a Machine names it in attachment.className.
 type NetworkAttachmentClassApplyConfiguration struct {
 	v1.TypeMetaApplyConfiguration    `json:""`
 	*v1.ObjectMetaApplyConfiguration `json:"metadata,omitempty"`

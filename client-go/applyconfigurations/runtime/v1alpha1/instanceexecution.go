@@ -12,54 +12,48 @@ import (
 // InstanceExecutionApplyConfiguration represents a declarative configuration of the InstanceExecution type for use
 // with apply.
 //
-// InstanceExecution is the cell's record of the execution that runs an
-// assignment's Machine.
+// InstanceExecution is a cell's record of the current run of a Machine. The cell
+// controller manager writes it on the cell's copy of the assignment and decides by it.
+//
+// Central only gets a report of some of it, to show: epoch, hostRef, handover,
+// missingWrites, and release if the cell gives the Machine back.
 type InstanceExecutionApplyConfiguration struct {
-	// Epoch is the epoch of the current execution, in the assignment's
-	// range. It only rises, and never goes: the cell moves the Machine by
-	// raising it to the next unused one, once the epoch before is over: released,
-	// with nothing left of it, or frozen (FenceReason) and its Fence Complete. At
-	// the switchover of a live migration it becomes LastEpoch.
+	// Epoch is the epoch of the current execution. It only rises. The cell raises it once
+	// the epoch before is over: either its host has let go of everything, or a Fence has
+	// cut it off. At the end of a live migration it becomes lastEpoch.
 	Epoch *int64 `json:"epoch,omitempty"`
-	// HostRef is the host the execution was last seen bound to: a report, as
-	// decisions read the execution's own spec.hostRef. The write that sets
-	// Release or FenceReason takes it from there a last time, and freezes it. If
-	// Release found none, FenceReason may still name one: the execution was bound
-	// while the release was written. A Release for NoRoom keeps the last one, which
-	// refused the execution: its word on a grant may still be missing.
+	// HostRef is the host that the execution was last seen on. Once release or fenceReason
+	// is set it no longer changes, but for this: if no host was known at the release, one
+	// that turns up afterwards is still recorded.
 	HostRef *HostReferenceApplyConfiguration `json:"hostRef,omitempty"`
-	// Release, once set, ends the epoch for good: its execution and grants are
-	// deleted, its host lets go of them, and the next epoch begins once nothing
-	// is left. Nothing is made or bound for the epoch any more. After NoRoom no
-	// epoch begins: the broker reports that release to central, which ends the
-	// range. Any other one, and Previous, FenceReason, Subjects, LastEpoch and
-	// Migration, are on the cell's copy only.
+	// Release, once set, ends the epoch for good. Its execution and grants are deleted,
+	// its host lets go of them, and the next epoch begins once nothing is left.
+	//
+	// After the reason NoRoom no further epoch begins. The broker reports it to central,
+	// which ends the range and places the Machine anew.
 	Release *ExecutionReleaseApplyConfiguration `json:"release,omitempty"`
-	// Previous is how the epoch before this one ended, unset for the first.
+	// Previous is how the epoch before this one ended. It is not set for the first one.
 	Previous *ExecutionEndApplyConfiguration `json:"previous,omitempty"`
-	// FenceReason, once set, freezes the epoch, and is the reason of the Fence
-	// that is then made of this record. HostLost (of HostRef) cuts off a host that
-	// will not let go, also after a Release. ReleaseUnsure cuts off an epoch that
-	// was given up, whose host let go without knowing whether every write arrived.
-	// No subject is added any more and nothing is bound. It goes only with the
-	// next Epoch.
+	// FenceReason, once set, says that the epoch is cut off by a Fence, and why. It goes
+	// only with the next epoch.
+	//
+	// - HostLost: the host is lost and will not let go.
+	// - ReleaseUnsure: the host is alive. It let go without knowing whether every write
+	// arrived, or did not let go in time.
 	FenceReason *runtimev1alpha1.FenceReason `json:"fenceReason,omitempty"`
-	// Subjects is the record of the execution's subjects, at Epoch.
+	// Subjects are the volumes and interfaces that the execution has grants for.
 	Subjects *DelegatedSubjectsApplyConfiguration `json:"subjects,omitempty"`
-	// LastEpoch is the last epoch that the cell used, while that is above Epoch: a
-	// live migration goes there, or did not get there. Backends may have heard of
-	// it, and refuse an epoch that was released once, so the next one is above it.
+	// LastEpoch is the last epoch that the cell used, if that is above epoch: a live
+	// migration goes there, or did not get there. The next epoch is above it, since a
+	// backend may already know it.
 	LastEpoch *int64 `json:"lastEpoch,omitempty"`
-	// Migration is the live migration that is under way, to LastEpoch. Until it ends
-	// nothing changes in Subjects, and it ends with the epoch.
+	// Migration is the live migration within the cell that is under way, to lastEpoch.
 	Migration *ExecutionMigrationStatusApplyConfiguration `json:"migration,omitempty"`
-	// Handover is the cell's part in a live migration from or to another cell. The
-	// broker reports it to central.
+	// Handover is this cell's part in a live migration from or to another cell.
 	Handover *ExecutionHandoverApplyConfiguration `json:"handover,omitempty"`
-	// MissingWrites names the volumes whose last writes may be missing, each with the
-	// latest epoch of the range that ended so. An entry stays as long as the range,
-	// whatever epoch follows, so that central still reads it after it was away. The
-	// broker reports it.
+	// MissingWrites names the volumes that may lack their last writes, each with the
+	// latest epoch that ended so. An entry stays as long as the assignment, so that
+	// central still learns of it after it was away.
 	MissingWrites []MissingWritesApplyConfiguration `json:"missingWrites,omitempty"`
 }
 

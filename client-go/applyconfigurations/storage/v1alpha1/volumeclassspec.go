@@ -8,17 +8,18 @@ package v1alpha1
 // VolumeClassSpecApplyConfiguration represents a declarative configuration of the VolumeClassSpec type for use
 // with apply.
 //
-// VolumeClassSpec describes the Volumes of a class.
+// VolumeClassSpec says how the Volumes of the class are made.
 type VolumeClassSpecApplyConfiguration struct {
-	// Provisioner selects the volumeproviders that serve the class: those
-	// configured with this provisioner.
+	// Provisioner is the name of the storage backend's software. The volume providers that
+	// are configured with it serve the class.
 	Provisioner *string `json:"provisioner,omitempty"`
-	// Parameters are passed to the backend's CreateVolume.
+	// Parameters are passed to the backend unchanged when it creates a volume.
 	Parameters map[string]string `json:"parameters,omitempty"`
 	// AllowExpansion lets the Volumes of the class grow.
 	AllowExpansion *bool `json:"allowExpansion,omitempty"`
-	// LiveMigration says the backend supports dual-hold and Promote, so a
-	// live migration can hold a Volume of the class from two hosts at once.
+	// LiveMigration allows a Machine to migrate live with a Volume of the class. The
+	// backend has to be capable of it too (writer-handoff in the capabilities of the
+	// VolumePool).
 	LiveMigration *bool `json:"liveMigration,omitempty"`
 }
 

@@ -15,25 +15,31 @@ import (
 // AllocationEntryApplyConfiguration represents a declarative configuration of the AllocationEntry type for use
 // with apply.
 //
-// AllocationEntry is one instance copy's hold.
+// AllocationEntry is the place of one instance.
 type AllocationEntryApplyConfiguration struct {
+	// InstanceUID is the UID of the instance.
 	InstanceUID *types.UID `json:"instanceUID,omitempty"`
-	// Epoch is the copy's spec.epoch.
-	Epoch      *int64                                `json:"epoch,omitempty"`
-	Instance   *AllocationInstanceApplyConfiguration `json:"instance,omitempty"`
-	MachineUID *types.UID                            `json:"machineUID,omitempty"`
-	// Resources are the copy's cpu and memory.
+	// Epoch is the instance's spec.epoch.
+	Epoch *int64 `json:"epoch,omitempty"`
+	// Instance is the namespace and name of the instance.
+	Instance *AllocationInstanceApplyConfiguration `json:"instance,omitempty"`
+	// MachineUID is the UID of its Machine.
+	MachineUID *types.UID `json:"machineUID,omitempty"`
+	// Resources are the cpu and memory that it takes.
 	Resources *v1.ResourceList `json:"resources,omitempty"`
-	// Interfaces hold one NIC slot each.
+	// Interfaces are its interfaces. Each takes one slot of its network plugin.
 	Interfaces []AllocationInterfaceApplyConfiguration `json:"interfaces,omitempty"`
-	State      *runtimev1alpha1.AllocationState        `json:"state,omitempty"`
-	// InstanceResourceVersion is the copy as read when reserved: a bind is
-	// admitted only at it.
+	// State is Reserved or Bound.
+	State *runtimev1alpha1.AllocationState `json:"state,omitempty"`
+	// InstanceResourceVersion is the version of the instance for which the place was
+	// reserved. If the instance changes before it is bound, the place is reserved again.
 	InstanceResourceVersion *string `json:"instanceResourceVersion,omitempty"`
-	// ReservedBy and ReservedAt are for audit only.
+	// ReservedBy is the scheduler that made the entry, if it said so. Nothing goes by it.
 	ReservedBy *AllocationHolderApplyConfiguration `json:"reservedBy,omitempty"`
-	ReservedAt *metav1.Time                        `json:"reservedAt,omitempty"`
-	// Adopted marks an entry a cell admin adopted in a repair.
+	// ReservedAt is when the entry was made. Nothing goes by it.
+	ReservedAt *metav1.Time `json:"reservedAt,omitempty"`
+	// Adopted: an administrator of the cell added the entry for an instance that already
+	// ran.
 	Adopted *bool `json:"adopted,omitempty"`
 }
 

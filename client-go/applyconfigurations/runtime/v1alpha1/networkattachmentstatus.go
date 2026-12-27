@@ -13,43 +13,37 @@ import (
 // NetworkAttachmentStatusApplyConfiguration represents a declarative configuration of the NetworkAttachmentStatus type for use
 // with apply.
 //
-// NetworkAttachmentStatus is written by the grant's network provider: its phase,
-// topology and context, whether it can be held from two hosts at once, the
-// epochs it committed and promoted the grant at, and Ready. Its binding is
-// written by the computelet on the cell copy, and by the broker on the central
-// grant.
+// NetworkAttachmentStatus is how far the grant is. The network provider writes it, except
+// for binding and hostBinding. Those are only on the grant of an execution, in the cell.
 type NetworkAttachmentStatusApplyConfiguration struct {
-	// Phase is the grant's progress; empty means Pending.
+	// Phase is Pending, Constrained or Ready. Empty means Pending.
 	Phase *runtimev1alpha1.GrantPhase `json:"phase,omitempty"`
-	// AllowedTopology lists the cells, as label selectors over ComputeCell
-	// labels, on which the provider can realize the grant. Any term may match;
-	// empty once Constrained means any cell.
+	// AllowedTopology are the cells in which the provider can serve the grant, as
+	// selectors over the labels of the ComputeCells. One of them has to match. Empty means
+	// any cell, once the phase is Constrained.
 	AllowedTopology []v1.LabelSelectorApplyConfiguration `json:"allowedTopology,omitempty"`
-	// Context is opaque provider data for its cell's node agents, written once the grant is Ready.
+	// Context is what the network plugin on the host needs to attach the interface. Only
+	// the provider understands it. It is written before the grant becomes Ready.
 	Context []byte `json:"context,omitempty"`
-	// LiveMigration says the provider can hold the grant from two hosts at
-	// once (dual-hold), as a live migration needs.
+	// LiveMigration: the provider can serve the interface on two hosts at once, as a live
+	// migration needs it.
 	LiveMigration *bool `json:"liveMigration,omitempty"`
-	// PromotedEpoch is the epoch at which the provider promoted the grant
-	// from a migration target to active.
+	// PromotedEpoch is the epoch at which the provider made this host the active one after
+	// a live migration.
 	PromotedEpoch *int64 `json:"promotedEpoch,omitempty"`
-	// Binding is where the host plumbed the grant.
+	// Binding is where the host has attached the interface. Its computelet writes it once
+	// the VM exists.
 	Binding *NetworkBindingApplyConfiguration `json:"binding,omitempty"`
-	// HostBinding is the host the cell committed the grant to, written by
-	// the cell's broker on the central grant only. It is never removed, only
-	// replaced by a higher revision, so that no revision is used twice.
+	// HostBinding is the host that the grant is bound to. The cell controller manager
+	// writes it. It is only ever replaced by one with a higher revision.
 	HostBinding *HostBindingApplyConfiguration `json:"hostBinding,omitempty"`
-	// CommittedEpoch is the epoch at which the provider last committed the
-	// grant with its binding.
+	// CommittedEpoch is the epoch at which the provider last told its backend the binding.
 	CommittedEpoch *int64 `json:"committedEpoch,omitempty"`
-	// CommittedBinding is the binding the provider last committed the grant
-	// with, written with committedEpoch and Ready: Ready speaks of the grant's
-	// current binding only while the two are the same.
+	// CommittedBinding is the binding that the provider last told its backend. The grant
+	// is Ready for the present binding only if the two are the same.
 	CommittedBinding *NetworkBindingApplyConfiguration `json:"committedBinding,omitempty"`
-	// Conditions holds Ready: whether the provider prepared the grant, and
-	// committed it once it was bound. Central adds ProviderAvailable=False
-	// (NoProvider) while the grant is Pending and no networkprovider serves
-	// its plugin.
+	// Conditions are Ready, Delegated on a grant of an assignment, and ProviderAvailable
+	// while no provider serves the plugin.
 	Conditions []v1.ConditionApplyConfiguration `json:"conditions,omitempty"`
 }
 

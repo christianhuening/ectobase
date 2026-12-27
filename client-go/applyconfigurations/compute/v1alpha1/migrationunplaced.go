@@ -12,14 +12,13 @@ import (
 // MigrationUnplacedApplyConfiguration represents a declarative configuration of the MigrationUnplaced type for use
 // with apply.
 //
-// MigrationUnplaced is what the attempts of a Machine that found no place
-// leave for the next one.
+// MigrationUnplaced is what is kept of attempts that found no place.
 type MigrationUnplacedApplyConfiguration struct {
-	// Since is when the first of them started.
+	// Since is when the first of these attempts started.
 	Since *v1.Time `json:"since,omitempty"`
-	// AvoidCells are the cells without a host for the Machine: the next
-	// attempt goes to another one if any fits. They start over with a cell that
-	// had none again.
+	// AvoidCells are the cells that had no host for the Machine. The next attempt goes to
+	// another cell if one fits. The list begins anew once a cell in it is tried again
+	// without success.
 	AvoidCells []string `json:"avoidCells,omitempty"`
 }
 
