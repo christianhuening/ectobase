@@ -20,6 +20,7 @@ import (
 	"k8s.io/client-go/tools/clientcmd"
 
 	runtimev1alpha1 "github.com/ectobase/ectobase/api/runtime/v1alpha1"
+	"github.com/ectobase/ectobase/internal/flaghelp"
 	"github.com/ectobase/ectobase/pkg/computelet"
 )
 
@@ -73,7 +74,7 @@ func parseJournalInit(args []string) (initOptions, error) {
 	fs.StringVar(&o.cellKubeconfig, "cell-kubeconfig", "", "Kubeconfig of the cell-apiserver, with this host's certificate (required).")
 	fs.StringVar(&o.hostName, "host-name", "", "This host's name (required).")
 	fs.StringVar(&o.leaseNamespace, "lease-namespace", runtimev1alpha1.DefaultHostLeaseNamespace, "Namespace of the host's Lease.")
-	if err := fs.Parse(args); err != nil {
+	if err := flaghelp.Parse(fs, args); err != nil {
 		return o, err
 	}
 	if o.cellKubeconfig == "" || o.hostName == "" {
@@ -147,7 +148,7 @@ func parseJournalResolve(args []string) (resolveOptions, error) {
 	fs.Uint64Var(&o.entry, "entry", 0, "The unresolved entry (Host status.inventory.unresolvedOperations[].entry).")
 	fs.StringVar(&o.outcome, "outcome", "", "absent or present: what the operator verified the runtime holds.")
 	fs.StringVar(&o.reason, "reason", "", "Why, for the audit record (required).")
-	if err := fs.Parse(args); err != nil {
+	if err := flaghelp.Parse(fs, args); err != nil {
 		return o, err
 	}
 	switch {

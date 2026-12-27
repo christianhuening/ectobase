@@ -30,6 +30,7 @@ import (
 	"github.com/ectobase/ectobase/internal/clientrate"
 	"github.com/ectobase/ectobase/internal/election"
 	"github.com/ectobase/ectobase/internal/fencingtoken"
+	"github.com/ectobase/ectobase/internal/flaghelp"
 )
 
 // Scheme is what a cell controller process reads and writes: the cell's
@@ -162,13 +163,14 @@ func startUntil(parent context.Context, mgr interface{ Start(context.Context) er
 // the default client rate limit (NewFlagSet).
 func Main(name, usage, electionID string, cellAPI clientrate.Limit, args []string, own Own, assemble func(ctrl.Manager, *Flags, string) error) {
 	fs, finish := NewFlagSet(name, cellAPI, own)
-	err := fs.Parse(args)
+	err := flaghelp.Parse(fs, args)
 	var f *Flags
 	if err == nil {
 		f, err = finish()
 	}
 	if errors.Is(err, flag.ErrHelp) {
 		fmt.Fprintln(os.Stderr, usage)
+		fmt.Fprintln(os.Stderr, err)
 		os.Exit(0)
 	}
 	if err != nil {

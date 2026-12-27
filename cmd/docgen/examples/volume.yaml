@@ -1,0 +1,12 @@
+apiVersion: storage.ectobase.dev/v1alpha1
+kind: Volume
+metadata:
+  namespace: default
+  name: vm
+spec:
+  volumeClassRef:
+    name: standard
+  size: 10Gi
+  source:
+    image:
+      reference: registry.example.com/disks/ubuntu:24.04

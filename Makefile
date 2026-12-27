@@ -19,6 +19,13 @@ generate: ## Run code generation (deepcopy/conversion/defaults/openapi, then ERI
 	./hack/update-codegen.sh
 	buf generate
 
+.PHONY: docs-reference
+docs-reference: ## Write the reference pages of the documentation (docs/reference) from the code
+	@set -e; tmp="$$(mktemp -d)"; trap 'rm -rf "$$tmp"' EXIT; \
+	$(GO) build -o "$$tmp/bin/" ./cmd/...; \
+	buf build --as-file-descriptor-set -o "$$tmp/eri.binpb"; \
+	"$$tmp/bin/docgen" -bin "$$tmp/bin" -descriptors "$$tmp/eri.binpb"
+
 .PHONY: build
 build: ## Build all packages in every module
 	@set -e; for m in $(MODULES); do echo ">> build $$m"; (cd $$m && $(GO) build ./...); done

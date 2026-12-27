@@ -14,6 +14,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/ectobase/ectobase/internal/cellprocess"
+	"github.com/ectobase/ectobase/internal/flaghelp"
 	"github.com/ectobase/ectobase/internal/hostscheduler"
 )
 
@@ -31,7 +32,7 @@ func restore(ctx context.Context, args []string, out io.Writer) error {
 	fs.SetOutput(io.Discard)
 	kubeconfig := fs.String("cell-kubeconfig", "", "Kubeconfig of the cell-apiserver, with a cell admin's credentials (required).")
 	reason := fs.String("reason", "", "Why the cell is restored: recorded in CellConfiguration spec.restore.reason (required).")
-	if err := fs.Parse(args); err != nil {
+	if err := flaghelp.Parse(fs, args); err != nil {
 		return err
 	}
 	if *kubeconfig == "" || *reason == "" {

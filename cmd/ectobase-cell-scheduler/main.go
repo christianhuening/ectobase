@@ -11,6 +11,8 @@
 package main
 
 import (
+	"errors"
+	"flag"
 	"fmt"
 	"os"
 
@@ -30,7 +32,10 @@ const usage = "usage: ectobase-cell-scheduler --cell-kubeconfig=PATH [--allocati
 
 func main() {
 	if len(os.Args) > 1 && os.Args[1] == restoreCommand {
-		if err := restore(ctrl.SetupSignalHandler(), os.Args[2:], os.Stdout); err != nil {
+		if err := restore(ctrl.SetupSignalHandler(), os.Args[2:], os.Stdout); errors.Is(err, flag.ErrHelp) {
+			fmt.Fprintln(os.Stderr, restoreUsage)
+			fmt.Fprintln(os.Stderr, err)
+		} else if err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}

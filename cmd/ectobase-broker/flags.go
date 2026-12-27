@@ -18,6 +18,7 @@ import (
 	runtimev1alpha1 "github.com/ectobase/ectobase/api/runtime/v1alpha1"
 	"github.com/ectobase/ectobase/internal/broker"
 	"github.com/ectobase/ectobase/internal/clientrate"
+	"github.com/ectobase/ectobase/internal/flaghelp"
 )
 
 // config is the parsed command line.
@@ -48,7 +49,7 @@ func parseFlags(args []string) (*config, error) {
 		}
 	}
 	fs, finish := newFlagSet()
-	if err := fs.Parse(args); err != nil {
+	if err := flaghelp.Parse(fs, args); err != nil {
 		return nil, err
 	}
 	return finish()

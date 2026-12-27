@@ -17,6 +17,7 @@ import (
 
 	runtimev1alpha1 "github.com/ectobase/ectobase/api/runtime/v1alpha1"
 	"github.com/ectobase/ectobase/internal/clientrate"
+	"github.com/ectobase/ectobase/internal/flaghelp"
 	"github.com/ectobase/ectobase/pkg/computelet"
 )
 
@@ -34,7 +35,7 @@ type config struct {
 
 func parseFlags(args []string) (*config, error) {
 	fs, finish := newFlagSet()
-	if err := fs.Parse(args); err != nil {
+	if err := flaghelp.Parse(fs, args); err != nil {
 		return nil, err
 	}
 	return finish()
@@ -64,7 +65,7 @@ func newFlagSet() (*flag.FlagSet, func() (*config, error)) {
 	fs.DurationVar(&c.options.TerminatedGrace, "terminated-grace", computelet.DefaultTerminatedGrace, "How long a machine must stay TERMINATED while it should run before the computelet asks the cell to recover it.")
 	fs.StringVar(&c.options.LeaseNamespace, "lease-namespace", runtimev1alpha1.DefaultHostLeaseNamespace, "Namespace of the Host's Lease.")
 	fs.StringVar(&c.options.HostLockFile, "host-lock-file", computelet.DefaultHostLockFile, "The host lock's file: one computelet per host reconciles at a time.")
-	fs.StringVar(&c.options.JournalDir, "journal-dir", computelet.DefaultJournalDir, "The operation journal's directory: persistent across reboots, initialised once by `ectobase-computelet journal init`.")
+	fs.StringVar(&c.options.JournalDir, "journal-dir", computelet.DefaultJournalDir, "The operation journal's directory: persistent across reboots, initialised once by ectobase-computelet journal init.")
 	fs.StringVar(&c.options.MetricsBindAddress, "metrics-bind-address", "0", "Address the metrics endpoint binds to; 0 disables it.")
 	fs.Func("storage-address", "A storage-network (underlay) address of this host, a plain IP, never a CIDR; repeat it for each. A lost host is fenced at them. Default: the host's global unicast addresses, detected; configure it in production.", func(s string) error {
 		c.options.StorageAddresses = append(c.options.StorageAddresses, s)

@@ -15,6 +15,7 @@ import (
 	runtimev1alpha1 "github.com/ectobase/ectobase/api/runtime/v1alpha1"
 	"github.com/ectobase/ectobase/internal/controllers/cell"
 	"github.com/ectobase/ectobase/internal/controllers/lifecycle"
+	"github.com/ectobase/ectobase/internal/flaghelp"
 )
 
 // config is the parsed command line.
@@ -38,7 +39,7 @@ type config struct {
 
 func parseFlags(args []string) (*config, error) {
 	fs, finish := newFlagSet()
-	if err := fs.Parse(args); err != nil {
+	if err := flaghelp.Parse(fs, args); err != nil {
 		return nil, err
 	}
 	return finish()

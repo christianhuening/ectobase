@@ -28,6 +28,7 @@ func main() {
 	c, err := parseFlags(os.Args[1:])
 	if errors.Is(err, flag.ErrHelp) {
 		fmt.Fprintln(os.Stderr, usage)
+		fmt.Fprintln(os.Stderr, err)
 		os.Exit(0)
 	}
 	if err != nil {

@@ -163,7 +163,7 @@ func Main() int {
 			if m != modeCell { // a cell has no Kubernetes admission options
 				_ = fs.Set("disable-admission-plugins", "MutatingAdmissionPolicy,ValidatingAdmissionPolicy,"+namespaceending.Replaces)
 			}
-			fs.String("mode", "", `What this apiserver serves (required; parsed ahead of the other flags): "central" (compute, storage, networking and runtime, aggregated) or "cell"(a cell's runtime group and Leases, standalone).`)
+			fs.String("mode", "", `What this apiserver serves (required; parsed ahead of the other flags): "central" (compute, storage, networking and runtime, aggregated) or "cell" (a cell's runtime group and Leases, standalone).`)
 		}).
 		Execute()
 }
