@@ -1,0 +1,23 @@
+# Copyright ectobase contributors
+
+# Images: <registry>/<name>:<tag>.
+image:
+  registry: ghcr.io/ectobase
+  tag: ""
+
+# The broker of a cell (cell.name).
+broker:
+  # The flags, by name.
+  flags:
+    health-interval: 30s
+    leader-elect: true # false: one replica
+  resources:
+    limits: {memory: 1Gi}
+
+cell:
+  # name is the cell's name.
+  name: ""
+  # keys: what a host may set.
+  keys: []
+  tls:
+    secret: "" # a Secret of your own

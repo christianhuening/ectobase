@@ -1,0 +1,17 @@
+apiVersion: compute.ectobase.dev/v1alpha1
+kind: Machine
+metadata:
+  namespace: default
+  name: vm
+spec:
+  power: "On"
+  machineClassRef:
+    name: small
+  interfaces:
+    - name: eth0
+      attachment:
+        className: standard
+  volumes:
+    - name: boot
+      volumeRef:
+        name: vm

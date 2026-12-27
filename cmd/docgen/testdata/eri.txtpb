@@ -1,0 +1,36 @@
+# A FileDescriptorSet, as buf build makes one.
+file {
+  name: "ectobase/eri/networkplugin/v1alpha1/networkplugin.proto"
+  package: "ectobase.eri.networkplugin.v1alpha1"
+  syntax: "proto3"
+  message_type {
+    name: "AttachRequest"
+    field { name: "attachment_id" json_name: "attachmentId" number: 1 type: TYPE_STRING label: LABEL_OPTIONAL }
+    field { name: "kinds" json_name: "kinds" number: 2 type: TYPE_ENUM type_name: ".ectobase.eri.networkplugin.v1alpha1.DeviceKind" label: LABEL_REPEATED }
+  }
+  message_type {
+    name: "AttachResponse"
+    field { name: "device" json_name: "device" number: 1 type: TYPE_MESSAGE type_name: ".ectobase.eri.networkplugin.v1alpha1.Device" label: LABEL_OPTIONAL }
+  }
+  message_type {
+    name: "Device"
+    field { name: "tap" json_name: "tap" number: 1 type: TYPE_STRING label: LABEL_OPTIONAL oneof_index: 0 }
+    field { name: "path" json_name: "path" number: 2 type: TYPE_STRING label: LABEL_OPTIONAL oneof_index: 0 }
+    oneof_decl { name: "device" }
+  }
+  enum_type {
+    name: "DeviceKind"
+    value { name: "DEVICE_KIND_UNSPECIFIED" number: 0 }
+    value { name: "DEVICE_KIND_TAP" number: 1 }
+  }
+  service {
+    name: "NetworkPlugin"
+    method { name: "Attach" input_type: ".ectobase.eri.networkplugin.v1alpha1.AttachRequest" output_type: ".ectobase.eri.networkplugin.v1alpha1.AttachResponse" }
+  }
+  source_code_info {
+    location { path: [6, 0] span: [1, 0, 1] leading_comments: " NetworkPlugin makes devices.\n\n Rules. An AttachRequest is repeated until it is answered (ERI spec \302\2473).\n" }
+    location { path: [6, 0, 2, 0] span: [2, 0, 1] leading_comments: " Attach makes a Device of AttachRequest.attachment_id:\n  - TAP: a tap;\n  - anything else: InvalidArgument.\n" }
+    location { path: [4, 0, 2, 0] span: [3, 0, 1] leading_comments: " attachment_id names it.\n" }
+    location { path: [5, 0, 2, 1] span: [4, 0, 1] leading_comments: " TAP: a tap device.\n" }
+  }
+}
