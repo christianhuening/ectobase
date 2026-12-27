@@ -181,7 +181,14 @@ confirms that nothing runs there any more: [A lost cell](lost-cell.md).
 ### Take a cell out of service
 
 `spec.lifecycle` is the operator's: `Active ↔ Cordoned ↔ Draining → Retired`. A new cell starts `Active`
-or `Cordoned`.
+or `Cordoned`. `ectoctl cell cordon`, `drain` and `activate` set the first three, and `ectoctl cell list` shows
+them:
+
+```sh
+ectoctl --context central cell drain <cell>
+# or one step at a time, from Active to Cordoned to Draining:
+kubectl --context central patch computecell <cell> --type=merge -p '{"spec":{"lifecycle":"Cordoned"}}'
+```
 
 | Lifecycle | What happens |
 |---|---|

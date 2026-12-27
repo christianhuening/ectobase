@@ -22,7 +22,8 @@ network, and then starts the Machine elsewhere. The order to do so is a `Fence`:
 
 ## Find the Fence
 
-The Machine's `Recovery` names the Fence and the providers that it waits for. A Fence is called
+The Machine's `Recovery` names the Fence and the providers that it waits for, and
+`ectoctl status <machine>` shows it. A Fence is called
 `<machine>.e<epoch>.<beginning of the Machine's UID>`. If the message says "in cell C", the Fence is the
 cell's own: use the kubeconfig of that cell.
 

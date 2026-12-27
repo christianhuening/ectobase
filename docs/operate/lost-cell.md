@@ -85,7 +85,13 @@ Use this if the cell's Machines kept running there. Nothing is recovered.
 2. Check that you did not confirm its exclusion for this loss, so that no Machine of it was recovered
     elsewhere.
 
-3. Readmit it:
+3. Readmit it. `ectoctl` finds the ID of the loss, checks step 1, asks, and waits until it is over:
+
+    ```sh
+    ectoctl readmit C
+    ```
+
+    With `kubectl`:
 
     ```sh
     kubectl annotate computecell C --overwrite compute.ectobase.dev/readmit=<ID>

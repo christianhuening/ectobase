@@ -20,12 +20,17 @@ certificates of its API servers end then.
 In a checkout of ectobase, in its development shell (`nix develop`):
 
 ```console
-$ go run ./cmd/ectoctl-sim up
+$ ectoctl sim up
 starting 2 cells with 2 hosts each
 central  export KUBECONFIG=/tmp/ectoctl-sim-1/central.kubeconfig
 cell-1   export KUBECONFIG=/tmp/ectoctl-sim-1/cell-1.kubeconfig
 …
 ```
+
+With `--kubeconfig` it also adds the contexts `ectobase-sim` (central), `ectobase-sim-cell-1` and so on to
+the kubeconfig that `kubectl` uses, makes the first the current one, and removes them when it ends. Then
+`kubectl` and [`ectoctl`](../get-started/ectoctl.md) work in any terminal. `--kubeconfig=FILE` takes another
+file.
 
 Ctrl-C stops it. `up --help` and [the reference](../reference/cli/ectoctl-sim.md) list the flags. With `--dir`, the log (`sim.log`) and the hosts' files stay
 after the end. The kubeconfigs that it prints are an administrator's.

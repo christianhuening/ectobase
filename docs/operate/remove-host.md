@@ -26,6 +26,12 @@ delete the `Host` of a machine that does not come back.
 1. Drain it, and wait until all VMs have left:
 
     ```sh
+    ectoctl host drain <host>
+    ```
+
+    With `kubectl`:
+
+    ```sh
     kubectl patch host <host> --type=merge -p '{"spec":{"drain":true}}'
     kubectl wait host/<host> --for=condition=Drained --timeout=1h
     ```
@@ -198,8 +204,14 @@ lets go.** It waits for your word.
     VMs: switch it off first.
 
 1. Switch the host off, or restart it, and check that it happened.
-2. Annotate the Fence with your evidence. If the message says "in cell C", the Fence is in that cell. An
-    empty value confirms nothing:
+2. Say so on the Fence, with your evidence. If the message says "in cell C", the Fence is in that cell.
+    `ectoctl` asks you to confirm the statement above, and waits until the Fence is `Complete`:
+
+    ```sh
+    ectoctl -n <namespace> confirm-off <fence> --evidence "powered off, ticket 4711"
+    ```
+
+    With `kubectl` it is an annotation. An empty value confirms nothing:
 
     ```sh
     kubectl -n <namespace> annotate fence <fence> \

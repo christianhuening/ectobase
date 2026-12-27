@@ -20,10 +20,11 @@ roles that the chart brings.
 ## Something waits
 
 ectobase continues by itself as soon as it safely can. A Machine that does not go on says in its
-conditions what it waits for:
+conditions what it waits for. [`ectoctl`](../get-started/ectoctl.md) says it in plain words, with the
+condition and its reason:
 
 ```sh
-kubectl get machine web -o yaml
+ectoctl status web                 # kubectl get machine web -o yaml has all conditions
 ```
 
 | What you see | Read |

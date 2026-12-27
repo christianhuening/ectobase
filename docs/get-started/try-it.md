@@ -27,14 +27,15 @@ nix develop
 make demo-up
 ```
 
-This takes about 10 minutes, and much longer the first time, as it also builds every image. Then
-connect your terminal, and create a network and a VM:
+This takes about 10 minutes, and much longer the first time, as it also builds every image. It adds the
+contexts `ectobase-demo` (central, now the current one), `ectobase-demo-cell-a` and `ectobase-demo-cell-b` to
+your kubeconfig. Create a network and a VM:
 
 ```sh
-. hack/demo-env.sh
 kubectl apply -f examples/network.yaml
 kubectl apply -f examples/web.yaml
-kubectl wait machine/web --for=jsonpath='{.status.state}'=Running --timeout=5m
+ectoctl start web     # it is on already, so this waits until it runs
+ectoctl status web
 ```
 
 ## Follow the guide
@@ -49,7 +50,8 @@ pages in any order:
 - [Lose a host](https://e2e.ectobase.dev/try/lose-a-host/), and [lose a cell](https://e2e.ectobase.dev/try/lose-a-cell/)
 - [Look inside](https://e2e.ectobase.dev/try/inside/): what is stored where, and why a VM waits
 
-`make demo-down` removes everything again.
+[Use ectoctl](ectoctl.md) has the commands of `ectoctl` by task. `make demo-down` removes everything again,
+the contexts too.
 
 ## Without virtual machines
 

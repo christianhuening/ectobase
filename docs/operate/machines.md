@@ -30,8 +30,9 @@ section says so.
 
 ## Where to look
 
-A Machine runs in *epochs*: each run on a host has a number of its own. Two objects in central say
-what a Machine waits for:
+`ectoctl -n <namespace> status <machine>` says what a Machine waits for, with the conditions that this page
+is about ([Use ectoctl](../get-started/ectoctl.md)). They are in two objects in central. A Machine runs in
+*epochs*: each run on a host has a number of its own.
 
 ```sh
 kubectl -n <namespace> get machine <machine> -o yaml
@@ -148,7 +149,14 @@ Two cases need you:
 
 ## A new place for Machines
 
-Use this to move Machines without draining a host. No order names a host: to get a VM off a certain
+**One VM** goes to a certain cell, or to another host of its own, with `ectoctl move`. It is offline, or live
+with `--live`. It narrows `spec.cellSelector` for the time of the move, and puts it back afterwards:
+
+```sh
+ectoctl -n <namespace> move <name> --to <cell>
+```
+
+**Many Machines** move with an annotation, as below. No order names a host: to get a VM off a certain
 host, drain that host. All commands here are for central.
 
 1. **To send the Machines to a certain cell**, first let `spec.cellSelector` allow only that cell.
@@ -189,7 +197,8 @@ What the annotation does:
 
 To choose between live and offline, name the current epoch instead:
 `compute.ectobase.dev/migrate=<status.epoch>`, with `compute.ectobase.dev/migrate-mode` set to
-`Live`, `Offline` or `Auto` (the default). Remove `migrate` before the switchover to cancel the move.
+`Live`, `Offline` or `Auto` (the default). Remove `migrate` before the switchover to cancel the move. That is
+what `ectoctl move` does, and with `--dry-run` it prints the commands.
 
 ## Machines that their own controller replaces
 
@@ -306,7 +315,13 @@ end, or when you cannot wait for it.
     network cut the old one off.
 
 1. Read the Machine's conditions. If they say when the wait ends by itself, prefer to wait.
-2. Order the recovery of the epoch that the *Machine* has. The cell's message may begin with a higher
+2. Order it. `ectoctl` asks whether you accept the loss, and waits until the Machine runs again:
+
+    ```sh
+    ectoctl -n <namespace> recover <machine>
+    ```
+
+    With `kubectl`, name the epoch that the *Machine* has. The cell's message may begin with a higher
     number, which is the epoch that the cell runs. That one does nothing here.
 
     ```sh
@@ -495,7 +510,8 @@ shows `Migration=False/Blocked` meanwhile.
 
 1. Look at the storage first, and bring it back.
 2. The Machine is well again when its state is `Running`.
-3. If you cannot wait, set `spec.power: "Off"`, or move the Machine offline:
+3. If you cannot wait, set `spec.power: "Off"` (`ectoctl stop`), or move the Machine offline
+    (`ectoctl move <machine> --to <its cell>`):
 
     ```sh
     epoch=$(kubectl -n <namespace> get machine <machine> -o jsonpath='{.status.epoch}')

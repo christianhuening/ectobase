@@ -62,7 +62,8 @@ Its guide has more on each of them.
     ```
 
     If the host is not Ready, its condition says why:
-    `kubectl --kubeconfig cell-a-admin.kubeconfig get host host-1 -o yaml`. A message that nothing answers
+    `kubectl --kubeconfig cell-a-admin.kubeconfig get host host-1 -o yaml`. `ectoctl … host list` shows all
+    hosts. A message that nothing answers
     at a socket mostly means that `computelet.flags.machine-runtime-endpoint` of the cell is not
     `unix:///run/ectobase/eri/machine.sock`.
 

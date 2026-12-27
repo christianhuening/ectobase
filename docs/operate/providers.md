@@ -304,7 +304,8 @@ A cell that comes later is found by the providers on their own. To place nothing
 4. Open the cell:
 
     ```sh
-    kubectl --context central patch computecell <cell> --type=merge -p '{"spec":{"lifecycle":"Active"}}'
+    ectoctl --context central cell activate <cell>
+    # or: kubectl --context central patch computecell <cell> --type=merge -p '{"spec":{"lifecycle":"Active"}}'
     ```
 
 To remove a cell, see [Take a cell out of service](central.md#take-a-cell-out-of-service).

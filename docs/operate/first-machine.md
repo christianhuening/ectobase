@@ -141,11 +141,12 @@ names the cell, and the objects show it:
 With a second host you can watch the cell do it. Drain the first one:
 
 ```sh
-kubectl --kubeconfig cell-a-admin.kubeconfig patch host host-1 --type=merge -p '{"spec":{"drain":true}}'
+ectoctl --kubeconfig cell-a-admin.kubeconfig host drain host-1
+# or: kubectl --kubeconfig cell-a-admin.kubeconfig patch host host-1 --type=merge -p '{"spec":{"drain":true}}'
 ```
 
 The VM moves to the other host. `status.executionEpoch` goes up, and `status.epoch` stays. Take the drain
-back with `"drain":false`.
+back with `ectoctl … host undrain host-1` (`"drain":false`).
 
 **What stops a cell, and what does not.** A cell that has lost its connection to central goes on, even once
 central has [declared it lost](lost-cell.md). `spec.revoked` on its ComputeCell does stop it: central's API
@@ -153,8 +154,9 @@ and the providers close to it, so it starts nothing new that needs a volume or a
 
 ## If the VM does not start
 
-`kubectl --context central get machine web -o yaml` says in its conditions what it waits for. These are the
-steps that are easily forgotten:
+`ectoctl --context central status web` says what it waits for
+([Use ectoctl](../get-started/ectoctl.md)), and `kubectl --context central get machine web -o yaml` has all
+conditions. These are the steps that are easily forgotten:
 
 | What you see | What is missing |
 |---|---|

@@ -26,8 +26,8 @@ make test                                                  # every Go test, more
 go test ./internal/fence/...                               # one package without a control plane
 make test testargs='-run TestX'                            # with the API server and etcd for envtest
 make ci GROUP=controllers                                  # a group of CI
-go run ./cmd/ectoctl-sim run host-loss                    # one scenario
-go run ./cmd/ectoctl-sim run --list                       # all scenarios
+ectoctl sim run host-loss                                  # one scenario
+ectoctl sim run --list                                     # all scenarios
 ```
 
 A test that needs an API server reads `KUBEBUILDER_ASSETS`. `make test` and `make ci` set it. To run one package by itself, set it once:
