@@ -35,6 +35,11 @@
           golden = "central pool";
         };
 
+        # docs/reference is what make docs-reference writes.
+        checks.docs-reference = (pkgs.callPackage ./nix/docs/reference.nix {
+          inherit (import ./nix/packages.nix { inherit pkgs simKubernetes; rev = "docs"; }) ectobase;
+        }).check;
+
         devShells.default = pkgs.mkShell {
           packages = with pkgs; [
             go
