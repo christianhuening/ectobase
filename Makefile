@@ -59,7 +59,7 @@ test: ## Run tests in every module (under envtest)
 
 .PHONY: test-vmtest
 test-vmtest: ## Run the test of lib/vmtest.nix, with VMs, or with VMTEST_MACHINES=containers (needs /dev/kvm, no root)
-	vmtest vm-library
+	ECTOBASE_VMTEST_GREETING="two words" vmtest vm-library
 
 # The package whose vendor directory nix/vendor-hash pins.
 VENDOR_PACKAGE := ectobase

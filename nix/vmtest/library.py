@@ -1,3 +1,8 @@
+import os
+
+with subtest("The script sees the variables ECTOBASE_VMTEST_*"):
+    assert os.environ.get("ECTOBASE_VMTEST_GREETING") == "two words", "ECTOBASE_VMTEST_GREETING is " + repr(os.environ.get("ECTOBASE_VMTEST_GREETING"))
+
 start_all()
 hosts = [hosta, hostb]
 for h in hosts:

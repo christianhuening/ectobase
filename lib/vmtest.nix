@@ -167,7 +167,7 @@ in
           if [ -n "$hosted" ]; then
             program=$(build inContainers "$@")
             variables=()
-            for v in $(compgen -v ECTOBASE_VMTEST_); do variables+=("$v=''${!v}"); done
+            for v in "''${!ECTOBASE_VMTEST_@}"; do variables+=("$v=''${!v}"); done
             exec sudo env "''${variables[@]}" "$program/bin/vmtest-in-containers"
           fi
           driver=$(build inContainersInVM "$@")
