@@ -17,6 +17,21 @@ rest of the rules:
 - **List the verbs.** `verbs: ["*"]` contains `recover` too, with which somebody can cut a VM off.
 - **Give nothing in `runtime.ectobase.dev`.** That is the platform's own record of where a Machine runs.
 - **Leave out `machines/status` and `volumes/status`.** The controllers trust what is there.
+- **Give the console on its own.** Whoever may read or change a Machine cannot open its
+  [console](../how-it-works/security.md#who-can-open-a-console). That takes `get` and `create` on `machines/console`:
+
+    ```yaml
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: Role
+    metadata:
+      name: vm-console
+      namespace: shop
+    rules:
+      - apiGroups: ["compute.ectobase.dev"]
+        resources: ["machines/console"]
+        verbs: ["get", "create"]
+    ```
+
 
 [Customers are in front of ectobase](../how-it-works/topology.md#customers-are-in-front-of-ectobase) says
 where tenants come from.
@@ -44,6 +59,7 @@ On a cell's own Fence, `host-exclusion-confirmed` takes an administrator of the 
 | Who | What |
 |---|---|
 | controller manager | the four API groups of ectobase with every verb except those of an operator, Leases, events (create, patch) and namespaces (get, list, watch). In `ectobase-cells` what it needs to make [each cell's objects](central.md#what-central-makes-for-each-cell). It approves requests for certificates of `kubernetes.io/kube-apiserver-client`, for cells only, and reads the certificate of the [providers' CA](certificates.md#the-providers-ca) |
+| API server | what an aggregated API server needs of Kubernetes, and the Secret with its [certificate for consoles](certificates.md#centrals-certificate-for-consoles) |
 | cells | the ClusterRole `<release>-cell`, bound once to the group `ectobase:cells`. It only lets their requests through to the ectobase apiserver, which then decides each one by cell and object. `<release>-cell-certificates` lets them, and the tokens of `cell-join.sh`, make and read requests for certificates |
 | providers | the ClusterRoles `ectobase-volume-provider` and `ectobase-network-provider`. Each writes only what is [its own](providers.md#provider-identities) |
 

@@ -33,8 +33,8 @@ flowchart TB
   classDef neutral fill:#EEF3F3,stroke:#647F84,color:#042D31
 ```
 
-*Calls go upwards: central calls no cell, and a cell calls no host. A cell agent reaches central through the
-kube-apiserver as well. Traffic of the VMs never passes central or a cell's control plane.*
+*Calls go upwards: central calls no cell, and a cell calls no host, with [one exception](#the-console). A cell
+agent reaches central through the kube-apiserver as well. Traffic of the VMs never passes central or a cell's control plane.*
 
 ## What runs in central
 
@@ -128,6 +128,17 @@ The computelet can restart at any time. The VMs belong to the machine runtime, a
 finds them there again. It keeps a [journal](computelet.md#what-the-journal-is-for) of its calls on
 the host's disk, which must survive a reboot. The chart runs one computelet pod for each host, pinned
 to its node.
+
+## The one call downwards: the console { #the-console }
+
+A user can open the [serial console](../get-started/ectoctl.md#open-its-console) of a VM. The bytes go from central's
+API server to the cell-apiserver, from there to the computelet, and from there to the machine runtime. Each of
+them opens the connection to the next one, for this session alone, passes the bytes on and keeps nothing.
+
+- **Nothing else goes this way.** No decision about a VM needs a call downwards, so central and a cell work as
+  before if such a call fails. The session then ends, and the VM runs on.
+- **It is off until you [switch it on](../operate/hosts.md#consoles)**, in each cell.
+- **It works without central** for an administrator of the cell, who asks the cell-apiserver.
 
 ## What can share a cluster
 

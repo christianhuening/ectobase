@@ -20,6 +20,7 @@ import (
 
 	computev1alpha1 "github.com/ectobase/ectobase/api/compute/v1alpha1"
 	runtimev1alpha1 "github.com/ectobase/ectobase/api/runtime/v1alpha1"
+	"github.com/ectobase/ectobase/internal/cellserver/policy"
 	"github.com/ectobase/ectobase/internal/charttest"
 	"github.com/ectobase/ectobase/internal/controllers/cell"
 	"github.com/ectobase/ectobase/internal/trust"
@@ -77,6 +78,66 @@ func TestProviderCA(t *testing.T) {
 	} {
 		if got := charttest.RenderError(t, chart, args...); !strings.Contains(got, want) {
 			t.Errorf("%v: %s, want %q", args, got, want)
+		}
+	}
+}
+
+// Central's API server opens consoles with a certificate of the providers' CA that a cell takes
+// for central's and that is soon over, and it alone may read it.
+func TestCentralConsoleCertificate(t *testing.T) {
+	const name = "ectobase-central-console"
+	objs := charttest.Render(t, chart, providerCA("a", "a")...)
+	spec := certificate{}
+	if err := runtime.DefaultUnstructuredConverter.FromUnstructuredWithValidation(findIn(t, objs, "Certificate", runtimev1alpha1.ProviderNamespace, name).Object["spec"].(map[string]any), &spec, true); err != nil {
+		t.Fatal(err)
+	}
+	if spec.SecretName != name || spec.IssuerRef.Name != providerIssuer || spec.Duration != "24h" || spec.PrivateKey.RotationPolicy != "Always" ||
+		spec.CommonName != policy.GroupCentralConsole || policy.ValidateIdentity(spec.CommonName, spec.Subject.Organizations) != nil {
+		t.Errorf("central's certificate for consoles is %+v", spec)
+	}
+	if c := issue(t, spec, nil).cert; !slices.Equal(c.ExtKeyUsage, []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth}) {
+		t.Errorf("it has the usages %v", c.ExtKeyUsage)
+	}
+
+	// The right and the flag are there without cert-manager too.
+	const flag = "--console-client-secret=" + runtimev1alpha1.ProviderNamespace + "/" + name
+	for _, objs := range [][]*unstructured.Unstructured{objs, charttest.Render(t, chart)} {
+		binding := &rbacv1.RoleBinding{}
+		decode(t, findIn(t, objs, "RoleBinding", runtimev1alpha1.ProviderNamespace, charttest.Release+"-central-console"), binding)
+		api := charttest.Find(t, objs, "Deployment", charttest.Release+"-apiserver")
+		sa, _, _ := unstructured.NestedString(api.Object, "spec", "template", "spec", "serviceAccountName")
+		if len(binding.Subjects) != 1 || binding.Subjects[0].Kind != "ServiceAccount" || binding.Subjects[0].Name != sa || binding.Subjects[0].Namespace != api.GetNamespace() {
+			t.Errorf("%v may read it, want the ServiceAccount %s", binding.Subjects, sa)
+		}
+		if args := charttest.ContainerArgs(t, api, "apiserver"); !slices.Contains(args, flag) {
+			t.Errorf("the flags %q lack %s", args, flag)
+		}
+	}
+	for _, o := range charttest.Render(t, chart, "--set-json", `providerCA.names=[]`) {
+		if strings.HasSuffix(o.GetName(), "-central-console") {
+			t.Errorf("%s %s without a CA of the providers", o.GetKind(), o.GetName())
+		}
+		if o.GetKind() == "Deployment" && o.GetName() == charttest.Release+"-apiserver" && slices.Contains(charttest.ContainerArgs(t, o, "apiserver"), flag) {
+			t.Error("central wants a certificate that nobody issues")
+		}
+	}
+}
+
+// Only central's controller manager, whose role has everything of central, may open consoles: no
+// other role of the chart, above all none for reading, has the two verbs for it.
+func TestNoRoleOpensConsoles(t *testing.T) {
+	for render, objs := range renders(t) {
+		for role, rs := range rules(t, objs) {
+			for _, r := range rs {
+				if role == "ClusterRole "+charttest.Release+"-controller-manager" || r["resources"] == nil {
+					continue
+				}
+				for _, res := range strs(r["resources"]) {
+					if strings.HasSuffix(res, "/console") || res == "*" && slices.ContainsFunc(strs(r["apiGroups"]), func(g string) bool { return g == "*" || strings.HasSuffix(g, "ectobase.dev") }) {
+						t.Errorf("%s: %s: %v", render, role, r)
+					}
+				}
+			}
 		}
 	}
 }

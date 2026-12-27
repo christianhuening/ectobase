@@ -81,7 +81,8 @@ certManager:
   enabled: false
 
 # The CA of the providers, in central. Every cell gets it through its agent,
-# and lets in the providers that have a certificate of it.
+# and lets in the providers that have a certificate of it. Central's own
+# certificate for the consoles of VMs is of it too.
 providerCA:
   # Each name is a CA with a key of its own, in the Secret
   # ectobase-provider-ca-<name> of the namespace ectobase-providers. With
@@ -235,7 +236,8 @@ cell:
     # The CIDRs of the cell's nodes, in whose network the computelets run. It is
     # required if providers is set.
     nodes: []
-    # The CIDRs from which the providers connect that serve the cell directly.
+    # The CIDRs from which the providers connect that serve the cell directly, and
+    # central, if users open consoles through it.
     # With externalTrafficPolicy Cluster a NodePort shows every client as a
     # node.
     providers: []

@@ -101,6 +101,8 @@ spec:
             {{- end }}
             - --host-lease-duration-min={{ .Values.cell.hostLeaseDuration.min }}
             - --host-lease-duration-max={{ .Values.cell.hostLeaseDuration.max }}
+            {{- else if .Values.providerCA.names }}
+            - --console-client-secret=ectobase-providers/ectobase-central-console
             {{- end }}
             {{- with .Values.apiserver.extraArgs }}
             {{- toYaml . | nindent 12 }}

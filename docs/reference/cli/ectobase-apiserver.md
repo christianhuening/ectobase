@@ -26,6 +26,9 @@ explains. The chart's `apiserver.extraArgs` passes them on.
 `--client-ca-file`{ #client-ca-file } string
 :   If set, any request presenting a client certificate signed by one of the authorities in the client-ca-file is authenticated with an identity corresponding to the CommonName of the client certificate.
 
+`--console-client-secret`{ #console-client-secret } string
+:   NAMESPACE/NAME of the Secret (`tls.crt`, `tls.key`) with which central opens the consoles of VMs at their cells. It is read for each session. Empty: central has no consoles.
+
 `--console-limit`{ #console-limit } int · default `500`
 :   How many console sessions this server has at most, for each replica. One more is refused.
 

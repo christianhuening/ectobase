@@ -233,19 +233,20 @@ the same name. Each Secret has `tls.crt`, `tls.key`, and the cell's CA as `ca.cr
 
 | Secret | Whose certificate | CN | O |
 |---|---|---|---|
-| `ectobase-cell-tls` (`cell.tlsSecret`) | the cell-apiserver's, with the host of `cell.server` as a SAN | any | – |
+| `ectobase-cell-tls` (`cell.tlsSecret`) | the cell-apiserver's, with the host of `cell.server` as a SAN: server and client authentication | `ectobase-cell-apiserver`, for the [consoles](hosts.md#consoles) | – |
 | `ectobase-cell-agent` (`cell.agentSecret`) | the cell agent's | `ectobase:cell-agent` | exactly `ectobase:cell-agent` |
 | `ectobase-cell-scheduler` (`cell.schedulerSecret`) | the cell scheduler's | `ectobase:cell-scheduler` | exactly `ectobase:cell-scheduler` |
 | `ectobase-cell-controller-manager` (`cell.controllerManagerSecret`) | the cell controller manager's | `ectobase:cell-controller-manager` | exactly `ectobase:cell-controller-manager` |
-| `ectobase-hypervisor-<host>` | the host's computelet, with an IP SAN for each storage address | `system:hypervisor:<host>` | exactly `ectobase:hypervisors` |
+| `ectobase-hypervisor-<host>` | the host's computelet, with an IP SAN for each storage address: client and server authentication | `system:hypervisor:<host>` | exactly `ectobase:hypervisors` |
 | `ectobase-volumeplugin-<host>` | the host's volume plugin, for [release statements](certificates.md#release-statements). Its extended key usage is code signing, **not** client authentication | `system:volumeplugin:<host>` | exactly `ectobase:volume-plugins` |
 | `ectobase-migration-<host>` | the host's machine runtime, for live migration: server and client authentication, with an IP SAN for each address at which other hosts reach it (`migrationAddresses`, else the storage addresses). The cell-apiserver refuses it | `system:migration:<host>` | exactly `ectobase:migration` |
 | kept by you | an administrator of the cell | any | `ectobase:cell-admins` |
 | kept by you | monitoring or support, which only reads: `/metrics`, and every object but VolumeAttachments, as those have the volumes' credentials | any | `ectobase:cell-viewers` |
 
 A provider has a certificate too, `system:provider:<enforcer>` in exactly `ectobase:cell-providers`. It is
-of the [providers' CA](certificates.md#the-providers-ca) in central. The cell takes nobody else from that
-CA, and no provider from its own.
+of the [providers' CA](certificates.md#the-providers-ca) in central. From that
+CA the cell takes nobody else but [central, for consoles](certificates.md#centrals-certificate-for-consoles),
+and it takes neither of the two from its own.
 
 A certificate is refused if it has two of the controllers' groups, a controller's group together with
 `ectobase:hypervisors` or `ectobase:cell-admins`, or a controller's group and another CN.

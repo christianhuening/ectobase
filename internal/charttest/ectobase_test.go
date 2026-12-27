@@ -74,8 +74,8 @@ func grants(rule map[string]any, resource, verb string) bool {
 }
 
 // No core component reads Secrets, but a cell's agent the one of its join
-// (TestCellAgent), and central's controller manager the providers' CAs, by
-// name: no other role of the chart grants any access to them.
+// (TestCellAgent), and central's controller manager the providers' CAs and its API server its
+// certificate for consoles, by name: no other role of the chart grants any access to them.
 func TestNoRoleGrantsSecrets(t *testing.T) {
 	for render, objs := range renders(t) {
 		for role, rs := range rules(t, objs) {
@@ -83,8 +83,8 @@ func TestNoRoleGrantsSecrets(t *testing.T) {
 				if role == "Role "+charttest.Release+"-cell-agent" && r["resourceNames"] != nil {
 					continue
 				}
-				if role == "Role "+charttest.Release+"-provider-ca" && slices.Equal(strs(r["verbs"]), []string{"get"}) &&
-					slices.Equal(strs(r["resources"]), []string{"secrets"}) && slices.Equal(strs(r["resourceNames"]), []string{"ectobase-provider-ca-a"}) {
+				if secret := map[string]string{"-provider-ca": "ectobase-provider-ca-a", "-central-console": "ectobase-central-console"}[strings.TrimPrefix(role, "Role "+charttest.Release)]; secret != "" &&
+					slices.Equal(strs(r["verbs"]), []string{"get"}) && slices.Equal(strs(r["resources"]), []string{"secrets"}) && slices.Equal(strs(r["resourceNames"]), []string{secret}) {
 					continue
 				}
 				for _, verb := range []string{"get", "list", "watch", "create", "update", "patch", "delete"} {

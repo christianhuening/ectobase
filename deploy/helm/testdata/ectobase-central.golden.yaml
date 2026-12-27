@@ -478,8 +478,8 @@ rules:
 
 ---
 # Source: ectobase/templates/trust.yaml
-# The one right of a component of ours to read Secrets, and only these. They
-# cannot be mounted instead: the CA has to be in the namespace of its Issuer,
+# This and the console's below are the only rights of components of ours to read
+# Secrets, and only these. They cannot be mounted instead: the CA has to be in the namespace of its Issuer,
 # which is that of the providers' certificates, and the controller manager runs
 # in another one. It reads tls.crt alone; another PKI can leave the key out.
 apiVersion: rbac.authorization.k8s.io/v1
@@ -498,6 +498,27 @@ rules:
     resources: ["secrets"]
     resourceNames:
       - ectobase-provider-ca-a
+    verbs: ["get"]
+
+---
+# Source: ectobase/templates/trust.yaml
+# With this certificate central's API server opens the consoles of VMs in the cells.
+# It reads it for each session.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: ectobase-central-console
+  namespace: ectobase-providers
+  labels:
+    app.kubernetes.io/instance: ectobase
+    app.kubernetes.io/component: apiserver
+    app.kubernetes.io/name: ectobase
+    app.kubernetes.io/version: "dev"
+    app.kubernetes.io/managed-by: Helm
+rules:
+  - apiGroups: [""]
+    resources: ["secrets"]
+    resourceNames: ["ectobase-central-console"]
     verbs: ["get"]
 
 ---
@@ -611,6 +632,28 @@ subjects:
     namespace: ectobase-system
 
 ---
+# Source: ectobase/templates/trust.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: ectobase-central-console
+  namespace: ectobase-providers
+  labels:
+    app.kubernetes.io/instance: ectobase
+    app.kubernetes.io/component: apiserver
+    app.kubernetes.io/name: ectobase
+    app.kubernetes.io/version: "dev"
+    app.kubernetes.io/managed-by: Helm
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: ectobase-central-console
+subjects:
+  - kind: ServiceAccount
+    name: ectobase-apiserver
+    namespace: ectobase-system
+
+---
 # Source: ectobase/templates/apiserver.yaml
 apiVersion: v1
 kind: Service
@@ -704,6 +747,7 @@ spec:
             - --etcd-cafile=/etc/ectobase/etcd/ca.crt
             - --etcd-certfile=/etc/ectobase/etcd/tls.crt
             - --etcd-keyfile=/etc/ectobase/etcd/tls.key
+            - --console-client-secret=ectobase-providers/ectobase-central-console
           ports:
             - name: https
               containerPort: 8443

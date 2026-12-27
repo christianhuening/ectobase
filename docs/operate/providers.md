@@ -261,7 +261,8 @@ The provider connects to each cell's API. Nothing of a cell connects to the prov
 sides, with a network plugin that enforces NetworkPolicies:
 
 - **At the cell**, `cell.networkPolicy` limits who reaches the cell-apiserver. `providers` and `nodes` are
-  lists of CIDRs, and each opens that one port. A NodePort with `externalTrafficPolicy: Cluster` shows every
+  lists of CIDRs, and each opens that one port. For [consoles](hosts.md#consoles), central belongs to `providers`
+  too. A NodePort with `externalTrafficPolicy: Cluster` shows every
   client with the address of a node. If the policy is to tell them apart, set
   `cell.service.externalTrafficPolicy: Local`, with a `cell.server` that names the node of the
   cell-apiserver.

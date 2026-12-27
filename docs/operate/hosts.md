@@ -85,6 +85,42 @@ Set `computelet.priorityClassName`, for example to `system-node-critical`, so th
 the computelet before other pods on the host. [The reference](../reference/cli/ectobase-computelet.md) has all
 its flags.
 
+## Consoles
+
+A user can open the serial console of a VM with [`ectoctl console`](../get-started/ectoctl.md#open-its-console). It is
+off at first. To switch it on in a cell:
+
+1. **Give the hosts a port** in the values of the cell's release, and upgrade it:
+
+    ```yaml
+    computelet:
+      consolePort: 9444
+    ```
+
+    The cell-apiserver connects to this port at each node's address, so a firewall has to let it through. Nobody
+    else gets anything there. The computelets restart, and the VMs run on.
+
+2. **Let central reach the cell's API**, at the `cell.server` of its values. If you set `cell.networkPolicy`, add
+   central's addresses to `providers`. If users are to use only the cell's own API, leave this out.
+3. **With a PKI of your own**, issue three certificates as the tables say: [the cell-apiserver's and the
+   hosts'](cell.md#certificates) now need both kinds of authentication, and central needs [its
+   own](certificates.md#centrals-certificate-for-consoles). cert-manager does it by itself.
+4. **Give the right** to those who may open consoles ([Access rights](rbac.md#what-a-tenant-may-have)).
+
+See that a host has it: `kubectl --kubeconfig cell-a-admin.kubeconfig get host host-1 -o
+jsonpath='{.status.consoleAddress}'`.
+
+| What `ectoctl console` says | What to do |
+|---|---|
+| consoles are off in this cell | do step 1 |
+| the cell cannot be reached | do step 2 |
+| the host cannot be reached | open the port between the cell-apiserver and the node |
+| central's own certificate is not valid | look at the `Certificate` `ectobase-central-console` in `ectobase-providers` |
+| the machine runtime of the host has no console | use another machine runtime: this one does not have it |
+
+An API server has at most 500 sessions at once (`--console-limit`, in `apiserver.extraArgs`), and refuses more. Each
+ends after one hour, and `ectoctl` opens it again.
+
 ## When the machine runtime counts as down
 
 The computelet probes the machine runtime and the plugins, much as a kubelet probes a container. While the

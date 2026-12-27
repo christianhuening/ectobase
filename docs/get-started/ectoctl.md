@@ -1,12 +1,12 @@
 ---
 title: "Use ectoctl"
-description: "The command line program: why a VM waits, switch it, move it, and an operator's work with cells and hosts"
+description: "The command line program: why a VM waits, switch it, move it, open its console, and an operator's work with cells and hosts"
 ---
 
 # Use ectoctl
 
 `ectoctl` shows in plain words where a VM runs and what it waits for. It switches VMs on and off, moves
-them, and does the work of an operator that takes more than one step. For everything else use `kubectl`:
+them, opens their consoles, and does the work of an operator that takes more than one step. For everything else use `kubectl`:
 you create, look at and delete Machines, Volumes and networks with it.
 
 It is a client like any other. It keeps nothing on your computer, needs nothing in the cluster, and can do
@@ -38,6 +38,7 @@ as `kubectl` does. An ectobase has more than one API, and each has a part of the
 | Commands | Context |
 |---|---|
 | `status`, `start`, `stop`, `restart`, `move`, `recover`, `cell`, `readmit` | central: the ectobase API |
+| `console` | central. Or the cell's own API, as an administrator of the cell, also while central is away |
 | `host` | the cell's own API, as an administrator of the cell |
 | `confirm-off` | where the Fence is. The message that asks for it says that |
 
@@ -110,6 +111,26 @@ stays where it is.
 You may not be allowed to read the cells. Then ask your operator for the labels of the cell, and give them with
 `--cell-selector cell=cell-b`.
 
+### Open its console
+
+```sh
+ectoctl console web
+```
+
+This connects your terminal with the serial console of the VM. ctrl-] leaves it. Every other key goes to the
+guest, Ctrl-C too. You need the rights `get` and `create` on `machines/console`, and your operator has to
+[switch consoles on](../operate/hosts.md#consoles).
+
+- **The VM moves, or its host is lost**: the session goes on at the new place, and `ectoctl` says so. While the VM
+  runs nowhere, `ectoctl` waits. What you type in that time is lost.
+- **Somebody else opens the console**: a VM has one console, so your session ends.
+- **Log out before you leave.** The guest does not notice that you are gone, and the next one finds your login.
+
+For scripts there is `ectoctl console web -- uptime`. It types one line into the shell that the guest has on its
+console, prints what comes, and ends with the exit status of the command. There has to be a shell without a login. The
+line is typed once: if the connection breaks after that, `ectoctl` ends with 255, as it does not know how the command
+ended. 254 says that it was not typed.
+
 ## For operators
 
 | You want to | Command | Read before |
@@ -138,6 +159,8 @@ cell. The guides have the `kubectl` commands.
 | 2 | the command line is wrong, or a confirmation is missing |
 | 3 | it was asked for, and is not over within `--timeout`. It goes on |
 | 130 | you interrupted it |
+
+`console VM -- COMMAND` ends with [the status of the command](#open-its-console).
 
 The result is on the standard output. Progress, questions and errors are on the standard error.
 

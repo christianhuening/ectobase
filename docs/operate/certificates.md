@@ -16,6 +16,7 @@ to take a certificate back, or if a cell is not `Trusted`.
 | etcd, and the API server as its client | a CA that the chart makes | central, and each cell | [etcd](install.md#etcd) |
 | everything inside a cell | the cell's CA | the cell | [the table](cell.md#certificates) |
 | a provider, for all cells | the providers' CA | central | [below](#the-providers-ca) |
+| central's API server, for the consoles in the cells | the providers' CA | central | [below](#centrals-certificate-for-consoles) |
 | a cell, for central | central's Kubernetes | the cell | [the cell agent](central.md#the-cell-agent-and-its-credentials) |
 
 ## With a PKI of your own
@@ -28,6 +29,7 @@ Leave `certManager.enabled` off, and fill the Secrets before you install what ne
 | each cell | those of [the table](cell.md#certificates), in the namespace of the cell's release | names and groups as in the table |
 | the providers' CA | `ectobase-provider-ca-a` in `ectobase-providers` | its certificate as `tls.crt` ([below](#the-providers-ca)) |
 | each provider | the one that its chart names, in `ectobase-providers` | `tls.crt`, `tls.key`, of the providers' CA |
+| consoles, if you want them | `ectobase-central-console` in `ectobase-providers` | [below](#centrals-certificate-for-consoles) |
 
 Replace each in time. Nothing restarts for a new certificate, except central's API server and etcd after a
 [rotation](#rotating-the-generated-certificates).
@@ -147,12 +149,24 @@ A name in a certificate has at most 64 characters, so that of a pool has at most
 
 **With a PKI of your own** put the CA's certificate as `tls.crt` into the Secret `ectobase-provider-ca-a` in
 `ectobase-providers`, or `ectobase-provider-ca-<name>` for each of `providerCA.names`. The key can stay out.
-The controller manager reads these Secrets, and no component reads any other through the API unless you let
-it.
+The controller manager reads these Secrets. Of the others there, central's API server reads only
+`ectobase-central-console`.
 
 !!! warning
     Whoever may read the CA's Secret, or create a `Certificate` in `ectobase-providers`, can be any provider
-    in every cell. Give that to operators only.
+    in every cell, and open every console. Give that to operators only, and to no provider.
+
+## Central's certificate for consoles
+
+Central's API server opens the [consoles](hosts.md#consoles) in the cells with a certificate of the providers' CA:
+the Secret `ectobase-central-console` in `ectobase-providers`, with CN and O `ectobase:central-console` and client
+authentication. A cell lets it open consoles and do nothing else. With cert-manager the chart requests it.
+
+It is valid for one day, as a stolen one opens every console until it has expired, and cannot be taken back.
+Only a [new CA](#a-new-key-for-the-providers-ca) ends it sooner. If it is not renewed in time, nobody opens a
+console through central, and `ectoctl --context cell-a console web` still works for an administrator of the cell.
+
+With a PKI of your own issue it for a short time too, and renew it in the Secret. Nothing restarts.
 
 ## Taking back a provider's certificate
 

@@ -96,7 +96,7 @@ In central: the serving certificate, with its CA in the APIServices, and the CA 
 
 ## `providerCA` { #providerca }
 
-The CA of the providers, in central. Every cell gets it through its agent, and lets in the providers that have a certificate of it.
+The CA of the providers, in central. Every cell gets it through its agent, and lets in the providers that have a certificate of it. Central's own certificate for the consoles of VMs is of it too.
 
 `providerCA.names`{ #providerca-names } default `[a]`
 :   Each name is a CA with a key of its own, in the Secret `ectobase-provider-ca-<name>` of the namespace ectobase-providers. With [`certManager.enabled`](#certmanager-enabled) the chart makes them. Otherwise the Secrets are yours, with at least a `tls.crt`.
@@ -255,7 +255,7 @@ The cell, with [`apiserver.mode`](#apiserver-mode) cell.
 :   The CIDRs of the cell's nodes, in whose network the computelets run. It is required if providers is set.
 
 `cell.networkPolicy.providers`{ #cell-networkpolicy-providers } default `[]`
-:   The CIDRs from which the providers connect that serve the cell directly. With `externalTrafficPolicy` Cluster a NodePort shows every client as a node.
+:   The CIDRs from which the providers connect that serve the cell directly, and central, if users open consoles through it. With `externalTrafficPolicy` Cluster a NodePort shows every client as a node.
 
 `cell.ca`{ #cell-ca } object
 :   The CA of the cell. With [`certManager.enabled`](#certmanager-enabled) the chart makes it, and has all certificates of the cell issued. Otherwise the Secrets named below are yours to fill and to renew. The pods read them as files, so a renewed certificate needs no restart.

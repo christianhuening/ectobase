@@ -80,8 +80,8 @@ subjects:
     namespace: {{ .Release.Namespace }}
 {{- with $ca.names }}
 ---
-# The one right of a component of ours to read Secrets, and only these. They
-# cannot be mounted instead: the CA has to be in the namespace of its Issuer,
+# This and the console's below are the only rights of components of ours to read
+# Secrets, and only these. They cannot be mounted instead: the CA has to be in the namespace of its Issuer,
 # which is that of the providers' certificates, and the controller manager runs
 # in another one. It reads tls.crt alone; another PKI can leave the key out.
 apiVersion: rbac.authorization.k8s.io/v1
@@ -116,6 +116,39 @@ subjects:
     name: {{ $.Release.Name }}-controller-manager
     namespace: {{ $.Release.Namespace }}
 {{- end }}
+{{- end }}
+{{- if and .Values.apiserver.enabled $ca.names }}
+---
+# With this certificate central's API server opens the consoles of VMs in the cells.
+# It reads it for each session.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ .Release.Name }}-central-console
+  namespace: ectobase-providers
+  labels:
+    {{- include "ectobase.labels" (list . "apiserver") | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: ["secrets"]
+    resourceNames: ["ectobase-central-console"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ .Release.Name }}-central-console
+  namespace: ectobase-providers
+  labels:
+    {{- include "ectobase.labels" (list . "apiserver") | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ .Release.Name }}-central-console
+subjects:
+  - kind: ServiceAccount
+    name: {{ .Release.Name }}-apiserver
+    namespace: {{ .Release.Namespace }}
 {{- end }}
 {{- if and .Values.certManager.enabled $ca.names }}
 {{- if not (has $ca.signer $ca.names) }}{{ fail (printf "providerCA.signer: %q is not in providerCA.names" (toString $ca.signer)) }}{{ end }}
@@ -211,5 +244,31 @@ metadata:
 spec:
   ca:
     secretName: {{ $secret }}
+{{- if .Values.apiserver.enabled }}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: ectobase-central-console
+  namespace: ectobase-providers
+  labels:
+    {{- include "ectobase.labels" (list . "apiserver") | nindent 4 }}
+spec:
+  secretName: ectobase-central-console
+  commonName: ectobase:central-console
+  subject:
+    organizations: ["ectobase:central-console"]
+  # A stolen one opens the consoles of every cell, and cannot be taken back.
+  duration: 24h
+  usages: [digital signature, client auth]
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+    rotationPolicy: Always
+  revisionHistoryLimit: 1
+  issuerRef:
+    kind: Issuer
+    name: ectobase-provider-ca
+{{- end }}
 {{- end }}
 {{- end }}
