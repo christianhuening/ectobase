@@ -1,19 +1,23 @@
 ---
 title: "The simulator"
-description: "A whole installation without hypervisors, to test providers and try failures"
+description: "A whole ectobase without virtual machines, to test a provider and to try failures"
 ---
 
 # The simulator
 
-Status: experimental. The command and the Go packages may change with any version.
+`ectobase-sim` runs a whole ectobase on one computer, as an ordinary user, without KVM, root or a
+Kubernetes cluster. Central, the cells, the brokers and the computelets are the real ones. The machine
+runtimes, networks and storage behind them are
+[simulated](https://github.com/ectobase/ectobase/blob/main/eri/fake), so no VM really boots. Use it to test a
+provider of yours in the whole system, and to see what ectobase does when a host, a cell or central fails.
 
-`ectobase-sim` runs an Ectobase environment on one machine, as an ordinary user, without KVM or a Kubernetes cluster. Central, the cells, the brokers and the computelets are the real ones. The machine runtimes, networks and storage behind them are [fakes](https://github.com/ectobase/ectobase/blob/main/eri/fake), so no Machine really boots.
+It is experimental: the command and the Go packages can change with any version. It is also no installation.
+Every environment is new and ends with its process, and it runs for a week at most, because the
+certificates of its API servers end then.
 
-It is not a deployment: every environment is new, and nothing in it lasts longer than its process. An environment runs for up to a week: the certificates of its Kubernetes API servers end then.
+## Start one on the command line
 
-## On the command line
-
-In core's development shell:
+In a checkout of ectobase, in its development shell (`nix develop`):
 
 ```console
 $ go run ./cmd/ectobase-sim up
@@ -23,11 +27,11 @@ cell-1   export KUBECONFIG=/tmp/ectobase-sim-1/cell-1.kubeconfig
 …
 ```
 
-Ctrl-C stops it. `go tool ectobase-sim` runs it in [another module](#in-a-go-test). `up --help` lists the flags. With `--dir`, the log (`sim.log`) and the hosts' files stay after the end.
+Ctrl-C stops it. `up --help` and [the reference](../reference/cli/ectobase-sim.md) list the flags. With `--dir`, the log (`sim.log`) and the hosts' files stay
+after the end. The kubeconfigs that it prints are an administrator's.
 
-These kubeconfigs are an administrator's. The directory also has those of the parts themselves, with no more than their own rights: `cell-1-principal.kubeconfig` reaches central as the broker of `cell-1` does, with its certificate, and the file gets each new one, and `cell-1-host-1.kubeconfig` reaches the cell as the computelet of that host does.
-
-A Machine needs a Volume, and the classes that every environment has:
+Every environment has the classes that a Machine needs. In another terminal, with
+central's `KUBECONFIG`, apply this:
 
 ```yaml
 apiVersion: storage.ectobase.dev/v1alpha1
@@ -52,86 +56,27 @@ spec:
       volumeRef: {name: vm}
 ```
 
-The disk of a Volume of the class `standard` is persistent. A Volume of the class `local-ephemeral` is a disk on the VM's own host: it keeps its content while the VM is powered off and on, and each new run of the VM, on whatever host, begins with a new one. The network class `flat` is of a second provider.
+| Kind of class | Names |
+|---|---|
+| MachineClass | `small` |
+| NetworkAttachmentClass | `standard`, and `flat` of a second provider |
+| VolumeClass | `standard`, a persistent disk. `local-ephemeral`, a disk on the VM's own host: it keeps its content while the VM is powered off and on, and each new run begins with a new one |
 
+A Machine with a `standard` disk can move live, inside its cell and between cells.
 
-Central picks the cell, and the cell runs the Machine, recovers it and moves it off a drained host, also without central. A Machine needs a Volume, and can migrate live, inside its cell and between cells, unless that is a local ephemeral disk.
+??? note "Act as a part of ectobase, with its rights only"
+    The environment's directory also has the kubeconfigs of the parts themselves.
+    `cell-1-principal.kubeconfig` reaches central as the broker of `cell-1` does. The file gets each new
+    certificate. `cell-1-host-1.kubeconfig` reaches the cell as the computelet of that host does.
 
-## In a Go test
+### The Kubernetes binaries
 
-[`pkg/simtest`](https://github.com/ectobase/ectobase/blob/main/pkg/simtest) starts an environment for a test, [`pkg/sim`](https://github.com/ectobase/ectobase/blob/main/pkg/sim) for a program or a `TestMain`:
+The simulator needs `etcd`, `kube-apiserver` and `kube-controller-manager` in one directory,
+`--kubernetes-binaries` or `$ECTOBASE_SIM_KUBERNETES_BINARIES`. The development shell sets the variable.
+Nothing is downloaded. Without Go, on x86_64 Linux, use the Nix package `ectobase-sim` of the repository,
+which brings them along.
 
-```go
-func TestMachineRuns(t *testing.T) {
-	env := simtest.Start(t, sim.Options{Cells: 1})
-	c, err := client.New(env.Central().Config(), client.Options{Scheme: scheme})
-	// …
-}
-```
-
-A module outside this repository needs these lines in its `go.mod`:
-
-```
-tool github.com/ectobase/ectobase/cmd/ectobase-sim
-
-require github.com/ectobase/ectobase <version>
-
-replace go.opendefense.cloud/kit => github.com/trevex/apiserver-kit <the version in core's go.mod>
-```
-
-The `tool` line builds the simulator at the required version of core. `$ECTOBASE_SIM_BINARY` names another one.
-
-Without Go, on x86_64 Linux, use core's Nix package `ectobase-sim`. It brings the Kubernetes binaries along.
-
-## With your own network provider
-
-`sim.Options.Networks` names the NetworkPlugins whose providers you run yourself. They come beside the simulated ones:
-
-```go
-env := simtest.Start(t, sim.Options{Networks: []sim.Network{
-	{Plugin: "net.example.com", ServiceAccount: "net-controller", SimulatedHostPlugin: true,
-		Capabilities: map[string]string{"net.example.com/uplink": "eth1"}},
-}})
-cfg, err := env.Provider("net.example.com").Config()
-```
-
-The simulator registers the NetworkPlugin with that ServiceAccount, and `cfg` reaches central as it. The ServiceAccount has no rights until you give it those of your chart. Core's ClusterRole for network providers and its rule for provider Leases are there already. Apply your CRDs, your networks and a NetworkAttachmentClass too, with `env.Central().Config()`. Prepare the cells as your provider's operator would: if it chooses cells by a label, set that label on the ComputeCells, or your Machines find no cell.
-
-With `SimulatedHostPlugin`, each host has a plugin for it that makes no device, so your controller can be tested without root. `Capabilities` are what your own plugin would say of its host, if your controller chooses hosts by it. Otherwise serve your own plugin on a socket in each `Host.PluginDir()`.
-
-On the command line this is `up --external network/net.example.com,service-account=net-controller,simulated-host-plugin,capability=net.example.com/uplink=eth1`, and the kubeconfig is `provider-net.example.com.kubeconfig` in the environment's directory. A storage provider can only come from Go.
-
-A cell runs each Machine, so your provider has to [serve the cells](../operate/providers.md#a-provider-that-serves-cells-directly) as well, and finds them in central. The simulator gives it a certificate for them and the ConfigMap of the cells that it knows:
-
-```go
-opts.Cells = providercell.New(env.Provider("evpn.ectobase.dev").Cells())
-```
-
-For a provider that runs as a program, the same is in the environment's directory: `--cell-certificate-dir=provider-evpn.ectobase.dev-cells/certificate`, `--known-cells=provider-evpn.ectobase.dev-cells/known` and `--known-cells-configmap=ectobase-providers/evpn.ectobase.dev-known-cells`.
-
-If something is missing, a Machine with an interface of your network does not start, and says why:
-
-- Without the capability `eri.ectobase.dev/delegation` of your backend, your NetworkPlugin is not Ready. The Machine shows `DelegationReady=False` with the reason `ProviderUnavailable`, and its message names the interface, the plugin and the capability.
-- The same without `eri.ectobase.dev/subject-fencing`: every network provider must be able to cut off a lost host.
-- If your provider serves no cell, the Machine stays `Pending` with `HostScheduled=False/Unschedulable`, and the message names a cell and the plugin.
-
-### With your own storage provider
-
-`sim.Options.Storages` does the same for a volume provider, by the name of its VolumePool:
-
-```go
-env := simtest.Start(t, sim.Options{Storages: []sim.Storage{{Pool: "store", ServiceAccount: "store-provider"}}})
-cfg, err := env.Provider("store").Config()
-opts.Cells = providercell.New(env.Provider("store").Cells())
-```
-
-The simulator registers the VolumePool. You give the ServiceAccount the rights of your chart, make the VolumeClass, and serve your volume plugin on a socket in each `Host.PluginDir()`. A `Fixture` with your `Volume` has the scenarios use it.
-
-Your plugin runs in your test and has to share the fate of its host. `Host.BootID` is another one after each reboot, and empty while the host is off: then everything ends that your plugin keeps in the kernel. `Host.VolumePluginCertificate` is what it signs its [release statements](../operate/certificates.md#release-statements) with.
-
-`ectobase-sim run` has no flag for either, because the scenarios must know how a Machine uses your network or storage. Run them from Go, with `simtest.Run` and a `scenarios.Fixture`: its `Network` makes your network in the scenario's namespace and returns the attachment of an interface. In a program, use `scenarios.Run`.
-
-## Breaking things
+## Break something
 
 `ectobase-sim ctl` breaks parts of a running environment, and repairs them:
 
@@ -141,17 +86,138 @@ $ ectobase-sim ctl --dir /tmp/ectobase-sim-1 cell cut cell-2
 $ ectobase-sim ctl --help
 ```
 
-A program does the same with the methods of [`pkg/sim`](https://github.com/ectobase/ectobase/blob/main/pkg/sim/faults.go): `Host.Kill`, `Cell.Disconnect`, `Central.Stop`, `Provider.Stop` and their counterparts. Some exist only there. `Env.AddCell` starts one more cell while the others run. Three are about the CAs of [live migration](../operate/live-migration.md#live-migration-and-paused-receive): `Host.KeepsCAs` has a host keep those it has, whatever its cell gets, and `Cell.AddCA` and `Cell.UseNewCA` change the CA of a cell. Two are about a host's plugins: with `Host.FailsCheck` one fails its check for a while, and with `Host.LacksDriver` the host has none for the simulated storage. Two ask a provider to release a prepared range, as a central that errs would: `Provider.TakesBack` as one that was only prepared, which it refuses once the other cell took over, and `Provider.Releases` without that condition. Three are about calls without an answer: `Host.LoseAnswers` has the machine runtime do what it is asked for and lose the answer, `Host.DelaysCalls` has a call arrive only after its caller gave up, and `Host.CrashAt` ends the computelet between a call to a provider and the record of its result. `Host.EndMachine` ends a running machine as the death of its VM's process does. `Host.FullOfDisks` leaves a host no room for another local ephemeral disk, and `Host.EphemeralDisks` lists those it has. `Host.Transfers` keeps the live moves from a host under way, or has the guest arrive without the host ever learning it. `Provider.LosesBackend` takes the backend away from a provider whose controller runs on. `Host.PowerOff` ends a host as the loss of its power does, until `Start` or `Reboot`. `Provider.HalfPromotes` has a storage give the target of a live move the right to write, and stop before that is on record. `sim.Attach` gives a program an environment that another process started.
+- **A host** that was declared lost returns by itself after `host start`. **A cell** does not after
+  `cell join`: an operator [readmits it](../operate/lost-cell.md#the-cell-is-healthy-again-readmit-it).
+- **Allow for up to two minutes** when central or a cell's connection comes back, above all after a second
+  interruption within two minutes. Kubernetes clients wait longer after each failed attempt, up to a minute.
+  The brokers are back within about 10 seconds.
+
+A Go program does the same with the methods of
+[`pkg/sim`](https://github.com/ectobase/ectobase/blob/main/pkg/sim/faults.go): `Host.Kill`,
+`Cell.Disconnect`, `Central.Stop`, `Provider.Stop` and their counterparts. `sim.Attach` gives it an
+environment that another process started. Some things can only be done from Go:
+
+| Method | What it does |
+|---|---|
+| `Env.AddCell` | starts one more cell while the others run |
+| `Host.EndMachine` | ends a running machine, as the death of its VM's process does |
+| `Host.PowerOff` | ends a host as the loss of its power does, until `Start` or `Reboot` |
+| `Host.FailsCheck` | one of the host's plugins fails its check for a while |
+| `Host.LacksDriver` | the host has no plugin for the simulated storage |
+| `Host.LoseAnswers` | the machine runtime does what it is asked for, and the answer is lost |
+| `Host.DelaysCalls` | a call arrives only after its caller gave up |
+| `Host.CrashAt` | ends the computelet between a call to a provider and the record of its result |
+| `Host.FullOfDisks`, `Host.EphemeralDisks` | leaves a host no room for another local ephemeral disk; lists those that it has |
+| `Host.Transfers` | keeps the live moves from a host under way, or has the guest arrive without the host ever learning it |
+| `Host.KeepsCAs` | the host keeps the [CAs for live migration](../operate/live-migration.md#the-cas-that-the-hosts-need) that it has, whatever its cell gets |
+| `Cell.AddCA`, `Cell.UseNewCA` | change the CA of a cell |
+| `Provider.LosesBackend` | takes the backend away from a provider whose controller runs on |
+| `Provider.HalfPromotes` | the storage gives the target of a live move the right to write, and stops before that is on record |
+| `Provider.TakesBack` | asks a provider to release a range that was only prepared. It refuses once the other cell took over |
+| `Provider.Releases` | the same without that condition, as a central that errs would |
 
 A fault in a part that is not simulated, such as a provider of yours, returns `sim.ErrExternal`.
 
-A host that was declared lost returns by itself after `host start`. A cell does not after `cell join`: an operator readmits it, and [operations.md](../operate/lost-cell.md#the-cell-is-healthy-again-readmit-it) says how.
+## Use it in a Go test { #in-a-go-test }
 
-When central or a cell's connection comes back, it can take up to two minutes until all controllers go on, above all after a second interruption within two minutes. Kubernetes clients wait longer after each failed attempt, up to a minute, and may have to do that twice. The brokers do not: they are back within about 10 seconds. Allow for it in a test.
+[`pkg/simtest`](https://github.com/ectobase/ectobase/blob/main/pkg/simtest) starts an environment for a test,
+and [`pkg/sim`](https://github.com/ectobase/ectobase/blob/main/pkg/sim) for a program or a `TestMain`:
 
-## The scenarios
+```go
+func TestMachineRuns(t *testing.T) {
+	env := simtest.Start(t, sim.Options{Cells: 1})
+	c, err := client.New(env.Central().Config(), client.Options{Scheme: scheme})
+	// …
+}
+```
 
-[`pkg/sim/scenarios`](https://github.com/ectobase/ectobase/blob/main/pkg/sim/scenarios) checks that the whole system behaves, through the APIs of central and the cells only. `ectobase-sim run --list` says what each scenario checks and needs.
+A module outside of the ectobase repository needs these lines in its `go.mod`:
+
+```
+tool github.com/ectobase/ectobase/cmd/ectobase-sim
+
+require github.com/ectobase/ectobase <version>
+
+replace go.opendefense.cloud/kit => github.com/trevex/apiserver-kit <the version in core's go.mod>
+```
+
+The `tool` line builds the simulator at the required version of core. There `go tool ectobase-sim` runs the
+command. `$ECTOBASE_SIM_BINARY` names another binary.
+
+## Test your network provider
+
+1. **Name your plugin** in `sim.Options.Networks`. It comes beside the simulated ones:
+
+    ```go
+    env := simtest.Start(t, sim.Options{Networks: []sim.Network{
+    	{Plugin: "net.example.com", ServiceAccount: "net-controller", SimulatedHostPlugin: true,
+    		Capabilities: map[string]string{"net.example.com/uplink": "eth1"}},
+    }})
+    cfg, err := env.Provider("net.example.com").Config()
+    ```
+
+    The simulator registers the NetworkPlugin with that ServiceAccount, and `cfg` reaches central as it.
+
+2. **Choose the plugin on the hosts.** With `SimulatedHostPlugin` each host has one that makes no device, so
+   you can test your controller without root. `Capabilities` are what your own plugin would say of its host,
+   if your controller chooses hosts by it. Otherwise serve your own plugin on a socket in each
+   `Host.PluginDir()`.
+
+3. **Prepare central as an operator would**, with `env.Central().Config()`: give the ServiceAccount the
+   rights of your chart, and apply your CRDs, your networks and a NetworkAttachmentClass. Core's ClusterRole
+   for network providers and its rule for the providers' Leases are there already. If your provider chooses
+   cells by a label, set it on the ComputeCells, or your Machines find no cell.
+
+4. **Serve the cells.** A cell runs each Machine, so your provider has to
+   [serve the cells directly](../operate/providers.md#a-provider-that-serves-cells-directly). The simulator gives
+   it a certificate for them, and the ConfigMap of the cells that it knows:
+
+    ```go
+    opts.Cells = providercell.New(env.Provider("net.example.com").Cells())
+    ```
+
+**A provider that runs as a program.** On the command line steps 1 and 2 are
+`up --external network/net.example.com,service-account=net-controller,simulated-host-plugin,capability=net.example.com/uplink=eth1`.
+The environment's directory then has `provider-net.example.com.kubeconfig`, and what your program needs for
+the cells:
+
+```
+--cell-certificate-dir=provider-net.example.com-cells/certificate
+--known-cells=provider-net.example.com-cells/known
+--known-cells-configmap=ectobase-providers/net.example.com-known-cells
+```
+
+If something is missing, a Machine with an interface of your network does not start, and says why:
+
+| What you see | What is missing |
+|---|---|
+| `DelegationReady=False`, reason `ProviderUnavailable`. The message names the interface, the plugin and a capability | your backend does not declare `eri.ectobase.dev/delegation` or `eri.ectobase.dev/subject-fencing`, so your NetworkPlugin is not Ready. Every network provider has to be able to cut off a lost host |
+| the Machine stays `Pending` with `HostScheduled=False/Unschedulable`. The message names a cell and the plugin | your provider serves no cell |
+
+## Test your storage provider { #with-your-own-storage-provider }
+
+`sim.Options.Storages` does the same for a volume provider, by the name of its VolumePool. A storage provider
+can only be given from Go, not on the command line:
+
+```go
+env := simtest.Start(t, sim.Options{Storages: []sim.Storage{{Pool: "store", ServiceAccount: "store-provider"}}})
+cfg, err := env.Provider("store").Config()
+opts.Cells = providercell.New(env.Provider("store").Cells())
+```
+
+The simulator registers the VolumePool. You give the ServiceAccount the rights of your chart, make the
+VolumeClass, and serve your volume plugin on a socket in each `Host.PluginDir()`.
+
+Your plugin runs in your test, and has to share the fate of its host. `Host.BootID` is another one after each
+reboot, and empty while the host is off: then everything ends that your plugin keeps in the kernel.
+`Host.VolumePluginCertificate` is what it signs its
+[release statements](../operate/certificates.md#release-statements) with.
+
+## Run the scenarios
+
+A scenario is a story with an expected end, such as "a host is lost, and its VM runs on another one".
+[`pkg/sim/scenarios`](https://github.com/ectobase/ectobase/blob/main/pkg/sim/scenarios) has more than 60 of
+them, which look only at the APIs of central and the cells. `run --list` says what each one checks and needs.
 
 ```console
 $ ectobase-sim run                          # all, in an environment of their own
@@ -159,21 +225,10 @@ $ ectobase-sim run host-loss --output=json
 $ ectobase-sim run --attach /tmp/ectobase-sim-1 lifecycle
 ```
 
-Its exit code says how it ended:
+They need an environment without other Machines: they fill hosts, stop central and lose cells.
 
-| Exit code | Meaning |
-|---|---|
-| 0 | Nothing failed, and nothing was INCONCLUSIVE. |
-| 1 | A scenario failed or a mandatory one did not run, whatever else happened. |
-| 2 | The arguments are wrong. |
-| 3 | Nothing failed, but a scenario was INCONCLUSIVE, or the environment did not start, which makes all of them INCONCLUSIVE. **A gate has to count that as "not run", never as green.** |
-| 130 | It was interrupted. |
-
-If it does not end with 0, it copies the environment's log and the report to a new directory and says where: in `$ECTOBASE_SIM_LOGS`, or where the system has its temporary files. The rest of the environment goes, unless you named its directory with `--dir`. The Go tests of the simulator, and those that use `pkg/simtest`, keep the log of a failure the same way.
-
-A scenario that is a FAIL or INCONCLUSIVE keeps more, also in a Go test. Its result names a directory (`kept` in the JSON) with the log and with `central.yaml` and a file for each cell: all objects of Ectobase's APIs, the Leases and the Events, as they were when it failed and before it was cleaned up. The credentials in the grants are left out.
-
-In a Go test:
+**With your own provider** run them from Go. A `Fixture` makes the network and the VolumeClass that the
+Machines use, and `run` has no flag for it. In a program use `scenarios.Run`:
 
 ```go
 func TestScenarios(t *testing.T) {
@@ -185,7 +240,26 @@ func TestScenarios(t *testing.T) {
 }
 ```
 
-A `Fixture` makes the network and the volume class that the Machines of a scenario use. Without one they use the simulated providers.
+`Network` makes your network in the scenario's namespace, and returns the attachment of an interface.
+`Volume` returns the VolumeClass for your storage.
+
+### What some scenarios need
+
+A scenario whose need is not met is SKIPPED or UNSUPPORTED:
+
+| Need | How to meet it |
+|---|---|
+| `three-cells` | `run --cells 3 next-cell` |
+| `four-hosts` | `run --cells 1 --hosts 4 hosts-lost hosts-lost-order` |
+| `block-by-address`: a storage that cuts a lost host off by its addresses | `run --block-by-address fence-ends remove-host silent-host-by-address`, in Go `sim.Options.BlockByAddress`. The simulated storage then does that. `host-loss`, `source-cell-lost`, `new-host-lost` and `cell-loss` are tested in such an environment too, the others only without |
+| `default-timings` | `run --timings default silent-connection no-cell-fits`, about seven minutes. Name only these two: all others need the fast timings |
+| `live-network` | your network provider says of a grant that two hosts can hold it. Without that, `deletion` and `two-tenants` leave out their live moves |
+
+With the fast timings a host has 15 seconds to stop a VM and to let go of one that is over, and not 10 minutes
+(`--release-timeout`). `silent-host` shows what happens then. The scenarios `ephemeral-disk…` always check the
+local ephemeral disks of the simulated storage, whatever VolumeClass a `Fixture` names.
+
+### What the results mean
 
 | Result | Meaning |
 |---|---|
@@ -193,45 +267,84 @@ A `Fixture` makes the network and the volume class that the Machines of a scenar
 | FAIL | It did not. The text says what was expected, what the APIs showed instead, and where to look. |
 | UNSUPPORTED | A provider lacks a capability that the scenario needs. |
 | SKIPPED | The environment is too small, a part that has to fail is not simulated, or the fixture returned `scenarios.ErrUnavailable`. |
-| INCONCLUSIVE | The machine was too slow, or the environment did not start. What the scenario saw does not count. |
+| INCONCLUSIVE | The computer was too slow, or the environment did not start. What the scenario saw does not count. |
 
-UNSUPPORTED and SKIPPED are no failures by themselves. `Mandatory`, or `--mandatory`, takes names of scenarios and needs, and makes it one if any of them did not run. Use it in CI: a run in which nothing ran is green otherwise. `between-cells` moves a Machine live, so it needs `live-network`: your provider says of a grant that two hosts can hold it. Without that, `deletion` leaves out its live moves, and `drain` and `no-room` expect that central names the network as the reason to move offline. A scenario that did without one of its steps, for example because the machine runtime is not simulated, says so as "left out".
+A scenario that did without one of its steps, for example because the machine runtime is not simulated, says so
+as "left out".
 
-### When the machine is too slow
+`run` ends with one of these exit codes:
 
-A host is declared lost after about 10 seconds without a renewal of its Lease. On a machine that is too slow, or whose disk stands still, this happens to a host that nobody cut off. Ectobase then does what it should, and the scenario fails for something that did not happen.
+| Exit code | Meaning |
+|---|---|
+| 0 | Nothing failed, and nothing was INCONCLUSIVE. |
+| 1 | A scenario failed or a mandatory one did not run, whatever else happened. |
+| 2 | The arguments are wrong. |
+| 3 | Nothing failed, but a scenario was INCONCLUSIVE, or the environment did not start, which makes all of them INCONCLUSIVE. |
+| 130 | It was interrupted. |
 
-So each scenario runs beside a witness: every 2 seconds a round of the size of a heartbeat, 40 ms of processor time and five writes that have to reach the disk of the environment's directory. It uses none of Ectobase's code. For a host or a cell that was declared lost although no fault explains it, the result depends on the witness:
+!!! warning "In CI"
+    - Count exit code 3 as "not run", never as green.
+    - Name what has to run with `--mandatory` (in Go `Mandatory`): scenarios, or needs. UNSUPPORTED and
+      SKIPPED are no failures otherwise, so a run in which nothing ran would be green.
 
-- The machine let no round of the witness through for as long as the Lease lasts (8 seconds for a host): the scenario is INCONCLUSIVE, whatever else it found. The text names the host or cell and both times.
-- It did: the scenario is a FAIL, even if every step passed. Something in Ectobase held the renewal back.
+### Everything has to be gone at the end
 
-A failure without such a loss stays a FAIL. Its text says so if the machine was slow. Nothing runs again by itself.
+After each scenario everything that it made is deleted, and it fails if anything is left:
 
-The witness knows the faults that were asked for through the simulator, also those of `ectobase-sim ctl`. If you stop or freeze a process of the environment yourself, the loss counts as unexplained. An API server that is slow while the witness is on time does not make a scenario INCONCLUSIVE either, because Ectobase may be what keeps it busy.
+- in the APIs of central and the cells, or in what the hosts report: a machine, an open attachment, or a call
+  of which nobody knows how it ended
+- at the providers: an attachment at a backend, a cell's range of epochs that nobody ended there, a disk or an
+  interface on a host
 
-If a gate is INCONCLUSIVE again and again, run fewer things beside it, or put the environments in memory with `TMPDIR=/dev/shm`. etcd takes 130 to 140 MB for central and for each cell. The default stays on the disk: that a disk stands still is a part of real life.
+**Fences and blocks.** A scenario that loses no host and no cell also fails if there was a Fence or a block,
+even for a moment. After the others, once every host is back, each Fence has to end by itself, and no address
+may stay blocked. Other blocks that a provider still keeps are listed as "still blocked". That is no failure:
+Ceph, for example, ends its own after hours. With a VolumeClass of a `Fixture` the end of the Fences is "left
+out" for the same reason.
 
-After each scenario everything it made is deleted, and it fails if anything is left:
+**Your own provider.** What a provider keeps shows in no API. The simulated ones answer `sim.Env.Holdings`. If
+yours takes the place of one, answer the same for it in `Fixture.Holdings`, for the backend and for your plugin
+on each host. The name of a plugin's part contains "plugin of ". Without that, the result says for each half
+that it was not checked. A simulated plugin on the hosts still answers for its half.
 
-- in the APIs of central and the cells, or in what the hosts report: a machine, an open attachment, or a call of which nobody knows how it ended;
-- at the providers: an attachment at a backend, a cell's range of epochs that nobody ended there, a disk or an interface on a host.
+**Two tenants.** `two-tenants` has two namespaces with Machines and Volumes of the same names. After each step
+nothing in one namespace may name anything of the other: no reference, condition or event. With a VolumeClass
+of a `Fixture` the step with a pull Secret is "left out".
 
-A scenario that loses no host and no cell also fails if there was a Fence or a block, even for a moment. After the others, once every host is back, each Fence has to end by itself, and no address may stay blocked. Other blocks that a provider still keeps are listed as "still blocked". That is no failure: Ceph, for example, ends its own after hours. With a volume class of a `Fixture` the end of the Fences is "left out" for the same reason.
+### What a failed run leaves for you
 
-What a provider keeps shows in no API. The simulated ones answer `sim.Env.Holdings`. If yours takes the place of one, answer the same for it in `Fixture.Holdings`, for the backend and for your plugin on each host; the name of a plugin's part contains "plugin of ". Without that, the result says for each half that it was not checked. A simulated plugin on the hosts still answers for its half.
+- **The log and the report.** If `run` does not end with 0, it copies them to a new directory and says where:
+  in `$ECTOBASE_SIM_LOGS`, or where the system has its temporary files. The rest of the environment goes,
+  unless you named its directory with `--dir`. Go tests with `pkg/simtest` keep the log in the same way.
+- **The objects.** The result of a scenario that is FAIL or INCONCLUSIVE names a directory (`kept` in the
+  JSON) with the log, `central.yaml`, and a file for each cell: all objects of ectobase's APIs, the Leases and
+  the Events, as they were when it failed. The credentials in the grants are left out.
 
-`two-tenants` has two namespaces with Machines and Volumes of the same names. After each step nothing in one namespace may name anything of the other: no reference, condition or event. With a volume class of a `Fixture` the step with a pull Secret is "left out".
+### When the computer is too slow
 
-The scenarios `ephemeral-disk…` check the local ephemeral disks of the simulated storage, whatever VolumeClass a `Fixture` names.
+A host is declared lost after about 10 seconds without a renewal of its Lease. On a computer that is too slow,
+or whose disk stands still, that happens to a host that nobody cut off. ectobase then does what it should, and
+the scenario fails for something that did not happen.
 
-`hosts-lost` and `hosts-lost-order` need four hosts in a cell, and are SKIPPED with fewer: `ectobase-sim run --cells 1 --hosts 4 hosts-lost hosts-lost-order`.
+So a witness runs beside each scenario. Every 2 seconds it does a round of the size of a heartbeat: 40 ms of
+processor time, and five writes that have to reach the disk of the environment's directory. It uses none of
+ectobase's code. If a host or a cell was declared lost although no fault explains it, the witness decides:
 
-`fence-ends`, `remove-host` and `silent-host-by-address` need a storage that cuts a lost host off by its addresses. `--block-by-address` makes the simulated one do so (`sim.Options.BlockByAddress`): `ectobase-sim run --block-by-address fence-ends remove-host silent-host-by-address`. Without it all three are SKIPPED. `host-loss`, `source-cell-lost`, `new-host-lost` and `cell-loss` are tested in such an environment too, the others only without.
+- **It got no round through** for as long as the Lease lasts (8 seconds for a host): the scenario is
+  INCONCLUSIVE, whatever else it found. The text names the host or cell and both times.
+- **It did**: the scenario is a FAIL, even if every step passed. Something in ectobase held the renewal back.
 
-With the fast timings a host has 15 seconds to stop a VM, and to let go of one that is over, and not 10 minutes (`--release-timeout`). `silent-host` shows what happens then.
+A failure without such a loss stays a FAIL. Its text says so if the computer was slow. Nothing runs again by
+itself.
 
-The scenarios need the fast timings, except `silent-connection` and `no-cell-fits`, which need `--timings default` and are SKIPPED without; name only them then: `ectobase-sim run --timings default silent-connection no-cell-fits` takes about seven minutes. All of them need an environment without other Machines: they fill hosts, stop central and lose cells.
+The witness knows the faults that were asked for through the simulator, also those of `ectobase-sim ctl`. If
+you stop or freeze a process of the environment yourself, the loss counts as unexplained. An API server that is
+slow while the witness is on time does not make a scenario INCONCLUSIVE either, because ectobase may be what
+keeps it busy.
+
+If a run is INCONCLUSIVE again and again, run fewer things beside it, or put the environments in memory with
+`TMPDIR=/dev/shm`. etcd takes 130 to 140 MB for central and for each cell. By default it is on the disk,
+because a disk that stands still is a part of real life.
 
 ## What a green run proves
 
@@ -243,20 +356,18 @@ There are three levels, and each needs the ones before it:
 | System conformance (the scenarios) | the simulator, with your provider in it | scheduling, reconciliation, authorization, recovery, the lifecycle of Machines |
 | Infrastructure qualification | real infrastructure | that storage excludes a fenced host, that networks carry packets, guests, real failures |
 
-A green run of the scenarios says nothing about:
+A green run of the scenarios says nothing about
 
-- packets, routes, disks and guests. No VM runs;
-- whether a fence works. A simulated provider that says "fenced" proves only that Ectobase asked, waited for the answer and kept the order;
-- the kernel, privileges, images, Helm charts and the start of the deployed binaries;
-- partitions as they happen on a real network, clocks that differ, and load;
-- live migration of a real guest.
+- packets, routes, disks and guests. No VM runs
+- whether a fence works. A simulated provider that says "fenced" proves only that ectobase asked, waited for
+  the answer and kept the order
+- the kernel, privileges, images, Helm charts and the start of the deployed programs
+- partitions as they happen on a real network, clocks that differ, and load
+- the live migration of a real guest
 
 It is a reason to go on to the tests on real infrastructure, not to skip them.
 
-## The Kubernetes binaries
-
-The simulator needs `etcd`, `kube-apiserver` and `kube-controller-manager` in one directory, `--kubernetes-binaries` or `$ECTOBASE_SIM_KUBERNETES_BINARIES`. Core's development shell sets the variable. Nothing is downloaded.
-
 ## What is left when it ends
 
-No process, also after a failed start and when the program or test that started it is killed. On systems other than Linux, killing the simulator process itself leaves its children running.
+No process is left, also after a failed start and when the program or test that started it is killed. On
+systems other than Linux, killing the simulator process itself leaves its children running.

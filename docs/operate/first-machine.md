@@ -1,129 +1,173 @@
 ---
 title: "The first Machine"
-description: "Classes, pools, a network and a disk, and then a VM"
+description: "A class, a network, a disk and a VM, and how to see that the cell runs it on its own"
 ---
 
 # The first Machine
 
-**Every Machine is delegated to its cell**: the cell runs it, recovers it and moves it
-off a drained host by itself, also while central is away. Central picks the cell and
-gives it a range of epochs for each Machine
-([what the cell does with it](../how-it-works/cell.md)). There is nothing to switch on. This
-section lists all it takes; the details are behind the links.
+At this point central, a cell, its hosts and the providers run. This page checks that once more, creates a
+VM, and shows how you see that everything works. The commands use Ceph and evpn from
+[Connect providers](providers.md). The last section helps if the VM does not start.
 
-- **The provider's backend takes delegations.** It has to advertise
-  `eri.ectobase.dev/delegation`, as Ceph and evpn do. Without it the VolumePool or the
-  NetworkPlugin is not Ready and says why, and its backend gets no call for a grant or a
-  Fence.
-- **The Machine has a Volume.** The API takes none without: nothing else would keep two
-  runs of it apart. A disk on the VM's own host is a Volume of the class `local-ephemeral`.
-- **The provider's certificate** for the cells lets it connect to them. Each cell reports
-  which providers serve it (`status.servingProviders`), and central places a delegated
-  Machine only where all of its own do.
+## Check that everything is there
 
-**What does not stop a cell.** The [loss of the cell](lost-cell.md#a-cells-loss) does not stop it
-from starting and recovering its Machines. `spec.revoked` on its
-ComputeCell does: it closes central's API to the cell and ends the providers'
-connections to it. The cell gets no volume and no interface any more, so it starts
-nothing new that needs one. What runs there ends when central has fenced its epochs at
-the providers, or when it is deleted.
+```sh
+kubectl --context central get computecell cell-a \
+  -o jsonpath='{range .status.conditions[*]}{.type}={.status} {.reason}{"\n"}{end}'
+kubectl --context central get computecell cell-a -o jsonpath='{.status.servingProviders}{"\n"}'
+```
 
-**In this order:**
+- `Registered`, `Connected`, `HealthReported`, `Trusted` and `SchedulingReady` are `True`, or central places
+  nothing there.
+- `RecoveryControllerReady` is `True`, or nobody recovers a VM of a lost host.
+- `servingProviders` has the VolumePool `ceph-a` and the NetworkPlugin `evpn.ectobase.dev`.
 
-1. **With evpn, decide where the controller keeps its state.** By default a cell
-   recovers nothing while central's kube-apiserver is away, and the state
-   cannot be moved later
-   ([One process for all cells](providers.md#a-provider-that-serves-cells-directly)).
+If something is missing, go back to [Install a cell](cell.md#installing-a-cell) or to
+[Check both sides](providers.md#check-both-sides).
 
-2. **Check the cell.** Its ComputeCell needs `hostRanges`, which cannot be added
-   later. Its cell controller manager has to run, as it does the recovery:
-   `RecoveryControllerReady=True` on the ComputeCell. For Ceph, the hosts' volume
-   plugins need their certificates, or a drained host never gets rid of a volume
-   ([Release statements](certificates.md#release-statements)).
+## Prepare an image
 
-3. **Issue a client certificate for each provider**, one for all cells, of the
-   [providers' CA](certificates.md#the-providers-ca): `system:provider:volumepool/<pool>` for each
-   pool and `system:provider:evpn.ectobase.dev` for evpn. With cert-manager its Secret
-   is in central already.
+The VM boots from its first disk, so that has to be filled from an image. ectobase imports images as OCI
+artifacts from a registry. Push yours with [oras](https://oras.land), here a qcow2 image that expands to
+10 GiB:
 
-   Let only operators read the Secrets of the providers' namespace: whoever reads
-   one has the provider's identity in every cell, and it cannot be retired before it
-   expires.
+```sh
+oras push --artifact-type application/vnd.ectobase.disk.v1 \
+  --annotation dev.ectobase.disk.virtual-size=10737418240 \
+  registry.example.com/disks/ubuntu:24.04 \
+  disk.qcow2:application/vnd.ectobase.disk.v1.qcow2
+```
 
-4. **Let the provider reach the cell's API**, if `cell.networkPolicy` or the
-   provider's `egressPolicy` is set
-   ([The network](providers.md#a-provider-that-serves-cells-directly)).
+The virtual size is the one that `qemu-img info` shows, in bytes. [OCI disk artifacts](../providers/disk-artifact.md)
+has all formats.
 
-5. **Check both sides before you go on.** In central, each provider is `Ready`:
+## Create the VM
 
-   ```sh
-   kubectl wait volumepool/ceph-a networkplugin/evpn.ectobase.dev --for=condition=Ready --timeout=10s
-   ```
+1. **Make a MachineClass**, which says how large a VM is. Operators make classes, users pick one:
 
-   In each cell, every provider renews a Lease:
+    ```sh
+    kubectl --context central apply -f - <<EOF
+    apiVersion: compute.ectobase.dev/v1alpha1
+    kind: MachineClass
+    metadata:
+      name: small
+    spec:
+      resources: {cpu: "1", memory: 1Gi}
+    EOF
+    ```
 
-   ```sh
-   kubectl --kubeconfig <cell admin> -n ectobase-election get lease \
-     volume-pool.ceph-a network-plugin.evpn.ectobase.dev
-   ```
+    `spec.migration` is not set, which allows live and offline moves. If the VM has to leave its host, it
+    moves live where [everything involved supports that](live-migration.md), and offline otherwise. With
+    `Live` alone it would never move offline.
 
-6. **Make a MachineClass.** `spec.migration` can stay unset: that
-   allows `Live` and `Offline`. When a host is drained, its Machine then moves live
-   if the volumes, the networks and both hosts allow that, and offline otherwise.
-   With `Live` alone it never moves offline. That holds inside the cell and, if the
-   cell has no other place for it, for a move to another cell, which needs central
-   to start.
+2. **Make a network, a disk and the VM**, `web.yaml`. All three are in one namespace, that of the tenant:
 
-   ```yaml
-   apiVersion: compute.ectobase.dev/v1alpha1
-   kind: MachineClass
-   metadata: {name: small}
-   spec:
-     resources: {cpu: "1", memory: 1Gi}
-   ```
+    ```yaml
+    apiVersion: evpn.ectobase.dev/v1alpha1
+    kind: Network
+    metadata:
+      name: demo
+      namespace: default
+    spec:
+      cidr: 10.30.0.0/24            # VMs get their address by DHCP
+    ---
+    apiVersion: storage.ectobase.dev/v1alpha1
+    kind: Volume
+    metadata:
+      name: web-root
+      namespace: default
+    spec:
+      volumeClassRef: {name: ceph}
+      size: 10Gi                    # at least the virtual size of the image
+      source:
+        image:
+          reference: registry.example.com/disks/ubuntu:24.04
+          # pullSecretRef: {name: regcred}   # for a private registry
+    ---
+    apiVersion: compute.ectobase.dev/v1alpha1
+    kind: Machine
+    metadata:
+      name: web
+      namespace: default
+    spec:
+      power: "On"
+      machineClassRef: {name: small}
+      interfaces:
+        - name: net0
+          attachment:
+            className: evpn
+            ref: {apiGroup: evpn.ectobase.dev, kind: Network, name: demo}
+      volumes:                      # at least one; the VM boots from the first
+        - name: root
+          volumeRef: {name: web-root}
+    ```
 
-7. **Create a Machine of this class** with at least one Volume (`volumeRef`).
+    ```sh
+    kubectl --context central apply -f web.yaml
+    ```
 
-**How you see that it works.** A healthy delegated Machine shows:
+    The provider reads a pull Secret only in the namespaces of `volumeprovider.secretNamespaces`
+    ([Ceph](providers.md#ceph-for-persistent-disks)).
+
+3. **Wait until it runs.** The import of the image takes most of the time:
+
+    ```sh
+    kubectl --context central wait volume/web-root --for=condition=Ready --timeout=10m
+    kubectl --context central wait machine/web --for=jsonpath='{.status.state}'=Running --timeout=5m
+    kubectl --context central get machineinstances
+    ```
+
+    The last command shows in which cell and on which host it is:
+
+    ```
+    NAME     ROLE         STATE     CELL     HOST     RESPONSIBLE   AGE
+    web.e1   Assignment   Running   cell-a   host-1   cell-a        20s
+    ```
+
+## See that the cell runs it on its own
+
+Central picked the cell and lent it a range of **epochs**, the numbers of the VM's runs. From then on the
+cell starts, moves and recovers the VM by itself, also while central is away
+([A cell and its processes](../how-it-works/cell.md)). There is nothing to switch on. `RESPONSIBLE` above
+names the cell, and the objects show it:
 
 | Where | What |
 |---|---|
-| Machine | `DelegationReady=True/Delegated`; the message has the range of epochs |
+| Machine | `DelegationReady=True/Delegated`. The message has the range of epochs |
 | Machine | `LocalEpochsAvailable=True` |
-| Machine | `status.executionEpoch`, the epoch that its cell runs, is above `status.epoch` |
-| its MachineInstance in central, `<machine>.e<epoch>` | the role `Assignment`, `status.delegation.phase: Active`, and no `LocalRecovery` |
+| Machine | `status.executionEpoch`, the epoch that the cell runs, is above `status.epoch` |
+| MachineInstance `web.e1` in central | the role `Assignment`, `status.delegation.phase: Active`, and no condition `LocalRecovery` |
 
-To see it at work, drain the Machine's host
-(`spec.drain` of the Host, in [the cell](../how-it-works/cell.md)). `status.executionEpoch`
-goes up and `status.epoch` stays.
-
-**What a forgotten step looks like:**
-
-| Forgotten | What you see |
-|---|---|
-| a provider that runs | `DelegationReady=False/NoProvider`; the message names the pool or plugin. The Machine does not start. For a volume or interface that is added later, `VolumesReady` or `NetworkReady` has this reason |
-| a backend that the provider reaches and that takes delegations | the same with the reason `ProviderUnavailable`; the message has what the provider's check found |
-| the provider's certificate for the cells, a valid one, or the way to the cell's API | `DelegationReady=True`, but the Machine does not start: `HostScheduled=False/Unschedulable`, and the message names the provider that does not serve the cell ([Provider readiness and placement](providers.md#provider-readiness-and-placement)). It is missing in the ComputeCell's `status.servingProviders`, and the provider's log names the cell and the cause |
-| a host's address in the provider's `hostRanges` | the provider refuses the host: `HostScheduled=False/ProviderIneligible` if no other host takes the Machine; the message names the provider and why |
-| the volume plugin's certificate or the cell's CA at the Ceph provider | the Machine runs. A drain gets stuck: `LocalRecovery=False/Releasing` on the MachineInstance |
-| the cell controller manager | `RecoveryControllerReady=False` on the ComputeCell. New delegated Machines do not start there, and none is recovered |
-
-`DelegationReady=False/DelegationPreparing` is normal for a moment. If it stays, the
-message names the grant that its provider has not accepted, and why.
-
-**Restoring a backup.** While Machines are delegated, never bring back an old copy of
-evpn's own state: it is what keeps a fenced epoch out. After every restore of a cell's
-etcd, [the procedure for it](restore.md#restoring-a-cells-etcd) comes before anything
-else of that cell runs.
-
-**Before you retire a provider**, delete its Machines and wait until this lists none of
-them. Without their provider nobody recovers them, and none can be deleted:
+With a second host you can watch the cell do it. Drain the first one:
 
 ```sh
-kubectl get machineinstances -A -o json |
-  jq -r '.items[] | select(.spec.role == "Assignment") | "\(.metadata.namespace)/\(.metadata.name)"'
+kubectl --kubeconfig cell-a-admin.kubeconfig patch host host-1 --type=merge -p '{"spec":{"drain":true}}'
 ```
 
-Do not go back to a provider release that does not know delegation. The Ceph
-provider's guide says what happens to volumes that were ever delegated (*Cells and
-delegation* in its `docs/operations.md`).
+The VM moves to the other host. `status.executionEpoch` goes up, and `status.epoch` stays. Take the drain
+back with `"drain":false`.
+
+**What stops a cell, and what does not.** A cell that has lost its connection to central goes on, even once
+central has [declared it lost](lost-cell.md). `spec.revoked` on its ComputeCell does stop it: central's API
+and the providers close to it, so it starts nothing new that needs a volume or an interface.
+
+## If the VM does not start
+
+`kubectl --context central get machine web -o yaml` says in its conditions what it waits for. These are the
+steps that are easily forgotten:
+
+| What you see | What is missing |
+|---|---|
+| `DelegationReady=False/NoProvider`, and the message names a pool or plugin | the provider does not run. For a volume or interface that is added later, `VolumesReady` or `NetworkReady` has this reason |
+| `DelegationReady=False/ProviderUnavailable` | the provider runs, and its backend does not answer or cannot do what ectobase needs. The message has what its check found |
+| `HostScheduled=False/Unschedulable`, and the message names a provider that does not serve the cell | the provider has no valid certificate for the cells, or no way to the cell's API. Look at [Check both sides](providers.md#check-both-sides). For evpn, the ComputeCell may lack [its label](providers.md#evpn-for-networks) |
+| the Volume is `Ready=False/SourcePullFailed` or `SourceTooLarge` | the image: its address, its pull Secret, or the size of the Volume |
+| `HostScheduled=False/ProviderIneligible`, and the message names an address | an address of the host is not in the `hostRanges` of its ComputeCell. The ranges cannot be changed: give the host an address inside of them, or make a new cell |
+| `RecoveryControllerReady=False` on the ComputeCell | the cell controller manager. Without it no new Machine starts in the cell, and none is recovered |
+| the VM runs, and a drain of its host gets stuck: `LocalRecovery=False/Releasing` on the MachineInstance | with Ceph, the certificate of the host's volume plugin ([Release statements](certificates.md#release-statements)) |
+
+`DelegationReady=False/DelegationPreparing` is normal for a moment. If it stays, the message names the volume or
+interface that its provider has not accepted, and why.
+
+[Provider readiness and placement](providers.md#provider-readiness-and-placement) has every reason of
+`HostScheduled`, and [Machines that wait](machines.md) and [Volumes that wait](volumes.md) go on from there.

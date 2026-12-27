@@ -76,7 +76,7 @@ AccessMode is how a Volume may be attached.
 VolumeSource populates a Volume when it is created. Image is its only kind.
 
 `image`{ #volumesource-image } [OCIImageSource](#ociimagesource)
-:   `image` imports an OCI disk artifact (`docs/oci-disk-artifact.md` in the core repo). Only a VolumePool with the oci-disk capability takes it.
+:   `image` imports an OCI disk artifact (`docs/providers/disk-artifact.md` in the core repo). Only a VolumePool with the oci-disk capability takes it.
 
 ### OCIImageSource { #ociimagesource }
 

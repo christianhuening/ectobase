@@ -86,7 +86,7 @@ cert-manager issues the certificates. Central: the serving certificate (self-sig
 
 ## `providerCA` { #providerca }
 
-The CA of the providers, in central: every cell admits the providers with a certificate of it, and gets it through its broker. Each of names is a CA with a key of its own, in the Secret `ectobase-provider-ca-<name>` of the namespace ectobase-providers. With [`certManager.enabled`](#certmanager-enabled) the chart makes them, and the Issuer ectobase-provider-ca signs with signer; otherwise the Secrets are yours, with a `tls.crt` at least. For a new key see `docs/deployment.md`, "A new key for the providers' CA".
+The CA of the providers, in central: every cell admits the providers with a certificate of it, and gets it through its broker. Each of names is a CA with a key of its own, in the Secret `ectobase-provider-ca-<name>` of the namespace ectobase-providers. With [`certManager.enabled`](#certmanager-enabled) the chart makes them, and the Issuer ectobase-provider-ca signs with signer; otherwise the Secrets are yours, with a `tls.crt` at least. For a new key see `docs/operate/certificates.md`, "A new key for the providers' CA".
 
 `providerCA.names`{ #providerca-names } default `[a]`<br>
 `providerCA.signer`{ #providerca-signer } default `a`
@@ -235,7 +235,7 @@ A cell's controller manager ([`apiserver.mode`](#apiserver-mode) cell): `<releas
 :   Where the providers that serve the cell directly run: the addresses their connections arrive with. With `externalTrafficPolicy` Cluster a NodePort shows every client as a node.
 
 `cell.ca`{ #cell-ca } object
-:   `ca` is the cell's CA, with [`certManager.enabled`](#certmanager-enabled). Each of names is a CA with a key of its own, in the Secret `ectobase-cell-ca-<name>`; signer is the one that signs. One is enough. For a new key add a second one, change signer, then drop the first, with an upgrade each (`docs/deployment.md`, "A new key for the cell's CA").
+:   `ca` is the cell's CA, with [`certManager.enabled`](#certmanager-enabled). Each of names is a CA with a key of its own, in the Secret `ectobase-cell-ca-<name>`; signer is the one that signs. One is enough. For a new key add a second one, change signer, then drop the first, with an upgrade each (`docs/operate/certificates.md`, "A new key for the cell's CA").
 
 `cell.ca.names`{ #cell-ca-names } default `[a]`<br>
 `cell.ca.signer`{ #cell-ca-signer } default `a`
@@ -255,7 +255,7 @@ A cell's controller manager ([`apiserver.mode`](#apiserver-mode) cell): `<releas
 :   See [`cell.schedulerSecret`](#cell-schedulersecret).
 
 `cell.hosts`{ #cell-hosts } default `[]`
-:   A provider that serves the cell directly has a client certificate too (CN `system:provider:<enforcer>`, O ectobase:cell-providers), of the providers' CA and not of this one. It is the provider's, in central (`docs/deployment.md`, "A provider that serves cells directly").
+:   A provider that serves the cell directly has a client certificate too (CN `system:provider:<enforcer>`, O ectobase:cell-providers), of the providers' CA and not of this one. It is the provider's, in central (`docs/operate/providers.md`, "A provider that serves cells directly").
 
     hosts are the cell's hosts: one computelet Deployment each, pinned to its node, mounting only the Secret `ectobase-hypervisor-<name>` (`tls.crt`, `tls.key`, `ca.crt`). The names are Host names: DNS-1123 labels. `storageAddresses` are the host's storage-network addresses: its certificate names each as an IP SAN, and the cell admits no other. A lost host is fenced at them. With [`certManager.enabled`](#certmanager-enabled) each host also gets `ectobase-volumeplugin-<name>`, which its storage provider's volume plugin mounts, and `ectobase-migration-<name>`, which its machine runtime mounts for live migration; a name has at most 44 characters. `migrationAddresses` are the addresses at which other hosts reach that runtime, for its certificate: the storage addresses unless set. The cloud-hypervisor provider's chart advertises the node's IP.
 

@@ -66,3 +66,4 @@ flowchart TB
 | understand the design | [How ectobase works](../how-it-works/index.md) |
 | install it on clusters of your own | [Operate](../operate/index.md) |
 | connect storage, a network or a hypervisor | [Build a provider](../providers/index.md) |
+| look up a field, a flag or a call | [Reference](../reference/index.md) |
