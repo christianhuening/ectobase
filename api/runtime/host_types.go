@@ -41,6 +41,9 @@ type HostStatus struct {
 	// its computelet is configured with, or else all of its global ones. If the host is
 	// lost, the storage backends cut it off by them.
 	Addresses []string
+	// ConsoleAddress is where the computelet serves the consoles of the host's VMs to the
+	// cell's API server, as IP:PORT. Empty: consoles are not switched on at this host.
+	ConsoleAddress string
 	// NetworkPlugins are the network plugins that the host has. If two report the same
 	// name, neither is listed.
 	NetworkPlugins []NetworkPlugin

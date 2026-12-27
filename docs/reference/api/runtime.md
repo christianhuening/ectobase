@@ -1316,6 +1316,9 @@ The status is written by the host's computelet, and for the conditions Lost and 
 `addresses`{ #hoststatus-addresses } list of string
 :   `addresses` are the storage addresses of the host, as plain IP addresses: those that its computelet is configured with, or else all of its global ones. If the host is lost, the storage backends cut it off by them.
 
+`consoleAddress`{ #hoststatus-consoleaddress } string
+:   `consoleAddress` is where the computelet serves the consoles of the host's VMs to the cell's API server, as IP:PORT. Empty: consoles are not switched on at this host.
+
 `networkPlugins`{ #hoststatus-networkplugins } list of [NetworkPlugin](#networkplugin) · one per `name`
 :   `networkPlugins` are the network plugins that the host has. If two report the same name, neither is listed.
 

@@ -5333,6 +5333,13 @@ func schema_ectobase_api_runtime_v1alpha1_HostStatus(ref common.ReferenceCallbac
 							},
 						},
 					},
+					"consoleAddress": {
+						SchemaProps: spec.SchemaProps{
+							Description: "ConsoleAddress is where the computelet serves the consoles of the host's VMs to the cell's API server, as IP:PORT. Empty: consoles are not switched on at this host.",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
 					"networkPlugins": {
 						VendorExtensible: spec.VendorExtensible{
 							Extensions: spec.Extensions{

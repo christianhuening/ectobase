@@ -47,6 +47,10 @@ type HostStatus struct {
 	// +optional
 	// +listType=atomic
 	Addresses []string `json:"addresses,omitempty"`
+	// ConsoleAddress is where the computelet serves the consoles of the host's VMs to the
+	// cell's API server, as IP:PORT. Empty: consoles are not switched on at this host.
+	// +optional
+	ConsoleAddress string `json:"consoleAddress,omitempty"`
 	// NetworkPlugins are the network plugins that the host has. If two report the same
 	// name, neither is listed.
 	// +optional

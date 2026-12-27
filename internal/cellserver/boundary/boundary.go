@@ -34,6 +34,7 @@ import (
 	runtimeapi "github.com/ectobase/ectobase/api/runtime"
 	runtimev1alpha1 "github.com/ectobase/ectobase/api/runtime/v1alpha1"
 	"github.com/ectobase/ectobase/internal/cellserver/policy"
+	"github.com/ectobase/ectobase/internal/console/subresource"
 	"github.com/ectobase/ectobase/internal/fence"
 )
 
@@ -124,6 +125,9 @@ func (b *Boundary) Decorate(group, path string, s rest.Storage) (rest.Storage, e
 		return s, nil
 	}
 	resource, sub, _ := strings.Cut(path, "/")
+	if sub == subresource.Name {
+		return s, nil // no object goes through it, and no hypervisor gets that far (policy)
+	}
 	if sub == "" {
 		b.capture(resource, s)
 	}

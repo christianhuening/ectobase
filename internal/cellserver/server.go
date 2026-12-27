@@ -45,6 +45,7 @@ import (
 	"github.com/ectobase/ectobase/internal/cellserver/hvadmission"
 	"github.com/ectobase/ectobase/internal/cellserver/lease"
 	"github.com/ectobase/ectobase/internal/cellserver/policy"
+	"github.com/ectobase/ectobase/internal/console/subresource"
 	"github.com/ectobase/ectobase/internal/fencingtoken"
 	"github.com/ectobase/ectobase/internal/finalizerguard"
 )
@@ -73,6 +74,9 @@ type Options struct {
 	AfterAdmission admission.ValidationInterface
 
 	boundary *boundary.Boundary
+	// consoles has the cell's CA and certificate from standalone on, console is its storage.
+	consoles *consoles
+	console  *subresource.Storage
 	leases   *genericregistry.Store // the Lease store, for the fencing token's Lease reads
 	// progress times the election Leases' renewals as this replica sees
 	// them: fed by watchElectionLeases and by the fencing admission's reads.
@@ -87,6 +91,9 @@ func (o *Options) AddFlags(fs *pflag.FlagSet) {
 	fs.StringVar(&o.HostLeaseNamespace, "host-lease-namespace", runtimev1alpha1.DefaultHostLeaseNamespace, "Namespace of the hosts' Leases; a host renews only its own Lease there.")
 	fs.DurationVar(&o.HostLeaseDurationMin, "host-lease-duration-min", 20*time.Second, "Shortest duration a host may give its Lease.")
 	fs.DurationVar(&o.HostLeaseDurationMax, "host-lease-duration-max", 60*time.Second, "Longest duration a host may give its Lease: liveness derives the host's expiry from it.")
+	if o.console != nil {
+		o.console.AddFlags(fs)
+	}
 }
 
 // validate checks o once flags are parsed.
@@ -119,8 +126,11 @@ func Configure(b *apiserver.Builder, scheme *runtime.Scheme, o *Options) (*apise
 	}
 	o.boundary = boundary.New(o.Hooks)
 	o.progress = &fencingtoken.Progress{}
+	o.consoles = &consoles{b: o.boundary}
+	o.console = o.consoles.storage()
 	return b.
 		WithAPIGroupFn(o.leaseGroup).
+		WithAPIGroupFn(o.console.APIGroup(runtimev1alpha1.SchemeGroupVersion, "machineinstances")).
 		WithStorageDecorator(o.boundary.Decorate).
 		WithGroupVersions(coordinationv1.SchemeGroupVersion).
 		WithStandalone(o.standalone()).
@@ -139,6 +149,7 @@ func (o *Options) standalone() apiserver.Standalone {
 			if err != nil {
 				return nil, fmt.Errorf("--client-ca-file: %w", err)
 			}
+			o.consoles.ca, o.consoles.serving = ca, c.SecureServing.Cert
 			// The TLS listener asks for and verifies client certificates.
 			if err := c.Authentication.ApplyClientCert(ca, c.SecureServing); err != nil {
 				return nil, err
@@ -161,6 +172,7 @@ func (o *Options) standalone() apiserver.Standalone {
 			// copies itself).
 			c.RESTOptionsGetter = finalizerguard.Options(noGarbageCollector{c.RESTOptionsGetter})
 			o.boundary.SetRESTOptionsGetter(c.RESTOptionsGetter)
+			c.LongRunningFunc = subresource.LongRunning
 			c.AddReadyzChecks(o.boundary.ReadyzCheck(), o.boundary.FenceCheck())
 			// A degraded replica closes its hypervisor connections, and a
 			// controller's fencing token goes into the request context: both

@@ -33,6 +33,9 @@ type HostStatusApplyConfiguration struct {
 	// its computelet is configured with, or else all of its global ones. If the host is
 	// lost, the storage backends cut it off by them.
 	Addresses []string `json:"addresses,omitempty"`
+	// ConsoleAddress is where the computelet serves the consoles of the host's VMs to the
+	// cell's API server, as IP:PORT. Empty: consoles are not switched on at this host.
+	ConsoleAddress *string `json:"consoleAddress,omitempty"`
 	// NetworkPlugins are the network plugins that the host has. If two report the same
 	// name, neither is listed.
 	NetworkPlugins []NetworkPluginApplyConfiguration `json:"networkPlugins,omitempty"`
@@ -89,6 +92,14 @@ func (b *HostStatusApplyConfiguration) WithAddresses(values ...string) *HostStat
 	for i := range values {
 		b.Addresses = append(b.Addresses, values[i])
 	}
+	return b
+}
+
+// WithConsoleAddress sets the ConsoleAddress field in the declarative configuration to the given value
+// and returns the receiver, so that objects can be built by chaining "With" function invocations.
+// If called multiple times, the ConsoleAddress field is set to the value of the last call.
+func (b *HostStatusApplyConfiguration) WithConsoleAddress(value string) *HostStatusApplyConfiguration {
+	b.ConsoleAddress = &value
 	return b
 }
 

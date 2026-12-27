@@ -52,7 +52,8 @@ func (o *Host) ValidateUpdate(_ context.Context, old kruntime.Object) field.Erro
 
 // validateHost requires positive cpu and memory, and nothing else, in
 // spec.resources: the host scheduler fits instances by exactly those two. Its
-// status.addresses must be plain IPs (see validateHostAddresses), and its
+// status.addresses must be plain IPs (see validateHostAddresses), its
+// status.consoleAddress an IP and a port, and its
 // status.networkPlugins and status.volumePlugins valid (see
 // validateNetworkPlugins and validateVolumePlugins).
 func validateHost(h *Host) field.ErrorList {
@@ -81,6 +82,11 @@ func validateHost(h *Host) field.ErrorList {
 		errs = append(errs, field.Invalid(addresses, n, fmt.Sprintf("a host has at most %d: the computelet's --storage-address must list those of the storage network", MaxHostAddresses)))
 	}
 	errs = append(errs, validateHostAddresses(h.Status.Addresses, addresses)...)
+	if a := h.Status.ConsoleAddress; a != "" {
+		if ap, err := netip.ParseAddrPort(a); err != nil || ap.Port() == 0 || ap.Addr().IsUnspecified() {
+			errs = append(errs, field.Invalid(field.NewPath("status", "consoleAddress"), a, "must be IP:PORT, an address of the host and not of all its interfaces"))
+		}
+	}
 	errs = append(errs, validateNetworkPlugins(h.Status.NetworkPlugins, field.NewPath("status", "networkPlugins"))...)
 	errs = append(errs, validateVolumePlugins(h.Status.VolumePlugins, field.NewPath("status", "volumePlugins"))...)
 	return errs

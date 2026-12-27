@@ -12,6 +12,8 @@ import (
 
 	"k8s.io/apiserver/pkg/authentication/user"
 	"k8s.io/apiserver/pkg/authorization/authorizer"
+
+	"github.com/ectobase/ectobase/internal/console/subresource"
 )
 
 // healthPaths are the only paths anonymous requests reach (spec §3.5).
@@ -32,7 +34,8 @@ type Options struct {
 // authenticated identity, the Host authorizer for hypervisors (static
 // rules, hypervisor.go), the permission matrix for the three controller
 // identities (cell-controllers spec §5.3, controllers.go), the static rules of
-// the providers (provider.go), then the cell admins and the cell viewers;
+// the providers (provider.go), central's console (console.go), then the cell admins and
+// the cell viewers;
 // anything else is denied.
 // A certificate that is both a hypervisor, controller or provider and
 // anything else, or carries a controller group (or the retired one) or the
@@ -45,6 +48,9 @@ func Authorizer(o Options) authorizer.Authorizer {
 }
 
 func authorize(o Options, a authorizer.Attributes) (authorizer.Decision, string, error) {
+	if subresource.IsRequest(a) && a.GetVerb() == "get" {
+		a = subresource.AsCreate(a)
+	}
 	u := a.GetUser()
 	if u == nil {
 		return authorizer.DecisionNoOpinion, "", nil
@@ -88,6 +94,8 @@ func authorize(o Options, a authorizer.Attributes) (authorizer.Decision, string,
 			return authorizer.DecisionDeny, "not a well-formed provider identity", nil
 		}
 		return provider(p, a)
+	case slices.Contains(groups, GroupCentralConsole):
+		return centralConsole(u, a)
 	case slices.Contains(groups, GroupCellAdmins):
 		return authorizer.DecisionAllow, "", nil
 	case slices.Contains(groups, GroupCellViewers):

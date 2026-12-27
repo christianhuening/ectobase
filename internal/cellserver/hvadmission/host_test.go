@@ -75,6 +75,7 @@ func TestHost(t *testing.T) {
 		{"report Ready, the plugins' conditions, addresses and plugins", hypervisor("a"), admission.Update, "status", update(func(h *runtimeapi.Host) {
 			h.Status.Conditions[0].Status = metav1.ConditionFalse
 			h.Status.Conditions = append(h.Status.Conditions, metav1.Condition{Type: runtimev1alpha1.ConditionNetworkPluginsReady, Status: metav1.ConditionTrue})
+			h.Status.ConsoleAddress = "[2001:db8::2]:9444"
 			h.Status.Addresses = []string{"2001:db8::2"}
 			h.Status.NetworkPlugins = []runtimeapi.NetworkPlugin{{Name: "evpn", Unlimited: true, Ready: true}}
 			h.Status.Conditions = append(h.Status.Conditions, metav1.Condition{Type: runtimev1alpha1.ConditionVolumePluginsReady, Status: metav1.ConditionFalse})

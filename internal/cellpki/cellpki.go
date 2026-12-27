@@ -81,9 +81,10 @@ func (ca *CA) Client(cn string, orgs ...string) (certPEM, keyPEM []byte, err err
 	return ca.issue(pkix.Name{CommonName: cn, Organization: orgs}, nil, nil, x509.ExtKeyUsageClientAuth)
 }
 
-// Serving issues the cell-apiserver's serving certificate for dns and ips.
+// Serving issues the cell-apiserver's certificate for dns and ips. It serves with it, and opens
+// consoles at the hosts with it.
 func (ca *CA) Serving(dns []string, ips []net.IP) (certPEM, keyPEM []byte, err error) {
-	return ca.issue(pkix.Name{CommonName: "ectobase-cell-apiserver"}, dns, ips, x509.ExtKeyUsageServerAuth)
+	return ca.issue(pkix.Name{CommonName: policy.ServerName}, dns, ips, x509.ExtKeyUsageServerAuth, x509.ExtKeyUsageClientAuth)
 }
 
 // Hypervisor issues host's certificate, CN system:hypervisor:<host> in
@@ -91,11 +92,12 @@ func (ca *CA) Serving(dns []string, ips []net.IP) (certPEM, keyPEM []byte, err e
 // are storage, the host's storage addresses: the only addresses the cell
 // lets it report on its Host (cell-apiserver spec §4.2), where they decide
 // which clients a fence cuts off when the host is lost.
+// The host also serves its consoles with it.
 func (ca *CA) Hypervisor(host string, storage ...net.IP) (certPEM, keyPEM []byte, err error) {
 	if errs := runtimeapi.ValidateHostName(host); len(errs) > 0 {
 		return nil, nil, fmt.Errorf("host %q: %s", host, strings.Join(errs, "; "))
 	}
-	return ca.issue(pkix.Name{CommonName: policy.HypervisorPrefix + host, Organization: []string{policy.GroupHypervisors}}, nil, storage, x509.ExtKeyUsageClientAuth)
+	return ca.issue(pkix.Name{CommonName: policy.HypervisorPrefix + host, Organization: []string{policy.GroupHypervisors}}, nil, storage, x509.ExtKeyUsageClientAuth, x509.ExtKeyUsageServerAuth)
 }
 
 // Cell agent issues the cell agent's certificate: ectobase:cell-agent, CN = O
@@ -127,6 +129,12 @@ func (ca *CA) Provider(enforcer string) (certPEM, keyPEM []byte, err error) {
 		return nil, nil, err
 	}
 	return ca.Client(p.UserName(), policy.GroupCellProviders)
+}
+
+// CentralConsole issues the certificate with which central's API server opens consoles in the
+// cells: ectobase:central-console, CN = O. A cell takes it from the providers' CA only.
+func (ca *CA) CentralConsole() (certPEM, keyPEM []byte, err error) {
+	return ca.Client(policy.GroupCentralConsole, policy.GroupCentralConsole)
 }
 
 // VolumePlugin issues the certificate that host's volume plugin signs its

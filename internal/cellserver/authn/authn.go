@@ -3,7 +3,7 @@
 
 // Package authn is the cell-apiserver's authentication: client certificates of
 // the cell's CA with a well-formed cell identity, those of the providers' CA for
-// providers and nobody else, and anonymous requests on the health paths only
+// providers, central's console and nobody else, and anonymous requests on the health paths only
 // (cell-apiserver spec §3.5, §4.1).
 package authn
 
@@ -17,6 +17,7 @@ import (
 	"net/http"
 	"net/netip"
 	"slices"
+	"strings"
 
 	apiserverapis "k8s.io/apiserver/pkg/apis/apiserver"
 	"k8s.io/apiserver/pkg/authentication/authenticator"
@@ -46,8 +47,8 @@ import (
 // then goes on until its connection ends. A nil revoked retires none.
 //
 // providerCA is the CA of the providers of every cell. It vouches for
-// policy.GroupCellProviders only, and ca for everything else: neither can
-// make an identity of the other. nil, or one without content yet: no provider
+// policy.GroupCellProviders and policy.GroupCentralConsole only, and ca for everything
+// else: neither can make an identity of the other. nil, or one without content yet: no provider
 // gets in.
 func New(ca, providerCA dynamiccertificates.CAContentProvider, revoked func(fingerprint string) bool) authenticator.Request {
 	paths := policy.HealthPaths()
@@ -85,11 +86,11 @@ func (v validated) AuthenticateRequest(req *http.Request) (*authenticator.Respon
 	if err := policy.ValidateIdentity(resp.User.GetName(), resp.User.GetGroups()); err != nil {
 		return nil, false, err
 	}
-	switch is := slices.Contains(resp.User.GetGroups(), policy.GroupCellProviders); {
+	switch is := slices.ContainsFunc(resp.User.GetGroups(), fromCentral); {
 	case is && !v.provider:
-		return nil, false, fmt.Errorf("the providers' CA vouches for %s, not the cell's", policy.GroupCellProviders)
+		return nil, false, fmt.Errorf("the providers' CA vouches for %s, not the cell's", strings.Join(resp.User.GetGroups(), ", "))
 	case !is && v.provider:
-		return nil, false, fmt.Errorf("the providers' CA vouches for %s only", policy.GroupCellProviders)
+		return nil, false, fmt.Errorf("the providers' CA vouches for %s and %s only", policy.GroupCellProviders, policy.GroupCentralConsole)
 	case v.provider:
 		if opts, ok := v.own(); ok {
 			if _, err := req.TLS.PeerCertificates[0].Verify(opts); err == nil {
@@ -105,6 +106,11 @@ func (v validated) AuthenticateRequest(req *http.Request) (*authenticator.Respon
 		}
 	}
 	return resp, true, nil
+}
+
+// fromCentral reports whether group is one that the providers' CA vouches for.
+func fromCentral(group string) bool {
+	return group == policy.GroupCellProviders || group == policy.GroupCentralConsole
 }
 
 // withIPSANs is the common-name conversion plus the certificate's IP SANs,

@@ -17,6 +17,8 @@ import (
 	"go.opendefense.cloud/kit/apiserver"
 	"go.opendefense.cloud/kit/apiserver/resource"
 	kitrest "go.opendefense.cloud/kit/apiserver/rest"
+
+	"github.com/ectobase/ectobase/internal/console/subresource"
 )
 
 // dropCreateStatus is a storage decorator: a kind with a status subresource is
@@ -29,6 +31,9 @@ import (
 func dropCreateStatus(scheme *runtime.Scheme) apiserver.StorageDecorator {
 	return func(group, path string, s rest.Storage) (rest.Storage, error) {
 		_, sub, _ := strings.Cut(path, "/")
+		if sub == subresource.Name {
+			return s, nil // no store
+		}
 		if p, ok := s.(interface{ New() runtime.Object }); !ok {
 			return s, nil
 		} else if _, ok := p.New().(resource.ObjectWithStatusSubResource); !ok {

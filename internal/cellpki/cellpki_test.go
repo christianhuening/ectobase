@@ -44,7 +44,7 @@ func TestHypervisor(t *testing.T) {
 	if c.Subject.CommonName != "system:hypervisor:host-1" || !slices.Equal(c.Subject.Organization, []string{"ectobase:hypervisors"}) {
 		t.Errorf("subject %v", c.Subject)
 	}
-	if !slices.Equal(c.ExtKeyUsage, []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth}) {
+	if !slices.Equal(c.ExtKeyUsage, []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth, x509.ExtKeyUsageServerAuth}) { // it serves its consoles with it
 		t.Errorf("ext key usage %v", c.ExtKeyUsage)
 	}
 	if c.NotAfter.After(time.Now().Add(time.Hour)) {
@@ -134,6 +134,13 @@ func TestIdentities(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	cc, _, err := ca.CentralConsole()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c := parse(t, cc); policy.ValidateIdentity(c.Subject.CommonName, c.Subject.Organization) != nil || c.Subject.CommonName != "ectobase:central-console" {
+		t.Errorf("central's console: subject %v", c.Subject)
+	}
 	if c := parse(t, a); c.Subject.CommonName != "alice" || !slices.Equal(c.Subject.Organization, []string{"ectobase:cell-admins"}) {
 		t.Errorf("admin subject %v", c.Subject)
 	}
@@ -152,7 +159,7 @@ func TestServing(t *testing.T) {
 	if !slices.Equal(c.DNSNames, []string{"cell.example", "localhost"}) || len(c.IPAddresses) != 1 || !c.IPAddresses[0].Equal(net.ParseIP("10.0.0.1")) {
 		t.Errorf("SANs %v %v", c.DNSNames, c.IPAddresses)
 	}
-	if !slices.Equal(c.ExtKeyUsage, []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}) {
+	if !slices.Equal(c.ExtKeyUsage, []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth, x509.ExtKeyUsageClientAuth}) { // it opens consoles with it
 		t.Errorf("ext key usage %v", c.ExtKeyUsage)
 	}
 }
