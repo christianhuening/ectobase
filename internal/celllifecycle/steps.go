@@ -343,6 +343,11 @@ func (r *Reconciler) writeWhy(ctx context.Context, s *state, e *runtimev1alpha1.
 	} else {
 		meta.RemoveStatusCondition(&asg.Status.Conditions, runtimev1alpha1.ConditionVolumesAuthorized)
 	}
+	if asked := s.evicted(e); asked != nil {
+		meta.SetStatusCondition(&asg.Status.Conditions, *asked)
+	} else {
+		meta.RemoveStatusCondition(&asg.Status.Conditions, runtimev1alpha1.ConditionEvictionRequested)
+	}
 	if why != nil && why.Reason == runtimev1alpha1.ReasonNoPlaceInCell {
 		// Central is asked for a place in another cell, for as long as that holds.
 		meta.SetStatusCondition(&asg.Status.Conditions, metav1.Condition{Type: runtimev1alpha1.ConditionMigrationRequested,

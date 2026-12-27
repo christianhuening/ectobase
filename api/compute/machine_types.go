@@ -16,6 +16,13 @@ const (
 	PowerOff Power = "Off"
 )
 
+// EvictionStrategy says who moves a Machine off a host or a cell that is drained.
+type EvictionStrategy string
+
+// EvictionStrategyExternal: a controller outside of ectobase does. It is told by the
+// Machine's condition EvictionRequested.
+const EvictionStrategyExternal EvictionStrategy = "External"
+
 type MachineSpec struct {
 	// Power is the desired power state.
 	Power Power
@@ -30,6 +37,9 @@ type MachineSpec struct {
 	// The first entry is the boot volume: it is booted from, and it may not be removed, replaced or moved, nor its source changed.
 	// Later entries may be added or removed; a removed one is hot-unplugged from a running machine, and an added one reaches it with its next power cycle.
 	Volumes []MachineVolume
+	// EvictionStrategy says what a planned drain does with the Machine. Empty, ectobase moves
+	// it. External, it runs on, and shows EvictionRequested for as long as it is to leave.
+	EvictionStrategy EvictionStrategy
 }
 
 // MachineInterface is one network interface of a Machine.

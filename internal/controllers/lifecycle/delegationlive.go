@@ -80,6 +80,9 @@ func GaveBack(a *runtimev1alpha1.MachineInstance) bool {
 // delegatedLiveRefusal is why the delegated Machine m, whose assignment is a, does not
 // migrate live to another cell, "" if it may.
 func (r *Reconciler) delegatedLiveRefusal(ctx context.Context, m *computev1alpha1.Machine, a *runtimev1alpha1.MachineInstance) (string, error) {
+	if m.Spec.EvictionStrategy == computev1alpha1.EvictionStrategyExternal {
+		return "a Machine with evictionStrategy External is not moved live", nil
+	}
 	if len(instance.RecordOf(a)) == 0 {
 		return "the Machine has no volume and no interface, by whose backend it would change hands", nil
 	}

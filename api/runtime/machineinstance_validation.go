@@ -135,6 +135,9 @@ func validateMachineInstance(inst *MachineInstance) field.ErrorList {
 	default:
 		errs = append(errs, field.NotSupported(spec.Child("power"), inst.Spec.Power, []Power{PowerOn, PowerOff}))
 	}
+	if s := inst.Spec.EvictionStrategy; s != "" && s != EvictionStrategyExternal {
+		errs = append(errs, field.NotSupported(spec.Child("evictionStrategy"), s, []EvictionStrategy{EvictionStrategyExternal}))
+	}
 	if ref := inst.Spec.HostRef; ref != nil {
 		errs = append(errs, validateHostRef(*ref, spec.Child("hostRef"))...)
 	}

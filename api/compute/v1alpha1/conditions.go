@@ -67,6 +67,16 @@ const (
 	// grant (Authorized=False), and its message names the volume. It is
 	// apart from VolumesReady, which a refusal does not change.
 	ConditionVolumesAuthorized = "VolumesAuthorized"
+	// ConditionEvictionRequested is True while a Machine whose evictionStrategy is
+	// External is to leave the host or the cell it runs on, as an operator drains it:
+	// ReasonHostDrain, ReasonCellDrain. Nothing happens to it by itself: its controller
+	// makes a replacement and deletes it. The condition is absent otherwise, and goes
+	// once the drain is taken back or the Machine runs elsewhere.
+	ConditionEvictionRequested = "EvictionRequested"
+	// ReasonHostDrain: the host that runs the Machine is drained.
+	ReasonHostDrain = "HostDrain"
+	// ReasonCellDrain: the Machine's cell is drained (ComputeCell spec.lifecycle).
+	ReasonCellDrain = "CellDrain"
 )
 
 const (

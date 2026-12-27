@@ -72,6 +72,12 @@ func TestValidateMachine(t *testing.T) {
 			mutate:  func(m *Machine) { m.Spec.Volumes = append(m.Spec.Volumes, m.Spec.Volumes[0]) },
 			wantErr: "spec.volumes[2].name: Duplicate value",
 		},
+		{name: "evicted by its own controller", mutate: func(m *Machine) { m.Spec.EvictionStrategy = EvictionStrategyExternal }},
+		{
+			name:    "unknown evictionStrategy",
+			mutate:  func(m *Machine) { m.Spec.EvictionStrategy = "LiveMigrate" },
+			wantErr: "spec.evictionStrategy: Unsupported value",
+		},
 		{
 			// Nothing else keeps two runs of a Machine apart.
 			name:    "no volume",

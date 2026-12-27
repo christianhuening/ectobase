@@ -25,6 +25,13 @@ type MachineSpecApplyConfiguration struct {
 	// The first entry is the boot volume: it is booted from, and it may not be removed, replaced or moved, nor its source changed.
 	// Later entries may be added or removed; a removed one is hot-unplugged from a running machine, and an added one reaches it with its next power cycle.
 	Volumes []MachineVolumeApplyConfiguration `json:"volumes,omitempty"`
+	// EvictionStrategy says what a planned drain does with the Machine. Empty, ectobase moves
+	// it. External, it runs on, and shows EvictionRequested for as long as it is to leave: its
+	// controller makes a replacement and deletes it, and until then the drain waits. It is
+	// never moved live. An operator can still have it moved (the annotation
+	// compute.ectobase.dev/reschedule). It changes nothing of what follows the loss of a host
+	// or a cell. It may be changed at any time.
+	EvictionStrategy *computev1alpha1.EvictionStrategy `json:"evictionStrategy,omitempty"`
 }
 
 // MachineSpecApplyConfiguration constructs a declarative configuration of the MachineSpec type for use with
@@ -80,5 +87,13 @@ func (b *MachineSpecApplyConfiguration) WithVolumes(values ...*MachineVolumeAppl
 		}
 		b.Volumes = append(b.Volumes, *values[i])
 	}
+	return b
+}
+
+// WithEvictionStrategy sets the EvictionStrategy field in the declarative configuration to the given value
+// and returns the receiver, so that objects can be built by chaining "With" function invocations.
+// If called multiple times, the EvictionStrategy field is set to the value of the last call.
+func (b *MachineSpecApplyConfiguration) WithEvictionStrategy(value computev1alpha1.EvictionStrategy) *MachineSpecApplyConfiguration {
+	b.EvictionStrategy = &value
 	return b
 }

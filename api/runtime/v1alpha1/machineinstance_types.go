@@ -15,6 +15,11 @@ type MachineInstanceSpec struct {
 	// Power is the desired power state, copied from the Machine.
 	// +optional
 	Power Power `json:"power,omitempty"`
+	// EvictionStrategy, on an assignment, is the Machine's: with External its cell does not
+	// move it off a drained host, and asks for its eviction (EvictionRequested). It may change
+	// at any time.
+	// +optional
+	EvictionStrategy EvictionStrategy `json:"evictionStrategy,omitempty"`
 	// Class is the machine class resolved when the instance was expanded.
 	Class InstanceClass `json:"class"`
 	// CellSelector restricts the cells the instance may be placed on: it

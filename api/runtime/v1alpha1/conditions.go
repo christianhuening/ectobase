@@ -366,6 +366,16 @@ const (
 // controller manager writes it and the broker reflects it. Nothing is decided by it.
 const ConditionVolumesAuthorized = "VolumesAuthorized"
 
+// ConditionEvictionRequested is True, on an assignment whose evictionStrategy is External,
+// while the host that runs the Machine is drained: the cell does not move it, and nothing
+// waits for a place. It is absent otherwise. The cell's controller manager writes it, the
+// broker reflects it, and the Machine shows it.
+const (
+	ConditionEvictionRequested = "EvictionRequested"
+	// ReasonHostDrain: the host that runs the Machine is drained.
+	ReasonHostDrain = "HostDrain"
+)
+
 // ConditionLocalRecovery says, on an assignment, why its cell has not moved
 // the Machine yet although something asks for it. It is absent while there is
 // nothing to say, and goes once the next execution exists. While the assignment ends,

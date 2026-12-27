@@ -438,6 +438,63 @@ var _ = Describe("a delegated Machine", func() {
 			noFence(Default, "web.e1")
 		})
 
+		It("moves a Machine that its own controller did not evict, and not live", func() {
+			m, _, cc := start()
+			Eventually(func(g Gomega) {
+				g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(m), m)).To(Succeed())
+				m.Spec.EvictionStrategy = computev1alpha1.EvictionStrategyExternal
+				g.Expect(k8sClient.Update(ctx, m)).To(Succeed())
+			}).Should(Succeed())
+			Eventually(func(g Gomega) {
+				g.Expect(assignment(g, 1).Spec.EvictionStrategy).To(Equal(runtimev1alpha1.EvictionStrategyExternal), "its cell goes by that")
+			}).Should(Succeed())
+			asked := func(reason, message string) {
+				GinkgoHelper()
+				Eventually(func(g Gomega) {
+					got := &computev1alpha1.Machine{}
+					g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(m), got)).To(Succeed())
+					c := meta.FindStatusCondition(got.Status.Conditions, computev1alpha1.ConditionEvictionRequested)
+					if reason == "" {
+						g.Expect(c).To(BeNil())
+						return
+					}
+					g.Expect(c).To(HaveValue(And(HaveField("Status", metav1.ConditionTrue), HaveField("Reason", reason), HaveField("Message", ContainSubstring(message)))))
+				}).Should(Succeed())
+			}
+			lifecycleOf := func(l computev1alpha1.CellLifecycle) {
+				GinkgoHelper()
+				Eventually(func(g Gomega) {
+					g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(cc), cc)).To(Succeed())
+					cc.Spec.Lifecycle = l
+					g.Expect(k8sClient.Update(ctx, cc)).To(Succeed())
+				}).Should(Succeed())
+			}
+			runsOn(cc, 2, 1, false)
+			asked("", "")
+			lifecycleOf(computev1alpha1.CellCordoned)
+			asked("", "")
+			lifecycleOf(computev1alpha1.CellDraining)
+			asked(computev1alpha1.ReasonCellDrain, "cell "+cc.Name+" ")
+			hostDrain := metav1ac.Condition().WithType(runtimev1alpha1.ConditionEvictionRequested).WithStatus(metav1.ConditionTrue).
+				WithReason(runtimev1alpha1.ReasonHostDrain).WithMessage("host 1 is drained").WithLastTransitionTime(metav1.Now())
+			runsOn(cc, 2, 1, false, hostDrain)
+			asked(computev1alpha1.ReasonHostDrain, "host 1 is drained")
+			lifecycleOf(computev1alpha1.CellCordoned)
+			runsOn(cc, 2, 1, false)
+			asked("", "")
+
+			runsOn(cc, 2, 1, false, hostDrain)
+			asked(computev1alpha1.ReasonHostDrain, "host 1 is drained")
+			Consistently(func(g Gomega) {
+				g.Expect(k8sClient.Get(ctx, key("web.e1002"), &runtimev1alpha1.MachineInstance{})).To(Satisfy(apierrors.IsNotFound))
+			}).WithTimeout(time.Second).Should(Succeed(), "no place is held for it")
+			annotateMigrate(m, "1", map[string]string{computev1alpha1.AnnotationMigrateMode: "Live"})
+			expectMigration(m, computev1alpha1.ReasonBlocked, "Live was asked for, but a Machine with evictionStrategy External is not moved live")
+			annotateMigrate(m, "", nil)
+			reschedule(m, "a")
+			expectMigration(m, string(computev1alpha1.MigrationPhasePreparing), "evictionStrategy External is not moved live")
+		})
+
 		DescribeTable("moves as planned while its host works", func(says ...*metav1ac.ConditionApplyConfiguration) {
 			m, _, cc := start()
 			runsOn(cc, 2, 1, false, says...)

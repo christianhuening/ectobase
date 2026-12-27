@@ -74,7 +74,7 @@ func Requested(m *computev1alpha1.Machine, inst *runtimev1alpha1.MachineInstance
 	if RescheduleAsked(m, inst) {
 		return &Request{Trigger: computev1alpha1.MigrationTriggerManual, Mode: computev1alpha1.MigrationModeAuto}
 	}
-	if drainRequest(inst) {
+	if drainRequest(m, inst) {
 		return &Request{Trigger: computev1alpha1.MigrationTriggerDrain, Mode: computev1alpha1.MigrationModeAuto}
 	}
 	return nil
@@ -106,7 +106,7 @@ func StillRequested(m *computev1alpha1.Machine, inst *runtimev1alpha1.MachineIns
 	case computev1alpha1.MigrationTriggerManual:
 		return manualRequest(m) || RescheduleAsked(m, inst)
 	case computev1alpha1.MigrationTriggerDrain:
-		return drainRequest(inst)
+		return drainRequest(m, inst)
 	default:
 		return false
 	}
@@ -118,10 +118,11 @@ func manualRequest(m *computev1alpha1.Machine) bool {
 	return ok && m.Status.Epoch > 0 && v == strconv.FormatInt(m.Status.Epoch, 10)
 }
 
-// drainRequest reports whether the cell of the assignment inst asks for its migration. It
-// does so only if it has no place itself: it moves the Machine off a host on its own.
-func drainRequest(inst *runtimev1alpha1.MachineInstance) bool {
-	if inst == nil {
+// drainRequest reports whether the cell of m's assignment inst asks for its migration. It
+// does so only if it has no place itself: it moves the Machine off a host on its own. It
+// asks for none with the evictionStrategy External, and what it said before that counts no more.
+func drainRequest(m *computev1alpha1.Machine, inst *runtimev1alpha1.MachineInstance) bool {
+	if inst == nil || m.Spec.EvictionStrategy == computev1alpha1.EvictionStrategyExternal {
 		return false
 	}
 	c := meta.FindStatusCondition(inst.Status.Conditions, runtimev1alpha1.ConditionMigrationRequested)

@@ -11,6 +11,7 @@ import (
 	apiequality "k8s.io/apimachinery/pkg/api/equality"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	metav1ac "k8s.io/client-go/applyconfigurations/meta/v1"
 	"k8s.io/utils/ptr"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -109,13 +110,14 @@ func cellMoves(a *runtimev1alpha1.MachineInstance) bool {
 	return c != nil && c.Status == metav1.ConditionFalse && c.Reason != runtimev1alpha1.ReasonNoPlaceInCell
 }
 
-// ExecutionFieldManager owns Machine.status.executionEpoch and responsible.
+// ExecutionFieldManager owns Machine.status.executionEpoch and responsible, and the
+// condition EvictionRequested.
 const ExecutionFieldManager = FieldManager + "-execution"
 
 // showExecution shows in m's status.executionEpoch the epoch of the execution
 // a's cell reported last, and in status.responsible who has m. p is the assignment that a
-// live migration to another cell prepared, if any. They are observations: nothing is decided
-// by them.
+// live migration to another cell prepared, if any. EvictionRequested says that m's own controller is to evict it
+// (evictionRequested). They are observations: nothing is decided by them.
 func (r *Reconciler) showExecution(ctx context.Context, m *computev1alpha1.Machine, a, p *runtimev1alpha1.MachineInstance) error {
 	var epoch int64
 	if a.Status.Execution != nil {
@@ -126,13 +128,22 @@ func (r *Reconciler) showExecution(ctx context.Context, m *computev1alpha1.Machi
 	if was := m.Status.Responsible; was != nil && was.SinceEpoch == responsible.SinceEpoch && was.Since != nil {
 		responsible.Since = was.Since
 	}
-	if m.Status.ExecutionEpoch == epoch && apiequality.Semantic.DeepEqual(m.Status.Responsible, responsible) {
+	evict, err := r.evictionRequested(ctx, m, a)
+	if err != nil {
+		return err
+	}
+	shown := meta.FindStatusCondition(m.Status.Conditions, computev1alpha1.ConditionEvictionRequested)
+	if m.Status.ExecutionEpoch == epoch && apiequality.Semantic.DeepEqual(shown, evict) && apiequality.Semantic.DeepEqual(m.Status.Responsible, responsible) {
 		return nil
 	}
 	status := computeac.MachineStatus().WithResponsible(computeac.MachineResponsibility().WithName(responsible.Name).
 		WithMovingTo(responsible.MovingTo).WithSinceEpoch(responsible.SinceEpoch).WithSince(*responsible.Since))
 	if epoch != 0 {
 		status.WithExecutionEpoch(epoch)
+	}
+	if evict != nil {
+		status.WithConditions(metav1ac.Condition().WithType(evict.Type).WithStatus(evict.Status).WithReason(evict.Reason).WithMessage(evict.Message).
+			WithObservedGeneration(evict.ObservedGeneration).WithLastTransitionTime(evict.LastTransitionTime))
 	}
 	obj := computeac.Machine(m.Name, m.Namespace).WithUID(m.UID).WithResourceVersion(m.ResourceVersion).WithStatus(status)
 	if err := r.Status().Apply(ctx, obj, client.FieldOwner(ExecutionFieldManager), client.ForceOwnership); err != nil {
@@ -143,6 +154,31 @@ func (r *Reconciler) showExecution(ctx context.Context, m *computev1alpha1.Machi
 	}
 	m.Status.ExecutionEpoch, m.Status.Responsible = epoch, responsible
 	return nil
+}
+
+// evictionRequested is EvictionRequested=True for m, whose assignment is a, while its
+// evictionStrategy is External and it is to leave: its host, as its cell says, or its cell.
+// Else nil. A drained cell moves no Machine by itself, whatever its evictionStrategy.
+func (r *Reconciler) evictionRequested(ctx context.Context, m *computev1alpha1.Machine, a *runtimev1alpha1.MachineInstance) (*metav1.Condition, error) {
+	if m.Spec.EvictionStrategy != computev1alpha1.EvictionStrategyExternal || instance.DelegationEnding(a) {
+		return nil, nil
+	}
+	want := metav1.Condition{Type: computev1alpha1.ConditionEvictionRequested, Status: metav1.ConditionTrue, ObservedGeneration: m.Generation}
+	if c := meta.FindStatusCondition(a.Status.Conditions, runtimev1alpha1.ConditionEvictionRequested); c != nil && c.Status == metav1.ConditionTrue {
+		want.Reason, want.Message = c.Reason, c.Message
+	} else {
+		cell, err := r.cellOf(ctx, a)
+		if err != nil || cell == nil || cell.Spec.Lifecycle != computev1alpha1.CellDraining {
+			return nil, err
+		}
+		want.Reason = computev1alpha1.ReasonCellDrain
+		want.Message = fmt.Sprintf("cell %s is drained, and waits for the controller of the Machine to replace and delete it", cell.Name)
+	}
+	want.LastTransitionTime = metav1.NewTime(r.now()).Rfc3339Copy()
+	if was := meta.FindStatusCondition(m.Status.Conditions, want.Type); was != nil && was.Status == want.Status {
+		want.LastTransitionTime = was.LastTransitionTime
+	}
+	return &want, nil
 }
 
 // ResponsibleCentral is the name of central in a Machine's status.responsible.

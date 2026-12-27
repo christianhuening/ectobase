@@ -1842,6 +1842,13 @@ func schema_ectobase_api_compute_v1alpha1_MachineSpec(ref common.ReferenceCallba
 							},
 						},
 					},
+					"evictionStrategy": {
+						SchemaProps: spec.SchemaProps{
+							Description: "EvictionStrategy says what a planned drain does with the Machine. Empty, ectobase moves it. External, it runs on, and shows EvictionRequested for as long as it is to leave: its controller makes a replacement and deletes it, and until then the drain waits. It is never moved live. An operator can still have it moved (the annotation compute.ectobase.dev/reschedule). It changes nothing of what follows the loss of a host or a cell. It may be changed at any time.",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
 				},
 				Required: []string{"machineClassRef"},
 			},
@@ -5992,6 +5999,13 @@ func schema_ectobase_api_runtime_v1alpha1_MachineInstanceSpec(ref common.Referen
 					"power": {
 						SchemaProps: spec.SchemaProps{
 							Description: "Power is the desired power state, copied from the Machine.",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
+					"evictionStrategy": {
+						SchemaProps: spec.SchemaProps{
+							Description: "EvictionStrategy, on an assignment, is the Machine's: with External its cell does not move it off a drained host, and asks for its eviction (EvictionRequested). It may change at any time.",
 							Type:        []string{"string"},
 							Format:      "",
 						},

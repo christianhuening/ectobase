@@ -228,6 +228,16 @@ func TestValidateMachineInstance(t *testing.T) {
 			wantErr: "spec.power: Unsupported value",
 		},
 		{
+			name:    "unknown evictionStrategy",
+			mutate:  func(i *MachineInstance) { i.Spec.EvictionStrategy = "LiveMigrate" },
+			wantErr: "spec.evictionStrategy: Unsupported value",
+		},
+		{
+			name:    "evictionStrategy, of an execution",
+			mutate:  func(i *MachineInstance) { i.Spec.EvictionStrategy = EvictionStrategyExternal },
+			wantErr: "spec.evictionStrategy: Forbidden",
+		},
+		{
 			name:    "a previous cell without its UID",
 			mutate:  func(i *MachineInstance) { i.Spec.PreviousCellRef = &CellObjectReference{Name: "cell-a"} },
 			wantErr: "spec.previousCellRef.uid: Required value",

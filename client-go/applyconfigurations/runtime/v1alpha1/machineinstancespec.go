@@ -20,6 +20,10 @@ type MachineInstanceSpecApplyConfiguration struct {
 	Role       *runtimev1alpha1.Role               `json:"role,omitempty"`
 	// Power is the desired power state, copied from the Machine.
 	Power *runtimev1alpha1.Power `json:"power,omitempty"`
+	// EvictionStrategy, on an assignment, is the Machine's: with External its cell does not
+	// move it off a drained host, and asks for its eviction (EvictionRequested). It may change
+	// at any time.
+	EvictionStrategy *runtimev1alpha1.EvictionStrategy `json:"evictionStrategy,omitempty"`
 	// Class is the machine class resolved when the instance was expanded.
 	Class *InstanceClassApplyConfiguration `json:"class,omitempty"`
 	// CellSelector restricts the cells the instance may be placed on: it
@@ -103,6 +107,14 @@ func (b *MachineInstanceSpecApplyConfiguration) WithRole(value runtimev1alpha1.R
 // If called multiple times, the Power field is set to the value of the last call.
 func (b *MachineInstanceSpecApplyConfiguration) WithPower(value runtimev1alpha1.Power) *MachineInstanceSpecApplyConfiguration {
 	b.Power = &value
+	return b
+}
+
+// WithEvictionStrategy sets the EvictionStrategy field in the declarative configuration to the given value
+// and returns the receiver, so that objects can be built by chaining "With" function invocations.
+// If called multiple times, the EvictionStrategy field is set to the value of the last call.
+func (b *MachineInstanceSpecApplyConfiguration) WithEvictionStrategy(value runtimev1alpha1.EvictionStrategy) *MachineInstanceSpecApplyConfiguration {
+	b.EvictionStrategy = &value
 	return b
 }
 

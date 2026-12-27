@@ -94,6 +94,8 @@ func validateInstanceRole(inst *MachineInstance) field.ErrorList {
 		f.when(inst.Spec.Delegation != nil, spec.Child("delegation"))
 		f.when(inst.Status.Delegation != nil, status.Child("delegation"))
 		f.when(inst.Status.Execution != nil, status.Child("execution"))
+		f.why = "only on role " + string(RoleAssignment)
+		f.when(inst.Spec.EvictionStrategy != "", spec.Child("evictionStrategy"))
 		f.why = "the cell's host scheduler picks the host"
 		f.when(inst.Spec.TargetHostRef != nil && inst.Spec.Role == RoleMigrationTarget, spec.Child("targetHostRef"))
 		f.why = "an execution stays in its assignment's cell"

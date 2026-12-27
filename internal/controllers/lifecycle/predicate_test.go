@@ -36,6 +36,11 @@ func TestOnlyALostChangeOfACellEnqueuesItsMachines(t *testing.T) {
 		c.Status.Conditions = append(c.Status.Conditions, metav1.Condition{Type: computev1alpha1.ConditionTrusted, Status: status})
 		return c
 	}
+	in := func(lifecycle computev1alpha1.CellLifecycle) *computev1alpha1.ComputeCell {
+		c := cell("", at, 1)
+		c.Spec.Lifecycle = lifecycle
+		return c
+	}
 	p := lostChanged()
 
 	for _, tt := range []struct {
@@ -56,6 +61,9 @@ func TestOnlyALostChangeOfACellEnqueuesItsMachines(t *testing.T) {
 		{"the cell becomes Trusted", trusted(metav1.ConditionFalse), trusted(metav1.ConditionTrue), true},
 		{"the cell is Trusted no more", trusted(metav1.ConditionTrue), trusted(metav1.ConditionUnknown), true},
 		{"the cell stays Trusted", trusted(metav1.ConditionTrue), trusted(metav1.ConditionTrue), false},
+		{"the cell is drained", in(computev1alpha1.CellCordoned), in(computev1alpha1.CellDraining), true},
+		{"its drain is taken back", in(computev1alpha1.CellDraining), in(computev1alpha1.CellActive), true},
+		{"the cell is cordoned", in(computev1alpha1.CellActive), in(computev1alpha1.CellCordoned), false},
 		{"the cell connects for the first time", cell("", at, 1), connected(metav1.ConditionTrue), true},
 	} {
 		if got := p.Update(event.UpdateEvent{ObjectOld: tt.old, ObjectNew: tt.new}); got != tt.want {

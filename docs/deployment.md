@@ -768,6 +768,11 @@ many Machines of the cell are on their way at once. Two drained hosts of a cell 
 it. Until the epoch is released, ending the drain powers the VM on again. A host
 drained for good shows `Drained=True`.
 
+A Machine with `spec.evictionStrategy: External` stays. Its assignment says
+`EvictionRequested=True/HostDrain`, the Machine shows that, and the message of `Drained`
+names it: its own controller replaces and deletes it
+([operations.md](operations.md#machines-that-their-own-controller-replaces)).
+
 While an assignment says `NoPlaceInCell`, it also has `MigrationRequested=True`
 with that reason, and the broker reports it. Central then moves the Machine to
 another cell. An instance of role `Reservation` holds the place there first, while the
@@ -1066,7 +1071,8 @@ loss](#a-cells-loss)).
 `Cordoned`.
 
 - **Cordoned** and **Draining** place nothing new. Draining is where the
-  operator migrates or deletes the cell's Machines. The broker keeps its
+  operator migrates or deletes the cell's Machines. Those with
+  `evictionStrategy: External` show `EvictionRequested=True/CellDrain`. The broker keeps its
   full scope to reflect and clean up.
 - **Retired** is admitted from Draining. The CellReconciler then checks
   that no instance or grant names the cell and sets `Retired=True/Empty`

@@ -91,6 +91,7 @@ func (s *state) specAt(epoch int64) runtimev1alpha1.MachineInstanceSpec {
 	spec.AssignmentRef = &runtimev1alpha1.AssignmentReference{Name: s.asg.Name, UID: s.uid()}
 	spec.Delegation, spec.CellSelector, spec.PreviousCellRef, spec.AvoidCells = nil, nil, nil, nil
 	spec.Volumes, spec.Interfaces, spec.Migration, spec.MigrationGroup = nil, nil, nil, "" // the last two are central's of a move between cells
+	spec.EvictionStrategy = ""                                                             // the cell goes by the assignment's
 	return spec
 }
 

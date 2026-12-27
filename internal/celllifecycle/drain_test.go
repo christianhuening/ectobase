@@ -69,6 +69,52 @@ func said(a *runtimev1alpha1.MachineInstance) string {
 	return ""
 }
 
+func external(a *runtimev1alpha1.MachineInstance) {
+	a.Spec.EvictionStrategy = runtimev1alpha1.EvictionStrategyExternal
+}
+
+// A Machine that its own controller evicts runs on on a drained host, in the last epoch too,
+// and says that for as long as the drain asks for it.
+func TestAnExternalMachineSaysThatItIsToGo(t *testing.T) {
+	for name, change := range map[string]func(*runtimev1alpha1.MachineInstance){
+		"":                    func(*runtimev1alpha1.MachineInstance) {},
+		"in its last epoch, ": func(a *runtimev1alpha1.MachineInstance) { a.Spec.Delegation.UpToEpoch = 6 },
+	} {
+		a, x := assignment(6), drained()
+		external(a)
+		change(a)
+		x.Finalizers = []string{runtimev1alpha1.FinalizerComputelet}
+		r := reconciler(a, base(), x, readyGrant(6), host(false), hostNamed("g", false))
+		asked := func() *metav1.Condition {
+			t.Helper()
+			var a *runtimev1alpha1.MachineInstance
+			for range 3 {
+				a, _ = pass(t, r)
+			}
+			if c := said(a); c != "" || a.Status.Execution.Epoch != 6 || a.Status.Execution.Release != nil {
+				t.Fatalf("%sLocalRecovery %q, record %+v, want none, and epoch 6 to run on", name, c, a.Status.Execution)
+			}
+			return meta.FindStatusCondition(a.Status.Conditions, runtimev1alpha1.ConditionEvictionRequested)
+		}
+		if c := asked(); c == nil || c.Status != metav1.ConditionTrue || c.Reason != runtimev1alpha1.ReasonHostDrain || !strings.Contains(c.Message, "host h ") {
+			t.Errorf("%sEvictionRequested %+v, want HostDrain with the host", name, c)
+		}
+		if err := r.Get(t.Context(), client.ObjectKeyFromObject(x), x); err != nil {
+			t.Fatal(err)
+		}
+		if x.Spec.Power == runtimev1alpha1.PowerOff || x.Spec.EvictionStrategy != "" {
+			t.Errorf("%sthe execution is %+v, want it to run on, and to know nothing of it", name, x.Spec)
+		}
+		meta.RemoveStatusCondition(&x.Status.Conditions, runtimev1alpha1.ConditionMigrationRequested)
+		if err := r.Status().Update(t.Context(), x); err != nil {
+			t.Fatal(err)
+		}
+		if c := asked(); c != nil {
+			t.Errorf("%sEvictionRequested %+v once the drain is taken back, want none", name, c)
+		}
+	}
+}
+
 // What one step of a drain does, by where it stands.
 func TestADrainHoldsAPlaceFirst(t *testing.T) {
 	off := func(x *runtimev1alpha1.MachineInstance) { x.Spec.Power = runtimev1alpha1.PowerOff }
@@ -112,6 +158,8 @@ func TestADrainHoldsAPlaceFirst(t *testing.T) {
 		"its host is lost":                       {x: drained(off), target: holds("g", time.Second), more: []client.Object{hostNamed("g", true)}, wantTarget: none},
 		"its host is gone":                       {x: drained(off), target: holds("gone", time.Second), wantTarget: none},
 		"the drain ended":                        {x: drained(off, func(x *runtimev1alpha1.MachineInstance) { x.Status.Conditions = nil }), target: holds("g", time.Second), wantTarget: none},
+		"its own controller evicts it":           {x: drained(), change: external, wantTarget: none},
+		"that is so since it has a place":        {x: drained(off), target: holds("g", time.Second), change: external, wantTarget: none},
 		"central takes the Machine back":         {x: drained(off), target: holds("g", time.Second), change: func(a *runtimev1alpha1.MachineInstance) { a.Status.Delegation.Phase = "Revoking" }, wantTarget: none},
 		"a grant of the assignment is not Ready": {x: drained(), target: holds("g", time.Second), pending: true, wantTarget: none},
 	} {

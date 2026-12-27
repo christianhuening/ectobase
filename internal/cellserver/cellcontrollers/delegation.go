@@ -48,9 +48,10 @@ func cellsOwn(obj runtime.Object) bool {
 
 // assignmentConditions are what the controller manager says on an
 // assignment's copy: of the range, why a recovery waits, that central is to
-// find the Machine a place in another cell, and that a volume of it is refused.
+// find the Machine a place in another cell, that a volume of it is refused, and that its
+// controller is to evict it.
 var assignmentConditions = []string{runtimev1alpha1.ConditionLocalEpochsAvailable, runtimev1alpha1.ConditionLocalRecovery,
-	runtimev1alpha1.ConditionMigrationRequested, runtimev1alpha1.ConditionVolumesAuthorized}
+	runtimev1alpha1.ConditionMigrationRequested, runtimev1alpha1.ConditionVolumesAuthorized, runtimev1alpha1.ConditionEvictionRequested}
 
 // managerAssignment: on an assignment's copy, the finalizer that holds the
 // record, and in its status the record and the conditions of its own.

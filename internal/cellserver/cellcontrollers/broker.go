@@ -28,7 +28,7 @@ import (
 // its owner's. TestBrokerPathsCoverTheTypes fails when a type gains a field
 // no list places.
 var (
-	instanceSpecFields = []string{"machineRef", "epoch", "role", "power", "class", "cellSelector", "cellRef", "previousCellRef", "avoidCells",
+	instanceSpecFields = []string{"machineRef", "epoch", "role", "power", "evictionStrategy", "class", "cellSelector", "cellRef", "previousCellRef", "avoidCells",
 		"migration", "migrationGroup", "targetHostRef", "reservation", "interfaces", "volumes", "delegation"} // not hostRef: the cell scheduler's; not assignmentRef: central has none
 	networkSpecFields = []string{"className", "instanceName", "instanceUID", "interface", "backendRef", "parameters", "cellRef",
 		"epoch", "mode", "pluginRef", "selectors", "deviceKinds", "liveMigration", "hostFencing", "delegation"} // not assignmentRef: an execution's

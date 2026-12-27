@@ -89,6 +89,9 @@ func ExpandInstance(m *computev1alpha1.Machine, epoch int64, class runtimev1alph
 		WithRole(opts.Role).
 		WithPower(power).
 		WithClass(instanceClass)
+	if m.Spec.EvictionStrategy != "" {
+		spec.WithEvictionStrategy(runtimev1alpha1.EvictionStrategy(m.Spec.EvictionStrategy))
+	}
 	if c := opts.PreviousCell; c != nil {
 		spec.WithPreviousCellRef(runtimeac.CellObjectReference().WithName(c.Name).WithUID(c.UID))
 	}

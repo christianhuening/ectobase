@@ -20,7 +20,8 @@
 //   - a draining Host (spec.drain) asks for the move of every execution bound to it
 //     (MigrationRequested=True/Drain), which the cell moves. One it has no other place for
 //     runs on, and the cell asks central for a place (package celllifecycle). The Host
-//     reports Drained: False with how many instances are still bound, True once none is.
+//     reports Drained: False with how many instances are still bound, and which of them
+//     their own controllers are to evict (evictionStrategy External), True once none is.
 //     Both are taken back once the drain is unset.
 //
 // Only declaring a host Lost needs the cell's CellConfiguration; without
@@ -32,6 +33,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	coordinationv1 "k8s.io/api/coordination/v1"
@@ -641,7 +643,8 @@ func (r *Reconciler) now() time.Time {
 // named after, and an instance copy to the Host its host label names, so a
 // copy bound to a Lost or deleted Host is handled as soon as it appears. A network
 // grant that is being deleted does so too, and an assignment whose delegation is
-// Revoked, with the host of its execution: a deleted Host's holds wait for them.
+// Revoked, with the host of its execution: a deleted Host's holds wait for them. So does
+// one with the evictionStrategy External, which the Host's Drained names.
 // A leader-election runnable forgets every renewal seen before this
 // leadership began, so nothing is Lost before a whole Lease duration plus
 // grace has passed under it (Frozen, see liveness.Observer). Unless one is
@@ -671,7 +674,7 @@ func (r *Reconciler) SetupWithManager(mgr ctrl.Manager) error {
 	})
 	byHostLabel := handler.EnqueueRequestsFromMapFunc(func(_ context.Context, obj client.Object) []reconcile.Request {
 		host := obj.GetLabels()[runtimev1alpha1.LabelHost]
-		if asg, ok := obj.(*runtimev1alpha1.MachineInstance); ok && revoked(asg) && asg.Status.Execution != nil && asg.Status.Execution.HostRef != nil {
+		if asg, ok := obj.(*runtimev1alpha1.MachineInstance); ok && (revoked(asg) || external(asg)) && asg.Status.Execution != nil && asg.Status.Execution.HostRef != nil {
 			host = asg.Status.Execution.HostRef.Name
 		}
 		if host == "" {
@@ -693,9 +696,9 @@ func (r *Reconciler) SetupWithManager(mgr ctrl.Manager) error {
 // drain carries host's drain onto its copies and itself: while spec.drain is
 // set, MigrationRequested=True/Drain on every execution
 // bound to it and not being deleted, and Drained, False with the number of
-// copies still bound (places and terminating ones included), True once none
-// is. Otherwise both are taken back. Everything is applied under
-// DrainFieldManager.
+// copies still bound (places and terminating ones included) and the Machines whose own
+// controller is to evict them (evictionStrategy External), True once none is. Otherwise
+// both are taken back. Everything is applied under DrainFieldManager.
 func (r *Reconciler) drain(ctx context.Context, host *runtimev1alpha1.Host) error {
 	instances := &runtimev1alpha1.MachineInstanceList{}
 	if err := r.List(ctx, instances, index.Host.Is(host.Name)); err != nil {
@@ -704,6 +707,7 @@ func (r *Reconciler) drain(ctx context.Context, host *runtimev1alpha1.Host) erro
 	// Only the copies of the Host's current incarnation drain from it; one
 	// of an earlier incarnation is lost (lostIncarnations), not draining.
 	bound := 0
+	var waitsFor []string
 	for i := range instances.Items {
 		inst := &instances.Items[i]
 		if staleIncarnation(inst, host) {
@@ -714,9 +718,27 @@ func (r *Reconciler) drain(ctx context.Context, host *runtimev1alpha1.Host) erro
 		if err := r.requestMigration(ctx, inst, want, host.Name); err != nil {
 			return err
 		}
+		if !want || inst.Spec.AssignmentRef == nil {
+			continue
+		}
+		asg := &runtimev1alpha1.MachineInstance{}
+		if err := r.Get(ctx, client.ObjectKey{Namespace: inst.Namespace, Name: inst.Spec.AssignmentRef.Name}, asg); client.IgnoreNotFound(err) != nil {
+			return fmt.Errorf("reading the assignment of %s: %w", inst.Name, err)
+		}
+		if external(asg) {
+			waitsFor = append(waitsFor, inst.Namespace+"/"+inst.Spec.MachineRef.Name)
+		}
 	}
-	return r.setDrained(ctx, host, bound)
+	return r.setDrained(ctx, host, bound, waitsFor)
 }
+
+// external: nobody but the Machine's own controller moves the Machine of asg off a drained host.
+func external(asg *runtimev1alpha1.MachineInstance) bool {
+	return asg.Spec.EvictionStrategy == runtimev1alpha1.EvictionStrategyExternal
+}
+
+// maxNamed is how many Machines a Host's Drained names.
+const maxNamed = 10
 
 // requestMigration applies MigrationRequested=True/Drain to inst (want),
 // stamped with its generation, or takes it back.
@@ -753,8 +775,9 @@ func (r *Reconciler) requestMigration(ctx context.Context, inst *runtimev1alpha1
 }
 
 // setDrained applies host's Drained condition while it drains, bound copies
-// being bound to it, or takes it back once it does not.
-func (r *Reconciler) setDrained(ctx context.Context, host *runtimev1alpha1.Host, bound int) error {
+// being bound to it, or takes it back once it does not. waitsFor are the Machines among
+// them that only their own controllers evict.
+func (r *Reconciler) setDrained(ctx context.Context, host *runtimev1alpha1.Host, bound int, waitsFor []string) error {
 	prev := meta.FindStatusCondition(host.Status.Conditions, runtimev1alpha1.ConditionDrained)
 	status := runtimeac.HostStatus()
 	switch {
@@ -762,6 +785,13 @@ func (r *Reconciler) setDrained(ctx context.Context, host *runtimev1alpha1.Host,
 		c := metav1.Condition{Status: metav1.ConditionTrue, Reason: runtimev1alpha1.ReasonDrained, Message: "no instance is bound to the host"}
 		if bound > 0 {
 			c.Status, c.Reason, c.Message = metav1.ConditionFalse, runtimev1alpha1.ReasonDraining, fmt.Sprintf("%d instance(s) are still bound to the host", bound)
+			if n := len(waitsFor); n > 0 {
+				slices.Sort(waitsFor)
+				c.Message += fmt.Sprintf("; %d of them stay until their controllers replace and delete the Machines (evictionStrategy External): %s", n, strings.Join(waitsFor[:min(n, maxNamed)], ", "))
+				if n > maxNamed {
+					c.Message += ", ..."
+				}
+			}
 		}
 		transition := metav1.Now()
 		if prev != nil && prev.Status == c.Status {

@@ -121,6 +121,35 @@ var _ = Describe("drain", func() {
 		}).Should(Succeed())
 	})
 
+	It("names the Machines that their own controllers are to evict, for as long as that is so", func() {
+		h := newHost(true)
+		web := newExecution(ctx, ns.Name, "web", h)
+		newExecution(ctx, ns.Name, "db", h)
+		says := func(message string) {
+			GinkgoHelper()
+			Eventually(func(g Gomega) {
+				d := drained(g, h)
+				g.Expect(d).NotTo(BeNil())
+				g.Expect(d.Status).To(Equal(metav1.ConditionFalse))
+				g.Expect(d.Message).To(Equal("2 instance(s) are still bound to the host" + message))
+			}).Should(Succeed())
+		}
+		says("")
+		strategy := func(s runtimev1alpha1.EvictionStrategy) {
+			GinkgoHelper()
+			Eventually(func(g Gomega) {
+				asg := &runtimev1alpha1.MachineInstance{}
+				g.Expect(pool.Get(ctx, client.ObjectKeyFromObject(web.asg), asg)).To(Succeed())
+				asg.Spec.EvictionStrategy = s
+				g.Expect(pool.Update(ctx, asg)).To(Succeed())
+			}).Should(Succeed())
+		}
+		strategy(runtimev1alpha1.EvictionStrategyExternal)
+		says("; 1 of them stay until their controllers replace and delete the Machines (evictionStrategy External): " + ns.Name + "/web")
+		strategy("")
+		says("")
+	})
+
 	It("counts only what is bound to the Host's current incarnation toward Drained", func() {
 		h := newHost()
 		newExecution(ctx, ns.Name, "web", h)

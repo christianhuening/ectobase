@@ -484,6 +484,12 @@ const (
 	PowerOff Power = "Off"
 )
 
+// EvictionStrategy says who moves a Machine off a drained host, copied from the Machine.
+type EvictionStrategy string
+
+// EvictionStrategyExternal: a controller outside of ectobase does.
+const EvictionStrategyExternal EvictionStrategy = "External"
+
 // InstanceState is an instance's observed lifecycle state, mirroring the ERI MachineState.
 type InstanceState string
 

@@ -41,11 +41,29 @@ type move struct {
 	after time.Duration     // look again
 }
 
-// drains: the host of x is drained, and x is to leave it.
+// drains: the host of x is drained, and the cell is to move x off it. It does not move a
+// Machine whose evictionStrategy is External (see evicted): that one runs on, asks for no
+// place, and nobody waits for its turn.
 func drains(s *state, x *runtimev1alpha1.MachineInstance) bool {
+	return onDrained(s, x) && s.asg.Spec.EvictionStrategy != runtimev1alpha1.EvictionStrategyExternal
+}
+
+// onDrained: the host of x is drained, and x is to leave it, whoever sees to that.
+func onDrained(s *state, x *runtimev1alpha1.MachineInstance) bool {
 	c := meta.FindStatusCondition(x.Status.Conditions, runtimev1alpha1.ConditionMigrationRequested)
 	return c != nil && c.Status == metav1.ConditionTrue && c.Reason == runtimev1alpha1.ReasonDrain && x.Spec.HostRef != nil &&
 		x.DeletionTimestamp.IsZero() && s.phase() == runtimev1alpha1.DelegationPhaseActive
+}
+
+// evicted is EvictionRequested=True while the execution of e runs on a drained host and
+// a controller outside of ectobase is to replace it (evictionStrategy External), else nil.
+func (s *state) evicted(e *runtimev1alpha1.InstanceExecution) *metav1.Condition {
+	x := s.current()
+	if x == nil || x.Spec.Epoch != e.Epoch || s.asg.Spec.EvictionStrategy != runtimev1alpha1.EvictionStrategyExternal || !onDrained(s, x) {
+		return nil
+	}
+	return &metav1.Condition{Type: runtimev1alpha1.ConditionEvictionRequested, Status: metav1.ConditionTrue, Reason: runtimev1alpha1.ReasonHostDrain,
+		Message: fmt.Sprintf("host %s is drained, and waits for the controller of the Machine to replace and delete it", x.Spec.HostRef.Name)}
 }
 
 // target is the execution that holds a place for the next epoch, or that a live

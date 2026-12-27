@@ -75,6 +75,11 @@ func TestRequested(t *testing.T) {
 	if got == nil || *got != (Request{Trigger: computev1alpha1.MigrationTriggerDrain, Mode: auto}) {
 		t.Errorf("no place in its cell: %+v", got)
 	}
+	external := migratingMachine(nil)
+	external.Spec.EvictionStrategy = computev1alpha1.EvictionStrategyExternal
+	if got := Requested(external, draining); got != nil || StillRequested(external, draining, computev1alpha1.MigrationTriggerDrain) {
+		t.Errorf("a drain moves no Machine that its own controller evicts: %+v", got)
+	}
 	moves := sourceInstance(nil)
 	moves.Status.Conditions = []metav1.Condition{{Type: runtimev1alpha1.ConditionMigrationRequested, Status: metav1.ConditionTrue, Reason: runtimev1alpha1.ReasonDrain}}
 	if got := Requested(migratingMachine(nil), moves); got != nil {

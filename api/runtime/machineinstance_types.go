@@ -14,6 +14,9 @@ type MachineInstanceSpec struct {
 	Role       Role
 	// Power is the desired power state, copied from the Machine.
 	Power Power
+	// EvictionStrategy, on an assignment, is the Machine's: with External its cell does not
+	// move it off a drained host, and asks for its eviction (EvictionRequested).
+	EvictionStrategy EvictionStrategy
 	// Class is the machine class resolved when the instance was expanded.
 	Class InstanceClass
 	// CellSelector restricts the cells the instance may be placed on: it

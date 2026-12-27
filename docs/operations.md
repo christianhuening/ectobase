@@ -541,6 +541,9 @@ the cell. Bring central back: the move goes on, and the VM starts at its new pla
 at the old one if the move is given up. A move inside the cell does not need
 central.
 
+A Machine with `spec.evictionStrategy: External` is not moved by a drain
+([below](#machines-that-their-own-controller-replaces)).
+
 `Queued` with `waiting to move live` means that the Machine's own cell is not `Connected`,
 or not `Trusted`: then the hosts of other cells may not know the CA of its hosts. The move
 starts by itself once both are True. If the cell is cut off while the target is being made
@@ -574,6 +577,35 @@ off, and without a time limit. If it cannot leave, nothing forces it. All of the
 Machines move at once, and each takes room twice meanwhile, so choose a selector that
 fits the room that is left. If the cells hold the recovery back because
 [many hosts are lost](#many-hosts-lost-at-once), a new value is your go-ahead.
+
+### Machines that their own controller replaces
+
+The VMs of a tenant's Kubernetes cluster are better replaced than moved: their controller
+adds a node, drains the old one inside the cluster and deletes its Machine. Give such
+Machines `spec.evictionStrategy: External`. It can be changed at any time. It concerns
+planned drains only:
+
+- **Their host is drained** (`spec.drain`): the Machine shows
+  `EvictionRequested=True/HostDrain`. Its VM runs on, no place is held for it, and it takes
+  no turn from the others (`--drain-concurrency`). Its controller makes a replacement and
+  deletes it.
+- **Their cell is drained** (`spec.lifecycle: Draining`): it shows
+  `EvictionRequested=True/CellDrain`. Nothing else in a drained cell moves by itself either.
+- **The drain is taken back**, or the Machine runs elsewhere: the condition goes.
+- **Nobody answers**: the drain waits, without a limit. `Drained=False` on the Host names the
+  Machines it waits for, up to ten of them. For a cell, look for the condition:
+
+  ```sh
+  kubectl get machines -A -o json | jq -r '.items[] | select(any(.status.conditions[]?;
+    .type=="EvictionRequested" and .status=="True")) | "\(.metadata.namespace)/\(.metadata.name)"'
+  ```
+
+  To go on without the controller, have the Machine moved with
+  [`compute.ectobase.dev/reschedule`](#a-new-place-for-machines).
+
+Such a Machine is never moved live, whoever asks: `reschedule`, and `migrate` in the mode
+`Auto`, move it offline, and `migrate-mode: Live` shows `Migration=False/Blocked`. If its host or
+its cell is lost, or its host does not let go, it recovers like any other Machine.
 
 ### A Machine that waits for its last host to let go
 

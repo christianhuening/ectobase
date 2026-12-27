@@ -243,6 +243,7 @@ func TestAssignmentStatus(t *testing.T) {
 		epochs, recovery = runtimev1alpha1.ConditionLocalEpochsAvailable, runtimev1alpha1.ConditionLocalRecovery
 		moves            = runtimev1alpha1.ConditionMigrationRequested
 		authorized       = runtimev1alpha1.ConditionVolumesAuthorized
+		evicted          = runtimev1alpha1.ConditionEvictionRequested
 	)
 	delivered := cond(runtimev1alpha1.ConditionDelivered, metav1.ConditionTrue, 6)
 	delivered.Reason, delivered.Message = runtimev1alpha1.ReasonDelivered, "delivered to its pool cluster"
@@ -321,11 +322,11 @@ func TestAssignmentStatus(t *testing.T) {
 			c.Status.Conditions = append(c.Status.Conditions, cond(moves, metav1.ConditionTrue, 6))
 		}), copied: copied(7, nil), runs: runs(7, nil), epoch: 7, addresses: []string{"10.0.0.1"}, conditions: map[string]metav1.ConditionStatus{ready: metav1.ConditionTrue}},
 		{name: "a volume of it is refused, while it runs", central: central(nil), copied: copied(7, func(a *runtimev1alpha1.MachineInstance) {
-			a.Status.Conditions = []metav1.Condition{cond(authorized, metav1.ConditionFalse, 0)}
+			a.Status.Conditions = []metav1.Condition{cond(authorized, metav1.ConditionFalse, 0), cond(evicted, metav1.ConditionTrue, 0)}
 		}), runs: runs(7, nil), epoch: 7, addresses: []string{"10.0.0.1"},
-			conditions: map[string]metav1.ConditionStatus{ready: metav1.ConditionTrue, authorized: metav1.ConditionFalse}},
+			conditions: map[string]metav1.ConditionStatus{ready: metav1.ConditionTrue, authorized: metav1.ConditionFalse, evicted: metav1.ConditionTrue}},
 		{name: "it is not refused any more", central: central(func(c *runtimev1alpha1.MachineInstance) {
-			c.Status.Conditions = append(c.Status.Conditions, cond(authorized, metav1.ConditionFalse, 6))
+			c.Status.Conditions = append(c.Status.Conditions, cond(authorized, metav1.ConditionFalse, 6), cond(evicted, metav1.ConditionTrue, 6))
 		}), copied: copied(7, nil), runs: runs(7, nil), epoch: 7, addresses: []string{"10.0.0.1"}, conditions: map[string]metav1.ConditionStatus{ready: metav1.ConditionTrue}},
 		{name: "a cell that came back with an older record", central: central(nil), copied: copied(6, nil), runs: runs(6, func(x *runtimev1alpha1.MachineInstance) {
 			x.Status.Host = "h1"

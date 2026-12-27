@@ -15,6 +15,13 @@ const (
 	PowerOff Power = "Off"
 )
 
+// EvictionStrategy says who moves a Machine off a host or a cell that is drained.
+type EvictionStrategy string
+
+// EvictionStrategyExternal: a controller outside of ectobase does. It is told by the
+// Machine's condition EvictionRequested.
+const EvictionStrategyExternal EvictionStrategy = "External"
+
 type MachineSpec struct {
 	// +optional
 	Power Power `json:"power,omitempty" protobuf:"bytes,1,opt,name=power,casttype=Power"`
@@ -36,6 +43,14 @@ type MachineSpec struct {
 	// +listType=map
 	// +listMapKey=name
 	Volumes []MachineVolume `json:"volumes,omitempty"`
+	// EvictionStrategy says what a planned drain does with the Machine. Empty, ectobase moves
+	// it. External, it runs on, and shows EvictionRequested for as long as it is to leave: its
+	// controller makes a replacement and deletes it, and until then the drain waits. It is
+	// never moved live. An operator can still have it moved (the annotation
+	// compute.ectobase.dev/reschedule). It changes nothing of what follows the loss of a host
+	// or a cell. It may be changed at any time.
+	// +optional
+	EvictionStrategy EvictionStrategy `json:"evictionStrategy,omitempty"`
 }
 
 // MachineInterface is one network interface of a Machine.

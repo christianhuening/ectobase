@@ -150,6 +150,10 @@ func validateMachine(m *Machine) field.ErrorList {
 		}
 	}
 
+	if s := m.Spec.EvictionStrategy; s != "" && s != EvictionStrategyExternal {
+		errs = append(errs, field.NotSupported(spec.Child("evictionStrategy"), s, []EvictionStrategy{EvictionStrategyExternal}))
+	}
+
 	// The volumes keep two runs of a Machine apart: their backends let one of them write.
 	if len(m.Spec.Volumes) == 0 {
 		errs = append(errs, field.Required(spec.Child("volumes"), "a Machine boots from its first volume"))
