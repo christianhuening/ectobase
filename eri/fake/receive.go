@@ -301,6 +301,7 @@ func (f *MachineRuntime) promotePaused(req *machinev1alpha1.PromoteRequest) (*ma
 	if err := f.tracker.Promote(ref.GetMachineId(), ref.GetEpoch()); err != nil {
 		return nil, err
 	}
+	f.endStaleConsoles(ref.GetMachineId())
 	now := time.Now()
 	e.mode = corev1alpha1.GrantMode_GRANT_MODE_ACTIVE
 	// The guest runs on from its received state: it is observed on at once.

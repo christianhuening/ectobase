@@ -6,8 +6,6 @@ package fake
 import (
 	"bytes"
 	"context"
-	"errors"
-	"io"
 	"maps"
 	"slices"
 	"strings"
@@ -226,6 +224,11 @@ type machineEntry struct {
 	resumed    bool
 	resumes    int
 	unreadable bool
+
+	// console is its console session, nil without one. typed is what its guest got
+	// on the serial port.
+	console *consoleSession
+	typed   []byte
 }
 
 // NewMachineRuntime returns an empty fake MachineRuntime.
@@ -324,6 +327,9 @@ func (e *machineEntry) refresh(now time.Time) {
 			// source, as a real one does once the transfer completes.
 			e.power, e.observed = machinev1alpha1.Power_POWER_OFF, machinev1alpha1.Power_POWER_OFF
 		}
+	}
+	if e.console != nil && e.handedOver() {
+		e.endConsole(e.errHandedOver())
 	}
 }
 
@@ -459,6 +465,7 @@ func (f *MachineRuntime) CreateMachine(_ context.Context, req *machinev1alpha1.C
 	if err := f.tracker.Acquire(ref.GetMachineId(), ref.GetId(), ref.GetEpoch(), mode); err != nil {
 		return nil, err
 	}
+	f.endStaleConsoles(ref.GetMachineId())
 	if exists {
 		// The tracker has checked epoch and mode; power, interfaces and
 		// volumes are not part of the identity (ERI spec §7.6).
@@ -514,6 +521,7 @@ func (f *MachineRuntime) DeleteMachine(_ context.Context, req *machinev1alpha1.D
 	if e, ok := f.machines[ref.GetId()]; ok {
 		f.tracker.Release(e.ref.GetMachineId(), ref.GetId())
 		f.released[ref.GetId()] = released{subject: e.ref.GetMachineId(), epoch: e.ref.GetEpoch()}
+		e.endConsole(status.Errorf(codes.NotFound, "machine %s was deleted", ref.GetId()))
 		if f.link != nil {
 			// A received target is discarded, never resumed.
 			f.link.drop(migrationEndpoint(ref.GetId()), e)
@@ -953,7 +961,7 @@ var DroppableAnswers = []string{
 // DropAnswers makes the next n calls of method (one of DroppableAnswers, or
 // it panics) lose their answers: each takes effect, and its caller sees
 // UNAVAILABLE, as one whose response was lost. It is safe while the fake
-// serves.
+// the fake serves.
 func (f *MachineRuntime) DropAnswers(method string, n int) {
 	if !slices.Contains(DroppableAnswers, method) {
 		panic("DropAnswers takes " + strings.Join(DroppableAnswers, ", ") + ", not " + method)
@@ -1065,6 +1073,7 @@ func (f *MachineRuntime) Promote(_ context.Context, req *machinev1alpha1.Promote
 	if err := f.tracker.Promote(mid, epoch); err != nil {
 		return nil, err
 	}
+	f.endStaleConsoles(ref.GetMachineId())
 	e, ok := f.machines[ref.GetId()]
 	if !ok {
 		return &machinev1alpha1.PromoteResponse{}, nil
@@ -1079,43 +1088,6 @@ func (f *MachineRuntime) Promote(_ context.Context, req *machinev1alpha1.Promote
 		e.terminated = true
 	}
 	return answer(f, "Promote", resp, nil)
-}
-
-// Console echoes stdin back as stdout. The machine it names is epoch-checked
-// like any other use, and the headers say that the session is open.
-func (f *MachineRuntime) Console(stream grpc.BidiStreamingServer[machinev1alpha1.ConsoleRequest, machinev1alpha1.ConsoleResponse]) error {
-	first, err := stream.Recv()
-	if err != nil {
-		return err
-	}
-	start := first.GetStart()
-	if start == nil {
-		return status.Error(codes.InvalidArgument, "the first Console message must be start")
-	}
-	f.mu.Lock()
-	_, err = f.use(start.GetRef())
-	f.mu.Unlock()
-	if err != nil {
-		return err
-	}
-	if err := stream.SendHeader(nil); err != nil {
-		return err
-	}
-	for {
-		msg, err := stream.Recv()
-		if errors.Is(err, io.EOF) {
-			return nil
-		}
-		if err != nil {
-			return err
-		}
-		if msg.GetStart() != nil {
-			return status.Error(codes.InvalidArgument, "start may only be the first Console message")
-		}
-		if err := stream.Send(&machinev1alpha1.ConsoleResponse{Stdout: msg.GetStdin()}); err != nil {
-			return err
-		}
-	}
 }
 
 // SetMigrationHook replaces MigrationHook; it is safe while the fake serves.
@@ -1136,7 +1108,7 @@ func (f *MachineRuntime) SetCreateHook(hook func(ref *machinev1alpha1.MachineRef
 // as a host reports a machine whose VM died (a received target's included) (observed power off; it is never powered on again), or,
 // false, puts it back: it then reports its requested power at once. It
 // reports whether the fake has the machine. It is safe while the fake
-// serves.
+// the fake serves.
 func (f *MachineRuntime) SetTerminated(id string, terminated bool) bool {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -1183,9 +1155,9 @@ func (f *MachineRuntime) SetMigrationGroup(group string) {
 
 // Restart models a restart of the provider while its machines run on: what
 // a provider persists (its machines, and its migration attempts with their
-// tombstones and terminal phases) survives it; answers DropAnswers was to
-// lose, and the guests' pending ejects, do not. It is safe while the fake
-// serves.
+// tombstones and terminal phases) survives it; answers DropAnswers was to lose,
+// the guests' pending ejects, and the console sessions do not. It is safe while
+// the fake serves.
 func (f *MachineRuntime) Restart() {
 	f.Identity.Restart()
 	f.mu.Lock()
@@ -1193,6 +1165,7 @@ func (f *MachineRuntime) Restart() {
 	clear(f.drop)
 	for _, e := range f.machines {
 		e.ejecting = nil
+		e.endConsole(status.Error(codes.Unavailable, "the provider restarted"))
 	}
 }
 

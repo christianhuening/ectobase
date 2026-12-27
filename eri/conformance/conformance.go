@@ -21,7 +21,8 @@
 // not two connections to one: the suite fails at once if both return the
 // same connection, but it can't tell two connections to one host apart.
 // NewSpec, NewInterface and NewVolume build machine specs and hot-pluggable
-// devices the host accepts. Eventually and PollInterval bound the eventual
+// devices the host accepts, and ConsoleSpec a machine whose guest answers on its
+// serial console. Eventually and PollInterval bound the eventual
 // state assertions, and MigrationTimeout bounds a migration.
 //
 // [NetworkPluginFixture]: Dial and NewContext (required) reach the server and

@@ -40,3 +40,10 @@ func Live(f any) int {
 		panic(fmt.Sprintf("fake.Live: unsupported fake %T", f))
 	}
 }
+
+// Typed is what the guest of machine id got on its serial port.
+func (f *MachineRuntime) Typed(id string) string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return string(f.machines[id].typed)
+}

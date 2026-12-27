@@ -4,8 +4,6 @@
 package fake_test
 
 import (
-	"errors"
-	"io"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -40,6 +38,7 @@ func TestMachineRuntimeConformanceUnlinked(t *testing.T) {
 	conformance.MachineRuntime(t, conformance.MachineFixture{
 		Source:      dialer(fake.Serve(t, source.Register)),
 		Target:      dialer(fake.Serve(t, target.Register)),
+		ConsoleSpec: consoleSpec,
 		Restart:     func(*testing.T) { source.Restart() },
 		HoldRequest: holdRequest(source),
 		LoseExecution: func(t *testing.T, id string) {
@@ -78,6 +77,7 @@ func linked(opts ...func(*fake.MachineRuntime)) (source, target *fake.MachineRun
 func pausedFixture(t *testing.T, source, target *fake.MachineRuntime, f conformance.MachineFixture) conformance.MachineFixture {
 	f.Source = dialer(fake.Serve(t, source.Register))
 	f.Target = dialer(fake.Serve(t, target.Register))
+	f.ConsoleSpec = consoleSpec
 	f.Restart = func(*testing.T) { source.Restart() }
 	f.RestartTarget = func(*testing.T) { target.Restart() }
 	f.HoldCreate = func(_ *testing.T, id string) (<-chan struct{}, func()) {
@@ -551,54 +551,6 @@ func TestMachineRuntimeHotplugConflict(t *testing.T) {
 	_, err = c.AttachVolume(t.Context(), &machinev1alpha1.AttachVolumeRequest{Ref: req.GetRef(), Volume: &machinev1alpha1.Volume{Name: "root", Bus: "scsi"}})
 	if eristatus.Reason(err) != eristatus.ReasonConflict {
 		t.Fatalf("re-attaching root differently: got %v, want CONFLICT", err)
-	}
-}
-
-func TestMachineRuntimeConsole(t *testing.T) {
-	c := newMachineClient(t, nil)
-	req := createMachine("a", "m", 1, active, machinev1alpha1.Power_POWER_ON)
-	mustCreate(t, c, req)
-	start := func(ref *machinev1alpha1.MachineRef) machinev1alpha1.MachineRuntime_ConsoleClient {
-		t.Helper()
-		stream, err := c.Console(t.Context())
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := stream.Send(&machinev1alpha1.ConsoleRequest{Input: &machinev1alpha1.ConsoleRequest_Start{Start: &machinev1alpha1.ConsoleStart{Ref: ref}}}); err != nil {
-			t.Fatal(err)
-		}
-		return stream
-	}
-
-	stream := start(req.GetRef())
-	for _, in := range []string{"hello", "world"} {
-		if err := stream.Send(&machinev1alpha1.ConsoleRequest{Input: &machinev1alpha1.ConsoleRequest_Stdin{Stdin: []byte(in)}}); err != nil {
-			t.Fatal(err)
-		}
-		out, err := stream.Recv()
-		if err != nil {
-			t.Fatal(err)
-		}
-		if string(out.GetStdout()) != in {
-			t.Fatalf("Console echoed %q, want %q", out.GetStdout(), in)
-		}
-	}
-	if err := stream.CloseSend(); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := stream.Recv(); !errors.Is(err, io.EOF) {
-		t.Fatalf("after CloseSend: got %v, want EOF", err)
-	}
-
-	if _, err := start(&machinev1alpha1.MachineRef{Id: "unknown", MachineId: "m", Epoch: 1}).Recv(); status.Code(err) != codes.NotFound {
-		t.Fatalf("Console of an unknown machine: got %v, want NotFound", err)
-	}
-	if _, err := start(&machinev1alpha1.MachineRef{Id: "a", MachineId: "m", Epoch: 2}).Recv(); eristatus.Reason(err) != eristatus.ReasonConflict {
-		t.Fatalf("Console of the machine at another epoch: got %v, want CONFLICT", err)
-	}
-	mustCreate(t, c, createMachine("b", "m", 2, active, machinev1alpha1.Power_POWER_ON))
-	if _, err := start(req.GetRef()).Recv(); eristatus.Reason(err) != eristatus.ReasonStaleEpoch {
-		t.Fatalf("Console of a superseded machine: got %v, want STALE_EPOCH", err)
 	}
 }
 

@@ -41,6 +41,12 @@ type MachineFixture struct {
 	// POWER_ON), usually without interfaces or volumes. It is called once
 	// per machine. Default: 1000 CPU millis, 256 MiB and nothing else.
 	NewSpec func(t *testing.T) *machinev1alpha1.MachineSpec
+	// ConsoleSpec returns a spec as NewSpec does, of a machine whose guest sends
+	// back each byte that it gets on its serial console, as it is, within
+	// Eventually of its start. It is called once per machine. Optional: without
+	// it, the console rows that need an answer are skipped, and the others take
+	// NewSpec's machines.
+	ConsoleSpec func(t *testing.T) *machinev1alpha1.MachineSpec
 	// NewInterface returns an interface named name whose device Source can
 	// hot-plug. It is called once per attached interface. Default: a virtio
 	// interface on a tap device.
@@ -534,29 +540,6 @@ func MachineRuntime(t *testing.T, f MachineFixture) {
 		s.finishMigration(t, m)
 	})
 
-	t.Run("Console is epoch-checked", func(t *testing.T) {
-		// ERI spec §7.6: ConsoleStart names the machine by MachineRef.
-		c, mid := s.source(t), unique("machine")
-		old := s.createReq(t, unique("m"), mid, 1, active)
-		_, err := s.create(t, c, old)
-		expectOK(t, err, "CreateMachine at epoch 1")
-		_, err = s.create(t, c, s.createReq(t, unique("m"), mid, 2, active))
-		expectOK(t, err, "CreateMachine at epoch 2")
-		open := func(ref *machinev1alpha1.MachineRef) error {
-			stream, err := c.Console(t.Context())
-			if err != nil {
-				return err
-			}
-			if err := stream.Send(&machinev1alpha1.ConsoleRequest{Input: &machinev1alpha1.ConsoleRequest_Start{Start: &machinev1alpha1.ConsoleStart{Ref: ref}}}); err != nil {
-				return err
-			}
-			_, err = stream.Recv()
-			return err
-		}
-		expectReason(t, open(old.GetRef()), eristatus.ReasonStaleEpoch, "Console of the superseded machine")
-		expectCode(t, open(machineRef(unique("m"), unique("machine"), 1)), codes.NotFound, "Console of an unknown machine")
-	})
-
 	t.Run("GetMachine of an unknown id is NotFound", func(t *testing.T) {
 		_, err := s.source(t).GetMachine(t.Context(), &machinev1alpha1.GetMachineRequest{Id: unique("m")})
 		expectCode(t, err, codes.NotFound, "GetMachine of an unknown id")
@@ -595,6 +578,7 @@ func MachineRuntime(t *testing.T, f MachineFixture) {
 	s.migrationAttemptRows(t)
 	s.executionLostRows(t)
 	s.pausedReceiveRows(t)
+	s.consoleRows(t)
 
 	noFenceVerbs(t, f.Source, s.tm, sd)
 }

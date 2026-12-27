@@ -218,9 +218,12 @@ type MachineRuntimeClient interface {
 	//     in place.
 	//   - DeleteMachine ends it with NOT_FOUND.
 	//   - The end of the machine's epoch ends it with STALE_EPOCH: a newer epoch
-	//     is active on the host, or a migration of the machine SUCCEEDED, so that
-	//     it goes on elsewhere. No input reaches the old copy after that, and a
-	//     new session of it is refused in the same way.
+	//     is active on the host, or a migration of the machine SUCCEEDED, or
+	//     FAILED with transfer_started, as the machine may be the target's by
+	//     then. No input reaches the old copy after that, and a new session of it
+	//     is refused in the same way. The source keeps its session while the
+	//     transfer runs, and when it was CANCELLED or FAILED without
+	//     transfer_started.
 	//   - A MIGRATION_TARGET is refused with FAILED_PRECONDITION before its
 	//     Promote.
 	//   - A caller that does not read never holds up the guest. The runtime drops
@@ -571,9 +574,12 @@ type MachineRuntimeServer interface {
 	//     in place.
 	//   - DeleteMachine ends it with NOT_FOUND.
 	//   - The end of the machine's epoch ends it with STALE_EPOCH: a newer epoch
-	//     is active on the host, or a migration of the machine SUCCEEDED, so that
-	//     it goes on elsewhere. No input reaches the old copy after that, and a
-	//     new session of it is refused in the same way.
+	//     is active on the host, or a migration of the machine SUCCEEDED, or
+	//     FAILED with transfer_started, as the machine may be the target's by
+	//     then. No input reaches the old copy after that, and a new session of it
+	//     is refused in the same way. The source keeps its session while the
+	//     transfer runs, and when it was CANCELLED or FAILED without
+	//     transfer_started.
 	//   - A MIGRATION_TARGET is refused with FAILED_PRECONDITION before its
 	//     Promote.
 	//   - A caller that does not read never holds up the guest. The runtime drops
