@@ -95,7 +95,7 @@ func (r *Reconciler) moveDelegated(ctx context.Context, m *computev1alpha1.Machi
 		if err != nil {
 			return false, ctrl.Result{}, true, err
 		}
-		if lostHost(a, cell) != nil || cellMoves(a) {
+		if onLostHost(a, cell) || cellMoves(a) {
 			return false, ctrl.Result{}, false, nil // that gives it a new place
 		}
 	}

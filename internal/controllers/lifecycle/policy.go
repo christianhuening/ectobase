@@ -74,8 +74,9 @@ func RecoveryHeld(inst *runtimev1alpha1.MachineInstance) *metav1.Condition {
 	return nil
 }
 
-// HostLost reports whether inst's cell says that its host is lost, whether or not it
-// asks for the recovery already.
+// HostLost reports whether inst's cell says of inst that its host is lost, whether or not it
+// asks for the recovery already. onLostHost has the cell's list of hosts beside it, for
+// an assignment that runs on one.
 func HostLost(inst *runtimev1alpha1.MachineInstance) bool {
 	return HostLossRequested(inst) || RecoveryHeld(inst) != nil
 }

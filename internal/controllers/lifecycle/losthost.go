@@ -16,26 +16,27 @@ import (
 	runtimev1alpha1 "github.com/ectobase/ectobase/api/runtime/v1alpha1"
 )
 
-// lostHost is the binding of the execution of the assignment inst to a host that is lost, as
-// central knows it, nil if that is alive or none is known. cell is inst's ComputeCell, nil if
-// that is gone.
+// onLostHost reports whether the host that runs the assignment a is lost, as far as central
+// knows: its cell says so of a (HostLost), or it recovers the Machine itself and lists the
+// host no more as one that is alive. cell is a's ComputeCell, nil if that is gone.
+func onLostHost(a *runtimev1alpha1.MachineInstance, cell *computev1alpha1.ComputeCell) bool {
+	return HostLost(a) || !listedAlive(a, cell)
+}
+
+// listedAlive reports whether cell lists the host that the assignment a runs on under the
+// generation bound, and not as lost. That is so too if a runs on none, or cell is nil.
 //
-// The cell recovers the Machine itself, and does not say here that a host is lost: the host
-// is alive while the cell lists it under the generation bound, and not as
-// lost. The list is a report, and may be old. A host that is lost after its Fence was made
-// is taken into account then (grow). A cell that is away reports nothing: it is declared
+// The list is a report, and may be old. A host that is lost after its Fence was made is
+// taken into account then (grow). A cell that is away reports nothing: it is declared
 // Lost, and the operator's word for the cell stands for its hosts (exclusionHold).
-func lostHost(inst *runtimev1alpha1.MachineInstance, cell *computev1alpha1.ComputeCell) *runtimev1alpha1.HostReference {
-	if inst.Status.Execution == nil || inst.Status.Execution.HostRef == nil || cell == nil {
-		return nil
+func listedAlive(a *runtimev1alpha1.MachineInstance, cell *computev1alpha1.ComputeCell) bool {
+	if a.Status.Execution == nil || a.Status.Execution.HostRef == nil || cell == nil {
+		return true
 	}
-	ref := inst.Status.Execution.HostRef
-	if slices.ContainsFunc(cell.Status.Hosts, func(h computev1alpha1.CellHost) bool {
+	ref := a.Status.Execution.HostRef
+	return slices.ContainsFunc(cell.Status.Hosts, func(h computev1alpha1.CellHost) bool {
 		return h.Name == ref.Name && h.UID == ref.UID && h.Generation == ref.Generation && !h.Lost
-	}) {
-		return nil
-	}
-	return ref
+	})
 }
 
 // saysTooLittle reports whether the cache shows a loss that the open Fence f, which ends the
@@ -51,7 +52,7 @@ func (r *Reconciler) saysTooLittle(ctx context.Context, a *runtimev1alpha1.Machi
 		return false, err
 	}
 	if cell == nil || !meta.IsStatusConditionTrue(cell.Status.Conditions, computev1alpha1.ConditionLost) {
-		return (lostHost(a, cell) != nil || RecoveryHeld(a) != nil) && mayRequire(f) && !f.Spec.HostExclusionRequired, nil
+		return onLostHost(a, cell) && mayRequire(f) && !f.Spec.HostExclusionRequired, nil
 	}
 	return computev1alpha1.ExclusionConfirmed(cell), nil
 }

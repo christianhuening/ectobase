@@ -347,7 +347,7 @@ func some(addresses []string) string {
 // that the cell reported the Machine on last. Its cell is not Lost: cellCut says of all its
 // hosts what is to be said of a Lost one's.
 //
-// If that host is lost (lostHost, RecoveryHeld), the Fence cuts it off as a whole, whatever
+// If that host is lost (onLostHost), the Fence cuts it off as a whole, whatever
 // the reason: an operator's order too. If it is alive, the Fence says nothing of it. The
 // Fence is of one Machine, and touches no other of the host.
 //
@@ -365,7 +365,7 @@ func (r *Reconciler) hostCut(ctx context.Context, a *runtimev1alpha1.MachineInst
 	}
 	on := ptr.Deref(a.Spec.CellRef, runtimev1alpha1.CellObjectReference{})
 	cell := cellIn(cells.Items, on.UID)
-	if lostHost(a, cell) == nil && RecoveryHeld(a) == nil {
+	if !onLostHost(a, cell) {
 		return cut, nil
 	}
 	cut.Required = true
@@ -901,7 +901,7 @@ func controllerOptions() controller.Options {
 // list after a restart), an update that changed its Lost condition, its
 // status or its lastTransitionTime, a change of the operator's
 // exclusion confirmation (AnnotationExclusionConfirmed), and one of the hosts it lists
-// as lost: central learns of an assignment's host only there (lostHost). So does a
+// as lost: central learns of an assignment's host only there (onLostHost). So does a
 // cell that connects or disconnects: an offline move gives up a place in a cell that
 // is away (TargetAway), and a lost host is acted on once its cell is connected
 // (hostCut), which may follow on a time when nobody knew. And so does one that becomes
