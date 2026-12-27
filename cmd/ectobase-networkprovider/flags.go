@@ -11,6 +11,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/log/zap"
 
 	runtimev1alpha1 "github.com/ectobase/ectobase/api/runtime/v1alpha1"
+	"github.com/ectobase/ectobase/internal/flaghelp"
 	"github.com/ectobase/ectobase/pkg/networkprovider"
 	"github.com/ectobase/ectobase/pkg/providercell"
 )
@@ -43,7 +44,7 @@ func parseFlags(args []string) (*config, error) {
 	fs.StringVar(&c.options.MetricsBindAddress, "metrics-bind-address", "0", "Address the metrics endpoint binds to; 0 disables it.")
 	c.cells.BindFlags(fs)
 	c.zap.BindFlags(fs)
-	if err := fs.Parse(args); err != nil {
+	if err := flaghelp.Parse(fs, args); err != nil {
 		return nil, err
 	}
 	if c.options.Plugin == "" {
