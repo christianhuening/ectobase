@@ -11,6 +11,10 @@
 # Each is signed by digest with cosign, keyless, and has a provenance attestation; an image also
 # has one of its SBOM.
 #
+# The job dispatch tells the providers and ectobase-e2e about the release (repository dispatch
+# upstream-release). Their workflows bump-core and bump-inputs then move them to it. They build core
+# from its source, so it does not wait for the images. A run with tag tells nobody.
+#
 # release-please uses the token of a GitHub App (secrets RELEASE_APP_ID and
 # RELEASE_APP_PRIVATE_KEY): what the workflow's own token does starts no workflows, so CI would not
 # run on the release pull request, and a tag would not start a workflow either. While the secrets
@@ -101,6 +105,42 @@ jobs:
           for number in $(jq -r '.[].number' <<<"$PRS"); do
             gh pr ready --undo "$number"
           done
+
+  # Tells the providers and ectobase-e2e about the new release. The App's token is limited to these
+  # repositories. A repository dispatch needs the contents permission on its target.
+  dispatch:
+    needs: release-please
+    if: needs.release-please.outputs.created == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: {}
+    env:
+      REPOSITORIES: ectobase-provider-ceph,ectobase-provider-evpn,ectobase-provider-cloud-hypervisor,ectobase-provider-local-ephemeral,ectobase-e2e
+    steps:
+      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        id: app
+        with:
+          client-id: ${{ secrets.RELEASE_APP_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ env.REPOSITORIES }}
+          permission-contents: write
+      # If one fails, the others are still sent, and the job fails at the end.
+      - name: Send upstream-release
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          TAG: ${{ needs.release-please.outputs.tag }}
+        run: |
+          failed=0
+          for repository in ${REPOSITORIES//,/ }; do
+            if gh api -X POST "repos/$GITHUB_REPOSITORY_OWNER/$repository/dispatches" -f event_type=upstream-release -f "client_payload[tag]=$TAG" --silent; then
+              echo "- told $repository about $TAG" >>"$GITHUB_STEP_SUMMARY"
+            else
+              echo "::error title=No dispatch::$repository did not hear of $TAG; start its workflow bump-core by hand, or bump-inputs in ectobase-e2e"
+              failed=1
+            fi
+          done
+          exit "$failed"
 
   # Decides what to build and whether to publish it. Publishing runs one at a time and is never
   # cancelled.

@@ -36,6 +36,18 @@ After the merge, release-please makes the tag and the GitHub release, and the sa
 | `image <name>` | builds the image and its SBOM with Nix, pushes it, signs and attests it |
 | `chart` | packages the chart once all images are there, pushes it, signs and attests it |
 | `notes` | adds the digests and the commands to the release notes |
+| `dispatch` | tells the providers and `ectobase-e2e`, right after the tag |
+
+## What follows in the other repositories { #dispatch }
+
+`dispatch` sends the event `upstream-release` with the tag.
+
+| Repository | Then |
+|---|---|
+| each provider | its workflow `bump-core` opens a pull request that moves it to the commit of the release. A maintainer merges it and releases the provider |
+| `ectobase-e2e` | its workflow `bump-inputs` tests the newest `main` of all repositories at once, instead of in the next night, and [moves its pins](https://e2e.ectobase.dev/contribute/#follow) if that passes |
+
+If `dispatch` fails, start those workflows by hand, `bump-core` with the tag. A release that is published again tells nobody.
 
 ## If publishing fails
 
@@ -52,17 +64,20 @@ The workflow `release` with `dry-run`, the default, builds everything from any b
 
 ## What the repository needs { #settings }
 
-The release pull request comes from a GitHub App, because CI does not start for what a workflow does with its own token. While its secrets are missing, the workflow `release` ends with a notice, and `eri-version`, `renovate-fixup` and `update-flake` say what to do by hand.
+The release pull request comes from a GitHub App, because CI does not start for what a workflow does with its own token. While its secrets are missing, the workflow `release` ends with a notice, and `eri-version`, `renovate-fixup` and `update-flake` say what to do by hand. So do `bump-core` in the providers and `bump-inputs` in `ectobase-e2e`.
+
+Every repository needs these settings, `ectobase-e2e` without the packages.
 
 | Setting | Value |
 |---|---|
-| GitHub App | `ectobase-releaser`, without a webhook, installed on this repository. Repository permissions: contents, issues and pull requests, each read and write |
-| Secret `RELEASE_APP_ID` | the client ID of the App |
+| GitHub App | `ectobase-releaser`, without a webhook, installed on core, the four providers and `ectobase-e2e`. Repository permissions: contents, issues and pull requests, each read and write. `dispatch` fails if the App is missing in one of them |
+| Secret `RELEASE_APP_ID` | the client ID of the App. Both secrets can be secrets of the organisation, for these six repositories |
 | Secret `RELEASE_APP_PRIVATE_KEY` | a private key of the App |
-| `.github/renovate.json5` | the user ID of the App's bot in `gitIgnoredAuthors`: `gh api '/users/ectobase-releaser[bot]' --jq .id` |
+| `.github/renovate.json5` | `gitIgnoredAuthors` has the user ID of the App's bot. Another App has another one: `gh api '/users/<app>[bot]' --jq .id` |
 | Actions, workflow permissions | read only. Each job asks for what it needs |
-| Pull requests | squash merge only, with the title as the message. Allow auto-merge. Delete branches after a merge |
+| Pull requests | squash merge only, with the title of the pull request and the commit messages as the text, so that `Signed-off-by` stays. Allow auto-merge. Delete branches after a merge |
 | Ruleset of `main` | a pull request with the review of a code owner, the checks `result` and `pull-request`, signed commits, linear history, no force push |
+| `ectobase-e2e` | auto-merge has to be allowed, and `result` and `pull-request` have to be required, or the pins do not move by themselves. The ruleset asks for the review of a code owner, but for 0 approvals: `flake.lock`, `go.mod` and `go.sum` have no owner there |
 | Security | private vulnerability reporting, Dependabot alerts (not its pull requests), secret scanning |
 | Apps | [Renovate](https://github.com/apps/renovate) |
 | Packages, after the first release | make each package public |

@@ -78,6 +78,8 @@ The [end-to-end tests](https://e2e.ectobase.dev/tests/) start real VMs on Ceph a
 
 They take one to two hours. A release needs them.
 
+`ectobase-e2e` also runs all its tests each night with the newest `main` of core and the providers, if one of them has changed. If they fail, that repository has an [issue](https://github.com/ectobase/ectobase-e2e/issues?q=label%3Ae2e%3Anewest-main) with the list of the commits.
+
 The job has no secrets and only reads the repository, so it is safe for a pull request from a fork. Do not move it to a self-hosted runner: code from a fork would run on that machine.
 
 

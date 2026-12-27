@@ -39,15 +39,19 @@ Other modules do not see that: they get the version that core's `go.mod` require
 `make check-eri-version` checks this, and CI runs it on every push to `main`. If core starts or stops importing
 a package of `eri`, or any other module changes, also run `make vendor-hash`.
 
-## Move a provider to a new core
+## Move a provider to a new core { #move-a-provider }
 
-After core's commit is pushed, run this in each provider:
+Each provider has the workflow `bump-core`. It opens a pull request when core is released, and each Monday for the newest commit of core's `main`. To move a provider by hand, push core's commit and run this in the provider:
 
 ```sh
 make bump-core REV=<core commit>
 ```
 
 It changes `go.mod`, `go.sum` and `nix/vendor-hash`, and the flake input that brings the theme of the site.
+
+`go.mod` names the commit, also for a release: `eri/` is a module of its own and has no tags, and both have to come from the same commit.
+
+`ectobase-e2e` follows core and the providers [by itself](https://e2e.ectobase.dev/contribute/#follow), as long as its tests pass.
 
 ## Tests of the parts together { #tests }
 
