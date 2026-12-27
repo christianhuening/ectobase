@@ -777,6 +777,9 @@ func (f *VolumeRuntime) unfence(req *volumeruntimev1alpha1.UnfenceRequest) (*vol
 	case len(addresses) > 0:
 		return &volumeruntimev1alpha1.UnfenceResponse{Block: stands, Message: standing(addresses, clients)}, nil
 	case len(clients) > 0:
+		for _, name := range clients {
+			f.clients[name].endsByItself = true
+		}
 		return &volumeruntimev1alpha1.UnfenceResponse{Block: endsByItself, Message: standing(addresses, clients)}, nil
 	}
 	return &volumeruntimev1alpha1.UnfenceResponse{Block: lifted}, nil

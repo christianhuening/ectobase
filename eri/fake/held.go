@@ -12,6 +12,10 @@ import (
 	"github.com/ectobase/ectobase/eri/subject"
 )
 
+// BlockEndsByItself is the end of a line of Held.Blocks whose block nobody has to lift: an
+// Unfence was answered FENCE_BLOCK_ENDS_BY_ITSELF, so its Fence may be gone.
+const BlockEndsByItself = ", which ends by itself"
+
 // Held is what a backend keeps because of attachments, for a test that checks
 // that nothing is left.
 type Held struct {
@@ -48,14 +52,19 @@ func (r records) delegations() []string {
 }
 
 // Held returns the attachments the fake publishes, and its blocks: the excluded
-// clients, and the fenced host addresses that no Unfence lifted.
+// clients, and the fenced host addresses that no Unfence lifted. An excluded client is
+// marked with BlockEndsByItself once an Unfence was answered so.
 func (f *VolumeRuntime) Held() Held {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	h := Held{Attachments: slices.Sorted(maps.Keys(f.publications)), Blocked: f.exclusions + f.fenced.made, Delegations: f.records.delegations()}
 	for name, c := range f.clients {
 		if c.excluded {
-			h.Blocks = append(h.Blocks, fmt.Sprintf("client %s of volume %s", name, c.volume))
+			block := fmt.Sprintf("client %s of volume %s", name, c.volume)
+			if c.endsByItself {
+				block += BlockEndsByItself
+			}
+			h.Blocks = append(h.Blocks, block)
 		}
 	}
 	for volume, fences := range f.fenced.standing {

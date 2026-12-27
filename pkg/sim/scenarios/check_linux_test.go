@@ -361,12 +361,12 @@ func TestLeaks(t *testing.T) {
 		return l, w.recovered(ctx, m, m.Name, l)
 	}
 	t.Run("a lost host, with its Fence and its blocks, which end once it is back", func(t *testing.T) {
-		fails(t, []string{"cleaning up after the scenario", "1 Fences: cell-1: Fence vm.e2.", ": HostLost, enforced by", "the providers made 2 blocks, and keep []"},
+		fails(t, []string{"cleaning up after the scenario", "1 Fences: cell-1: Fence vm.e2.", ": HostLost, enforced by", "the providers made 1 blocks, and keep []"},
 			func(ctx context.Context, w *world) error { _, err := lost(ctx, w); return err })
 	})
 	t.Run("a block that nobody lifts, as its Fence is gone", func(t *testing.T) {
 		// Somebody takes the finalizers off the Fence while the storage provider is away.
-		fails(t, []string{"each Fence ends, and no storage blocks an address any more", `the storage blocks ["the backend of simulated: address `},
+		fails(t, []string{"each Fence ends, and no storage blocks anybody any more", `the storage blocks ["the backend of simulated: client `},
 			func(ctx context.Context, w *world) error {
 				l, err := lost(ctx, w)
 				if err != nil {

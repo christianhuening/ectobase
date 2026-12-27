@@ -23,6 +23,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	runtimev1alpha1 "github.com/ectobase/ectobase/api/runtime/v1alpha1"
+	"github.com/ectobase/ectobase/eri/fake"
 	"github.com/ectobase/ectobase/pkg/sim"
 )
 
@@ -209,7 +210,7 @@ func (w *world) holdingsWith(ctx context.Context, h *sim.Host) (all []sim.Holdin
 	return all, err
 }
 
-// fencesEnd waits until every Fence is gone and no address is blocked any more, with the
+// fencesEnd waits until every Fence is gone and nobody is blocked any more, with the
 // Machines still there: each host of the scenario is back and let go of what it had, so
 // nothing has to stand. Only a host whose Host object the scenario deleted (hostsDeleted)
 // says that to nobody. It booted since, so an operator confirms that, and deletes its Fences.
@@ -225,7 +226,7 @@ func (w *world) fencesEnd(ctx context.Context) error {
 	for _, c := range w.cells {
 		apis[c.Name()] = c.api
 	}
-	return w.await(ctx, "every host is back, so each Fence ends, and no storage blocks an address any more", func() error {
+	return w.await(ctx, "every host is back, so each Fence ends, and no storage blocks anybody any more", func() error {
 		var left []error
 		for where, api := range apis {
 			fences := &runtimev1alpha1.FenceList{}
@@ -247,8 +248,24 @@ func (w *world) fencesEnd(ctx context.Context) error {
 				}
 			}
 		}
-		return errors.Join(append(left, w.addressesBlocked(ctx))...)
+		return errors.Join(append(left, w.nobodyBlocked(ctx))...)
 	}, w.inCentral("get fences -o yaml"), w.inCells("get fences -o yaml"))
+}
+
+// nobodyBlocked is an error if a storage blocks an address or a client that it did not
+// block before the scenario, unless it said that the block ends by itself: that one has no
+// Fence any more.
+func (w *world) nobodyBlocked(ctx context.Context) error {
+	now, err := w.holdings(ctx)
+	if err != nil {
+		return err
+	}
+	blocks, _ := w.books.blocks(now)
+	blocks = slices.DeleteFunc(blocks, func(b string) bool { return strings.HasSuffix(b, fake.BlockEndsByItself) })
+	if len(blocks) > 0 {
+		return fmt.Errorf("the storage blocks %q", blocks)
+	}
+	return nil
 }
 
 // settled is the end of the check, once the APIs have nothing of the scenario left.

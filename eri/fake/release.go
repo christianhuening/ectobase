@@ -40,6 +40,8 @@ type client struct {
 	// addresses are those of its host.
 	addresses []string
 	excluded  bool
+	// endsByItself: an Unfence was told that the exclusion does.
+	endsByItself bool
 	// writable: it was given the right to write, by an active attachment or by a Promote,
 	// from the moment on that this began. Only its exclusion or its end takes that away.
 	writable bool
