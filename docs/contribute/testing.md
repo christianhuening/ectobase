@@ -15,6 +15,7 @@ Test a change at the cheapest level that can show it.
 | Scenario | `pkg/sim/scenarios`, run by [the simulator](https://ectobase.dev/providers/simulator/) | the whole of ectobase with simulated hosts, through crashes, lost answers and lost hosts | seconds to minutes each |
 | Model | `models/tla` | that a protocol is right in every order of events, for small numbers of hosts and faults | seconds to hours |
 | Conformance test | `eri/conformance` | that a provider keeps the contract | minutes |
+| [Test with several machines](vm-tests.md) | `nix/vmtest` of the providers | a provider on real hosts, with real VMs | minutes |
 | End-to-end test | [ectobase-e2e](https://github.com/ectobase/ectobase-e2e) | real VMs on Ceph and EVPN | about an hour |
 
 ## Run them
