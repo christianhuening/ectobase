@@ -368,8 +368,14 @@ func (UnsureReason) EnumDescriptor() ([]byte, []int) {
 //     delegation stay as they are. One of a range above every range on record,
 //     which the backend never heard of, is noted as ended. It is OK also if a
 //     Promote under it began and did not finish: the backend cuts off first what
-//     that target may write. RELEASE_REQUIRED says that the delegation is the
-//     active one, and has a holder;
+//     that target may write;
+//   - central takes a prepared delegation back with only_prepared set
+//     (EndedDelegation). If it is the active one by then, the cell has the Machine:
+//     DELEGATION_TAKEN_OVER, with a holder or without, and nothing changes. Every
+//     VolumeRuntime and NetworkRuntime owes that, as it reads it from its own durable
+//     record: what central knows of the cell may be old. Without only_prepared the
+//     release ends the active one like any other: of a volume, RELEASE_REQUIRED while
+//     it has a holder;
 //   - a Fence of central's at or above its base_epoch ends it, together with the
 //     active one that lies below, and releases what is held under it above
 //     up_to_epoch, as the release does. So with the watermark at base_epoch,
@@ -522,7 +528,12 @@ type EndedDelegation struct {
 	AssignmentUid string                 `protobuf:"bytes,1,opt,name=assignment_uid,json=assignmentUid,proto3" json:"assignment_uid,omitempty"`
 	// up_to_epoch is the delegation's last epoch. On a Fence it is at most the
 	// Fence's; above it: InvalidArgument.
-	UpToEpoch     int64 `protobuf:"varint,2,opt,name=up_to_epoch,json=upToEpoch,proto3" json:"up_to_epoch,omitempty"`
+	UpToEpoch int64 `protobuf:"varint,2,opt,name=up_to_epoch,json=upToEpoch,proto3" json:"up_to_epoch,omitempty"`
+	// only_prepared, on a release (Unpublish, Withdraw): end this delegation only if it
+	// never became the active one. If it is the active one: DELEGATION_TAKEN_OVER, and
+	// nothing changes. One that is over, or that the backend never heard of, is answered
+	// as without only_prepared. On any other call: InvalidArgument.
+	OnlyPrepared  bool `protobuf:"varint,3,opt,name=only_prepared,json=onlyPrepared,proto3" json:"only_prepared,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -569,6 +580,13 @@ func (x *EndedDelegation) GetUpToEpoch() int64 {
 		return x.UpToEpoch
 	}
 	return 0
+}
+
+func (x *EndedDelegation) GetOnlyPrepared() bool {
+	if x != nil {
+		return x.OnlyPrepared
+	}
+	return false
 }
 
 // DelegationRef says that a call is a cell's, and under which delegation
@@ -1857,10 +1875,11 @@ const file_ectobase_eri_core_v1alpha1_core_proto_rawDesc = "" +
 	"\vup_to_epoch\x18\x04 \x01(\x03R\tupToEpoch\x12,\n" +
 	"\x12base_attachment_id\x18\x05 \x01(\tR\x10baseAttachmentId\x12\x18\n" +
 	"\acontext\x18\x06 \x01(\fR\acontext\x12?\n" +
-	"\x1chandover_from_assignment_uid\x18\a \x01(\tR\x19handoverFromAssignmentUid\"X\n" +
+	"\x1chandover_from_assignment_uid\x18\a \x01(\tR\x19handoverFromAssignmentUid\"}\n" +
 	"\x0fEndedDelegation\x12%\n" +
 	"\x0eassignment_uid\x18\x01 \x01(\tR\rassignmentUid\x12\x1e\n" +
-	"\vup_to_epoch\x18\x02 \x01(\x03R\tupToEpoch\"Q\n" +
+	"\vup_to_epoch\x18\x02 \x01(\x03R\tupToEpoch\x12#\n" +
+	"\ronly_prepared\x18\x03 \x01(\bR\fonlyPrepared\"Q\n" +
 	"\rDelegationRef\x12%\n" +
 	"\x0eassignment_uid\x18\x01 \x01(\tR\rassignmentUid\x12\x19\n" +
 	"\bcell_uid\x18\x02 \x01(\tR\acellUid\"M\n" +

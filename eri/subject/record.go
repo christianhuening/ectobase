@@ -622,10 +622,9 @@ func (r *Record) ownOfEnded(d *DelegationState, req ReleaseRequest) bool {
 // this record never saw above an active one, ends alone: whoever holds the subject
 // below it stays.
 //
-// One that took over meanwhile is a valid one like any other. A writer record refuses
-// its release while it has a holder, and any other record ends it, holders and all. So
-// what keeps a cell that has the Machine from being cut off is that central releases a
-// prepared delegation only once its own record says that nobody was sent there.
+// With only_prepared, one that took over meanwhile is refused, whoever holds it: its cell
+// has the Machine. Without, it is a valid one like any other: a writer record refuses its
+// release while it has a holder, and any other record ends it, holders and all.
 func (r *Record) releaseDelegation(id string, ends *corev1alpha1.EndedDelegation) ([]string, error) {
 	if id == "" {
 		return nil, status.Error(codes.InvalidArgument, "ends_delegation comes with the attachment_id of the base grant")
@@ -648,6 +647,9 @@ func (r *Record) releaseDelegation(id string, ends *corev1alpha1.EndedDelegation
 			r.t.state(r.name).prepared = &DelegationState{AssignmentUID: ends.GetAssignmentUid(), UpToEpoch: end, Ended: true}
 			r.t.Tombstone(r.name, id)
 			return []string{id}, nil
+		}
+		if ends.GetOnlyPrepared() {
+			return nil, eristatus.DelegationTakenOver("%s: the delegation up to epoch %d was to be taken back as one that is only prepared, and is the active one: its cell took over", r.name, last.UpToEpoch)
 		}
 		end = max(end, last.UpToEpoch)
 	}
@@ -724,6 +726,14 @@ func (r *Record) releaseTargets(above int64) []string {
 	return released
 }
 
+// validFenceEnds is validEnds for a call that ends whatever is there.
+func validFenceEnds(ref *corev1alpha1.DelegationRef, ends *corev1alpha1.EndedDelegation) error {
+	if ends.GetOnlyPrepared() {
+		return status.Error(codes.InvalidArgument, "only_prepared is for a release: a Fence ends the active delegation too")
+	}
+	return validEnds(ref, ends)
+}
+
 // validEnds checks the ends_delegation of a call.
 func validEnds(ref *corev1alpha1.DelegationRef, ends *corev1alpha1.EndedDelegation) error {
 	switch {
@@ -749,7 +759,7 @@ func (r *Record) Fence(req FenceRequest) (fenced bool, err error) {
 	if upTo < 1 {
 		return false, status.Error(codes.InvalidArgument, "Fence needs an up_to_epoch")
 	}
-	if err := validEnds(ref, ends); err != nil {
+	if err := validFenceEnds(ref, ends); err != nil {
 		return false, err
 	}
 	if ref != nil {
@@ -820,7 +830,7 @@ func (r *Record) Unfence(req UnfenceRequest) (fenced bool, err error) {
 	if upTo < 1 {
 		return false, status.Error(codes.InvalidArgument, "Unfence needs an up_to_epoch")
 	}
-	if err := validEnds(req.GetDelegation(), req.GetEndsDelegation()); err != nil {
+	if err := validFenceEnds(req.GetDelegation(), req.GetEndsDelegation()); err != nil {
 		return false, err
 	}
 	if end := req.GetEndsDelegation().GetUpToEpoch(); end > upTo {

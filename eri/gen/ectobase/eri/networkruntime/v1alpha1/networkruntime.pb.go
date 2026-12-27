@@ -267,7 +267,9 @@ type WithdrawRequest struct {
 	// ends_delegation is set on central's release of a grant that was delegated,
 	// and only there: attachment_id is then its base_attachment_id and epoch its
 	// base_epoch, which nothing ever held. With delegation set too:
-	// InvalidArgument.
+	// InvalidArgument. With its only_prepared, and the delegation active:
+	// DELEGATION_TAKEN_OVER, and nothing changes. Without that, the interface is
+	// withdrawn from whoever has it.
 	EndsDelegation *v1alpha1.EndedDelegation `protobuf:"bytes,5,opt,name=ends_delegation,json=endsDelegation,proto3" json:"ends_delegation,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache

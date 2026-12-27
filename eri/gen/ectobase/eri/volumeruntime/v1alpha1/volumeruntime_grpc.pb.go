@@ -255,7 +255,8 @@ type VolumeRuntimeClient interface {
 	// a Fence is, needs no statement and answers OK.
 	//
 	// With ends_delegation: RELEASE_REQUIRED, and nothing changes, while an
-	// attachment of the cell is neither released nor fenced.
+	// attachment of the cell is neither released nor fenced. With its only_prepared, and
+	// the delegation active: DELEGATION_TAKEN_OVER, and nothing changes, whoever holds it.
 	//
 	// A holder is fenced only once its exclusion is in effect (Fence). One whose
 	// Fence is not finished: the backend finishes it, or answers Unavailable. But a
@@ -686,7 +687,8 @@ type VolumeRuntimeServer interface {
 	// a Fence is, needs no statement and answers OK.
 	//
 	// With ends_delegation: RELEASE_REQUIRED, and nothing changes, while an
-	// attachment of the cell is neither released nor fenced.
+	// attachment of the cell is neither released nor fenced. With its only_prepared, and
+	// the delegation active: DELEGATION_TAKEN_OVER, and nothing changes, whoever holds it.
 	//
 	// A holder is fenced only once its exclusion is in effect (Fence). One whose
 	// Fence is not finished: the backend finishes it, or answers Unavailable. But a

@@ -6,6 +6,7 @@ package conformance
 import (
 	"testing"
 
+	"google.golang.org/grpc/codes"
 	"google.golang.org/protobuf/proto"
 
 	"github.com/ectobase/ectobase/eri/eristatus"
@@ -145,6 +146,53 @@ func takeoverRows(t *testing.T, s delegationSuite) {
 		sub.mustRelease(at(a, 11))
 		expectOK(t, sub.promote(t.Context(), receiving(next, 32)), "Promote of the second attempt")
 		sub.serves(at(next, 32), "of the second attempt")
+	})
+
+	t.Run("a prepared delegation is taken back only if it never took over", func(t *testing.T) {
+		// Central takes back what it prepared, by what it last knew.
+		sub, a, b := handedOver(t, s)
+		sub.serves(receiving(b, 22), "of the second cell, as a target")
+		for range 2 {
+			sub.mustRelease(takeBack(b))
+		}
+		sub.restart()
+		sub.serves(at(a, 11), "after what was prepared was taken back")
+		sub.over(b, "after it was taken back")
+
+		// The second attempt took over, which central does not know yet.
+		next := sub.give(beside(a, 31, 40))
+		sub.serves(receiving(next, 32), "of the second attempt, as a target")
+		sub.mustRelease(at(a, 11))
+		expectOK(t, sub.promote(t.Context(), receiving(next, 32)), "Promote of the second attempt")
+		refused := func(when string) {
+			t.Helper()
+			for range 2 {
+				expectRefused(t, sub.release(t.Context(), takeBack(next)), eristatus.ReasonDelegationTakenOver, "the "+s.releaseVerb+" that takes a prepared delegation back, "+when)
+			}
+		}
+		refused("while its cell has the Machine")
+		sub.restart()
+		refused("after a restart")
+		sub.serves(at(next, 32), "of the cell that took over, after central tried to take that back")
+		sub.mustRelease(takeBack(b)) // a late one of the first attempt
+		sub.serves(at(next, 32), "after the late call of the first attempt")
+
+		// Between two of its epochs the cell has the Machine as well.
+		sub.mustRelease(at(next, 32))
+		refused("while nothing of its cell holds the subject")
+		sub.serves(at(next, 33), "of the cell that took over, at its next epoch")
+
+		// Once central knows, it ends that one like any other.
+		sub.mustRelease(at(next, 33))
+		sub.mustRelease(baseRelease(next))
+		sub.over(next, "after central's release of the one that took over")
+		sub.mustRelease(takeBack(next))
+	})
+
+	t.Run("only a release takes a prepared delegation back", func(t *testing.T) {
+		sub, a, b := handedOver(t, s)
+		expectCode(t, sub.fence(t.Context(), fenceCall{upTo: preparedEnd, ends: takeBack(b).ends}), codes.InvalidArgument, "a Fence with only_prepared")
+		sub.serves(at(a, 11), "after a Fence with only_prepared")
 	})
 
 	t.Run("the release of a prepared delegation keeps out the Delegate that it overtook", func(t *testing.T) {

@@ -166,6 +166,13 @@ func (s delegationSuite) subject(t *testing.T) *delegated {
 	return d
 }
 
+// takeBack is central's release of a delegation that it only prepared.
+func takeBack(d *corev1alpha1.Delegation) grantCall {
+	c := baseRelease(d)
+	c.ends.OnlyPrepared = true
+	return c
+}
+
 // restart restarts the backend and connects to it again.
 func (d *delegated) restart() {
 	d.t.Helper()

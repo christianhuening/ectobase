@@ -147,8 +147,14 @@ enum GrantMode {
 //     delegation stay as they are. One of a range above every range on record,
 //     which the backend never heard of, is noted as ended. It is OK also if a
 //     Promote under it began and did not finish: the backend cuts off first what
-//     that target may write. RELEASE_REQUIRED says that the delegation is the
-//     active one, and has a holder;
+//     that target may write;
+//   - central takes a prepared delegation back with only_prepared set
+//     (EndedDelegation). If it is the active one by then, the cell has the Machine:
+//     DELEGATION_TAKEN_OVER, with a holder or without, and nothing changes. Every
+//     VolumeRuntime and NetworkRuntime owes that, as it reads it from its own durable
+//     record: what central knows of the cell may be old. Without only_prepared the
+//     release ends the active one like any other: of a volume, RELEASE_REQUIRED while
+//     it has a holder;
 //   - a Fence of central's at or above its base_epoch ends it, together with the
 //     active one that lies below, and releases what is held under it above
 //     up_to_epoch, as the release does. So with the watermark at base_epoch,
@@ -218,6 +224,11 @@ message EndedDelegation {
   // up_to_epoch is the delegation's last epoch. On a Fence it is at most the
   // Fence's; above it: InvalidArgument.
   int64 up_to_epoch = 2;
+  // only_prepared, on a release (Unpublish, Withdraw): end this delegation only if it
+  // never became the active one. If it is the active one: DELEGATION_TAKEN_OVER, and
+  // nothing changes. One that is over, or that the backend never heard of, is answered
+  // as without only_prepared. On any other call: InvalidArgument.
+  bool only_prepared = 3;
 }
 
 // DelegationRef says that a call is a cell's, and under which delegation

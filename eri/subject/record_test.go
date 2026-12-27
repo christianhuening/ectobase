@@ -185,6 +185,42 @@ func TestRecordReleased(t *testing.T) {
 	}
 }
 
+// TestTakenBackAfterTheTakeover: central takes back what it prepared only if it never became
+// the active delegation, on a volume's record and on a network's.
+func TestTakenBackAfterTheTakeover(t *testing.T) {
+	back := func(assignment string, upTo int64) *volumeruntimev1alpha1.UnpublishRequest {
+		return &volumeruntimev1alpha1.UnpublishRequest{AttachmentId: "g", Epoch: 10, EndsDelegation: &corev1alpha1.EndedDelegation{AssignmentUid: assignment, UpToEpoch: upTo, OnlyPrepared: true}}
+	}
+	for kind, load := range map[string]func(string, *subject.SubjectState) (*subject.Record, error){"network": subject.LoadRecord, "volume": subject.LoadWriterRecord} {
+		rec, err := load("s", heldBy(11))
+		must(t, err)
+		for range 2 {
+			before := rec.State()
+			if got, err := rec.Release(back("a1", 20)); eristatus.Reason(err) != eristatus.ReasonDelegationTakenOver || got != nil {
+				t.Errorf("%s: taking back the active delegation: %v, %v; want DELEGATION_TAKEN_OVER", kind, got, err)
+			}
+			if after := rec.State(); !reflect.DeepEqual(before, after) {
+				t.Errorf("%s: the refusal changed %+v to %+v", kind, before, after)
+			}
+			// The same between two epochs of the cell.
+			_, err := rec.Release(&volumeruntimev1alpha1.UnpublishRequest{AttachmentId: "g.11", Epoch: 11, Delegation: ownCell})
+			must(t, err)
+		}
+		_, err = rec.Release(back("a0", 9)) // an earlier range is over already
+		must(t, err)
+		if _, err := rec.Fence(&volumeruntimev1alpha1.FenceRequest{UpToEpoch: 20, EndsDelegation: back("a1", 20).EndsDelegation}); status.Code(err) != codes.InvalidArgument {
+			t.Errorf("%s: a Fence with only_prepared: %v, want InvalidArgument", kind, err)
+		}
+		if _, err := rec.Unfence(&volumeruntimev1alpha1.UnfenceRequest{UpToEpoch: 20, Forced: true, EndsDelegation: back("a1", 20).EndsDelegation}); status.Code(err) != codes.InvalidArgument {
+			t.Errorf("%s: an Unfence with only_prepared: %v, want InvalidArgument", kind, err)
+		}
+		_, err = rec.Fence(&volumeruntimev1alpha1.FenceRequest{UpToEpoch: 20})
+		must(t, err)
+		_, err = rec.Release(back("a1", 20)) // it is over: nothing is left to take back
+		must(t, err)
+	}
+}
+
 // TestRecordUnfence: what Unfence notes, and that a Fence it lifted is not made again.
 func TestRecordUnfence(t *testing.T) {
 	other := &corev1alpha1.DelegationRef{AssignmentUid: "a9", CellUid: "c9"}

@@ -122,11 +122,15 @@ const (
 	// DELEGATED_RANGE_EXCEEDED: a cell's call above the epochs its delegation
 	// has for it (DelegatedUpToEpoch): the range is used up, and only a new
 	// delegation has more.
+	// DELEGATION_TAKEN_OVER: central takes back a delegation that it only
+	// prepared (only_prepared), and that is the active one: its cell has the
+	// Machine. Central goes on from there, and never repeats the call so.
 	ReasonDelegationEnded          = "DELEGATION_ENDED"
 	ReasonNotDelegated             = "NOT_DELEGATED"
 	ReasonDelegatedToAnother       = "DELEGATED_TO_ANOTHER"
 	ReasonDelegatedRangeNotCovered = "DELEGATED_RANGE_NOT_COVERED"
 	ReasonDelegatedRangeExceeded   = "DELEGATED_RANGE_EXCEEDED"
+	ReasonDelegationTakenOver      = "DELEGATION_TAKEN_OVER"
 )
 
 // metadataUpToEpoch is the ErrorInfo metadata key of DelegatedUpToEpoch.
@@ -238,6 +242,12 @@ func DelegatedRangeNotCovered(upTo int64, format string, args ...any) error {
 // epochs, whose last is upTo.
 func DelegatedRangeExceeded(upTo int64, format string, args ...any) error {
 	return newWith(codes.FailedPrecondition, ReasonDelegatedRangeExceeded, upToEpoch(upTo), format, args...)
+}
+
+// DelegationTakenOver refuses to take back a prepared delegation that became the
+// active one.
+func DelegationTakenOver(format string, args ...any) error {
+	return New(codes.FailedPrecondition, ReasonDelegationTakenOver, format, args...)
 }
 
 func upToEpoch(n int64) map[string]string {
