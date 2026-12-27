@@ -30,6 +30,9 @@ ectobase-computelet --cell-kubeconfig=PATH --host-name=NAME --cpu=CPU
 `--cell-kubeconfig`{ #cell-kubeconfig } string · **required**
 :   Kubeconfig of the cell-apiserver, with this host's certificate.
 
+`--console-address`{ #console-address } string
+:   Where the consoles of the host's VMs are served to the cell-apiserver, as IP:PORT, an address of the host. Empty: the host has no consoles.
+
 `--cpu`{ #cpu } string · **required**
 :   CPU the host offers to instances, e.g. 32.
 

@@ -8,7 +8,9 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"net"
 	"path/filepath"
+	"strings"
 
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
@@ -71,6 +73,7 @@ func newFlagSet() (*flag.FlagSet, func() (*config, error)) {
 		c.options.StorageAddresses = append(c.options.StorageAddresses, s)
 		return nil
 	})
+	fs.StringVar(&c.options.ConsoleAddress, "console-address", "", "Where the consoles of the host's VMs are served to the cell-apiserver, as IP:PORT, an address of the host. Empty: the host has no consoles.")
 	c.cellAPI.Register(fs, "cell-api", "the cell-apiserver", clientrate.Host)
 	c.zap.BindFlags(fs)
 	return fs, func() (*config, error) {
@@ -82,6 +85,11 @@ func newFlagSet() (*flag.FlagSet, func() (*config, error)) {
 		}
 		if c.options.RuntimeStallThreshold < 1 {
 			return nil, errors.New("--runtime-stall-threshold must be at least 1")
+		}
+		// An IPv6 address needs no brackets: the chart gets it from the node.
+		if a := c.options.ConsoleAddress; strings.Contains(a, ":") {
+			i := strings.LastIndex(a, ":")
+			c.options.ConsoleAddress = net.JoinHostPort(strings.Trim(a[:i], "[]"), a[i+1:])
 		}
 		if err := c.cellAPI.Check("cell-api"); err != nil {
 			return nil, err

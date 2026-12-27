@@ -96,6 +96,12 @@ func New(opts Options) (*Computelet, error) {
 	}).SetupWithManager(mgr); err != nil {
 		return nil, fmt.Errorf("setting up the instance reconciler: %w", err)
 	}
+	if opts.ConsoleAddress != "" {
+		if err := mgr.Add(&consoleServer{host: opts.HostName, address: opts.ConsoleAddress, config: opts.Config, reader: mgr.GetClient(),
+			machines: machinev1alpha1.NewMachineRuntimeClient(machineConn), openTimeout: opts.CallTimeout}); err != nil {
+			return nil, fmt.Errorf("adding the console server: %w", err)
+		}
+	}
 	return &Computelet{mgr: mgr, lockFile: opts.HostLockFile}, nil
 }
 

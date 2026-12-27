@@ -316,8 +316,11 @@ The computelets of a cell: a Deployment for each of [`cell.hosts`](#cell-hosts).
 `computelet.priorityClassName`{ #computelet-priorityclassname } default `""`
 :   For example system-node-critical, so that the computelet is not evicted before the VMs that it looks after.
 
+`computelet.consolePort`{ #computelet-consoleport } default `0`
+:   The port of the node at which the cell's API server opens the serial consoles of the host's VMs, for example 9444. Nobody else gets anything there. 0: the hosts have no consoles.
+
 `computelet.flags`{ #computelet-flags } map of flag to value
-:   The flags of ectobase-computelet, by name, with its defaults. `--host-name`, `--storage-address` and `--cell-kubeconfig` come from the cell and its hosts. cpu and memory are required: what the host offers to VMs.
+:   The flags of ectobase-computelet, by name, with its defaults. `--host-name`, `--storage-address` and `--cell-kubeconfig` come from the cell and its hosts, and `--console-address` from `consolePort`. cpu and memory are required: what the host offers to VMs.
 
     | Flag | Default | |
     | --- | --- | --- |

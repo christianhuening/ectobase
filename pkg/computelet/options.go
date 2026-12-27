@@ -115,6 +115,10 @@ type Options struct {
 	// multi-homed host include its other networks'; configure them in
 	// production.
 	StorageAddresses []string
+	// ConsoleAddress is where the computelet serves the consoles of the host's VMs to the
+	// cell's API server, as IP:PORT, an address of the host. The Host reports it. Empty: the
+	// host has no consoles.
+	ConsoleAddress string
 	// HostLockFile is the host lock's file (see HostLock); Start takes the
 	// lock before anything else and holds it until it returns. Empty takes
 	// no lock: tests, and providers that run several hosts' computelets in
@@ -242,6 +246,11 @@ func (o *Options) complete() error {
 	clientrate.Default(o.Config, clientrate.Host)
 	if err := validateStorageAddresses(o.StorageAddresses); err != nil {
 		return err
+	}
+	if o.ConsoleAddress != "" {
+		if err := validateConsoleAddress(o.ConsoleAddress); err != nil {
+			return err
+		}
 	}
 	return nil
 }

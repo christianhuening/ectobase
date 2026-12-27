@@ -31,7 +31,8 @@ both in their CertificateRequests, for hack/cell-retire-credential.sh.
 {{- else }}
 {{- $dns = append $dns $url.hostname }}
 {{- end }}
-{{- $leaves := list (dict "secret" $cell.tlsSecret "cn" "ectobase-cell-apiserver" "usage" "server auth" "dns" (uniq $dns) "ips" $ips) }}
+{{- /* The cell-apiserver is a client too, of its hosts' consoles, and a host serves them. */}}
+{{- $leaves := list (dict "secret" $cell.tlsSecret "cn" "ectobase-cell-apiserver" "usage" "server auth, client auth" "dns" (uniq $dns) "ips" $ips) }}
 {{- $leaves = append $leaves (dict "secret" $cell.agentSecret "cn" "ectobase:cell-agent" "group" "ectobase:cell-agent" "usage" "client auth") }}
 {{- $leaves = append $leaves (dict "secret" $cell.schedulerSecret "cn" "ectobase:cell-scheduler" "group" "ectobase:cell-scheduler" "usage" "client auth") }}
 {{- $leaves = append $leaves (dict "secret" $cell.controllerManagerSecret "cn" "ectobase:cell-controller-manager" "group" "ectobase:cell-controller-manager" "usage" "client auth") }}
@@ -39,7 +40,7 @@ both in their CertificateRequests, for hack/cell-retire-credential.sh.
 {{- /* A CN has at most 64 characters, "system:volumeplugin:" takes 20. */}}
 {{- if gt (len (toString $h.name)) 44 }}{{ fail (printf "cell.hosts: %q has more than 44 characters: its certificates' names would have more than 64" (toString $h.name)) }}{{ end }}
 {{- if not $h.storageAddresses }}{{ fail "cell.hosts[].storageAddresses is required: the host's certificate names them (cell-apiserver spec §4.2)" }}{{ end }}
-{{- $leaves = append $leaves (dict "secret" (printf "ectobase-hypervisor-%s" $h.name) "cn" (printf "system:hypervisor:%s" $h.name) "group" "ectobase:hypervisors" "usage" "client auth" "ips" $h.storageAddresses) }}
+{{- $leaves = append $leaves (dict "secret" (printf "ectobase-hypervisor-%s" $h.name) "cn" (printf "system:hypervisor:%s" $h.name) "group" "ectobase:hypervisors" "usage" "client auth, server auth" "ips" $h.storageAddresses) }}
 {{- $leaves = append $leaves (dict "secret" (printf "ectobase-volumeplugin-%s" $h.name) "cn" (printf "system:volumeplugin:%s" $h.name) "group" "ectobase:volume-plugins" "usage" "code signing") }}
 {{- /* Both ends of a live migration check the other's; the cell-apiserver refuses it. */}}
 {{- $leaves = append $leaves (dict "secret" (printf "ectobase-migration-%s" $h.name) "cn" (printf "system:migration:%s" $h.name) "group" "ectobase:migration" "usage" "server auth, client auth" "ips" ($h.migrationAddresses | default $h.storageAddresses)) }}

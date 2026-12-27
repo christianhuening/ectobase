@@ -794,6 +794,9 @@ func (h *heartbeat) applyHost(ctx context.Context, ready metav1.Condition, migra
 	if len(addresses) > 0 {
 		status.Status.WithAddresses(addresses...)
 	}
+	if h.opts.ConsoleAddress != "" {
+		status.Status.WithConsoleAddress(h.opts.ConsoleAddress)
+	}
 	if h.trust > 0 {
 		status.Status.WithTrustNumber(h.trust)
 	}

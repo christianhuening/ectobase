@@ -113,3 +113,13 @@ func TestParseFlagsDefaults(t *testing.T) {
 		t.Errorf("host lock file %q, want %q by default", c.options.HostLockFile, computelet.DefaultHostLockFile)
 	}
 }
+
+// The chart gives the node's address as it is, IPv6 without brackets.
+func TestParseConsoleAddress(t *testing.T) {
+	for in, want := range map[string]string{"10.0.0.1:9444": "10.0.0.1:9444", "fd00::1:9444": "[fd00::1]:9444", "[fd00::1]:9444": "[fd00::1]:9444", "": ""} {
+		c, err := parseFlags([]string{"--cell-kubeconfig=/etc/cell", "--host-name=host-1", "--cpu=32", "--memory=128Gi", "--console-address=" + in})
+		if err != nil || c.options.ConsoleAddress != want {
+			t.Errorf("%q: %+v, %v, want %q", in, c, err, want)
+		}
+	}
+}

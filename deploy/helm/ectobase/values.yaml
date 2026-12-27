@@ -307,8 +307,13 @@ computelet:
   # For example system-node-critical, so that the computelet is not evicted
   # before the VMs that it looks after.
   priorityClassName: ""
+  # The port of the node at which the cell's API server opens the serial consoles
+  # of the host's VMs, for example 9444. Nobody else gets anything there. 0: the
+  # hosts have no consoles.
+  consolePort: 0
   # The flags of ectobase-computelet, by name, with its defaults. --host-name,
-  # --storage-address and --cell-kubeconfig come from the cell and its hosts.
+  # --storage-address and --cell-kubeconfig come from the cell and its hosts, and
+  # --console-address from consolePort.
   # cpu and memory are required: what the host offers to VMs.
   flags:
     call-timeout: 30s

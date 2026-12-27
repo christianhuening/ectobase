@@ -165,7 +165,7 @@ func Hypervisor(u user.Info) (string, bool) {
 //   - a system:provider: CN without GroupCellProviders or the group without
 //     such a CN, a malformed enforcer name, or that group with any other;
 //   - GroupCentralConsole as the CN or a group, unless it is both and alone;
-//   - ServerName, the API server's own.
+//   - console.ServerName, the API server's own.
 func ValidateIdentity(name string, groups []string) error {
 	if err := validateProvider(name, groups); err != nil {
 		return err

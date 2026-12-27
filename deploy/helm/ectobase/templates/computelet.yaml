@@ -28,6 +28,7 @@ automountServiceAccountToken: false
 no other (cell-apiserver spec §4.2). */}}
 {{- if not $h.storageAddresses }}{{ fail "cell.hosts[].storageAddresses is required: the host's certificate names them (cell-apiserver spec §4.2)" }}{{ end }}
 {{- $_ := set $flags "storage-address" $h.storageAddresses }}
+{{- if $.Values.computelet.consolePort }}{{ $_ := set $flags "console-address" (printf "$(HOST_IP):%d" (int $.Values.computelet.consolePort)) }}{{ end }}
 {{- $journal := get $flags "journal-dir" }}
 ---
 apiVersion: apps/v1
@@ -118,6 +119,13 @@ spec:
             {{- with $.Values.computelet.extraArgs }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
+          {{- if $.Values.computelet.consolePort }}
+          env:
+            - name: HOST_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.hostIP
+          {{- end }}
           resources:
             {{- toYaml $.Values.computelet.resources | nindent 12 }}
           # The providers' sockets are root's, mode 0600.

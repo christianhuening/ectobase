@@ -10,11 +10,14 @@ import (
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/resource"
+	"k8s.io/client-go/rest"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	runtimev1alpha1 "github.com/ectobase/ectobase/api/runtime/v1alpha1"
 	"github.com/ectobase/ectobase/eri/fake"
+	"github.com/ectobase/ectobase/internal/console"
 	"github.com/ectobase/ectobase/internal/testenv"
 	"github.com/ectobase/ectobase/pkg/computelet"
 
@@ -55,6 +58,7 @@ var _ = Describe("a computelet the contended specs run", Ordered, func() {
 			JournalDir:       testenv.NewJournalDir(),
 			ResyncInterval:   time.Second,
 			LeaseDuration:    8 * time.Second,
+			ConsoleAddress:   freeAddress(),
 		}
 	})
 
@@ -136,4 +140,46 @@ var _ = Describe("a computelet the contended specs run", Ordered, func() {
 			g.Expect(h.Status.Inventory.Explained).To(Equal(h.Status.Inventory.Machines))
 		}).WithTimeout(time.Minute).Should(Succeed())
 	})
+
+	It("serves the console of its VMs to the cell-apiserver, and to nobody else", func(ctx SpecContext) {
+		p := run(nil)
+		DeferCleanup(p.Stop)
+		inst := vms.create(ctx, vm{ns: "default", name: "console", class: "one"})
+		var con *console.Conn
+		Eventually(func() (err error) {
+			con, err = openConsole(ctx, cc.AdminConfig(), inst.Namespace, inst.Name, "")
+			return err
+		}).WithTimeout(time.Minute).Should(Succeed(), "refused while the VM is on no host, or its host has not created it")
+		echoed(con, "\x00\x03hello\r")
+		h := &runtimev1alpha1.Host{}
+		Expect(c.Get(ctx, client.ObjectKey{Name: host}, h)).To(Succeed())
+		Expect(h.Status.ConsoleAddress).To(Equal(opts.ConsoleAddress))
+
+		By("a cell admin who calls the host itself is refused")
+		admin := rest.CopyConfig(cc.AdminConfig())
+		admin.TLSClientConfig = rest.TLSClientConfig{Insecure: true, CertData: admin.CertData, KeyData: admin.KeyData}
+		_, err := console.Dial(ctx, admin, "https://"+opts.ConsoleAddress+console.Path(inst.Namespace, inst.Name)+"?uid="+string(inst.UID))
+		Expect(apierrors.IsForbidden(err)).To(BeTrue(), "%v", err)
+		Expect(err.Error()).To(ContainSubstring(console.ServerName))
+
+		By("the session stays while the VM is switched off")
+		Expect(c.Get(ctx, client.ObjectKeyFromObject(inst), inst)).To(Succeed())
+		inst.Spec.Power = runtimev1alpha1.PowerOff
+		Expect(c.Update(ctx, inst)).To(Succeed())
+		Eventually(p.Called).WithArguments("UpdatePower " + vms.id("console")).WithTimeout(time.Minute).Should(BeTrue())
+		echoed(con, "still here")
+
+		By("and ends with the run")
+		vms.forget(ctx, inst)
+		Expect(consoleEnd(con).Reason).To(Equal(runtimev1alpha1.ConsoleMoved))
+	})
 })
+
+// freeAddress is an address of this machine with a port that nobody has now.
+func freeAddress() string {
+	GinkgoHelper()
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	Expect(err).NotTo(HaveOccurred())
+	defer func() { _ = l.Close() }()
+	return l.Addr().String()
+}

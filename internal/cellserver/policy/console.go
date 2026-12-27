@@ -11,6 +11,7 @@ import (
 	"k8s.io/apiserver/pkg/authorization/authorizer"
 
 	runtimev1alpha1 "github.com/ectobase/ectobase/api/runtime/v1alpha1"
+	"github.com/ectobase/ectobase/internal/console"
 	"github.com/ectobase/ectobase/internal/console/subresource"
 )
 
@@ -19,17 +20,13 @@ const (
 	// consoles of a cell's VMs, its CN and its one group. As a provider's it is of the
 	// providers' CA, never of the cell's own.
 	GroupCentralConsole = "ectobase:central-console"
-	// ServerName is the CN of the cell-apiserver's certificate, which has no group. With it
-	// the cell-apiserver opens consoles at its hosts, which take them from nobody else. It is
-	// no identity at the cell's own API.
-	ServerName = "ectobase-cell-apiserver"
 )
 
 // validateConsole is ValidateIdentity for the two identities of the console.
 func validateConsole(name string, groups []string) error {
 	switch {
-	case name == ServerName:
-		return fmt.Errorf("the certificate of %s is that of the API server itself, and no client of it", ServerName)
+	case name == console.ServerName:
+		return fmt.Errorf("the certificate of %s is that of the API server itself, and no client of it", console.ServerName)
 	case (name == GroupCentralConsole || slices.Contains(groups, GroupCentralConsole)) && (name != GroupCentralConsole || len(groups) != 1):
 		return fmt.Errorf("the certificate of central's console has the CN %s and exactly one group, the same", GroupCentralConsole)
 	}

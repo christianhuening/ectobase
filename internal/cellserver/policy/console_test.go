@@ -8,6 +8,8 @@ import (
 
 	"k8s.io/apiserver/pkg/authentication/user"
 	"k8s.io/apiserver/pkg/authorization/authorizer"
+
+	"github.com/ectobase/ectobase/internal/console"
 )
 
 // TestConsoleRights: who opens the console of a run. A web socket begins with a GET, so that
@@ -75,8 +77,8 @@ func TestValidateConsoleIdentities(t *testing.T) {
 		{"alice", []string{GroupCentralConsole}, false},
 		{GroupCentralConsole, []string{GroupCentralConsole, GroupCellAdmins}, false},
 		{"system:provider:evpn", []string{GroupCellProviders, GroupCentralConsole}, false},
-		{ServerName, nil, false},
-		{ServerName, []string{GroupCellAdmins}, false},
+		{console.ServerName, nil, false},
+		{console.ServerName, []string{GroupCellAdmins}, false},
 	} {
 		if err := ValidateIdentity(tt.name, tt.groups); (err == nil) != tt.ok {
 			t.Errorf("%s in %v: %v", tt.name, tt.groups, err)

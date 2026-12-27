@@ -180,7 +180,7 @@ var _ = Describe("the console of a run", func() {
 			r := h.last.Load()
 			Expect(r.URL.Path).To(Equal("/console/" + ns + "/" + inst.Name))
 			Expect(r.URL.Query().Get("uid")).To(Equal(string(inst.UID)))
-			Expect(r.TLS.PeerCertificates[0].Subject.CommonName).To(Equal(policy.ServerName), "the cell-apiserver's own identity, and not the caller's")
+			Expect(r.TLS.PeerCertificates[0].Subject.CommonName).To(Equal(console.ServerName), "the cell-apiserver's own identity, and not the caller's")
 			Expect(r.TLS.PeerCertificates[0].Subject.Organization).To(BeEmpty())
 		}
 	})

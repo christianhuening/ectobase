@@ -24,6 +24,7 @@ import (
 	runtimeapi "github.com/ectobase/ectobase/api/runtime"
 	"github.com/ectobase/ectobase/eri/statement"
 	"github.com/ectobase/ectobase/internal/cellserver/policy"
+	"github.com/ectobase/ectobase/internal/console"
 )
 
 // CA is a cell's certificate authority.
@@ -84,7 +85,7 @@ func (ca *CA) Client(cn string, orgs ...string) (certPEM, keyPEM []byte, err err
 // Serving issues the cell-apiserver's certificate for dns and ips. It serves with it, and opens
 // consoles at the hosts with it.
 func (ca *CA) Serving(dns []string, ips []net.IP) (certPEM, keyPEM []byte, err error) {
-	return ca.issue(pkix.Name{CommonName: policy.ServerName}, dns, ips, x509.ExtKeyUsageServerAuth, x509.ExtKeyUsageClientAuth)
+	return ca.issue(pkix.Name{CommonName: console.ServerName}, dns, ips, x509.ExtKeyUsageServerAuth, x509.ExtKeyUsageClientAuth)
 }
 
 // Hypervisor issues host's certificate, CN system:hypervisor:<host> in

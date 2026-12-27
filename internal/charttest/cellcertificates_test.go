@@ -25,6 +25,7 @@ import (
 	"github.com/ectobase/ectobase/eri/statement"
 	"github.com/ectobase/ectobase/internal/cellserver/policy"
 	"github.com/ectobase/ectobase/internal/charttest"
+	"github.com/ectobase/ectobase/internal/console"
 )
 
 // certManagerValues is a cell whose certificates cert-manager issues.
@@ -221,14 +222,21 @@ func TestCellCertificates(t *testing.T) {
 		if err := policy.ValidateIdentity(c.cert.Subject.CommonName, c.cert.Subject.Organization); err != nil {
 			t.Errorf("%s: the cell refuses it: %v", secret, err)
 		}
-		verify(t, secret, c.cert, roots, x509.ExtKeyUsageClientAuth)
+		usages := []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth}
+		if strings.HasPrefix(secret, "ectobase-hypervisor-") {
+			usages = append(usages, x509.ExtKeyUsageServerAuth) // its computelet serves the consoles
+		}
+		verify(t, secret, c.cert, roots, usages...)
 	}
 	if got := fmt.Sprint(certs["ectobase-hypervisor-host-1"].cert.IPAddresses); got != "[172.18.0.3 fd00:18::3]" {
 		t.Errorf("host-1's certificate names %s, want its storage addresses", got)
 	}
 
 	serving := certs["ectobase-cell-tls"]
-	verify(t, "ectobase-cell-tls", serving.cert, roots, x509.ExtKeyUsageServerAuth)
+	verify(t, "ectobase-cell-tls", serving.cert, roots, x509.ExtKeyUsageServerAuth, x509.ExtKeyUsageClientAuth) // it opens the hosts' consoles
+	if s := serving.cert.Subject; s.CommonName != console.ServerName || len(s.Organization) > 0 {
+		t.Errorf("the hosts do not take consoles from %v", s)
+	}
 	for _, name := range []string{"172.18.0.2", "ectobase-apiserver.ectobase-system.svc"} {
 		if err := serving.cert.VerifyHostname(name); err != nil {
 			t.Error(err)
