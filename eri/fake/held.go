@@ -12,9 +12,11 @@ import (
 	"github.com/ectobase/ectobase/eri/subject"
 )
 
-// BlockEndsByItself is the end of a line of Held.Blocks whose block nobody has to lift: an
-// Unfence was answered FENCE_BLOCK_ENDS_BY_ITSELF, so its Fence may be gone.
-const BlockEndsByItself = ", which ends by itself"
+// BlockOfFence is the end of a line of Held.Blocks about a client that somebody's Fence cut
+// off, until an Unfence was answered that this ends by itself. Any other client was cut off
+// by the backend itself, or by the Fence of a takeover (LiveHandover): nobody has to call for
+// the end of that (FENCE_BLOCK_ENDS_BY_ITSELF, and Unpublish after GENERATION_OVER).
+const BlockOfFence = ", until its Fence is lifted"
 
 // Held is what a backend keeps because of attachments, for a test that checks
 // that nothing is left.
@@ -52,8 +54,8 @@ func (r records) delegations() []string {
 }
 
 // Held returns the attachments the fake publishes, and its blocks: the excluded
-// clients, and the fenced host addresses that no Unfence lifted. An excluded client is
-// marked with BlockEndsByItself once an Unfence was answered so.
+// clients, and the fenced host addresses that no Unfence lifted. An excluded client that
+// an Unfence has to come for is marked with BlockOfFence.
 func (f *VolumeRuntime) Held() Held {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -61,8 +63,8 @@ func (f *VolumeRuntime) Held() Held {
 	for name, c := range f.clients {
 		if c.excluded {
 			block := fmt.Sprintf("client %s of volume %s", name, c.volume)
-			if c.endsByItself {
-				block += BlockEndsByItself
+			if _, fenced := f.fencers[c.attachment]; fenced && !c.endsByItself && !f.handedOver[c.attachment] {
+				block += BlockOfFence
 			}
 			h.Blocks = append(h.Blocks, block)
 		}

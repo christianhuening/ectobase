@@ -87,9 +87,11 @@ type VolumeRuntime struct {
 	excludes bool
 	excluded map[string]bool
 	// fencers are the Fences that ended the attachments, by attachment: the first that
-	// covered each. byAddress is BlockByAddress.
-	fencers   map[string]fenceID
-	byAddress bool
+	// covered each. handedOver are those among them whose Fence was a takeover's, for which
+	// no Unfence comes. byAddress is BlockByAddress.
+	fencers    map[string]fenceID
+	handedOver map[string]bool
+	byAddress  bool
 	// wanting are the attachments whose Fence still needs their host excluded
 	// (HOST_ADDRESSES_REQUIRED), and heldExclusions the volumes HoldExclusion
 	// names.
@@ -177,6 +179,7 @@ func NewVolumeRuntime() *VolumeRuntime {
 		disconnected: map[string]bool{},
 		fencedOn:     map[string]*bound{},
 		fencers:      map[string]fenceID{},
+		handedOver:   map[string]bool{},
 
 		unpublished:    map[string]bool{},
 		wanting:        map[string]bool{},
@@ -579,6 +582,7 @@ func (f *VolumeRuntime) fence(req *volumeruntimev1alpha1.FenceRequest) (*volumer
 	for id := range f.publications {
 		if _, there := f.fencers[id]; !there && covered(id) {
 			f.fencers[id] = by
+			f.handedOver[id] = req.GetReason() == "LiveHandover"
 		}
 	}
 	missing := ""

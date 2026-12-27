@@ -726,7 +726,7 @@ func (w *world) blockedFirst(ctx context.Context, g *grants, m *computev1alpha1.
 	var kept []string
 	for _, h := range now {
 		for _, b := range h.Blocks {
-			if strings.HasPrefix(b, "client ") && strings.HasSuffix(b, " of volume "+volume) {
+			if strings.HasPrefix(b, "client ") && strings.Contains(b, " of volume "+volume) {
 				kept = append(kept, b)
 			}
 		}

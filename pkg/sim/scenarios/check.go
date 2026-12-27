@@ -253,15 +253,17 @@ func (w *world) fencesEnd(ctx context.Context) error {
 }
 
 // nobodyBlocked is an error if a storage blocks an address or a client that it did not
-// block before the scenario, unless it said that the block ends by itself: that one has no
-// Fence any more.
+// block before the scenario, and that a Fence has to be lifted for. The others end by
+// themselves (fake.BlockOfFence).
 func (w *world) nobodyBlocked(ctx context.Context) error {
 	now, err := w.holdings(ctx)
 	if err != nil {
 		return err
 	}
 	blocks, _ := w.books.blocks(now)
-	blocks = slices.DeleteFunc(blocks, func(b string) bool { return strings.HasSuffix(b, fake.BlockEndsByItself) })
+	blocks = slices.DeleteFunc(blocks, func(b string) bool {
+		return !strings.Contains(b, ": address ") && !strings.HasSuffix(b, fake.BlockOfFence)
+	})
 	if len(blocks) > 0 {
 		return fmt.Errorf("the storage blocks %q", blocks)
 	}
