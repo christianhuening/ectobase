@@ -200,11 +200,13 @@ func TestConsoleKeys(t *testing.T) {
 }
 
 func TestConsoleAtACell(t *testing.T) {
-	a := start(t, true, []answer{echo("here", "", nil)}, "web")
+	between := apierrors.NewNotFound(schema.GroupResource{Group: "runtime.ectobase.dev", Resource: "machineinstances"}, "web.e7")
+	a := start(t, true, []answer{{refuse: between}, echo("here", "", nil)}, "web")
 	a.out.has(t, "here")
 	a.keys("\x1d")
 	a.ended(0)
-	if got := a.requests(); !slices.Equal(got, []string{"runtime.ectobase.dev/v1alpha1/namespaces/shop/machineinstances/web.e7/console"}) {
+	const run = "runtime.ectobase.dev/v1alpha1/namespaces/shop/machineinstances/web.e7/console"
+	if got := a.requests(); !slices.Equal(got, []string{run, run}) {
 		t.Errorf("requests %q", got)
 	}
 }

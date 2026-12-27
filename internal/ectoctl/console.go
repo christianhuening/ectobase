@@ -123,7 +123,11 @@ func (t *target) console(name string) func(context.Context) (*console.Conn, erro
 		}
 		for _, r := range runs.Items {
 			if e := r.Status.Execution; e != nil && e.Epoch > 0 {
-				return dial(ctx, runtimev1alpha1.SchemeGroupVersion, "machineinstances", fmt.Sprintf("%s.e%d", name, e.Epoch))
+				conn, err := dial(ctx, runtimev1alpha1.SchemeGroupVersion, "machineinstances", fmt.Sprintf("%s.e%d", name, e.Epoch))
+				if apierrors.IsNotFound(err) { // between two runs
+					break
+				}
+				return conn, err
 			}
 		}
 		return nil, console.Ended(runtimev1alpha1.ConsoleNotRunning, "%s runs nowhere in this cell now", name)
