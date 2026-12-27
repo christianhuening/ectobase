@@ -190,25 +190,17 @@ and is not affected.
 
     ```sh
     export KUBECONFIG=cell-a-admin.kubeconfig
+    export HOSTING_KUBECONFIG=<kubeconfig of the Kubernetes that the cell's pods run in>
     hack/cell-retire-credential.sh old-cert.pem "<reason>"
     ```
 
-    It creates a `RevokedHostCredential`, whose name is the fingerprint of the certificate, `sha256-…`.
+    It creates a `RevokedHostCredential`, whose name is the fingerprint of the certificate, `sha256-…`. Set
+    `HOSTING_CONTEXT` if it is not the current context, and `CELL_APISERVER_NAMESPACE` if the cell is not in
+    `ectobase-system`. The script needs `jq` and `openssl`.
 
-2. Wait until the cell-apiserver refuses the certificate. The script tries to do that by asking each replica,
-   but the cell's API has no list of its replicas, so it stops with
-   `the server doesn't have a resource type "endpointslices"`. The certificate is retired all the same. Ask
-   yourself, until the answer is `ok`:
-
-    ```sh
-    name=sha256-$(openssl x509 -in old-cert.pem -outform der | sha256sum | cut -d' ' -f1)
-    rev=$(kubectl get revokedhostcredential $name -o jsonpath='{.metadata.resourceVersion}')
-    kubectl get --raw "/readyz/fence?revision=$rev"
-    ```
-
-    With more than one replica (`apiserver.replicas`), ask each pod: forward a port to it with
-    `kubectl --context cell-a -n ectobase-system port-forward <pod> 8443`, and add
-    `--server https://127.0.0.1:8443 --tls-server-name <the host of cell.server>` to the last command.
+2. Wait for `complete`. The script asks every replica of the cell-apiserver, through a forwarded port, whether it
+   refuses the certificate now. If it ends with an error instead, the certificate may still be good at one of
+   them: run it again before you go on.
 
 From then on the cell refuses the certificate. The open watches of a host have ended, and those of a provider
 go on until their connection ends. The `RevokedHostCredential` can be deleted once the certificate has

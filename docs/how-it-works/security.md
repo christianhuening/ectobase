@@ -31,7 +31,7 @@ wrong: a part that somebody has taken over can do everything in its second colum
 
 | Part | It is trusted with | What limits it |
 |---|---|---|
-| **Operator** of central or of a cell | everything there. When an operator confirms that a lost host or cell cannot write any more, that is believed: if it is wrong and the provider cannot cut off by itself, two VMs can write to one disk. The same goes for an operator who [forces the end of a Fence](../operate/fences.md#forcing-the-end-of-a-fence) | In central, Kubernetes' RBAC. Only an operator may order `recover`, or force the end of a Fence: each takes the verb `recover`, on `machines` or on `fences`, which a tenant's role must not have. `verbs: ["*"]` contains it ([RBAC](../operate/rbac.md)). In a cell nothing limits an administrator. The word that a whole cell is out, and its readmission, take no verb of their own: whoever may edit ComputeCells can give them |
+| **Operator** of central or of a cell | everything there. When an operator confirms that a lost host or cell cannot write any more, that is believed: if it is wrong and the provider cannot cut off by itself, two VMs can write to one disk. The same goes for an operator who [forces the end of a Fence](../operate/fences.md#forcing-the-end-of-a-fence) | In central, Kubernetes' RBAC. Only an operator may order `recover`, or force the end of a Fence: each takes the verb `recover`, on `machines` or on `fences`, which a tenant's role must not have. `verbs: ["*"]` contains it ([RBAC](../operate/rbac.md)). In a cell nothing limits an administrator. The word that a whole cell is out, and its readmission, take the verb `confirm-exclusion` on `computecells` |
 | **Key of a cell's CA** | everything in that cell. Whoever holds it can issue the certificate of any host, controller or administrator there, and one with which to state that a host let go of a volume, so that two VMs can write to one disk | only where it is kept. A stolen key means a new CA for the cell. It issues no provider: the cell takes those from the providers' CA alone |
 | **Key of the providers' CA**, in central | everything a provider can do in any cell. Whoever holds it can say there that an old run was cut off when it was not | only where it is kept. A cell takes nothing but providers from this CA. A stolen key means a [new CA](../operate/certificates.md#a-new-key-for-the-providers-ca), which central hands to every cell |
 | **Join token of a cell** | as much as the cell in central: whoever holds it can get a certificate of the cell there | it can request that certificate and nothing else, for one hour. `revoked` or a higher `credentialGeneration` on the ComputeCell takes the rights of every certificate that was got with it |
@@ -54,9 +54,9 @@ wrong: a part that somebody has taken over can do everything in its second colum
   good. A provider that cannot do that says so, and an operator has to confirm that the host is out. At the network
   there is no such way out: a network provider that cannot cut off a lost host is refused. When a whole cell is
   lost, the operator's word stands in for the cut at the network.
-- **Only the certificate of a host can be retired in a cell.** One of an administrator, the broker or a controller
-  that was stolen works until it expires, or until the cell gets a new CA; one of a provider, in every cell, until it
-  expires or the providers get a new CA. So issue them for a short time.
+- **Only the certificates of hosts and providers can be [retired in a cell](../operate/hosts.md#retire-a-certificate).** One of an
+  administrator, the broker or a controller that was stolen works until it expires, or until the cell gets a new CA. So
+  issue them for a short time.
 - **A provider can stop work on a host by refusing it.** If it reports a host as not ready, no VM that needs this
   provider is placed there. If its plugin refuses, none starts there. VMs that run are not touched. This is wanted,
   as the provider alone knows whether its backend is safe to use, but it means that a faulty provider can bring all
