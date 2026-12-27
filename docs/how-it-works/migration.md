@@ -5,283 +5,157 @@ description: "Offline and live moves, inside a cell and between cells"
 
 # Moving a Machine
 
-## Intra-cell migration workflow
+A Machine moves when its host is drained, when its cell has no place for it, or when you ask for a new place. It
+keeps its name, its UID, its volumes and its addresses. This page explains how a move works, offline and live, and
+what happens if something fails on the way. How to order one is in
+[A planned move](../operate/machines.md#a-planned-move), and how to turn on live moves in
+[Live migration](../operate/live-migration.md).
+
+## Offline or live
+
+| | Offline | Live |
+|---|---|---|
+| The guest | is stopped, and boots at the new place | runs on, with its memory |
+| How long it is down | as long as it takes to stop and boot | 1.4 seconds within a cell, 1.7 and 2.8 seconds between cells, in tests with real VMs |
+| Works with | everything | a volume on Ceph, an evpn network, and hosts of one migration group |
+| A disk on the host (`local-ephemeral`) | begins empty at the new place | cannot move live |
+| State | the default | **experimental and off**. An operator turns it on in Cloud Hypervisor and in Ceph |
+
+Who asks for a move can name a mode:
+
+- `Offline`: it moves offline.
+- `Live`: it moves live, or not at all. If it cannot, the move is `Blocked`, and the VM runs on.
+- `Auto`: live if that is possible, otherwise offline if the class allows that.
+
+A drain goes by the rules of `Auto`. After two transfers that failed, or if no host can receive the guest, the VM
+moves offline if its class allows that.
+
+**A VM can move live if**
+
+- its class, its volumes and the class of its networks allow it
+- the machine runtime of its host has the
+  [capabilities for it](../operate/live-migration.md#live-migration-capabilities), and another host of the same
+  migration group has room
+- it is running, and has every volume plugged in
+- it has no `evictionStrategy: External`
+
+A live move to another cell also waits until the Machine's own cell is `Connected` and `Trusted`.
+[Live migration](../operate/live-migration.md) names who checks each of these, and what you see if one fails.
+
+## What every move has in common
+
+1. **The place comes first.** A new instance reserves room on another host. If there is none, nothing happens to the
+   VM. It runs on, says why, and the search goes on.
+2. **Then the old host lets go**, of the whole VM or of the guest that it sent.
+3. **Then the new run begins**, at a later epoch. The old one is refused everywhere from then on.
+
+A source is cut off by a Fence only if its host is lost, is not sure of its last writes or does not let go in time, or
+if an operator orders it.
+
+## Offline moves
+
+The VM gets the order to stop once its new place is certain. A guest may take the time that it needs, up to a
+limit of 10 minutes (`--release-timeout`). After that the VM is cut off, and its last writes may be missing. Until the
+guest has stopped you can take the move back, and the VM is powered on again. Then the epoch is released, and there is
+no way back: the host lets go of the disks and interfaces, and the VM starts at the place that was held for it.
+
+If the host of the new place is lost before that, the place is given up and another one is looked for.
+
+## Live moves within a cell
 
 ```mermaid
-flowchart TB
-  r["Central API<br/>Async notification only"]:::central
-  c["Cell migration controller<br/>Reserve · journal · fence · finalize"]:::cell
-  a["Source computelet<br/>Running → quiesced"]:::host
-  b["Target computelet<br/>Prepared → running"]:::host
-  c -.->|"event"| r
-  c -->|"local operation"| a
-  c -->|"local operation"| b
-  a -->|"direct migration stream"| b
-  classDef central fill:#FFE4D0,stroke:#D95F0E,color:#042D31
-  classDef cell fill:#CFF1EC,stroke:#0D8A88,color:#042D31
-  classDef host fill:#DCE9F5,stroke:#3F6E9A,color:#042D31
-  classDef warn fill:#FFF2C9,stroke:#A77A06,color:#042D31
-  classDef neutral fill:#EEF3F3,stroke:#647F84,color:#042D31
-  classDef danger fill:#FBDCDC,stroke:#C0373A,color:#042D31
+sequenceDiagram
+  participant C as Cell
+  participant S as Old host
+  participant T as New host
+  C->>T: Place, then grants that cannot write
+  T->>T: Prepare to receive
+  C->>S: Send the guest
+  S->>T: Memory, while the guest runs
+  S->>S: Pause the guest and send the rest
+  S-->>C: The guest has left
+  C->>C: The new epoch is the current one
+  S->>S: Let go of disks and interfaces
+  C->>T: The grants may write now
+  T->>T: Resume the guest
 ```
 
-*Figure 12. Intra-cell migration stays within the cell authority. Central notification is asynchronous.*
+The memory goes from host to host, never through an API server. The cell decides by **the word of the old host**:
 
-Persist a local migration operation with VM UID, operation ID, expected cell/host epoch, source and destination, selected migration mode, reservation references, durable phase and observed runtime evidence. Enforce one conflicting lifecycle operation per instance. The migration controller is restartable; a new leader adopts the operation by inspecting both hosts and the network/storage authority.
-
-1. Check policy, hypervisor/CPU/machine-type compatibility, runtime and device migration support, source health, network reachability and storage locality.
-2. Reserve exact target CPU, memory, devices and relevant temporary network/storage resources while source allocation remains committed. If no compatible reserve exists, defer or reject.
-3. Prepare the destination and transfer VM state directly host-to-host over an authenticated migration network; control-plane services coordinate metadata only. For non-shared storage, use an explicitly supported disk-copy mode with capacity and bandwidth checks.
-4. Execute the mode-specific cutover: coordinate guest quiescence, network binding and single-writer storage/VM execution ownership; ensure the old authority cannot resume independently before the destination becomes active.
-5. Verify the destination is authoritative and healthy, commit the new host allocation and release source resources only after confirming safe completion. Publish a deduplicated event upstream; never await a central acknowledgement.
-
-Before cutover, abort and release target reservations where the migration mode supports safe cancellation. After cutover, reconcile to the authoritative destination; do not assume rollback is possible (some migration modes cannot safely return to the source). If the outcome is uncertain, quarantine the instance and inspect runtime and fencing evidence rather than booting another copy. Use bounded concurrency and bandwidth per host/cell; do not let an evacuation overload storage or the network.
-
-Migration capability is derived from the exact VM configuration and validated against the destination. Standard CPU VMs may support live migration; NUMA/pinned CPU and hugepages require compatible topology; disk migration needs an explicit supported mode; GPU, MIG/vGPU, other PCI passthrough and SR-IOV require device-, driver- and runtime-specific migration support. A flavor must not advertise live migration merely because a GPU of the same model is available. Unsupported live migration can use planned cold migration if allowed.
-
-## Cross-cell live migration: coordinated ownership handoff
-
-This section is the design for its own migration resources, which are not built. As built, central holds the place in the other cell with an instance of the role `Reservation` and records the move in the Machine's `status.migration`; the two cells hand the guest over, and central decides only what they cannot settle ([Current Ectobase resource lifecycle](lifecycle.md)).
-
-The central cross-cell migration controller is the coordinator, not the data plane. It uses authenticated clients to both cell API servers and network/storage authorities. Each cell has its own migration controller; computelets run a common migration executor for both local and cross-cell moves. The QEMU/KVM migration channel runs directly between source and destination hosts over a secured, bandwidth-limited migration fabric. No VM memory or disk data travels through API servers or etcd.
-
-```mermaid
-flowchart TB
-  r["iaas-apiserver<br/>CrossCellMigration + ownership"]:::central
-  rc["Cross-cell migration controller"]:::central
-  a["Source cell-apiserver"]:::cell
-  b["Target cell-apiserver"]:::cell
-  ac["Source migration controller"]:::cell
-  bc["Target migration controller"]:::cell
-  ah["Source computelet<br/>Running VM"]:::host
-  bh["Target computelet<br/>Shadow VM"]:::warn
-  r -->|"observe / commit"| rc
-  rc -->|"source operation"| a
-  rc -->|"target operation"| b
-  ac -->|"client"| a
-  bc -->|"client"| b
-  a -->|"assignment"| ah
-  b -->|"assignment"| bh
-  ah -->|"direct migration stream"| bh
-  classDef central fill:#FFE4D0,stroke:#D95F0E,color:#042D31
-  classDef cell fill:#CFF1EC,stroke:#0D8A88,color:#042D31
-  classDef host fill:#DCE9F5,stroke:#3F6E9A,color:#042D31
-  classDef warn fill:#FFF2C9,stroke:#A77A06,color:#042D31
-  classDef neutral fill:#EEF3F3,stroke:#647F84,color:#042D31
-  classDef danger fill:#FBDCDC,stroke:#C0373A,color:#042D31
-```
-
-*Figure 14. Central cross-cell coordinator controls the handoff; migration bytes flow directly between hypervisors.*
-
-### Central and cell-local migration objects
-
-The central CrossCellMigration is the durable operation intent. Source and destination each reconcile an InstanceMigration object referencing the same immutable migration ID and VM UID. Persist source and destination cells, expected source epoch, proposed target epoch, desired generation, reservation references, durable phase, migration capabilities and observed outcomes. Serialize conflicting lifecycle/placement actions on the VM while this operation is active.
-
-```yaml
-# Proposed resource, not served today
-apiVersion: compute.ectobase.dev/v1alpha1
-kind: CrossCellMigration
-metadata:
-  name: migration-123
-spec:
-  machineRef: vm-production-01
-  machineUID: vm-12345
-  sourceCell: cell-07
-  targetCell: cell-12
-  migrationMode: Live
-  maxDowntimeMs: 500  # target, not a guarantee
-status:
-  phase: Preparing
-  sourceCellEpoch: 3
-  proposedTargetCellEpoch: 4
-```
-
-```yaml
-# Proposed resource, not served today
-apiVersion: runtime.ectobase.dev/v1alpha1
-kind: InstanceMigration
-metadata:
-  name: migration-123
-spec:
-  role: Source
-  machineInstanceRef: instance-86210
-  targetCell: cell-12
-  expectedCellEpoch: 3
-status:
-  phase: WaitingForDestination
----
-# Proposed resource, not served today
-apiVersion: runtime.ectobase.dev/v1alpha1
-kind: InstanceMigration
-metadata:
-  name: migration-123
-spec:
-  role: Destination
-  machineUID: vm-12345
-  sourceCell: cell-07
-  proposedCellEpoch: 4
-status:
-  phase: ReservingResources
-```
-
-The proposed target Instance is a shadow representation created with an explicit execution gate. Reserve its resources and prepare a non-executing runtime to receive migration state; ordinary Running reconciliation cannot activate it. Provisional target resources coexist with committed source resources. A hold may expire before an operation commits, but cleanup must not reclaim a target while the handoff outcome is ambiguous.
-
-```yaml
-spec:
-  machineUID: vm-12345
-  hypervisorName: hv-091
-  powerState: Running
-  activation:
-    mode: MigrationTarget
-    migrationRef: migration-123
-    ownershipEpoch: 4
-    enabled: false
-```
-
-```mermaid
-flowchart TB
-  v["Public VM UID vm-12345<br/>Owner cell-07 · epoch 3"]:::central
-  a["Source Instance · cell-07<br/>Epoch 3 · committed resources<br/>RUNNING / ACTIVE"]:::host
-  b["Target shadow Instance · cell-12<br/>Proposed epoch 4 · reserved resources<br/>EXECUTION DISABLED"]:::warn
-  v -->|"authoritative"| a
-  v -.->|"provisional"| b
-  a -->|"pre-copy"| b
-  classDef central fill:#FFE4D0,stroke:#D95F0E,color:#042D31
-  classDef cell fill:#CFF1EC,stroke:#0D8A88,color:#042D31
-  classDef host fill:#DCE9F5,stroke:#3F6E9A,color:#042D31
-  classDef warn fill:#FFF2C9,stroke:#A77A06,color:#042D31
-  classDef neutral fill:#EEF3F3,stroke:#647F84,color:#042D31
-  classDef danger fill:#FBDCDC,stroke:#C0373A,color:#042D31
-```
-
-*Figure 15. One VM identity, two temporary representations, one execution authority. Shadow activation is gated until ownership and attachments transfer.*
-
-### Execution and commit boundary
-
-```mermaid
-flowchart TB
-  a["Validate / persist operation"]:::central
-  b["Reserve target"]:::cell
-  c["Prepare shadow instance"]:::cell
-  d["Pre-copy · source running"]:::host
-  e["Quiesce source · final state<br/>Durable no-resume gate"]:::warn
-  f["COMMIT: compare-and-swap owner<br/>Cell epoch 3 → 4"]:::warn
-  g["Verify fenced network + storage<br/>Activate destination"]:::host
-  h["Verify / release source / finalize"]:::cell
-  x["Abort before commit only<br/>Prove old owner may resume"]:::danger
-  y["Unknown result: block activation<br/>Read authoritative decision"]:::warn
-  a --> b
-  b --> c
-  c --> d
-  d --> e
-  e --> f
-  f --> g
-  g --> h
-  d -.->|"safe abort"| x
-  f -.->|"ambiguous"| y
-  classDef central fill:#FFE4D0,stroke:#D95F0E,color:#042D31
-  classDef cell fill:#CFF1EC,stroke:#0D8A88,color:#042D31
-  classDef host fill:#DCE9F5,stroke:#3F6E9A,color:#042D31
-  classDef warn fill:#FFF2C9,stroke:#A77A06,color:#042D31
-  classDef neutral fill:#EEF3F3,stroke:#647F84,color:#042D31
-  classDef danger fill:#FBDCDC,stroke:#C0373A,color:#042D31
-```
-
-*Figure 16. Cross-cell state machine: pre-copy and reservation precede quiesce; commit transfers ownership, then destination activation is gated on fencing and attachments.*
-
-1. **Validate and authorize.** Verify VM identity, desired generation, source ownership, tenant intent, migration policy, CPU/machine type, runtime and device capability, network identity reachability, volume accessibility and bandwidth. Persist a migration operation and lock relevant conflicting actions.
-2. **Reserve target.** Destination cell scheduler reserves the full compatible CPU/memory/device shape and temporary migration capacity using its local transactional allocator. Quota accounting treats this as transitional capacity, not a second customer VM, but resource consumption must be tracked and bounded.
-3. **Prepare destination.** Target computelet prepares a shadow VM with execution disabled; stage network policy and attachment access without active duplicate bindings or conflicting writes. Establish scoped authenticated host-to-host migration channel.
-4. **Pre-copy.** Source guest continues running while memory transfers. Track dirty rate, elapsed time, downtime estimate and bandwidth. Verify destination readiness before quiescing; if not converging, throttle within policy, defer or abort.
-5. **Quiesce and prepare handoff.** Pause source, transfer final state, record a durable no-independent-resume gate at source and verify it is enforced across runtime/controller/host restart. Confirm final state received, destination remains non-executing, and source cannot independently resume or retain conflicting writer access. During ambiguous ownership, neither side may activate.
-6. **Commit ownership.** The central authority atomically compares the VM owner, current cell epoch, operation ID and expected desired state/generation and records the destination cell, new monotonic cell epoch and durable commit decision together (one authoritative record or an equivalent storage transaction). A lost acknowledgement must be reconciled by reading this durable decision. Do not retry with a different migration ID or choose another cell.
-7. **Activate destination.** Reconcile/verify the fenced storage writer transfer and interface binding switch, validate commit proof and ownership token at the target, commit the destination host allocation and then resume execution. Public VM UID, tenant identity, volume IDs and network identities remain unchanged; central status may converge asynchronously.
-8. **Finalize.** Verify runtime and data paths, release source resources only after effective retirement and confirmation, clear the operation lock, publish deduplicated events. Old assignment epochs remain invalid even if the source rejoins.
-
-This is a recoverable multi-party workflow, not an atomic transaction spanning databases, network, storage and the VMM. The authoritative commit is an exclusive ownership decision; a database CAS does not itself fence a guest or storage writer. Enforce resource and execution gates at their effective authorities. Before commit, an authorized abort may re-enable source execution only if the target has never acquired authority and its conflicting access is withdrawn; record the abort so delayed commit cannot succeed. After commit, default to forward recovery; reverting is a new coordinated move with a new epoch, never reusing the old authority.
-
-### Network and storage transfer
-
-```mermaid
-flowchart TB
-  p["Stable interface subject<br/>Provider identity and policy"]:::central
-  a["Before: source active"]:::host
-  b["Prepare: source active<br/>Target binding inactive"]:::warn
-  c["After commit: target active<br/>Source binding retired"]:::host
-  p --> a
-  a -->|"Commit MigrationTarget"| b
-  b -->|"Activate / verify"| c
-  classDef central fill:#FFE4D0,stroke:#D95F0E,color:#042D31
-  classDef cell fill:#CFF1EC,stroke:#0D8A88,color:#042D31
-  classDef host fill:#DCE9F5,stroke:#3F6E9A,color:#042D31
-  classDef warn fill:#FFF2C9,stroke:#A77A06,color:#042D31
-  classDef neutral fill:#EEF3F3,stroke:#647F84,color:#042D31
-  classDef danger fill:#FBDCDC,stroke:#C0373A,color:#042D31
-```
-
-*Figure 17. Network cutover: preserve provider identity and transfer forwarding authority from source to prepared target.*
-
-Preserve the provider’s stable interface identity and policy across cells. For EVPN this includes MAC and IP. For routed networks it may be a prefix. Reject a destination that cannot preserve the required semantics.
-
-Use NetworkPlugin.Attach and NetworkRuntime.Commit in target mode to prepare, Promote to switch and Withdraw plus Detach to retire the old holder. Require expected owners, migration ID and epoch checks from [Autonomous VM recovery and fencing](failure.md#autonomous-vm-recovery-and-fencing). Lower route preference alone cannot keep a target inactive. Verify that delayed cleanup cannot affect the new holder.
-
-```mermaid
-flowchart TB
-  a["Source host<br/>Current writer"]:::host
-  b["Target host<br/>Prepared · no conflicting writes"]:::warn
-  s["Shared storage<br/>Stable volume ID"]:::neutral
-  v["Fenced attachment transfer<br/>New owner verified before resume"]:::cell
-  a -->|"active"| s
-  b -.->|"staged"| s
-  s -->|"transfer authority"| v
-  classDef central fill:#FFE4D0,stroke:#D95F0E,color:#042D31
-  classDef cell fill:#CFF1EC,stroke:#0D8A88,color:#042D31
-  classDef host fill:#DCE9F5,stroke:#3F6E9A,color:#042D31
-  classDef warn fill:#FFF2C9,stroke:#A77A06,color:#042D31
-  classDef neutral fill:#EEF3F3,stroke:#647F84,color:#042D31
-  classDef danger fill:#FBDCDC,stroke:#C0373A,color:#042D31
-```
-
-*Figure 18. Shared storage path: stage target access without conflicting writes; transfer fenced writer authority before target resumes.*
-
-Start with shared storage: prepare the destination attachment while preventing concurrent writers, then transfer exclusive writer ownership under enforced fencing. Consider replicated storage pools or live block migration only once the shared-storage path is proven. Storage plugins should expose PrepareAttachmentTransfer, CommitAttachmentTransfer, AbortAttachmentTransfer or equivalent idempotent semantics. The same volume ID remains the user-facing identity. External authority failures may block migration even after a central commit; destination execution remains gated until prerequisites succeed.
-
-### Failure handling and migration modes
-
-| Interruption | Required behavior |
+| The old host says | Then |
 |---|---|
-| During validation/reservation | Keep source running; release uncommitted target resources idempotently |
-| During pre-copy | Source remains authoritative; continue or safely abort according to policy; do not activate target |
-| After quiesce, before known commit | Pause until authoritative commit/abort is established; do not infer safety from a timeout |
-| After durable commit | Recover forward at target; resume only with durable proof, completed fencing and data-path handoff |
-| During cleanup | Target remains owner; retry release of old resources without touching target allocations |
+| the guest has left | the new epoch counts, in one write of the cell's record. Only after that may the new host write |
+| the guest stayed | the move is given up, and the VM runs on where it is. The new epoch stays used |
+| nothing, and it is lost | its epoch is cut off as in any loss, and the VM starts anew from its volumes |
+| that the VM ended there and it does not know whether the guest had left, for example after a restart | the same, but the host lets go by itself. It asks for the recovery with the reason `Terminated` |
 
-```mermaid
-flowchart TB
-  pre["PRE-COPY (initial scope)"]:::central
-  p1["Source executing<br/>Iterative memory transfer"]:::host
-  p2["Quiesce / final state / commit"]:::warn
-  p3["Target executing"]:::host
-  post["POST-COPY (deferred)"]:::central
-  q1["Source executing<br/>Initial transfer"]:::host
-  q2["Target executing<br/>Remaining memory fetched from source"]:::warn
-  q3["Target independent"]:::host
-  pre --> p1
-  p1 --> p2
-  p2 --> p3
-  post --> q1
-  q1 --> q2
-  q2 --> q3
-  classDef central fill:#FFE4D0,stroke:#D95F0E,color:#042D31
-  classDef cell fill:#CFF1EC,stroke:#0D8A88,color:#042D31
-  classDef host fill:#DCE9F5,stroke:#3F6E9A,color:#042D31
-  classDef warn fill:#FFF2C9,stroke:#A77A06,color:#042D31
-  classDef neutral fill:#EEF3F3,stroke:#647F84,color:#042D31
-  classDef danger fill:#FBDCDC,stroke:#C0373A,color:#042D31
-```
+What a host says after that changes nothing, and the new host never resumes a guest whose epoch was cut off. The cell's
+record of the move is in `status.execution.migration` of the assignment.
 
-*Figure 19. Migration modes: pre-copy completes state transfer before target resume; post-copy temporarily depends on both endpoints. Initial release uses pre-copy.*
+While a guest is being sent, its new place and its old one both take room.
 
-Initial support is pre-copy migration with compatible CPU/machine type, migratable devices, common network and shared storage. Pre-copy transfers memory while the source runs, then quiesces it for final transfer/cutover. Dirty-rate convergence and downtime policy determine whether to continue, throttle or abort. A 500 ms API policy is a requested budget, not an SLA. QEMU post-copy starts destination execution before all memory has arrived; during post-copy, loss of either endpoint can compromise the guest [14]. Exclude post-copy initially, particularly across independent cells. Cross-cell disaster recovery and cold migration are separate operations using the same ownership discipline, not synonyms for live migration.
+## Moves to another cell
 
-Both local and cross-cell migrations reuse the same computelet prepare/transfer/quiesce/activate/finalize executor. Local migration authority increments the host epoch inside a cell; cross-cell migration additionally advances the centrally maintained cell epoch. Cross-cell movement is supported in consolidated and distributed multi-cell deployments without requiring migration of the cell control planes themselves.
+Central begins these, if [the cell has no place](cell.md#what-the-drain-of-a-host-does) for a VM that has to leave its
+host, or if you ask for it. An instance with the role `Reservation` holds the place in the other cell, while the VM
+runs on. It never runs itself.
+
+**Offline**, the VM stops. Its cell and the backends let go of everything, and the Machine gets its next range of
+epochs in the other cell. The first run there takes over the room that was held. If central goes away after the VM was
+told to stop, the VM stays off until central is back.
+
+### How a guest changes its cell
+
+Live, central prepares the move and the two cells carry it out, so it ends also if central goes away in between.
+
+1. **Central prepares the next range** for the other cell at every backend, beside the one that is valid. Then it tells
+   the old cell where the guest goes.
+2. **The old cell gives the Machine up** on its own record (`status.execution.handover`), before its host sends the
+   guest. It takes it back only if the host says that the guest stayed.
+3. **The guest is sent**, and the old host lets go of its disks. The first volume of the VM, from which it boots, is
+   let go last.
+4. **The other cell takes over.** The backend of that first volume makes the new range the valid one, in one write,
+   when the new host asks to write. It does so only once the old host let go or was cut off. This moment decides: from
+   then on the Machine is the other cell's.
+
+The new host waits for the old one's word about the disks. If that does not come within 5 seconds, the old cell cuts the
+old run off, as the guest stands still meanwhile.
+
+**If the two cells cannot settle it, central does.** That is the case if a cell or a host is lost after the guest was
+sent, or if the other cell says that it has no guest. For a lost cell an operator first has to confirm that nothing of
+it runs any more, and the Machine's `Migration` condition says so. Central then sends a Fence to the backend of the first
+volume alone. There are two outcomes:
+
+- The backend ends both ranges. The VM starts anew from its volumes, at an epoch above them.
+- The other cell was first. The backend refuses the Fence, and the Machine is that cell's.
+
+While a VM is being sent, its old cell cannot recover it by itself.
+
+### Who has the Machine right now
+
+`status.responsible` on the Machine and on the assignment says it: `central` or the name of a cell. While the Machine
+changes hands, `name` is empty and `movingTo` is the cell it goes to. It is there for people. Nothing is decided by it,
+and a cell that is cut off shows what it knew last.
+
+## How many move at once
+
+A cell moves one VM at a time off its drained hosts (`--drain-concurrency` of `ectobase-cell-controller-manager`), and
+central moves one at a time between cells (`--drain-concurrency` of `ectobase-controller-manager`). The two count apart.
+Raise them if your storage and network can take it.
+
+## What you see on the Machine
+
+Moves that central leads show in `status.migration`, with one of these phases. A move inside a cell shows on the
+assignment.
+
+| Phase | What happens | If it fails now |
+|---|---|---|
+| `Preparing` | the place is looked for, and for a live move the grants there are made ready | the VM runs on |
+| `Stopping` | offline: the guest is stopped, then everything is let go | the VM is powered on again, as long as its epoch is not released. After that it starts at a new place |
+| `Migrating` | live: the guest is sent | the VM runs on, if its host says that it stayed |
+| `SwitchingOver` | live: the guest has arrived, and the other side takes over | it goes on at the new place, or the VM starts anew from its volumes |
+| `RollingBack` | the attempt is given up, and what it reserved is let go | |
+
+A live move that ends without the guest's memory starts the VM from its volumes, as after a power cut
+(`LocalRecovery=True/MemoryDropped` on the assignment). A guest that stands still after a failed move is
+[`Paused`](../operate/machines.md#a-machine-that-is-paused).

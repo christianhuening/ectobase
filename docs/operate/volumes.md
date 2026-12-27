@@ -5,163 +5,191 @@ description: "A volume without authorization, or one that an old host or another
 
 # Volumes that wait
 
-## A volume that is not authorized
+This page is for a Machine that does not start because of a volume, and for a Volume that does not go
+away. ectobase never lets a second host write to a volume, so it waits for whoever had it last. **Most
+of these waits end by themselves**, for a volume whose Machine moved or ended after about 10 minutes at
+the latest. Look here for the ones that do not.
 
-A bound instance that stays `Ready=False/WaitingForAuthorization` waits for
-its volume provider to authorize the host. The Machine's `VolumesAuthorized=False` names
-the volume, and its reason is that of the `Authorized` condition of the grant in its cell.
-`InstanceReady=False` says the same in its message. Core repeats the call, so most
-causes clear on their own:
+| What you see | Read |
+|---|---|
+| `VolumesReady=False/VolumeInUse` on a Machine | [A volume that another Machine has](#a-volume-that-another-machine-has) |
+| `VolumesReady=False` with `ProviderUnavailable` or `NoProvider` | [The storage does not answer](#the-storage-does-not-answer) |
+| `VolumesAuthorized=False`, or an instance with `Ready=False/WaitingForAuthorization` | [A volume that is not authorized](#a-volume-that-is-not-authorized) |
+| the reason `ReleaseRequired` or `ReleaseUnsure` | [A volume that its last host did not let go of](#a-volume-that-its-last-host-did-not-let-go-of) |
+| a deleted Volume that stays with `Ready=False/InUse` | [A Volume that cannot be deleted](#a-volume-that-cannot-be-deleted) |
+| `LastWritesMissing=True` on a Volume | [A host that is not sure of the last writes](machines.md#a-host-that-is-not-sure-of-the-last-writes) |
+| `VolumePluginsReady=False/PluginStateLost` on a Host | [A plugin that lost its state](#a-plugin-that-lost-its-state) |
+| `WaitingForGrants`, `BootVolumeInUse` or `VolumeNotPlugged` on an instance | [A guest and its disks do not match](#a-volume-grant-that-was-deleted-by-hand) |
+
+A *grant* is the VolumeAttachment that gives one run of a Machine one volume. Central has it, and the
+cell has a copy or its own. To see what the grants of a Machine wait for, in central or in the cell:
+
+```sh
+kubectl -n <namespace> get volumeattachments -o json | jq -r '.items[] | .metadata.name as $n
+  | .status.conditions[]? | select(.status == "False") | "\($n): \(.type): \(.reason): \(.message)"'
+```
+
+## The storage does not answer
+
+**You see** `VolumesReady=False` on a Machine that central has not placed yet. The message names the
+volume and the VolumePool. **The Machine goes on by itself** once the storage is back.
 
 | Reason | What to do |
 |---|---|
-| `ProviderNotReady` | bring the storage provider's backend back |
-| `HostNotAuthorized` | the host is fenced at the storage. That ends by itself once the host let go of the old runs. If it stays, see [A Fence that stays](fences.md#a-fence-that-stays) |
-| `IntegrityIncident` | resolve the incident at the storage provider. If it was open before the Machine had a host, `HostScheduled=False` has this reason |
-| `PreviousBindingNotRevoked` | wait: the provider still excludes the host the volume was authorized for before. If it stays, look at the provider |
-| `ReleaseRequired`, `ReleaseUnsure` | an earlier holder of the volume has not let go, or not for sure ([below](#a-volume-that-its-last-host-did-not-let-go-of)). If core does not know that holder, recover the waiting Machine: its message names the epoch |
-| `StaleHostIncarnation`, `StaleBindingRevision`, `BindingRevisionConflict` | not repeated: the grant needs another host binding. Recover the Machine by hand (`compute.ectobase.dev/recover=<epoch>`) if none comes |
+| `ProviderUnavailable` | The volume provider runs, but its backend is not ready. Bring the backend back. The VolumePool's `Ready` condition says what failed |
+| `NoProvider` | No volume provider serves the pool. Start it |
 
-A Machine that runs keeps its volumes, whatever the condition says.
-
-## A volume that its last host did not let go of
-
-A storage backend that needs its hosts' word (see "Release statements" in
-[deployment.md](index.md)) connects a volume to the next host, and lets a
-grant go, only once the last host said that it let go. Until then a condition of
-the execution's grant in the cell is False and names the host: `Authorized` on the grant that
-waits for the volume, `Ready` on the grant that is being released. Its reason is
-one of:
-
-- **`ReleaseRequired`**: the host has not said it yet. It says so by itself once
-  its computelet and its volume plugin run and the storage answers.
-- **`ReleaseUnsure`**: the host let go, but writes that the guest was told are
-  done may be missing in the volume. If the volume's Machine moved, ended or is being
-  deleted, it [goes on by itself](machines.md#a-host-that-is-not-sure-of-the-last-writes).
-
-If the Machine moved, ended or is being deleted, the wait ends by itself, after 10 minutes
-at the latest ([above](machines.md#a-machine-that-waits-for-its-last-host-to-let-go)).
-
-**A volume that was detached from a VM that runs is still in use:** the VM runs on, and
-nobody is cut off for that volume. Power the VM off and on, or order a new place for it
-([`compute.ectobase.dev/reschedule`](machines.md#a-new-place-for-machines)). For the new start the
-cell cuts the old one off from the volume, and another Machine can use it. The last writes
-to it may be missing. Note:
-
-- If the host has said nothing at all (`ReleaseRequired`), power the VM off and on no
-  earlier than 10 minutes after you detached the volume. Before that the VM goes on as it
-  was, and the volume stays in use. A new place works at any time. The VM moves offline for
-  that, also if it could move live, and is off until the host let go or its 10 minutes are
-  over.
-- A restart from inside the guest does not count.
-- A disk of the class `local-ephemeral` begins empty after this, as after a move.
-
-To wait for nothing, order the recovery of the current epoch (`status.epoch`) of the Machine
-that has the volume, or had it:
-
-```sh
-kubectl -n <namespace> annotate machine <machine> compute.ectobase.dev/recover=<epoch>
-```
-
-Only an operator can: it takes the verb `recover` on `machines`
-([RBAC](rbac.md)), and a tenant is refused.
-
-It fences the whole Machine, at the storage and at the network: every grant of the
-epoch and of those before it, a grant that is being deleted too. The Machine then
-starts again on its next epoch, or goes if it is being deleted.
-
-If the Machine is being deleted, the same order also ends what a live move to another
-cell had prepared or taken there. It is needed in one rare case: the new host was lost
-during the move, the storage gave it the volume all the same, and it does not come
-back. `Recovery` then says that the Machine waits for the cell that it was to move to,
-and names the annotation. The volume is free afterwards.
-
-There is no smaller order: a volume that was detached from a running Machine is cut off
-only together with that Machine's present start.
-
-In two cases the host never lets go although it is healthy, so that its time runs out:
-
-- The backend refuses the statement because the plugin's certificate expired
-  before the backend read it. A host writes its statement once and cannot repeat
-  it. Keep the certificates of volume plugins valid for longer than the longest
-  outage of a backend or of its provider.
-- The volume plugin lost its state ([below](#a-plugin-that-lost-its-state)). A
-  restart of the host does as well.
-
-A Volume that is deleted while a Machine has it stays until that Machine lets it go,
-with `Ready=False/InUse` and the Machine's name. After that no grant is left that could
-say who still has it. If the backend has a holder even then, the Volume stays, with the
-same reason and the backend's message, and the volume provider tries again. No Machine
-can use the Volume any more, so core has no order that cuts the holder off: free it at
-the backend.
-
-A Machine that central has not placed yet shows an outage of the storage in
-`VolumesReady=False` instead, naming the volume and the VolumePool:
-
-- **`ProviderUnavailable`**: the volume provider runs, but its backend is not
-  ready. Bring the backend back; the VolumePool's `Ready` condition says what
-  failed.
-- **`NoProvider`**: no volume provider serves the pool. Start it.
-
-The Machine then goes on by itself. A Volume created during the outage is
-placed on no pool until one is Ready: its own `Scheduled=False` says so, and
-the Machine can name no pool.
+A Volume created during the outage is placed on no pool until one is Ready. Its own `Scheduled=False`
+says so, and the Machine can name no pool.
 
 ## A volume that another Machine has
 
-A Volume is one Machine's at a time. `status.holder` names it, and
-`kubectl get volumes` shows it. The Machine keeps the Volume while it is powered off,
-and when it moves. It lets it go once it is deleted, or no longer names the Volume, and
-its host and the backend are done.
+**You see** `VolumesReady=False/VolumeInUse` with the message "Volume … is held by Machine …". **The
+Machine starts by itself** once the Volume is free.
 
-Another Machine that names the Volume meanwhile says `VolumesReady=False/VolumeInUse`,
-with the holder's name, and starts by itself once the Volume is free. With "(releasing
-it)" the holder is on its way out; if that takes long, see
-[above](#a-volume-that-its-last-host-did-not-let-go-of).
+A Volume is one Machine's at a time. `status.holder` names it, and so does `kubectl get volumes`. That
+Machine keeps the Volume while it is powered off, and when it moves. It lets it go once it is deleted, or
+no longer names the Volume, and its host and the backend are done.
 
-Two Machines of which each has the disk that the other one wants wait for each other
-until you take one of the disks off its Machine.
+- **The message ends with "(releasing it)":** the holder is on its way out. Wait. If it takes long, see
+  [A volume that its last host did not let go of](#a-volume-that-its-last-host-did-not-let-go-of).
+- **It does not:** the holder still wants the Volume. Delete that Machine, or take the Volume out of its
+  spec.
+- **Two Machines each have the disk that the other one wants:** they wait for each other until you take
+  one of the disks off its Machine.
+
+## A volume that is not authorized
+
+**You see** `VolumesAuthorized=False` on the Machine. It names the volume, and its reason is that of the
+`Authorized` condition of the grant in its cell. The instance there is `Ready=False/WaitingForAuthorization`,
+and the Machine's `InstanceReady=False` repeats that.
+
+**It means** that the Machine has a host, and the volume provider does not let that host use the volume
+yet. **ectobase asks again by itself, so most causes clear on their own.** A Machine that runs already
+keeps its volumes, whatever the condition says.
+
+| Reason | What to do |
+|---|---|
+| `ProviderNotReady` | Bring the storage provider's backend back |
+| `HostNotAuthorized` | The host is cut off at the storage. That ends by itself once the host let go of the old runs. If it stays, see [A Fence that stays](fences.md#a-fence-that-stays) |
+| `PreviousBindingNotRevoked` | Wait: the provider still excludes the host that the volume was authorized for before. If it stays, look at the provider |
+| `ReleaseRequired`, `ReleaseUnsure` | An earlier holder of the volume has not let go, or not for sure. See [the next section](#a-volume-that-its-last-host-did-not-let-go-of). If ectobase does not know that holder, recover the waiting Machine: its message names the epoch |
+| `IntegrityIncident` | Resolve the incident at the storage provider. If it was open before the Machine had a host, `HostScheduled=False` has this reason |
+| `StaleHostIncarnation`, `StaleBindingRevision`, `BindingRevisionConflict` | **Not repeated:** the grant needs another host binding. If none comes, [order the recovery of the epoch](machines.md#order-the-recovery-of-an-epoch) |
+
+## A volume that its last host did not let go of
+
+**You see** one of these reasons on a grant in the cell, with the name of the host. It is on `Authorized`
+of the grant that waits for the volume, or on `Ready` of the grant that is being released:
+
+- **`ReleaseRequired`**: the host has not said yet that it let go. It says so by itself once its
+  computelet and its volume plugin run and the storage answers.
+- **`ReleaseUnsure`**: the host let go, but writes that the guest was told are done may be missing in the
+  volume.
+
+**It means** that the storage backend needs its hosts' word, as Ceph does. It connects the volume to the
+next host only once the last one said that it let go
+([Release statements](certificates.md#release-statements)).
+
+**What to do** depends on the Machine that had the volume:
+
+| That Machine | What happens |
+|---|---|
+| moved, ended or is being deleted | **It ends by itself**, after [10 minutes](machines.md#a-machine-that-waits-for-its-last-host-to-let-go) at the latest, and [at once](machines.md#a-host-that-is-not-sure-of-the-last-writes) for `ReleaseUnsure` |
+| runs on, and the volume was detached from it | **It does not end by itself.** See below |
+
+To wait for nothing, [order the recovery of the current
+epoch](machines.md#order-the-recovery-of-an-epoch) of the Machine that has the volume, or had it. That
+cuts off the whole Machine, at the storage and at the network: every grant of the epoch and of those
+before it, a grant that is being deleted too. There is no smaller order. A tenant cannot give it, as it
+takes the verb `recover`.
+
+### A volume that was detached from a VM that runs on
+
+The VM runs on, and nobody is cut off for that volume. The cell cuts the old use of the volume off with
+the VM's next start, and another Machine can use it then. The last writes to it may be missing.
+
+1. Give the VM a new start, in one of two ways:
+    - Order a new place for it
+      ([`compute.ectobase.dev/reschedule`](machines.md#a-new-place-for-machines)). This works at any
+      time. The VM moves offline, also if it could move live, and is off until the host let go or its 10
+      minutes are over.
+    - Power it off and on. If the host has said nothing at all (`ReleaseRequired`), do that no earlier
+      than 10 minutes after you detached the volume. Before that the VM goes on as it was, and the volume
+      stays in use.
+
+2. The volume is free when its `status.holder` is empty (`kubectl get volumes`).
+
+A restart from inside the guest does not count. A disk of the class `local-ephemeral` begins empty after
+this, as after a move.
+
+### A host that never lets go although it is healthy
+
+Its time then runs out, and it is cut off. There are two known causes:
+
+- **The plugin's certificate expired** before the backend read the statement. The backend refuses it, and
+  a host writes its statement once and cannot repeat it. Keep the certificates of volume plugins valid
+  for longer than the longest outage of a backend or of its provider.
+- **The volume plugin [lost its state](#a-plugin-that-lost-its-state).** A restart of the host has the
+  same effect.
+
+### A deleted Machine that was moving to another cell
+
+This is rare: the new host was lost during a live move, the storage gave it the volume all the same, and
+it does not come back. `Recovery` then says that the Machine waits for the cell that it was to move to,
+and names the annotation `compute.ectobase.dev/recover`.
+[That order](machines.md#order-the-recovery-of-an-epoch) also ends what the move had prepared or taken in
+that cell. The volume is free afterwards.
+
+## A Volume that cannot be deleted
+
+**You see** a Volume that is being deleted and says `Ready=False/InUse`.
+
+- **The message says "being deleted, once Machine … has let it go":** the Volume stays until that Machine lets it go. Then it goes by itself.
+- **The message begins with "deleting volume:"** and has the backend's words: no Machine has the Volume any more, but the backend still has a holder
+  on record. The volume provider tries again by itself. If the holder stays, free the volume at the
+  backend. ectobase has no order that cuts the holder off, as no Machine can use the Volume any more.
+
+Make sure that nothing uses the volume before you free it there: the data is deleted next.
 
 ## A plugin that lost its state
 
-The Host says `VolumePluginsReady=False/PluginStateLost` (or
-`NetworkPluginsReady`) if a plugin has no record of an attachment that it made
-since the host's last start. The host may still have the device, and it has no
-true word on what was written. So the grant's copy stays held, the volume does
-not move, and a statement `NEVER_STAGED` is not passed on.
+**You see** `VolumePluginsReady=False/PluginStateLost` on a Host (or `NetworkPluginsReady` for a network
+plugin).
 
-1. Restart the host. It has no device after that, and the plugin begins with empty
-   records by itself. It says of the volume that it is of an earlier boot, which is no
-   clean end: the backend cuts the old client off by itself and releases the volume.
-   An interface is done with this too.
-2. If the Machine has to go on at once, order its recovery first, as above. The host
-   keeps the old copy until it restarts.
+**It means** that the plugin has no record of an attachment that it made since the host's last start. The
+host may still have the device, and nobody can say truly what was written. So the grant's copy stays held,
+and the volume does not move. **This does not end by itself: restart the host.**
 
-## A volume grant that was deleted by hand
+1. If the Machine has to go on at once,
+    [order its recovery](machines.md#order-the-recovery-of-an-epoch) first. The host keeps the old copy
+    until it restarts.
 
-A guest that runs keeps its disks as long as its instance names them: a guest
-that lost one disk and ran on would go on writing to the others, and what it
-left on them would no longer be the state of one moment. Central therefore takes
-a data volume out of the instance first, when a Machine drops it, names another
-Volume in its place, or its central VolumeAttachment is deleted, and puts it back
-with the next attachment.
+2. Restart the host. It has no device after that, and the plugin begins with empty records by itself. It
+    says of the volume that it is of an earlier boot, which is no clean end: the backend cuts the old
+    client off by itself and releases the volume. An interface is done with this too.
 
-Nothing does that for a grant copy that is deleted in the cell, or for a central
-grant whose finalizers were removed by force. The instance then stays
-`Ready=False/WaitingForGrants`, its message names the volume, and the guest runs
-on with the disk. Power the Machine off and on: the host lets the old grant go
-once the guest is stopped, and the guest starts with the volume again.
-The boot volume is the exception: its grant stays (`BootVolumeInUse`) until the
-epoch ends, by an offline move or a recovery.
+3. `VolumePluginsReady` is `True` again, and the grant goes.
 
-A disk is never plugged into a guest that runs. A volume that a running Machine
-got since, new or in place of another, is attached to its host, and the guest
-gets it with the next power cycle; until then the instance is
-`Ready=True/VolumeNotPlugged`, names it, and does not migrate live, only
-offline. At power on every volume the Machine names is plugged before the guest
-starts. One whose grant is not Ready holds the start back, and the instance
-names it (`WaitingForGrants`).
+## A guest and its disks do not match { #a-volume-grant-that-was-deleted-by-hand }
 
-The Machine shows what its instance waits for in `InstanceReady=False`, with the
-instance's reason, and the epoch it speaks of at the start of the message. The
-condition is absent while the instance is Ready.
+Two rules are behind these cases:
+
+- **A disk is never plugged into a guest that runs.** A new one arrives with the next power cycle.
+- **A guest that runs keeps every disk that its instance names**, also if the grant goes. A guest that lost
+  one disk and ran on would go on writing to the others, and what it left on them would no longer be the
+  state of one moment.
+
+The Machine shows what its instance waits for in `InstanceReady=False`, with the epoch at the start of the
+message. The condition is absent while the instance is Ready.
+
+| Instance condition | Meaning | How it ends |
+|---|---|---|
+| `Ready=True/VolumeNotPlugged` | The Machine got a volume while it ran, new or in place of another. It is attached to the host, and the guest does not have it yet. Until then the Machine moves only offline | Power the Machine off and on |
+| `Ready=False/WaitingForGrants`, the guest runs | The grant of a disk that the guest has was deleted by hand in the cell, or lost its finalizers by force in central. The guest runs on with the disk | Power the Machine off and on. The host lets the old grant go once the guest is stopped, and the guest starts with the volume again |
+| `Ready=False/WaitingForGrants`, the guest does not run | A volume that the Machine names is not Ready. Every volume is plugged before the guest starts, so this one holds the start back | By itself, once the grant is Ready |
+| `Ready=False/BootVolumeInUse` | The grant of the boot volume was removed | An offline move or a recovery. The grant stays until the epoch ends |
+
+**To take a data volume from a Machine, take it out of the Machine's spec.** Its instance then no longer
+names the volume, and the host lets the grant go. Deleting a VolumeAttachment by hand, in central or in
+the cell, does not do that.

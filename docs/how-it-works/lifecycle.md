@@ -5,58 +5,54 @@ description: "From the first Machine to a running VM: assignment, delivery, boot
 
 # The life of a Machine
 
-This section describes the code. Central places directly on a `ComputeCell`: instances and grants carry `spec.cellRef` (name and UID). Each cell runs a standalone cell-apiserver with the runtime group, its own etcd, a broker, a cell scheduler and a cell controller manager; hypervisors run the computelet against it. Central reaches no cell, and a cell reaches central only through its broker, authenticated with the cell's certificate (`ectobase:cell:<cell>:<UID>:<number>`), which the broker keeps and renews.
+This page follows a Machine through the objects and controllers of central, its cell and its host: how it
+starts, what passes between central and the cell, and what each later change sets off. You need it to read
+the objects while something is going on, or before you change the code.
+[How ectobase works](index.md#the-course-of-one-vm) has the short version.
 
-The [deployment chart](../operate/index.md) serves all groups centrally through Kubernetes aggregation, and `runtime` in a cell through the standalone cell-apiserver. The chart defaults to single-member etcd. Keep the following writer boundaries.
+## Which objects there are
 
-| API at `v1alpha1` | Objects and responsibility |
+All API groups are at `v1alpha1`.
+
+| API group | Objects, and who writes them |
 |---|---|
-| [compute.ectobase.dev](https://github.com/ectobase/ectobase/blob/main/api/compute/v1alpha1) | Tenant `Machine` selects a `MachineClass` and optionally restricts cells (`cellSelector`). With `evictionStrategy: External` no planned drain moves it: its own controller replaces it (`EvictionRequested`). The class sets resources and migration modes. An operator registers each `ComputeCell` (lifecycle, revocation, labels as its topology). Its broker writes the cell's registration, health, host incarnations, capacity per class and network profiles, and renews the cell's heartbeat Lease; central writes `Lost`, the other central conditions and `status.providers` |
-| [storage.ectobase.dev](https://github.com/ectobase/ectobase/blob/main/api/storage/v1alpha1) | `Volume` selects a `VolumeClass`. Volume scheduler places it on a `VolumePool`. The volume provider, by its registered identity, reports reachability, capacity, handle and provisioning progress. The instance controller writes which Machine has the Volume (`status.holder`), one at a time, and counts its epochs. The lifecycle controller says on it if its last writes may be missing (`LastWritesMissing`) |
-| [networking.ectobase.dev](https://github.com/ectobase/ectobase/blob/main/api/networking/v1alpha1) | An operator registers a network provider as a `NetworkPlugin`, whose capabilities and `Ready` the provider writes, and offers it to Machines through a `NetworkAttachmentClass` ([Independent network APIs](computelet.md#independent-network-apis)) |
-| [runtime.ectobase.dev](https://github.com/ectobase/ectobase/blob/main/api/runtime/v1alpha1) centrally | The instance controller expands a Machine at its epoch into a `MachineInstance` and its `NetworkAttachment` and `VolumeAttachment` grants. The central scheduler commits the instance to a cell (`spec.cellRef`, set once), and its grants follow (admission `GrantAssignment`). The lifecycle controller coordinates `Fence`, recovery, migration and every epoch advance. Providers report grant and enforcement status under their registered identity (admission `ProviderWrites`). Central serves no `Host`, `HostAllocation`, `CellIdentity` or `CellConfiguration` |
-| Same runtime group in the cell | The broker delivers copies of the cell's assignments with their grants, and of the places it holds for a move. The cell takes nothing else from it: whatever runs there, the cell made itself. The cell controller manager makes the executions of an assignment, their grants and their Fences. The computelet registers its `Host`. The cell scheduler binds `spec.hostRef` against a reservation in the host's `HostAllocation`. The computelet reports execution and network binding. Host Leases drive local loss detection. No Machine exists in a cell |
-| Provider API groups | Each provider serves and reconciles its own resources. Only the provider interprets its object references and parameters |
+| [compute.ectobase.dev](https://github.com/ectobase/ectobase/blob/main/api/compute/v1alpha1), in central | **`Machine`**: yours. It names a class, volumes and interfaces, and can restrict the cells (`cellSelector`). With `evictionStrategy: External` no drain moves it.<br>**`MachineClass`**: size, and how its VMs may move.<br>**`ComputeCell`**: an operator registers it, with its lifecycle, revocation and labels. The cell's broker writes its registration, health, hosts, room and network profiles, and renews its heartbeat Lease. Central writes `Lost`, other conditions and `status.providers` |
+| [storage.ectobase.dev](https://github.com/ectobase/ectobase/blob/main/api/storage/v1alpha1), in central | **`Volume`**: yours, of a **`VolumeClass`**. The volume scheduler places it in a **`VolumePool`**. The provider reports the pool's reach and capacity, and the Volume's progress and handle. The instance controller writes which Machine has it (`status.holder`), one at a time, and counts its epochs. The lifecycle controller says if its last writes may be missing (`LastWritesMissing`) |
+| [networking.ectobase.dev](https://github.com/ectobase/ectobase/blob/main/api/networking/v1alpha1), in central | **`NetworkPlugin`**: an operator registers a network provider with it. The provider writes its capabilities and `Ready`.<br>**`NetworkAttachmentClass`**: offers the plugin to Machines ([how networks stay independent](computelet.md#how-networks-stay-independent)) |
+| [runtime.ectobase.dev](https://github.com/ectobase/ectobase/blob/main/api/runtime/v1alpha1), in central | **`MachineInstance`**, **`VolumeAttachment`**, **`NetworkAttachment`**: the instance controller makes them for a Machine at its epoch. The central scheduler sets the cell, and the grants follow. Providers write the status of the grants.<br>**`Fence`**: the lifecycle controller's order to cut off |
+| the same group, in a cell | The broker delivers copies of the cell's assignments and their grants, and of places that are held for a move. The cell makes everything that runs itself: executions, their grants and Fences. Here are also **`Host`**, **`HostAllocation`**, **`CellIdentity`** and **`CellConfiguration`**, which central does not have. A cell has no Machine |
+| the groups of the providers | their own objects, such as evpn's `Network`. Only the provider reads them |
 
-## Cell assignment and authority
+## Which record says what
 
-[Autonomous VM recovery and fencing](failure.md#autonomous-vm-recovery-and-fencing) states the assignment contract. In the code, each concern has its own record, and none implies another:
+No record implies another. That a Machine has a cell does not say that it runs, for example.
 
-| Concern | Record | Writer |
+| What | Record | Who writes it |
 |---|---|---|
-| Desired configuration | `Machine.spec` | Tenant |
-| Epoch | `Machine.status.epoch` | Instance controller (first), then the central lifecycle controller |
-| Cell assignment | `MachineInstance.spec.cellRef` (name and UID), set once | Central scheduler |
-| Role | `MachineInstance.spec.role` (in central `Assignment` and, for the place that a Machine moves to, `Reservation`; in the cell `Execution` and `MigrationTarget`) | Central's instance controller; the cell's lifecycle controller |
-| Host binding | `spec.hostRef` of the execution; `status.hostBinding`, with a revision, on its grants. Both are in the cell alone | Cell scheduler; the cell's lifecycle controller records it on the grants |
-| Host authorization | `VolumeAttachment.status.authorization` on the execution's grant, for one revision of the host binding | Volume provider |
-| Host capacity | `HostAllocation` in the cell | The cell scheduler's reservations and the host's reports, under the cell-apiserver's admission |
-| Storage and network access | Grants (`VolumeAttachment`, `NetworkAttachment`), provider state and Fences | Providers |
+| what the VM should be | `Machine.spec` | you |
+| epoch of the assignment | `Machine.status.epoch` | central: the instance controller the first one, then the lifecycle controller |
+| cell | `MachineInstance.spec.cellRef`, name and UID | the central scheduler, once |
+| role | `MachineInstance.spec.role`. In central `Assignment`, or `Reservation` for a place in the cell to which a Machine moves. In the cell `Execution` or `MigrationTarget` | central's instance controller, or the cell controller manager |
+| host | `spec.hostRef` of the execution, in the cell only | the cell scheduler |
+| host of a grant | `status.hostBinding` of the execution's grants, with a revision | the cell controller manager |
+| right of the host to the volume | `VolumeAttachment.status.authorization`, for one revision | the volume provider |
+| room on the host | `HostAllocation` | the cell scheduler and the host's reports, as far as the cell-apiserver lets them |
+| access to disk and network | the grants, the provider's own records, and Fences | the providers |
 
-Central enforces the assignment at three layers: validation (a `cellRef` is set once and never changes, for anyone; a grant's instance is immutable), admission (a grant is assigned only to its instance's committed cell; a cell principal creates nothing and writes only the fields it reflects) and the storage boundary (a cell principal reaches an instance or grant only while its `spec.cellRef` names that cell by name and UID, and a grant's own instance is on the same cell). A move is a new instance at the next epoch, never an edit. A cell recreated under a name is another cell and inherits nothing. The assignment itself never runs: the cell makes an execution of it at one of its epochs, the cell scheduler binds that, and the computelet activates it only with every grant copy Ready at that epoch.
+**The assignment to a cell is final.** Central alone makes it, and nobody changes it, central included. A move to
+another cell is a new instance at a later epoch, and its grants go to the same cell. A cell that was created
+again under its name is another cell and inherits nothing. There is no separate object for an assignment.
 
-## Delivery boundary
+Central enforces that in three places:
 
-The broker is the only path between a cell and central. Delivery (central to cell) and reflection (cell to central) are separate functions in [replicate.go](https://github.com/ectobase/ectobase/blob/main/internal/broker/replicate.go) and [reflect.go](https://github.com/ectobase/ectobase/blob/main/internal/broker/reflect.go), [health.go](https://github.com/ectobase/ectobase/blob/main/internal/broker/health.go) and [capacity.go](https://github.com/ectobase/ectobase/blob/main/internal/broker/capacity.go). The instance reconciler runs both for one instance in one pass, because `Delivered` and the reflected status are written in one apply. Central's storage boundary and `CellPrincipalWrites` admission hold a cell to this table whatever its broker sends.
+- **Validation:** a `cellRef` is set once. A grant always belongs to the same instance.
+- **Admission:** a grant is assigned only to the cell of its instance. A cell creates nothing in central and
+  writes only the fields that it reports.
+- **Storage:** a cell reaches an instance or grant only while its `spec.cellRef` names that cell by name and UID.
 
-| Resource | Central → cell | Cell → central |
-|---|---|---|
-| Machine | None. The instance carries its identity (`spec.machineRef`, the machine-uid label) | None |
-| MachineInstance, an assignment | The committed assignment's spec and its delegation's phase, with its central UID as a label; read only to the cell | Which execution runs (its epoch and host), its state, the cell's part in a live move to another cell, that the cell gave the Machine back for want of room, the host's facts (capabilities, migration group, drain, storage addresses), and the conditions `Delivered`, `HostScheduled`, `Ready`, `LocalEpochsAvailable`, `LocalRecovery`, `StopOverdue`, `VolumesAuthorized`, `EvictionRequested` and `MigrationRequested` (`NoPlaceInCell`) |
-| MachineInstance, a place held for a move | The committed instance's spec without `hostRef` | The host that holds the place, its facts, and the conditions `Delivered`, `HostScheduled`, `Ready` and `RecoveryRequested`: whether its host is lost |
-| VolumeAttachment | The assignment's grant: its spec, phase and connection context, which holds no credential | The broker's finalizer, which holds the grant while the cell has its copy, and nothing of its status. Which host has the volume, its credential and what the hosts said when they let go of it stay in the cell, on the executions' grants. A volume failure shows as the instance's `Ready` reason |
-| NetworkAttachment | The assignment's grant without `backendRef` and `parameters`, its phase and context | The broker's finalizer, and nothing of its status |
-| ComputeCell | Its own object only, by name: its UID and registration. Lifecycle, revocation and loss reach the cell as central's refusals and as annotations on its heartbeat Lease | Registration (once), health (host counts, each report the next of its sequence), host incarnations and addresses, capacity per class and network profiles, cell-owned conditions |
-| MachineClass | Read | None |
-| Host | No central object | Summaries only: the ComputeCell's hosts and counts, an instance's host facts |
-| HostAllocation | Cell-local | Aggregate capacity per class. A quarantined record counts its host quarantined and unschedulable |
-| Journal | Cell-local (the computelet's operation journal in its Host inventory and Lease) | Its effect only: a host whose record the journal quarantines leaves the capacity and the schedulable count |
-| Provider readiness | The `HostProviderStatus` reports central made for the cell's hosts, read only | None. Providers report to central under their own identity; the machine runtime's reports stay in the cell |
-| Heartbeat Lease (`ectobase-cells/cell-<cell>`) | Loss marker | Renewal: its holder, time and duration, and nothing else of it |
+## How a Machine starts
 
-## One boot, from intent to forwarding
-
-This example uses an existing boot Volume, MachineClass and EVPN Network in the appropriate scopes. An image import belongs on the Volume. The first disk is the boot disk and cannot be replaced or reordered in place.
+This Machine has a boot disk and an interface of an evpn network. Both exist already.
 
 ```yaml
 apiVersion: compute.ectobase.dev/v1alpha1
@@ -75,61 +71,116 @@ spec:
       volumeRef: {name: web-root}
 ```
 
+A Machine has at least one Volume and boots from the first one, which cannot be replaced or moved to another
+position.
+
 ```mermaid
 sequenceDiagram
-  participant R as Central controllers
-  participant P as Provider controllers
+  participant R as Central's controllers
+  participant P as Providers
   participant B as Broker
-  participant L as Cell controllers
+  participant L as Cell's controllers
   participant H as Computelet
-  participant E as Host ERI
-  R->>P: Resolve the assignment and request its grants
-  P-->>R: Constrained with eligible cells
-  R->>P: Set cellRef on the assignment and its grants
-  P->>P: Delegate the range of epochs to the cell
-  P-->>B: Ready grants with opaque context
-  B->>L: Replicate the assignment and its grants
-  L->>P: Execution at the next epoch, with grants of its own in the cell
-  P-->>L: Ready grants
-  L->>H: Bind hostRef
-  L->>P: Record the host on each grant of the execution
-  P->>P: VolumeRuntime.AuthorizeHost for that host
-  P-->>H: Authorization with the volume credential, in the cell
-  H->>E: Stage volume and attach interface
-  H->>E: CreateMachine with concrete devices
-  H-->>P: Report the network binding
-  P->>P: NetworkRuntime.Commit and record committedEpoch and committedBinding
-  H-->>L: Report observed state
-  L-->>B: Current execution on the assignment
-  B-->>R: Reflect it into central
+  R->>P: Assignment, with a grant for each volume and interface
+  P-->>R: Constrained: the cells that can have them
+  R->>P: The cell, on the assignment and its grants
+  P->>P: Lend the range of epochs to that cell
+  P-->>B: Grants are Ready
+  B->>L: Copies of the assignment and its grants
+  L->>P: Execution at the first epoch, with grants of its own
+  P-->>L: Grants are Ready
+  L->>H: Bind the execution to the host
+  L->>P: The host, on each grant
+  P-->>H: Authorization, with the volume's credential
+  H->>H: Attach interface, stage volume, create the VM
+  H-->>P: Binding of the interface
+  P->>P: Commit: announce the address on that host
+  H-->>L: State
+  L-->>B: Current execution, on the assignment
+  B-->>R: The same in central
 ```
 
-Arrows between reconcilers represent writes and observations through the API. Each step may retry independently. The [instance controller](https://github.com/ectobase/ectobase/blob/main/internal/controllers/instance), [scheduler](https://github.com/ectobase/ectobase/blob/main/internal/controllers/scheduler/controller.go), [broker](https://github.com/ectobase/ectobase/blob/main/internal/broker/replicate.go) and [host reconciler](https://github.com/ectobase/ectobase/blob/main/pkg/computelet) implement separate state machines.
+*Arrows are writes to an API that the other side reads. Every step can be repeated by itself.*
 
-1. A persistent Volume progresses from `Pending` through `Provisioning` to `Available` or `Failed`. Its provider can import an [OCI disk](../providers/disk-artifact.md). Expansion checks volume use and resolves the class into the instance. A Machine has at least one Volume and boots from the first. A disk on the host itself is a Volume too, of the class `local-ephemeral`, and has a grant like any other.
-2. Each grant progresses from `Pending` to `Constrained` to `Ready`. Before scheduling, every grant must be at least constrained. Within one grant any allowed selector may match, with an empty list unrestricted once constrained. Across grants **all** must match the same eligible cell, together with the Machine selector and class capacity. An empty intersection leaves the attempt unscheduled.
-3. Providers delegate each grant's subject to the selected cell, for the range of epochs. Delivery requires every named grant Ready, on that cell and outside deletion. The broker retains central UID labels, makes the local instance the owner of grant copies and strips network `backendRef` and `parameters`. Copies have their own Kubernetes UIDs. The cell's lifecycle controller then makes the execution and its grants, and the providers prepare these in the cell: storage publishes the volume, without a credential.
-4. The [host scheduler](https://github.com/ectobase/ectobase/blob/main/internal/hostscheduler/controller.go) selects a live fitting Host for the execution. Binding is sticky except for rejection such as insufficient capacity. The volume provider then authorizes that host ([ERI today](computelet.md#eri-today)). The computelet waits for the execution's grants and the authorization, prepares devices, realizes the guest and reports observations. The network provider commits once the execution's grant shows the plugin's binding and the committed host.
-5. The [status projection](https://github.com/ectobase/ectobase/blob/main/internal/controllers/instance/status.go) follows the current epoch only. Machine and instance states are `Pending`, `Running`, `Stopped`, `Paused` and `Terminated`. `Paused` is a guest that stands still since a live migration failed ([operations](../operate/machines.md#a-machine-that-is-paused)). Desired power is `On` or `Off`. Scheduling, delivery, host binding, recovery and migration use separate conditions. `Terminated` can trigger recovery. It is not a request to delete tenant resources.
+1. **The disk has to exist.** A `Volume` goes from `Pending` over `Provisioning` to `Available` or `Failed`. Its
+   provider can fill it from an [OCI disk artifact](../providers/disk-artifact.md). A disk on the host is a Volume
+   too, of the class `local-ephemeral`.
+2. **Central makes the assignment and its grants.** Each provider looks at its grant and writes in which cells it
+   can serve it: `Pending` becomes `Constrained`.
+3. **Central picks the cell** once every grant is at least `Constrained`. All grants, the Machine's `cellSelector`
+   and the room for the class have to agree on one cell ([how it chooses](placement.md#how-central-picks-a-cell)).
+4. **The providers lend** each volume and interface to that cell for the range of epochs, and set the grants
+   `Ready`.
+5. **The broker copies** the assignment and its grants to the cell, once all of them are Ready, on that cell and
+   not being deleted. The copies have UIDs of their own, and carry the central one in a label.
+6. **The cell makes the execution** at the first epoch of the range, with grants of its own. The providers prepare
+   these in the cell. The storage publishes the volume, without a credential.
+7. **The cell scheduler reserves room and binds** the execution to a host. It stays there, unless the host refuses.
+8. **The volume provider authorizes the host**, and the computelet starts the VM
+   ([what has to be true before](computelet.md#what-must-be-true-before-something-starts)).
+9. **The network provider announces the interface** once the grant shows the plugin's binding and the host.
 
-**Three different observations matter for web.** A Ready grant permits delivery. A Running instance tells us the VMM started. A matching binding epoch and `committedEpoch` show that the network backend accepted this attachment. A missing commit can therefore leave a running VM without connectivity. Retry the same binding and surface the failure. Do not start a second VM. The Machine's `NetworkReady` reports only what is wrong (`ClassNotFound`, `NoProvider`, `ProviderUnavailable`, `BindingConflict`) and is absent otherwise. Add a positive, generation-aware connectivity condition for providers that can verify forwarding, distinguishing backend acceptance from data-plane convergence.
+### When is it up?
 
-## Changes, loss and handoff today
+Three things can be true at different times:
 
-| Trigger | Reconciliation and durable boundary |
+| You see | It means |
 |---|---|
-| Power or device edit | Reconcile the current instance and named grants. A guest that runs loses a data disk only when its instance no longer names it, never because a grant is being deleted: hot-unplug the disk, then release its access. Power off waits for no grant, and a stopped machine's disks are released as their grants go. Preserve the boot disk. A host that answers another network binding than the one it reported at this epoch asks for recovery (`BindingChanged`); the backend keeps the first |
-| Delete | Finalizers and broker holds retain grants during teardown. Remove guest use, detach or unstage locally, withdraw or unpublish at the backend and release provider state. The Machine stays until its hosts let go. If the holder cannot be reached, require applicable fencing before releasing protected resources. A referenced user Volume or Network has its own lifecycle |
-| Lease expires | Pool health passes through a frozen interval before `Lost`. Host watch can request recovery on host loss. Expiry conveys uncertainty, so the epoch is cut off before the Machine starts elsewhere, by itself |
-| Recovery | Whoever ends the epoch, the cell or central, names the required enforcers and the subjects in a Fence. Each enforcer reports `Enforced` or `Failed`; a provider that cannot exclude a lost host reports `Failed` until an operator confirms that the host is off, a network provider only where the class requires it ([Independent network APIs](computelet.md#independent-network-apis)). The next epoch starts only once it is `Complete`. The Fence stays until each enforcer says that nothing of it stands at its backend: whoever made it says in `HostHealthy` whether the host let go, and in `Lifted` what is left ([A Fence that stays](../operate/fences.md#a-fence-that-stays)). A lost host, a VM that terminated and a changed binding are the cell's to recover. A lost cell, and an operator's order to recover, are central's: its Fence ends the cell's whole range. An epoch whose host is alive is released instead of fenced. If that host lets go of a volume and does not know whether every write arrived, whoever ends the epoch, central or the Machine's cell, fences it (`ReleaseUnsure`). If it does not let go in time (10 minutes, `--release-timeout`), the cell does the same. A returning host must reconcile stale holders before reuse |
-| Live migration | Manual request or drain starts `Preparing` with an instance that only holds a place (`spec.reservation`): a `MigrationTarget` inside the cell, a `Reservation` in another one. The target gets its grants once the place has a host. Require compatible migration group and dual-hold support. Hand the endpoint to the source in `Migrating`. Source success leads to `SwitchingOver` and a guarded Machine epoch advance. Reconcile target role, grant promotion and source retirement |
-| Failed attempt | `RollingBack` reconciles cancellation and target release while rollback is safe. Ambiguous handoff requires positive evidence. `NextEpoch` exceeds both the current epoch and `lastAttemptEpoch`, so retries skip burned targets |
-| Offline migration | `Preparing` finds a place first, with an instance of the next epoch that only holds it and has no grants; without one the source is not touched. `Stopping` waits for the guest as long as that needs, and can be taken back. Then the epoch is released, the point of no return: its instance and grants are deleted, and the epoch advances once the source's host let go of them; the next instance gets its grants then. If its host is lost in that time, the Machine is placed anew at a later epoch. A source is fenced only if its host is lost, is not sure of the last writes or has not let go in time, or by the operator's order. `Auto` can fall back to offline when allowed. A disk of the class `local-ephemeral` begins empty on the new host |
+| the grants are `Ready` | the cell may start the VM |
+| the Machine is `Running` | the hypervisor started the VM |
+| `committedEpoch` and `committedBinding` on the execution's grant fit its binding | the network accepted the interface |
 
-See the [lifecycle controller](https://github.com/ectobase/ectobase/blob/main/internal/controllers/lifecycle/doc.go), [migration decisions](https://github.com/ectobase/ectobase/blob/main/internal/controllers/lifecycle/migration.go) and [handoff implementation](https://github.com/ectobase/ectobase/blob/main/internal/controllers/lifecycle/attempt.go). The instance controller initializes `Machine.status.epoch`. Central lifecycle owns advances thereafter. Each one gives the cell a range of 1000 epochs, and the cell takes the Machine from one to the next of these by itself, also without central.
+So a VM can run without a network for a while. Core repeats the same binding until the provider takes it. The
+Machine's `NetworkReady` is there only if something is wrong (`ClassNotFound`, `NoProvider`,
+`ProviderUnavailable`, `BindingConflict`). Nothing tells you yet that packets really arrive.
 
-## Introducing reservations without a dependency cycle
+Machines and instances are `Pending`, `Running`, `Stopped`, `Paused` or `Terminated`. The wanted power is `On` or
+`Off`. [Paused](../operate/machines.md#a-machine-that-is-paused) is a guest that stands still since a live move
+failed. `Terminated` is a VM that ended by itself, and leads to its recovery.
 
-This is not built: central picks a cell from the capacity that it reports, and a cell without a fitting host gives the Machine back ([Autonomy and operation authority](failure.md#autonomy-and-operation-authority)).
+## What crosses between central and a cell
 
-In [Hierarchical placement and devices](placement.md), run Reserve **after constraints and before first delivery**. Send an immutable request with class resources, topology, provider requirements and operation ID to the candidate cell over a separate reservation resource. It must be readable before Ready grants exist. Persist the chosen cell and token, prepare grants and commit the allocation only for the matching attempt. Require both committed allocation and deliverable grants before host execution. A committed allocation alone cannot start a guest. Reconcile expired holds and unwind provisional grants before another placement. Keep capacity reserved during uncertain cleanup.
+The broker is the only path between the two. It fetches and reports, and central never calls a cell. It uses the
+cell's certificate for central (`ectobase:cell:<cell>:<UID>:<number>`), which it renews itself. Whatever a broker
+sends, central's API server lets a cell read and write only what is in this table.
+
+| Object | From central to the cell | From the cell to central |
+|---|---|---|
+| Machine | nothing. The instance carries its identity (`spec.machineRef` and a label) | nothing |
+| MachineInstance, an assignment | its spec and the phase of its delegation, with its central UID as a label. The cell only reads it | the epoch and host that run, the state, `status.responsible`, its part in a live move to another cell, which volumes may miss their last writes, that it gave the Machine back, facts about the host (capabilities, migration group, drain, storage addresses), and the conditions `Delivered`, `HostScheduled`, `Ready`, `LocalEpochsAvailable`, `LocalRecovery`, `StopOverdue`, `VolumesAuthorized`, `EvictionRequested` and `MigrationRequested` |
+| MachineInstance, a place for a move | its spec, without `hostRef` | the host that holds the place, facts about it, and the conditions `Delivered`, `HostScheduled`, `Ready` and `RecoveryRequested`, which says that this host is lost |
+| VolumeAttachment | its spec, phase and connection, which has no credential | the broker's finalizer, which holds the grant while the cell has a copy. Which host has the volume, the credential, and what hosts said when they let go stay in the cell. A failure shows in the `Ready` of the instance |
+| NetworkAttachment | its spec without `backendRef` and `parameters`, its phase and context | the broker's finalizer |
+| ComputeCell | its own one only: UID and registration. The cell learns of its lifecycle, revocation and loss by refusals and by marks on its heartbeat Lease | the registration, once. Health, with counts of hosts. The hosts' identities and addresses. Room for each class, network profiles, the providers that serve the cell, and conditions of its own |
+| MachineClass | it can read them | nothing |
+| Host, HostAllocation, the hosts' journals | central has none | only sums. A quarantined host counts as such, and not as room |
+| HostProviderStatus | what central has for the cell's hosts, to read | nothing. Providers report to central themselves, and what the machine runtimes say stays in the cell |
+| the heartbeat Lease `ectobase-cells/cell-<cell>` | the mark of a loss | renewals: holder, time and duration |
+
+The code is in [`internal/broker`](https://github.com/ectobase/ectobase/tree/main/internal/broker): `replicate.go`
+for the way down, and `reflect.go`, `health.go` and `capacity.go` for the way up.
+
+## What each later change does
+
+| What happens | What follows |
+|---|---|
+| **Power off** | The host stops the guest. This waits for no grant |
+| **A volume is removed** | If the VM runs, its host unplugs the disk first, then the grant is released. If it is off, the disk is released at once. The boot disk stays |
+| **A volume is added** | It is staged at once. A VM that runs gets it with its next power cycle, and its `InstanceReady` has the reason `VolumeNotPlugged` until then |
+| **An interface is added or removed** | A slot on the host is reserved for a new one, and the VM gets it with its next epoch, for example when it moves. A power cycle is not enough. One that is removed is taken off the network at once, but the guest still sees a card without a connection |
+| **The Machine is deleted** | The host ends the VM and lets go of disks and interfaces, and the backends withdraw them. The Machine stays until all of that is done. If the host cannot be reached, it is cut off first. Volumes and networks that you made stay |
+| **The VM ends by itself**, or its host reports another network binding than before (`BindingChanged`) | The cell releases the epoch and starts the next one ([how a run ends](cell.md#how-one-run-ends-and-the-next-begins)) |
+| **The host is lost** | The cell has it cut off with a Fence, and starts the VM elsewhere ([what happens when a host is lost](failure.md#what-happens-when-a-host-is-lost)) |
+| **The cell is lost, or an operator orders a recovery** | Central ends the whole range with a Fence, and gives the Machine a new cell or the same one with a new range |
+| **The host is drained, or you ask for a new place** | The VM [moves](migration.md) |
+
+A **Fence** names the providers that have to cut something off, and what. Each answers `Enforced` or `Failed`, and the
+Fence is `Complete` once all did it. Only then the next epoch starts. The Fence stays on record until nothing of it
+stands at a backend any more. `HostHealthy` says whether the host let go, and `Lifted` what is left
+([A Fence that stays](../operate/fences.md#a-fence-that-stays)).
+
+In the code, the first epoch is set by the
+[instance controller](https://github.com/ectobase/ectobase/tree/main/internal/controllers/instance), each later range
+by the [lifecycle controller](https://github.com/ectobase/ectobase/blob/main/internal/controllers/lifecycle/doc.go) of
+central, and each epoch within a range by that of the
+[cell](https://github.com/ectobase/ectobase/tree/main/internal/celllifecycle).

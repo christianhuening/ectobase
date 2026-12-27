@@ -5,185 +5,223 @@ description: "A recovery that waits for the network or the storage, and a Fence 
 
 # Recovery and fences
 
-## A recovery that waits for the network
+When a run of a Machine cannot be ended by its host, ectobase cuts it off at the storage and at the
+network, and then starts the Machine elsewhere. The order to do so is a `Fence`: one for each run
+(epoch) of a Machine. This page is for a recovery that waits, and for a Fence that does not go away.
+**Both normally end by themselves, without you.**
 
-A lost host's Machine recovers only after the network provider cut its interfaces
-off from the network there. Until then the Machine shows `Recovery=False` and names
-the Fence and the provider.
+| What you see | Read |
+|---|---|
+| `Recovery=False/Fencing` or `FenceFailed`, and the message names a network plugin | [A recovery that waits for the network](#a-recovery-that-waits-for-the-network) |
+| `Recovery=False/FenceFailed`, and the message says that the host "may still write" | [A recovery that waits for the storage](#a-recovery-that-waits-for-the-storage) |
+| `Recovery=False/Fencing`, and the message asks you to annotate the Fence | [Confirming that a lost host is off](remove-host.md#confirming-that-a-lost-host-is-off) |
+| a Fence that is still there although the Machine runs again | [A Fence that stays](#a-fence-that-stays) |
+| a Fence that is `Terminating` | [Ending a Fence early](#ending-a-fence-early) |
+| `OutstandingHostFence` on a host | [A Fence that stays](#a-fence-that-stays); if its cell no longer exists, [A cell that is gone for good](#a-cell-that-is-gone-for-good) |
+| a host that registered again under its name and gets no VM | [A deleted host that never let go of an interface](#a-deleted-host-that-never-let-go-of-an-interface) |
 
-If the provider does not run or its backend is away, bring it back: the recovery then
-goes on by itself. If its NetworkPlugin is `Ready=False/EndpointsUnavailable` and the message
-says that the provider `cannot cut off a lost host`, its backend does not declare
-`eri.ectobase.dev/subject-fencing`. Such a provider is refused ([Host fencing at the
-network](providers.md#host-fencing-at-the-network)): no Machine starts on it, and it
-enforces no Fence. Use a version of it that can.
+## Find the Fence
 
-A Fence is about one Machine. The host's other Machines
-keep the network until they are fenced themselves, so a host that is lost but
-still runs may go on serving them.
-
-The message of the network provider's entry in the Fence's status says what it cut off:
-
-```sh
-kubectl -n <namespace> get fence <machine>.e<epoch>.<beginning of the Machine's UID> -o yaml
-```
-
-A provider may fence the host as a whole. Such a host takes no new Machine that
-needs the provider until that fence ends, even once it is back:
-`HostScheduled=False/ProviderIneligible` names the provider, with
-`OutstandingHostFence` as its reason. [A Fence that stays](#a-fence-that-stays) says what
-it waits for.
-
-## A deleted host that never let go of an interface
-
-Deleting a Host says that it does not come back under that name. It does not say
-that its VM is off the network. So the host's hold on a network grant stays, on
-the grant's copy in the cell and with it on the instance's copy, until the
-interface was cut off. That happens by itself, as after any host loss, also while
-the Machine is being deleted.
-
-The cell refuses to drop the hold by hand, for a cell admin too. Two other
-finalizers of a NetworkAttachment say that the interface is off the network. Nothing
-checks that when you remove one by hand, so it is then your word for it, and the
-interface's address may go to another VM while the old one still sends:
-
-- `runtime.ectobase.dev/broker`, in central;
-- `runtime.ectobase.dev/networkprovider`, in the cell, on a grant that the cell made
-  itself for a delegated Machine.
-
-While the hold stays, so does the old incarnation's allocation record. **A host
-that registers again under the same name gets no VM until then**; under another
-name it gets them at once. Nothing else waits for the hold: later epochs of the
-Machine have objects of their own, and a cell has no namespaces to delete.
-
-If central is gone for good, or the cell stays disconnected, nobody answers for the
-copies that central delivered, and they stay. Nothing in the cell can end them, a
-Fence there neither, as that covers delegated Machines only. Register the host
-under another name. A delegated Machine is cut off by its cell, without central.
-
-## A recovery that waits for the storage
-
-`Recovery=False/FenceFailed` with `the lost host may still write` means: the
-storage revoked the lost host's access to the volumes, but could not
-establish that clients there have stopped writing, because the Fence names no
-address it can cut off. No other host gets the volumes until you
-[confirm that the host is off](remove-host.md#confirming-that-a-lost-host-is-off). Correct
-the hosts' `--storage-address` as well.
-
-## A Fence that stays
-
-A Fence ends by itself. Normally there is nothing to do.
-
-Once it is `Complete`, the old run is cut off and the Machine goes on elsewhere. The Fence
-stays as long as something of it stands at a backend that has to be taken back. Its
-conditions say how far it is, in central or, for a Fence of the cell's own, in the cell:
+The Machine's `Recovery` names the Fence and the providers that it waits for. A Fence is called
+`<machine>.e<epoch>.<beginning of the Machine's UID>`. If the message says "in cell C", the Fence is the
+cell's own: use the kubeconfig of that cell.
 
 ```sh
 kubectl get fences -A
 kubectl -n <namespace> describe fence <fence>
 ```
 
+`status.enforcers` has an entry for each provider, with its state and its own words on what it cut off or
+why it could not. The condition `Complete` is `True` once all of them have.
+
+## A recovery that waits for the network
+
+**You see** `Recovery=False`, and the message waits for a network plugin, or has its failure.
+
+**It means** that a lost host's Machine runs elsewhere only after the network provider cut its interfaces
+off. **It goes on by itself** as soon as the provider answers.
+
+1. Look whether the network provider runs, and whether its backend answers. Bring it back.
+2. Look at its NetworkPlugin. `Ready=False/EndpointsUnavailable` with "so it cannot cut off a lost host"
+    means that its backend does not declare `eri.ectobase.dev/subject-fencing`. Such a provider is refused:
+    no Machine starts on it, and it enforces no Fence. Use a version of it that can
+    ([Host fencing at the network](providers.md#host-fencing-at-the-network)).
+
+3. It is over when `Recovery` is `True/Recovered`.
+
+A Fence is about one Machine. The host's other Machines keep the network until they are fenced
+themselves, so a host that is lost but still runs may go on serving them.
+
+A provider may also cut off the host as a whole. Such a host takes no new Machine that needs the provider
+until that ends, even once the host is back. `HostScheduled=False/ProviderIneligible` names the provider,
+with `OutstandingHostFence` as its reason. [A Fence that stays](#a-fence-that-stays) says what it waits
+for.
+
+## A recovery that waits for the storage
+
+**You see** `Recovery=False/FenceFailed`, and the message says "but the lost host may still write".
+
+**It means** that the storage took the lost host's access to the volumes away, but could not establish that
+clients there have stopped writing. It cuts off by address, and the Fence names no address that it can cut
+off. No other host gets the volumes.
+
+**This does not end by itself.** It needs your word that the host is off:
+
+1. [Confirm that the host is off](remove-host.md#confirming-that-a-lost-host-is-off). That section says
+    exactly what must be true first.
+
+2. Correct the `--storage-address` of the cell's hosts, so that the next loss needs nobody.
+
+If the message says "but the host, which is alive, may still write", it does end by itself, once the host
+lets go. See [The one wait without a limit](machines.md#the-one-wait-without-a-limit).
+
+## A Fence that stays
+
+**A Fence ends by itself. Normally there is nothing to do.** Once it is `Complete`, the old run is cut off
+and the Machine goes on elsewhere. The Fence stays as long as something of it stands at a backend that has
+to be taken back.
+
+Read the two conditions that say how far it is:
+
 | `HostHealthy` | Meaning |
 |---|---|
-| `True` | the host is there, and has nothing left of the old run |
-| `False` | it is lost, was deleted, or still has something of the old run |
-| `Unknown` | nobody can say, as the cell is not connected or was deleted |
+| `True` | The host is there, and has nothing left of the old run |
+| `False` | It is lost (`HostStillLost`), was deleted (`HostDeleted`), or still has something of the old run (`HostHolds`) |
+| `Unknown` | Nobody can say, as the cell is not connected or was deleted (`CellSilent`) |
 
 | Reason of `Lifted` | Meaning |
 |---|---|
-| `NotEnforced` | the Fence is not `Complete` yet. The message names who is missing |
-| `Stands` | a block stands that its provider takes back once `HostHealthy` is `True`. A storage that blocks by address does that. Until then it takes the host for nothing, so no new VM that needs it comes to that host |
-| `EndsByItself` | the backend ends the block without anybody, as Ceph does after some hours. If the Machine is deleted, the Fence does not wait for that |
-| `Lifted` | nothing stands but the number of the last epoch that was cut off, which the provider keeps. The Fence goes, unless something still needs it as the proof that the old run was cut off. In a cell the message says what |
+| `NotEnforced` | The Fence is not `Complete` yet. The message names who is missing |
+| `Stands` | A block stands that its provider takes back once `HostHealthy` is `True`. A storage that blocks by address does that. Until then no new VM that needs this storage comes to that host |
+| `EndsByItself` | The backend ends the block without anybody, as Ceph does after some hours. If the Machine is deleted, the Fence does not wait for that |
+| `Lifted` | Nothing stands but the number of the last epoch that was cut off, which the provider keeps. The Fence goes, unless something still needs it as the proof that the old run was cut off. In a cell the message says what |
 
-- **The host comes back:** it ends the old VMs and lets go of their disks and interfaces.
-  Then the providers take their blocks back, and the Fence goes. If the host stays
-  `False` with the reason `HostHolds`, the message says what it still has.
-- **The host does not come back, or its Host object was deleted:** a Fence with `Stands` stays, also after its Machine was
-  deleted. Deleting the Machine does not wait for it, but deleting its namespace does.
+What happens next depends on the host:
+
+- **It comes back:** it ends the old VMs and lets go of their disks and interfaces. Then the providers take
+  their blocks back, and the Fence goes. If `HostHolds` stays, the message says what the host still has:
+  look at its computelet and its plugins.
+- **It does not come back, or its Host object was deleted:** a Fence with `Stands` stays, also after its
+  Machine was deleted. Deleting the Machine does not wait for it, but deleting its namespace does.
   [End it early](#ending-a-fence-early).
-- **A provider cannot be reached:** its entry in `status.enforcers` says so. It goes on by
-  itself once the backend answers.
+- **A provider cannot be reached:** its entry in `status.enforcers` says so. It goes on by itself once the
+  backend answers.
 
-When central's Fence ends, an event `FenceEnded` says why, and who forced it if somebody
-did. A cell serves no events: there the log of the cell controller manager has that line.
+When central's Fence ends, an event `FenceEnded` says why, and who forced it if somebody did. A cell serves
+no events: there the log of the cell controller manager has that line.
 
 ### Ending a Fence early
 
-Deleting a Fence asks for its end. It is completed first if it is not `Complete` yet, so
-that no epoch stays half cut off. Then:
+Do this only for a Fence that says `Stands`, or that keeps something you need, such as a namespace or a
+Host, from going.
 
-| What you know of the host | What to do |
-|---|---|
-| it is back and healthy | nothing: the Fence ends without you |
-| it is off, or was restarted since | [confirm that](remove-host.md#confirming-that-a-lost-host-is-off) on the Fence, and delete it |
-| nothing, or you cannot wait | [force it](#forcing-the-end-of-a-fence) |
+1. Decide by what you know of the host:
 
-```sh
-kubectl -n <namespace> delete fence <fence> --wait=false
-```
+    | What you know | What to do |
+    |---|---|
+    | it is back and healthy | Nothing: the Fence ends without you |
+    | it is off, or was restarted since | [Confirm that](remove-host.md#confirming-that-a-lost-host-is-off) on the Fence, then step 2 |
+    | nothing, and you cannot find out or cannot wait | [Force it](#forcing-the-end-of-a-fence) |
 
-Without any of these it stays `Terminating`, and `Lifted` says what it waits for. Each
-Fence is ended on its own: if two block the same host, it stays blocked until both have ended.
+2. Delete the Fence:
 
-The block is what ends at once. A cell's own Fence can stay `Terminating` longer, with
-`Lifted=True` and `stays on record until host ... let go`: the lost host still has its hold on
-the old run's disks and interfaces. Nothing is blocked by that, and it goes once the host is back.
-If the host is gone for good, [delete its Host](remove-host.md#removing-a-host).
+    ```sh
+    kubectl -n <namespace> delete fence <fence> --wait=false
+    ```
 
-The confirmation that a whole *cell* is out of service completes its Fences and takes no
-block back.
+3. The block is gone when `Lifted` is `True`, or the Fence is.
 
-**Never remove the finalizer by hand** to be rid of a Fence. No provider takes
-its block back then, and nothing shows any more that there is one.
+Deleting a Fence only asks for its end. It is completed first if it is not `Complete` yet, so that no epoch
+stays half cut off. Without a confirmation or a force it then stays `Terminating`, and `Lifted` says what it
+waits for. Each Fence is ended on its own: if two block the same host, it stays blocked until both have
+ended.
+
+A cell's own Fence can stay `Terminating` with `Lifted=True` and "The Fence stays on record until host … let
+go". The lost host still has its hold on the old run's disks and interfaces. **Nothing is blocked by that**,
+and it goes once the host is back. If the host is gone for good,
+[delete its Host](remove-host.md#removing-a-host).
+
+The confirmation that a whole *cell* is out of service completes its Fences and takes no block back.
+
+!!! warning "Never remove the finalizer of a Fence by hand"
+
+    No provider takes its block back then, and nothing shows any more that there is one.
 
 ### Forcing the end of a Fence
 
 This is for disaster recovery. It takes back what stands, whatever the host does.
 
-**If the old VM still runs on the host, it can then write to a disk that another
-host uses, and the data on it is destroyed.** Nothing checks that, and the order does
-not count as a confirmation. So before you force:
+!!! danger "It can destroy the data on a disk"
 
-1. Try to switch the host off, by its management controller or at the power supply. If you
-   can, you need no force: confirm that it is off.
-2. If you cannot, cut it off from the storage network and the network of the VMs in
-   another way, for example at the switch, and keep it so until it was restarted.
-3. Look at what the Machine does now. While it is stopped (`spec.power: Off`), no second VM
-   writes.
-4. Name the Fence's own epoch, from `spec.epoch`. With another value the order does nothing.
+    **It must be true that the old VM cannot write any more**: the host is cut off from the storage
+    network, or the VM does not run. If the old VM still runs there and reaches the storage, it can write
+    to a disk that another host uses, and the data on it is destroyed. Nothing checks that, and the order
+    does not count as a confirmation.
 
-```sh
-epoch=$(kubectl -n <namespace> get fence <fence> -o jsonpath='{.spec.epoch}')
-kubectl -n <namespace> annotate fence <fence> runtime.ectobase.dev/force-lift=$epoch --overwrite
-kubectl -n <namespace> delete fence <fence> --wait=false
-```
+1. Try to switch the host off, by its management controller or at the power supply. If you can, you need
+    no force: [confirm that it is off](remove-host.md#confirming-that-a-lost-host-is-off).
 
-In central that takes the verb `recover` on `fences`, besides `patch` and `delete`
-([RBAC](rbac.md)). In a cell it takes a cell admin. The apiserver writes who set it into
+2. If you cannot, cut it off from the storage network and the network of the VMs in another way, for
+    example at the switch, and keep it so until it was restarted.
+
+3. Look at what the Machine does now. While it is stopped (`spec.power: "Off"`), no second VM writes.
+4. Give the order. It names the Fence's own epoch, from `spec.epoch`. With another value it does nothing.
+
+    ```sh
+    epoch=$(kubectl -n <namespace> get fence <fence> -o jsonpath='{.spec.epoch}')
+    kubectl -n <namespace> annotate fence <fence> runtime.ectobase.dev/force-lift=$epoch --overwrite
+    kubectl -n <namespace> delete fence <fence> --wait=false
+    ```
+
+5. Look at `Lifted`, or at whether the Fence is gone.
+
+In central the order takes the verb `recover` on `fences`, besides `patch` and `delete`
+([Access rights](rbac.md)). In a cell it takes a cell admin. The apiserver writes who gave it into
 `runtime.ectobase.dev/force-lift-by`.
 
-- **On a Fence that is not `Complete`:** each provider records the epoch as cut off and
-  blocks nothing. The Machine can then run elsewhere although the old host may
-  still write.
-- **If a backend cannot be reached:** the Fence waits for it. The force does not skip that
-  record, as otherwise a late call of the old run would be let in.
-- **If a block still stands after the force:** the backend cannot tell whose it is, or
-  refused. The message has the backend's words, and its guide says how to end the block there.
+| If | Then |
+|---|---|
+| the Fence is not `Complete` | Each provider records the epoch as cut off and blocks nothing. The Machine can then run elsewhere although the old host may still write |
+| a backend cannot be reached | The Fence waits for it. The force does not skip that record, as otherwise a late call of the old run would be let in |
+| a block still stands after the force | The backend cannot tell whose it is, or refused. The message has the backend's words, and its guide says how to end the block there |
 
 ### A cell that is gone for good
 
-A cell's own Fences go with its database. If a storage blocks by address and the cell
-is gone for good, nobody can order the end of those blocks any more. That matters only
-if the hosts are used again: their new cell shows them as not ready for that storage, with
-`OutstandingHostFence`. Take the blocks back at the backend then, once the hosts
-were restarted. Blocks of Ceph end by themselves.
+A cell's own Fences go with its database. If a storage blocks by address and the cell is gone for good,
+nobody can order the end of those blocks any more. That matters only if the hosts are used again: their new
+cell shows them as not ready for that storage, with `OutstandingHostFence`.
 
-The same happens to a cell that you retire in order while it has such a Fence. A cell
-does not become `Retired=True` while something stands of a Fence of *central's* that names it, but
-central does not know the cell's own ones. So look before you retire it, and end
-what is there while the cell still runs:
+1. Restart the hosts.
+2. Take the blocks back at the backend. Blocks of Ceph end by themselves.
+
+**Before you retire a cell in order**, look for such Fences, and end them while the cell still runs. Central
+does not know the cell's own ones: `Retired=True` waits only for the Fences of *central's* that name the
+cell.
 
 ```sh
 kubectl get fences -A    # in the cell: none has Lifted=False/Stands
 ```
+
+## A deleted host that never let go of an interface
+
+**You see** a Host that was deleted by force and registered again under its name, and it gets no VM. The
+allocation record of its old registration is still there, and so is a NetworkAttachment in the cell that is
+being deleted.
+
+**It means** that the old registration still counts as the holder of an interface. Deleting a Host says that
+it does not come back under that name. It does not say that its VM is off the network. **The hold goes by
+itself once the interface is cut off**, as after any host loss, also while the Machine is being deleted. The
+cell does that without central. If it takes long, look at the Fence of that run
+([A recovery that waits for the network](#a-recovery-that-waits-for-the-network)).
+
+If you cannot wait, register the host under another name: it gets VMs at once. Nothing else waits for the
+hold, as later runs of the Machine have objects of their own.
+
+The cell refuses to drop the hold by hand, for a cell admin too.
+
+!!! danger "Two finalizers of a NetworkAttachment are somebody's word"
+
+    `runtime.ectobase.dev/broker` in central, and `runtime.ectobase.dev/networkprovider` in the cell, say
+    that the interface may still be on the network. Nothing checks that when you remove one by hand. It is
+    then your word that the interface is off, and if it is not, its address may go to another VM while
+    the old one still sends.

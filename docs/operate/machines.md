@@ -5,388 +5,502 @@ description: "Moves, new places and deletion, and what a Machine that does not g
 
 # Machines that wait
 
+This page is for a Machine that does not start, move, stop or go away, and for moving Machines on
+purpose. **Most waits end by themselves, and a host that does not answer is cut off after ten minutes.**
+Find your case in the table, read what the Machine waits for, and force something only if the
+section says so.
+
+| What you see | Read |
+|---|---|
+| `Migration=False` with `Queued`, `Stopping`, `RolledBack` or `RollingBack` | [A planned move](#a-planned-move) |
+| you want a Machine in another place, or in a certain cell | [A new place for Machines](#a-new-place-for-machines) |
+| `EvictionRequested=True`, or a drain that waits for a Machine with `evictionStrategy: External` | [Machines that their own controller replaces](#machines-that-their-own-controller-replaces) |
+| `Recovery=False/Releasing`, or a message that waits for a host "to let go" | [A Machine that waits for its last host to let go](#a-machine-that-waits-for-its-last-host-to-let-go) |
+| `StopOverdue=True` on a MachineInstance | [A VM that is only powered off](#a-vm-that-is-only-powered-off) |
+| `LastWritesMissing` on a Volume or as an event, or the reason `ReleaseUnsure` | [A host that is not sure of the last writes](#a-host-that-is-not-sure-of-the-last-writes) |
+| `Pending` with `HostScheduled=False/Unschedulable`, or `Recovery=False/BackingOff` with `NoRoom` | [A Machine that has no place](#a-delegated-machine-that-has-no-place) |
+| `LocalRecovery=False` on a MachineInstance | [A Machine that waits in its cell](#a-delegated-machine-that-waits-in-its-cell) |
+| the state is `Terminated` after a power off, and stays so | [A Machine whose power off had to be forced](#a-machine-whose-power-off-had-to-be-forced) |
+| a Machine that is being deleted and does not go | [Deleting a Machine](#deleting-a-machine) |
+| the state is `Paused` | [A Machine that is Paused](#a-machine-that-is-paused) |
+| `VolumesReady=False` or `VolumesAuthorized=False` | [Volumes that wait](volumes.md) |
+| `Recovery=False` with `Fencing` or `FenceFailed` | [Recovery and fences](fences.md) |
+| `Recovery=False/HostsLost` | [Many hosts lost at once](remove-host.md#many-hosts-lost-at-once) |
+| `Recovery=False/AwaitingExclusion` | [A lost cell](lost-cell.md) |
+
+## Where to look
+
+A Machine runs in *epochs*: each run on a host has a number of its own. Two objects in central say
+what a Machine waits for:
+
+```sh
+kubectl -n <namespace> get machine <machine> -o yaml
+
+epoch=$(kubectl -n <namespace> get machine <machine> -o jsonpath='{.status.epoch}')
+kubectl -n <namespace> get machineinstance <machine>.e$epoch -o yaml
+```
+
+- **The Machine** has the conditions `Recovery` (its old run is being ended, or cut off) and
+  `Migration` (central moves it).
+- **Its MachineInstance** is the *assignment*: it gives the Machine to a cell. The cell
+  starts, moves and recovers the Machine by itself, and says in the condition `LocalRecovery` what it
+  waits for. **A move by the cell shows only there.** The Machine has no `Migration` condition for it.
+
+This lists every Machine that waits for something in its cell:
+
+```sh
+kubectl get machineinstances -A -o json | jq -r '.items[] | .metadata as $m | .status.conditions[]?
+  | select(.type == "LocalRecovery" and .status == "False")
+  | "\($m.namespace)/\($m.name): \(.reason): \(.message)"'
+```
+
 ## A planned move
 
-A Machine moves because its host is drained (`spec.drain` of the Host), or because
-somebody asks for it. Inside its cell the cell moves it by itself. Central moves it to
-another cell: if its own has no place for it, or if you ask with the annotation
-`compute.ectobase.dev/migrate`. No annotation names a cell or a host. To send a Machine to
-a certain cell, [say so in its selector](#a-new-place-for-machines). To get a VM off a
-certain host, drain that host. (`compute.ectobase.dev/migrate-cell` and `migrate-host` are
-gone: they are ignored.) Live or offline, the course is the same, inside a cell and between
-cells:
+A Machine moves because its host is drained (`spec.drain` of the Host), or because somebody asks for
+it. In a drain its cell moves it to another host of the cell. Central moves it if the cell has no place
+for it, or if you ask with an annotation. It then goes to any cell that takes it, which can be its own
+again. The course is the same, live or offline:
 
-1. The next instance is made first (`<machine>.e<next epoch>`). It only holds a
-   place, on a host with room: `spec.reservation` says what its network and
-   storage will need, and nothing is granted to it yet.
-2. Once it has a host, the old one is stopped (offline), or its memory is sent
-   (live).
+1. The next instance is made first (`<machine>.e<next epoch>`). It only holds a place on a host with
+    room. `spec.reservation` says what its network and storage will need, and nothing is granted to
+    it yet.
+
+2. Once it has a host, the old one is stopped (offline), or its memory is sent (live).
 3. The new one gets its network and its volumes, and runs.
 
-If there is no place, the old instance is not touched. The Machine says so in
-`Migration=False/RolledBack` ("no place for the target", with the reason of the
-last cell that was asked), and it is tried again after a while for as long as the
-drain lasts. In a drain the other Machines get their turns meanwhile: who looked for a
-place longest ago goes first. While a Machine waits for its next turn it shows `Queued`
-instead.
+A move by central is over when `Migration` is `True/Succeeded`. A move by the cell is over when
+`status.host` of the Machine names another host.
 
-If the host of the new instance is lost while the old one is being stopped, the
-move is taken back and the old one is powered on again. If the old one is
-released already, the Machine gets another place at a new epoch: `Migration`
-names the lost host and that epoch. The move is also taken back if the cell of the
-new instance is disconnected before the old one is released.
+### What a move waits for
 
-If a delegated Machine is to go live to a cell that is lost before the guest was
-sent, the Machine runs on where it is, and central takes back what it prepared.
-There is nothing to confirm for it, unless the Machine's own cell is lost as well: its
-next start may then wait for the exclusion of both, and `Recovery` names the cell that
-is still open. Central says of each grant that it takes back that nobody took over under
-it (`spec.delegation.withdrawn`), and a provider refuses if somebody did. So this cannot
-take the disk or the network from a VM that runs in the other cell. If a provider
-refuses, `Migration` stays `RollingBack` and says that the lost cell has the Machine
-(`DelegationTakenOver` on the volume grant). Central cuts nobody off then.
-Make sure that nothing of the lost cell runs, and
-[confirm its exclusion](lost-cell.md#the-cell-failed-confirm-its-exclusion-recover-then-readmit):
-the volume is then taken from both cells, and the Machine starts anew. If the cell
-comes back instead, central has it let go, and the Machine starts anew as well.
+| `Migration=False` | Meaning | What to do |
+|---|---|---|
+| `Queued`, "N Machines of cell C leave a draining host already" or "looked for a place longer ago" | It waits for its turn | Nothing. If it takes long, [find the Machine that holds the turn](#a-drain-that-does-not-go-on) |
+| `Queued`, "waiting to move live" | The Machine is to go to another cell, and its own is not `Connected`, or not `Trusted`: then the hosts of other cells may not know the CA of its hosts | It starts by itself once both conditions of the ComputeCell are `True` |
+| `RolledBack`, "no place for the target" | No host has room. The VM was not touched. The message has the reason of the last cell that was asked | In a drain it is tried again by itself, and the others get their turns meanwhile. Make room, or end the drain |
+| `Stopping` | The old VM is being shut down | Nothing: [it ends by itself](#a-machine-that-waits-for-its-last-host-to-let-go) |
+| `RollingBack` | Central takes back what it prepared | Nothing, except in [one case](#a-live-move-to-a-cell-that-is-lost) |
+| `Blocked` | It cannot move in this way. The message says why | Depends on the message. See also [Paused](#a-machine-that-is-paused) and [External](#machines-that-their-own-controller-replaces) |
 
-`--drain-concurrency` of `ectobase-controller-manager` (default 1) is how many
-Machines of one cell leave a drained host at the same time. It counts for the
-cell, not for the host: if two hosts of a cell are drained at once, they share it.
-The others show `Migration=False/Queued`. Each of them takes room twice while it
-moves, so a higher value needs more free room in the cells.
+What happens if something fails on the way:
 
-A guest that is told to stop gets a grace period, and the host ends it by force after that.
-A host that does not even manage that is cut off after 10 minutes, and the move goes on
-([below](#a-machine-that-waits-for-its-last-host-to-let-go)). Such a move keeps its turn
-meanwhile, and at the default of 1 no other Machine leaves a drained host of that cell.
+- **The host of the new instance is lost while the old one is being stopped:** the move is taken back
+  and the old one is powered on again. If the old one is released already, the Machine gets another
+  place at a new epoch. `Migration` names the lost host and that epoch.
+- **The cell of the new instance is disconnected before the old one is released:** the move is taken
+  back as well.
+- **The Machine's cell is cut off while the target is being made ready in another cell:** the guest
+  stays where it is, and the message of `Migration` says so. The time limit of the attempt still
+  counts. A move inside the cell goes on.
+- **Central goes away while an offline move to another cell is `Stopping`:** the VM stays off for as
+  long as that lasts, although `spec.power` says `On`. The old cell cannot tell this stop from the
+  user's, so there is nothing to do in the cell. Bring central back: the move goes on, and the VM
+  starts at its new place, or at the old one if the move is given up. A move inside the cell does
+  not need central.
 
-If central goes away while an offline move is `Stopping`, the VM stays off for as long
-as that lasts, although the Machine's `spec.power` says `On`. This holds for a
-move to another cell: the old one cannot tell this stop from the user's. There is nothing to do in
-the cell. Bring central back: the move goes on, and the VM starts at its new place, or
-at the old one if the move is given up. A move inside the cell does not need
-central.
+### A drain that does not go on
 
-A Machine with `spec.evictionStrategy: External` is not moved by a drain
-([below](#machines-that-their-own-controller-replaces)).
+How many Machines leave drained hosts at the same time is limited, for the cell and not for each
+host. Two drained hosts of a cell share the limit. There are two of them, and both are 1 by default:
 
-`Queued` with `waiting to move live` means that the Machine's own cell is not `Connected`,
-or not `Trusted`: then the hosts of other cells may not know the CA of its hosts. The move
-starts by itself once both are True. If the cell is cut off while the target is being made
-ready in another cell, the guest stays where it is as well, and the message of `Migration`
-says so; the time limit of the attempt still counts. A move within the cell goes on.
+| Flag | Counts |
+|---|---|
+| `--drain-concurrency` of `ectobase-cell-controller-manager` | the moves that the cell makes |
+| `--drain-concurrency` of `ectobase-controller-manager` | the moves that central makes because the cell has no place |
 
-`Queued` for a drain says only how many Machines are on their way, or that others go first,
-as a tenant reads it and the others may be another tenant's. To find the one that holds the turn, look for a Machine of the
-cell whose `Migration` is `Stopping`. Its message names the host and what that still
-has. Then go on as in the next section, or take its request back: end the drain of its
-host, which works until its epoch is released.
+Each Machine takes room twice while it moves, so a higher value needs more free room.
+
+A guest that shuts down slowly keeps its turn. It is cut off after 10 minutes at the latest, so a
+drain gets past it by itself. To find the Machine that holds the turn:
+
+- **By the cell:** list the `LocalRecovery` conditions as [above](#where-to-look). Look for
+  `Stopping`, `Releasing` or `NoPlaceInCell`. A Machine that waits for its turn says nothing.
+- **By central:** look for a Machine of the cell whose `Migration` is `Stopping`. A `Queued`
+  message gives no names, as a tenant reads it and the others may be another tenant's.
+
+    ```sh
+    kubectl get machines -A -o json | jq -r '.items[] | .metadata as $m | .status.conditions[]?
+      | select(.type == "Migration" and .reason == "Stopping")
+      | "\($m.namespace)/\($m.name): \(.message)"'
+    ```
+
+The message names the host and what that still has. Wait for it, look at that host, or end the drain
+of the host (`spec.drain: false`). Ending the drain works until the epoch is released, and powers the
+VM on again.
+
+### A live move to a cell that is lost
+
+If a Machine is to go live to a cell that is lost before the guest was sent, it runs on where it is,
+and central takes back what it prepared. There is nothing to confirm. Central tells each provider
+that nobody took over (`spec.delegation.withdrawn` of the grant), and the provider refuses if
+somebody did. So this cannot take the disk or the network from a VM that runs in the other cell.
+
+Two cases need you:
+
+- **`Migration` stays `RollingBack`, and the message says that the lost cell "has the Machine".** A
+  provider refused (`DelegationTakenOver` on the volume grant). Central cuts nobody off then. Make
+  sure that nothing of the lost cell runs, and
+  [confirm its exclusion](lost-cell.md#the-cell-failed-confirm-its-exclusion-recover-then-readmit).
+  The volume is then taken from both cells, and the Machine starts anew. If the cell comes back
+  instead, central has it let go, and the Machine starts anew as well.
+- **The Machine's own cell is lost as well.** Its next start may then wait for the exclusion of both
+  cells. `Recovery` names the cell that is still open.
 
 ## A new place for Machines
 
-To move Machines without naming a target, annotate them in central. One command does
-as many as its label selector names:
+Use this to move Machines without draining a host. No order names a host: to get a VM off a certain
+host, drain that host. All commands here are for central.
 
-```sh
-kubectl -n <namespace> annotate machines -l <selector> \
-  compute.ectobase.dev/reschedule="$(date +%s)" --overwrite
-```
+1. **To send the Machines to a certain cell**, first let `spec.cellSelector` allow only that cell.
+    Nothing moves by that alone. Else skip this step.
 
-The value is any text. Each value asks once, for the place that a Machine has then: a
-Machine moves once, however long the annotation stays, and a new value asks again.
-`status.reschedule` shows the value that was seen last and the epoch that it asks to
-leave. A value that a Machine was created with asks for nothing. The annotation takes
-the RBAC verb `recover`.
+    ```sh
+    kubectl -n <namespace> patch machine <name> --type merge \
+      -p '{"spec":{"cellSelector":{"matchLabels":{"<label>":"<value of that cell>"}}}}'
+    ```
 
-A Machine whose host works makes a planned move, as above: live if it can, never cut
-off, and without a time limit. If it cannot leave, nothing forces it. All of the
-Machines move at once, and each takes room twice meanwhile, so choose a selector that
-fits the room that is left. If the cells hold the recovery back because
-[many hosts are lost](remove-host.md#many-hosts-lost-at-once), a new value is your go-ahead.
+2. **Ask for the new place.** One command does as many Machines as the label selector names:
 
-To send Machines to a certain cell, first change `spec.cellSelector` so that it allows only
-that cell. Nothing moves by that alone. Then ask for a new place as above. The selector also
-counts for a recovery later, so widen it again once the Machines are there:
+    ```sh
+    kubectl -n <namespace> annotate machines -l <selector> \
+      compute.ectobase.dev/reschedule="$(date +%s)" --overwrite
+    ```
 
-```sh
-kubectl -n <namespace> patch machine <name> --type merge \
-  -p '{"spec":{"cellSelector":{"matchLabels":{"<label>":"<value of that cell>"}}}}'
-```
+    All of them move at once, and each takes room twice meanwhile. Choose a selector that fits the
+    room that is left.
+
+3. **Look at the result.** `status.reschedule` shows the value that was seen last, and the epoch that
+    it asks to leave. The move is over when the Machine is `Running` and its `status.executionEpoch` is
+    higher than that.
+
+4. If you changed the selector, widen it again. It also counts for a later recovery.
+
+What the annotation does:
+
+- The value is any text. Each value asks once, for the place that the Machine has then. A Machine
+  moves once, however long the annotation stays, and a new value asks again. A value that a Machine
+  was created with asks for nothing.
+- A Machine whose host works makes a [planned move](#a-planned-move): live if it can, and without a
+  time limit for finding a place. If it cannot leave, nothing forces it, and a host that works is
+  never cut off by this order alone.
+- If the cells hold the recovery back because
+  [many hosts are lost](remove-host.md#many-hosts-lost-at-once), a new value is your go-ahead.
+- It takes the RBAC verb `recover` on `machines` ([Access rights](rbac.md)).
+
+To choose between live and offline, name the current epoch instead:
+`compute.ectobase.dev/migrate=<status.epoch>`, with `compute.ectobase.dev/migrate-mode` set to
+`Live`, `Offline` or `Auto` (the default). Remove `migrate` before the switchover to cancel the move.
 
 ## Machines that their own controller replaces
 
-The VMs of a tenant's Kubernetes cluster are better replaced than moved: their controller
-adds a node, drains the old one inside the cluster and deletes its Machine. Give such
-Machines `spec.evictionStrategy: External`. It can be changed at any time. It concerns
-planned drains only:
+The VMs of a tenant's Kubernetes cluster are better replaced than moved: their controller adds a
+node, drains the old one inside the cluster and deletes its Machine. Give such Machines
+`spec.evictionStrategy: External`. It can be changed at any time.
 
-- **Their host is drained** (`spec.drain`): the Machine shows
-  `EvictionRequested=True/HostDrain`. Its VM runs on, no place is held for it, and it takes
-  no turn from the others (`--drain-concurrency`). Its controller makes a replacement and
-  deletes it.
-- **Their cell is drained** (`spec.lifecycle: Draining`): it shows
-  `EvictionRequested=True/CellDrain`. Nothing else in a drained cell moves by itself either.
-- **The drain is taken back**, or the Machine runs elsewhere: the condition goes.
-- **Nobody answers**: the drain waits, without a limit. `Drained=False` on the Host names the
-  Machines it waits for, up to ten of them. For a cell, look for the condition:
+It concerns planned drains only. The VM runs on, and **the drain waits for the controller, without a
+limit**:
 
-  ```sh
-  kubectl get machines -A -o json | jq -r '.items[] | select(any(.status.conditions[]?;
-    .type=="EvictionRequested" and .status=="True")) | "\(.metadata.namespace)/\(.metadata.name)"'
-  ```
+| What you see | Meaning |
+|---|---|
+| `EvictionRequested=True/HostDrain` | The host is drained. No place is held for the Machine, and it takes no turn from the others (`--drain-concurrency`). Its controller makes a replacement and deletes it |
+| `EvictionRequested=True/CellDrain` | The cell is drained (`spec.lifecycle: Draining`). Nothing else in a drained cell moves by itself either |
+| the condition is gone | The drain was taken back, or the Machine runs elsewhere |
 
-  To go on without the controller, have the Machine moved with
-  [`compute.ectobase.dev/reschedule`](#a-new-place-for-machines).
+If nobody answers:
 
-Such a Machine is never moved live, whoever asks: `reschedule`, and `migrate` in the mode
-`Auto`, move it offline, and `migrate-mode: Live` shows `Migration=False/Blocked`. If its host or
-its cell is lost, or its host does not let go, it recovers like any other Machine.
+1. Find the Machines that the drain waits for. `Drained=False` on the Host names up to ten of them.
+    For a cell, look for the condition:
+
+    ```sh
+    kubectl get machines -A -o json | jq -r '.items[] | select(any(.status.conditions[]?;
+      .type=="EvictionRequested" and .status=="True")) | "\(.metadata.namespace)/\(.metadata.name)"'
+    ```
+
+2. Repair the controller. To go on without it, have the Machine moved with
+    [`compute.ectobase.dev/reschedule`](#a-new-place-for-machines).
+
+Such a Machine is never moved live, whoever asks: `reschedule`, and `migrate` in the mode `Auto`, move
+it offline, and `migrate-mode: Live` shows `Migration=False/Blocked`. If its host or its cell is lost,
+or its host does not let go, it recovers like any other Machine.
 
 ## A Machine that waits for its last host to let go
 
-An epoch whose host is alive ends by that host: its VM is stopped, everything the
-host had of it is deleted, and the Machine goes on to its next epoch once the
-host let go of all of it. That is how an offline move, a VM that terminated, a
-host that answered another network binding, and a deleted Machine end their
-epoch. An offline move can be taken back (remove its annotations)
-until its guest is off, also while that shuts down, but no longer than its host has for
-that (10 minutes, see below). After that the end is final.
+**You see** one of these. Each names the host, and what it still has:
 
-A VM gets to shut down in order. There are two limits for it:
+- `LocalRecovery=False/Stopping` or `Releasing` on the assignment, with "waiting for host … to let go
+  of …" or "waits for its guest on host … to stop";
+- `Recovery=False/Releasing` on the Machine;
+- `Migration=False/Stopping` for a move by central.
 
-1. **The grace period of the guest** is the runtime provider's. The one for Cloud Hypervisor
-   presses the power button, waits for `--graceful-stop-timeout` (60 seconds), and then ends
-   the VM by force.
-2. **The limit of the host** is core's: `--release-timeout` of the cell controller manager
-   (10 minutes, [deployment.md](index.md)). It is for a host that is alive, but whose
-   hard stop does not work either.
+**It means** that a run has ended whose host is alive: an offline move, a VM that terminated, a changed
+network binding, or a deleted Machine. That host stops the VM and deletes what it had of it. The
+Machine goes on once the host let go of everything.
 
-Keep the first well below the second. Else healthy hosts are cut off from VMs that were
-still shutting down, and their last writes may be missing.
+**It ends by itself**, in one of these ways:
 
-Meanwhile the Machine says which host it waits for, and for what:
-`Recovery=False/Releasing`, or the message of `Migration` for a move. The wait ends by
-itself:
+| What the host does | What happens |
+|---|---|
+| it lets go | The Machine goes on |
+| it is declared `Lost` | The run is cut off by a Fence |
+| it lets go, but [does not know whether every write arrived](#a-host-that-is-not-sure-of-the-last-writes) | The run is cut off by a Fence |
+| it is alive and does not do its part within 10 minutes (`--release-timeout`) | The cell cuts the run off, at the storage and at the network. `LocalRecovery` says at what time |
 
-- When the host is declared `Lost`, the epoch is fenced by itself, and the Machine goes
-  on.
-- When the host let go of everything but
-  [does not know whether every write arrived](#a-host-that-is-not-sure-of-the-last-writes),
-  the epoch is fenced by itself as well.
-- When the host is alive and does not do its part in 10 minutes, the cell fences the epoch
-  by itself, at the storage and at the network, and the Machine goes on, or goes if it is
-  being deleted. The host has that time to stop the VM, counted from the order to stop, and
-  once more to let go of the rest after the VM is off. The cell's `LocalRecovery` on the
-  assignment says when the time is over. The last
-  writes [may be missing](#a-host-that-is-not-sure-of-the-last-writes), as after the loss
-  of a host. The old VM may even still run on that host: it reaches
-  neither its disks nor its network any more. So look at the host's computelet and at
-  the plugin of the volume or interface, or restart the host.
+The host has the 10 minutes to stop the VM, counted from the order to stop, and once more to let go
+of the rest after the VM is off. The times count anew when the cell controller manager starts, as the
+cell's API may have been away before that.
 
-The times count anew when the cell controller manager starts, as the cell's API may have been
-away before that.
+**After a cut, look at the host.** The last writes [may be
+missing](#a-host-that-is-not-sure-of-the-last-writes), as after the loss of a host. The old VM may
+even still run there: it reaches neither its disks nor its network any more. Look at the host's
+computelet and at the plugin of the volume or interface, or restart the host.
 
-One thing has no limit. A storage that can only cut off whole hosts, by their
-addresses, cannot tell whether a host that is alive still writes: the Machine then says that
-the host "is alive and has not let go". It goes on by itself once the host lets go. If you
-switched the host off, say so on the Fence that the message names.
+To go back instead of waiting: an offline move can be taken back until its guest is off (remove its
+annotations, or end the drain). After that the end is final.
 
-A Machine that its user only powers off (`spec.power: "Off"`) keeps its host and its epoch,
-and nothing waits for it. So nobody is cut off, however long that takes. After the 10 minutes
-the assignment says `StopOverdue=True` and names the host: look at that. If the Machine is
-then moved or deleted, or its host is drained and another one has a place for it, its host
-has had its time, and the epoch is cut off at once.
+To wait for nothing, [order the recovery of the epoch](#order-the-recovery-of-an-epoch). That works
+for a Machine that is being deleted too.
 
-To give up on a host earlier, order the recovery of the Machine's current epoch (below), also
-for a Machine that is being deleted.
+### The one wait without a limit
+
+A storage that can only cut off whole hosts, by their addresses, cannot tell whether a host that is
+alive still writes. The Machine then says that the host "is alive and has not let go, so the VM may
+still run there". It goes on by itself once the host lets go.
+
+1. Look at the host's computelet and its plugins, or restart the host.
+2. If you switched the host off, [say so on the
+    Fence](remove-host.md#confirming-that-a-lost-host-is-off) that the message names.
+
+### Two time limits, and why their order matters
+
+1. **The grace period of the guest** belongs to the runtime provider. The one for Cloud Hypervisor
+    presses the power button, waits for `--graceful-stop-timeout` (60 seconds), and then ends the VM
+    by force.
+
+2. **The limit of the host** belongs to ectobase: `--release-timeout` of the cell controller manager
+    (10 minutes, `0` is no limit; [flags](../how-it-works/cell.md#the-flags-of-the-scheduler-and-the-controller-manager)). It is for a host that is alive,
+    but whose hard stop does not work either.
+
+Keep the first well below the second. Else healthy hosts are cut off from VMs that were still
+shutting down, and their last writes may be missing.
+
+### A VM that is only powered off
+
+A Machine that its user powers off (`spec.power: "Off"`) keeps its host and its epoch, and nothing
+waits for it. So nobody is cut off, however long that takes. After the 10 minutes the assignment says
+`StopOverdue=True`, "host … was told to stop the VM, and has not within 10m0s". Look at that host.
+
+If the Machine is then moved or deleted, or its host is drained and another one has a place for it,
+its host has had its time, and the epoch is cut off at once.
+
+## Order the recovery of an epoch
+
+This cuts a Machine's present run off, whatever its host does, and starts the Machine again from its
+volumes at the next epoch. A Machine that is being deleted goes instead. Use it when a wait does not
+end, or when you cannot wait for it.
+
+!!! danger "It can cost the last writes"
+
+    The guest is not shut down first. What it has not written to its volumes is lost, and writes that
+    it was told are done may be missing. Order it only if you accept that, or if the VM does not run
+    any more. It is safe against a second writer: the next run starts only after the storage and the
+    network cut the old one off.
+
+1. Read the Machine's conditions. If they say when the wait ends by itself, prefer to wait.
+2. Order the recovery of the epoch that the *Machine* has. The cell's message may begin with a higher
+    number, which is the epoch that the cell runs. That one does nothing here.
+
+    ```sh
+    epoch=$(kubectl -n <namespace> get machine <machine> -o jsonpath='{.status.epoch}')
+    kubectl -n <namespace> annotate machine <machine> --overwrite compute.ectobase.dev/recover=$epoch
+    ```
+
+3. Watch `Recovery`. It is `False/Fencing` until every provider confirmed the cut, and `True/Recovered`
+    once the Machine runs again. If the host is lost, the message may
+    [ask whether it is off](remove-host.md#confirming-that-a-lost-host-is-off): this order does not
+    answer that.
+
+The annotation can stay: it is ignored once `status.epoch` is higher. It takes the verb `recover` on
+`machines` ([Access rights](rbac.md)). While the Machine's cell is `Lost` it does nothing
+([A lost cell](lost-cell.md)).
 
 ## A host that is not sure of the last writes
 
-A volume plugin can let go of a volume and still not know whether every write that the
-guest was told is done has arrived, for example because the last flush failed. It says so
-(`ReleaseUnsure`), and will never know more. The Machine does not wait for anything better
-when it moves, live or offline, inside a cell and between cells, when its VM ended by
-itself, and when it is deleted:
+**You see** the condition `LastWritesMissing=True` on a Volume, and once a Warning event of the same
+name on its Machine (Kubernetes keeps it for an hour by default). The message names the Volume's
+epoch, the Machine and the host. Meanwhile a Fence or a grant may show the reason `ReleaseUnsure`.
 
-1. Once the host let go of the rest too, the cell, or central for a move to another
-   cell, fences the old epoch by itself (a Fence with the reason `ReleaseUnsure`). So no
-   late write can come any more. The host stays in service.
-2. The VM starts from its volumes, after a move at the place that it was moving to. If that
-   is gone, it gets another. A live migration has failed then: the guest's memory is not
-   used. A deleted Machine goes.
+**It means** that writes that the guest was told are done may be missing in the volume. The volume
+plugin let go, but does not know whether every write arrived, for example because the last flush
+failed. Or the host was cut off before it could say anything. Nobody will ever know more.
 
-**The last writes that the guest was told are done may be missing in its volumes.** Each
-Volume says so, with the condition `LastWritesMissing=True`. It names the Volume's epoch,
-the Machine and the host:
+**The Machine goes on by itself**, whether it moved, ended, or is being deleted:
 
-```sh
-kubectl get volumes -A -o json | jq -r '.items[] | select(any(.status.conditions[]?; .type == "LastWritesMissing"))
-  | "\(.metadata.namespace)/\(.metadata.name): \(.status.conditions[] | select(.type == "LastWritesMissing").message)"'
-```
+1. Once the host let go of the rest too, its old run is cut off with a Fence of the reason
+    `ReleaseUnsure`. So no late write can come any more. The host stays in service. While the Fence
+    waits for a backend, the Machine waits as well.
 
-It also does if its Machine was deleted and the Volume is kept, and before another Machine
-gets it. Check the guest's data, look on the host why the flush failed, and acknowledge the
-epoch that the message names:
+2. The VM starts from its volumes, after a move at the place that it was moving to. If that is gone,
+    it gets another. A live migration has failed then: the guest's memory is not used. A deleted
+    Machine goes.
 
-```sh
-kubectl annotate volume <name> --overwrite storage.ectobase.dev/missing-writes-acknowledged=<epoch>
-```
+**What you do** is check the data. Nothing waits for it, and the Machine runs meanwhile.
 
-The condition then goes. It comes back only for a later epoch. Nothing waits for it: the
-Machine runs meanwhile.
+1. Find the Volumes. A Volume also says it if its Machine was deleted:
 
-A Warning event on the Machine, `LastWritesMissing`, says it once. Kubernetes keeps it for
-an hour by default. The Machine itself says how it went on:
+    ```sh
+    kubectl get volumes -A -o json | jq -r '.items[] | select(any(.status.conditions[]?; .type == "LastWritesMissing"))
+      | "\(.metadata.namespace)/\(.metadata.name): \(.status.conditions[] | select(.type == "LastWritesMissing").message)"'
+    ```
+
+2. Check the guest's data, and look on the host why the flush failed.
+3. Acknowledge the epoch that the message names:
+
+    ```sh
+    kubectl -n <namespace> annotate volume <name> --overwrite \
+      storage.ectobase.dev/missing-writes-acknowledged=<epoch>
+    ```
+
+The condition then goes. It comes back only for a later epoch.
+
+The Machine itself says how it went on:
 
 | What happened | Where it shows |
 |---|---|
 | an offline move between cells | in the message of `Migration`, which is `Succeeded` or, if the VM got another place, `RolledBack` |
 | a live move between cells | `Migration=False/RolledBack`, though the VM runs where it moved to |
-| a move or a VM that ended, inside the cell | in the message of `Recovery=True/Recovered`, and as `LocalRecovery=True` on the assignment |
+| a move or a VM that ended, inside the cell | in the message of `Recovery=True/Recovered`, and as `LocalRecovery=True/ReleaseUnsure` on the assignment |
+| a live move that dropped the guest's memory | `LocalRecovery=True/MemoryDropped` on the assignment |
 
-If central is away, the cell keeps the word for it, also of a Machine that is deleted
-meanwhile: the copy of its assignment stays in the cell until central knows.
+Special cases:
 
-While the Fence waits for a backend, the Machine waits as well, and nothing of the new
-epoch can write.
+- **Central is away.** The cell keeps the word for it, also of a Machine that is deleted meanwhile:
+  the copy of its assignment stays in the cell until central knows.
+- **A volume that was detached from a VM that runs on** stays with that VM until its next start
+  ([Volumes](volumes.md#a-volume-that-its-last-host-did-not-let-go-of)).
+- **A live migration does not wait 10 minutes for a silent host**, as its guest stands still. The
+  volume provider cuts the old host off from the volume after `--handover-deadline` (5 seconds;
+  [Release statements](certificates.md#release-statements)). In a move to another cell, the cell that
+  the Machine leaves does that after 5 seconds. For an interface the host has the 10 minutes. The old
+  grant in the cell shows `Ready=False/ReleaseUnsure` and stays until its host lets go. Until then a
+  drain of that host does not end: look at its volume plugin, or restart the host.
+- **The last epoch of a cell's range.** A cell has 1000 epochs for a Machine, and cannot cut off the
+  last one. `LocalEpochsAvailable=False/LocalEpochsUsedUp` says so. If the host of that one is not
+  sure, [order the recovery](#order-the-recovery-of-an-epoch).
 
-A host that says nothing at all although it is alive may still write, so it is given its
-10 minutes first, as above. A volume that is detached from a VM that runs on stays with
-that VM until its next start ([below](volumes.md#a-volume-that-its-last-host-did-not-let-go-of)).
+## A Machine that has no place { #a-delegated-machine-that-has-no-place }
 
-A live migration does not wait for such a host. Its guest stands still, so the volume
-provider cuts the old host off from the volume after `--handover-deadline`
-([deployment.md](index.md)). If a delegated Machine moves to another cell, the cell that
-it leaves does that after 5 seconds. The Machine goes on as described here: its VM starts
-from its volumes where it moved to, and nobody waits for the old host any more, also not
-when the Machine is deleted. The old grant in the cell says so with
-`Ready=False/ReleaseUnsure`. It stays until its host lets go. Until then a drain of that
-host does not end, so look at its volume plugin, or restart the host. For an interface the
-host has the 10 minutes.
+**You see** a Machine that stays `Pending`. **It starts by itself** as soon as a cell has room for it.
+If the cell that has it finds no healthy host with room, it gives the Machine back at once, and central
+places it in another one.
 
-A cell cannot cut off the last epoch of its range, the 1000th since central gave it the
-Machine. If the host of that one is not sure, order the recovery of the Machine's epoch in
-central (`compute.ectobase.dev/recover=<epoch>`).
+| What you see | Meaning | What to do |
+|---|---|---|
+| `HostScheduled=False/Unschedulable` | No cell has room. The message says what ruled each cell out | Make room in any of them, or let the Machine's `spec.cellSelector` allow more cells |
+| `LocalRecovery=False/CentralUnavailable` on the assignment in the cell | The cell has no room, and cannot give the Machine back, as it does not reach central's ectobase API or its broker is down | Bring central or the broker back, or make room on a host of the cell |
+| `Recovery=False/BackingOff` with `NoRoom` in the message | Central counts room in cells that do not take the Machine | See below |
 
-## A delegated Machine that has no place
+For `BackingOff` with `NoRoom`, look at the hosts of the cells: the plugin of the Machine's volume may
+fail or be missing there (`VolumePluginsReady` of the `Host`s), or they have no room for its local
+ephemeral disk. Once that is well, the VM starts when the wait ends, at most 5 minutes later. To have
+it at once, [order the recovery of its epoch](#order-the-recovery-of-an-epoch). Nothing is lost by that,
+as the Machine does not run.
 
-A delegated Machine that does not run, in a cell where no healthy host has room, does not
-wait there: the cell gives it back at once, and central places it in another one
-([deployment.md](index.md)). If it stays `Pending`, no cell has room.
-`HostScheduled=False/Unschedulable` says what ruled each cell out. Make room in any of
-them, or let the Machine's selector allow more cells. It then starts by itself.
+## A Machine that waits in its cell { #a-delegated-machine-that-waits-in-its-cell }
 
-While a cell cannot reach central's ectobase API, or its broker is down, it keeps such a
-Machine and says `LocalRecovery=False/CentralUnavailable` on the assignment there. Bring
-central or the broker back, or make room on a host of the cell. Either way it goes on by itself.
+**You see** `LocalRecovery=False` on the [assignment](#where-to-look). Its message says what the cell
+waits for. **Most reasons end by themselves.** All of them are in the table of
+[A cell and its processes](../how-it-works/cell.md#what-a-waiting-machine-says). These can stay:
 
-If it says `Recovery=False/BackingOff` with `NoRoom` while it is `Pending`, central counts
-room in cells that do not take it, for example because the plugin of its volume fails or
-is missing on the hosts there (look at `VolumePluginsReady` of the cells' `Host`s), or
-because they have no room for its local ephemeral disk. Once that is well, the VM starts when the wait ends, at most 5 minutes later. To have it at
-once, order the recovery of its epoch (`compute.ectobase.dev/recover=<epoch>`).
+| Reason | What it means, and what to do |
+|---|---|
+| `NoPlaceInCell` | The host is drained, and no other host of the cell takes the Machine. Its VM is not touched, and central looks for a place in another cell. If there is none either, the Machine says `Migration=False/RolledBack`. Then check which cells its selector allows, make room, or end the drain. Several VMs without a place get this answer one after the other, about 30 seconds each |
+| `Stopping` | The guest does not stop. The cell cuts it off after 10 minutes. To be faster, shut it down from inside. Or end the drain: until the epoch is released, that powers the VM on again |
+| `Releasing` | The host does not let go. The cell cuts it off after 10 minutes. Look at the host's computelet, and at the plugin of the volume or interface that the message names |
+| `AwaitingOperator` | The Machine is to leave a drained host, and may only move live, which is refused, or its guest stands still. The message says which. See [Paused](#a-machine-that-is-paused). If its class allows no offline move, end the drain or [order the recovery](#order-the-recovery-of-an-epoch) |
+| `InUse` | A backend has an earlier holder on record that the cell does not know, or whose host does not answer. See below |
+| `DelegationEnded` | A backend has ended the cell's right to a volume or interface, and central knows nothing of it. The VM is down. [Order the recovery](#order-the-recovery-of-an-epoch) |
 
-## A delegated Machine that waits in its cell
+**`InUse`** can follow a restore of the cell's etcd: a restored record may lag behind what the cell had
+done. The backend refuses the new holder until the old one is gone, so there are never two writers. If
+it does not end, [order the recovery](#order-the-recovery-of-an-epoch). There is one exception. If the
+message says only "another holder has not let go of", with an epoch above the cell's range, that holder
+is the target of a live move to another cell that was given up. Its host lets go of it, or central ends
+it if that cell is `Lost`. If only that host is lost, it ends once the host is back, and an order to
+recover the Machine does not help.
 
-A delegated Machine ends its epochs in its cell by the same rules: a host that is
-alive lets go itself, and only a lost one is cut off, or an epoch whose host is not sure
-of the last writes. Its assignment says what it
-waits for in `LocalRecovery=False` (the reasons are in
-[deployment.md](index.md)). Five of them can stay:
+**`DelegationEnded`** should not happen. One way is known: a live move to another cell was given up,
+that cell took the Machine over all the same, and it let go again before central looked. `Migration`
+then says `RolledBack`.
 
-- **`NoPlaceInCell`**: the host is drained, and no other host of the cell takes the
-  Machine. Its VM is not touched, and central looks for a place in another cell. If
-  there is none either, the Machine says so in `Migration=False/RolledBack`. Then
-  check which cells its selector allows, make room, or end the drain. If several VMs have
-  no place, they get this answer one after the other, about 30 seconds each (at the
-  default `--drain-concurrency` of 1). One that says nothing yet waits for its turn.
-- **`Stopping`**: the guest on a drained host does not stop. Shut it down from
-  inside, or end the drain: until the epoch is released, that powers the VM on
-  again. A Machine that is being deleted waits for its guest in the same way.
-  `Recovery` in central then names the host, and the annotation that cuts it off.
-- **`Releasing`**: the host does not let go. Look at its computelet and at the
-  plugin of the volume or interface that the message names.
-- **`InUse`**: a backend has an earlier holder on record that the cell does not
-  know, or whose host does not answer. This can follow a restore of the cell's
-  etcd: a restored record may lag behind what the cell had done. The backend
-  refuses the new holder until the old one is gone, so there are never two
-  writers. If the message names an epoch above the cell's range, that holder is the
-  target of a live move to another cell that was given up, and it could write already.
-  Its host lets go of it, or central ends it if that cell is Lost. If only that host
-  is lost, it ends once the host is back: an order to recover the Machine does not
-  help.
-- **`DelegationEnded`**: a backend has ended the cell's right to a volume or
-  interface, and central knows nothing of it. This should not happen. One way is
-  known: a live move to another cell was given up, that cell took the Machine over
-  all the same, and it let go again before central looked. `Migration` then says
-  `RolledBack`, and the VM is down. Order the recovery, as below.
+An order to recover cuts off everything the cell was given for the Machine, and central starts it with a
+new range of epochs.
 
-If it does not end, order the recovery of the Machine's epoch in central
-(`compute.ectobase.dev/recover=<epoch>`, the message names the number). It cuts
-off everything the cell was given for the Machine, and central starts it with a
-new range.
+!!! note "To take a disk away, change the Machine"
 
-A move that central orders waits for the guest as well. A `Stopped` counts for it
-only if the host reported it after it was told to power off: a guest that ended by
-itself before can still be started again.
-
-Deleting only the central VolumeAttachment of a running delegated Machine does
-not unplug the disk, as the cell cannot tell that from the start of a whole
-deletion. Take the volume out of the Machine instead, or power the Machine off:
-the host then lets the grant go.
+    Deleting only the central VolumeAttachment of a running Machine does not unplug the disk, as the
+    cell cannot tell that from the start of a whole deletion. Take the volume out of the Machine
+    instead, or power the Machine off: the host then lets the grant go.
 
 ## A Machine whose power off had to be forced
 
-While the guest still runs, powering the Machine on again takes the power off
-back. If neither the guest nor the storage answers, the runtime ends the machine's
-process: the Machine shows `Pending` until that is certain, then `Terminated`, and
-stays off. That machine does not start again, so the next power-on releases its
-epoch and starts the Machine at the next one.
+**You see** a Machine that was powered off, is `Pending` for a while and then `Terminated`, and stays
+off.
+
+**It means** that neither the guest nor the storage answered, so the runtime ended the machine's
+process. `Pending` lasts until that is certain. **Nothing is wrong with the Machine**, and there is
+nothing to repair.
+
+That machine does not start again. The next power-on releases its epoch and starts the Machine at the
+next one. While the guest still runs, powering the Machine on again takes the power off back.
 
 ## Deleting a Machine
 
-The volumes outlive the Machine, so its guest is shut down first, as for an
-offline move: its power is turned off, and the epoch ends once its host says that
-the guest has stopped. `Recovery=False/Stopping` says so meanwhile. A guest that
-does not react to the power button costs the runtime's graceful timeout, 60
-seconds by default, and is then ended. Nothing is waited for when the guest is
-off already or was never started, when its host or cell is lost, or when you order
-the recovery of the epoch (`compute.ectobase.dev/recover`), which is also the way
-out if the host does not answer.
+The volumes outlive the Machine, so its guest is shut down first, as for an offline move. **You see**
+`Recovery=False/Releasing` meanwhile, with the cell's word on what it waits for, and
+`LocalRecovery=False/Stopping` on the assignment until the guest is off.
 
-The guest still ends at once, and loses what it has not written to its volumes,
-when:
+**It ends by itself.** A guest that does not react to the power button costs the runtime's grace period,
+60 seconds by default, and is then ended. A host that does not answer is
+[cut off after 10 minutes](#a-machine-that-waits-for-its-last-host-to-let-go). Nothing is waited for
+when the guest is off already or was never started, when its host or cell is lost, or when you
+[order the recovery of the epoch](#order-the-recovery-of-an-epoch).
 
-- **the Machine is deleted while it migrates live**, until the migration ended or
-  was rolled back. During one, the hosts decide between them where the guest runs,
-  and a power off from outside would have to wait for that. Wait for the end of
-  the migration, or cancel it (remove its annotations) and wait for
-  `Migration=RolledBack`, and delete the Machine then;
-- **its MachineInstance is deleted**: by hand, with the namespace, or by a
-  deletion of the Machine with `--cascade=foreground`, for which the garbage
-  collector deletes the instance first. Delete the Machines, without that option,
-  and wait until they are gone before you delete a namespace.
+!!! warning "Two deletions end the guest at once"
 
-A Machine whose guest's memory a live migration dropped (`Releasing`, reason
-`MemoryDropped` in the message) starts again from its volumes, as nothing
-else can continue it. The Warning event
-`LastWritesMissing` on the Machine records it, and its Volumes
-[say so](#a-host-that-is-not-sure-of-the-last-writes) until somebody acknowledges it.
+    The guest then loses what it has not written to its volumes.
+
+    - **The Machine is deleted while it migrates live**, until the migration ended or was rolled
+      back. The hosts decide between them where the guest runs, and a power off from outside would
+      have to wait for that. Wait for the end of the migration, or cancel it (remove its annotations)
+      and wait for `Migration=False/RolledBack`, and delete the Machine then.
+    - **Its MachineInstance is deleted:** by hand, with the namespace, or by a deletion of the Machine
+      with `--cascade=foreground`, for which the garbage collector deletes the instance first. Delete
+      the Machines without that option, and wait until they are gone before you delete a namespace.
+
+If a deleted Machine was on its way to another cell, `Recovery` can say that it waits for the cell "to
+which it was to move". That ends once the host there lets go or is cut off. If that host is lost and does
+not come back, [order the recovery](#order-the-recovery-of-an-epoch), as the message says.
 
 ## A Machine that is Paused
 
-A live migration that fails can leave the guest standing still on its host. The
-usual cause is storage that does not answer: the runtime cannot finish the
-guest's outstanding writes, fails the migration, and cannot let the guest go on.
-The Machine then shows state `Paused`, and its instance `Ready=False` with reason
-`Paused` and the runtime's message. It keeps its host, its volumes and its
-memory.
+**You see** the state `Paused`, and `Ready=False/Paused` on its instance with the runtime's message.
 
-The host gets the guest to run again once the storage answers. Nothing else
-happens by itself: no recovery, no fencing, and no new migration, also not for a
-drain, whose Machine shows `Migration=Blocked` meanwhile. Look at the storage
-first. If you cannot wait, set `spec.power: Off`, or move the Machine with the
-annotations `compute.ectobase.dev/migrate-mode: Offline` and
-`compute.ectobase.dev/migrate`. Both power the guest off, and lose what is only
-in its memory.
+**It means** that a live migration failed and left the guest standing still on its host. The usual cause
+is storage that does not answer: the runtime cannot finish the guest's outstanding writes, fails the
+migration, and cannot let the guest go on. The Machine keeps its host, its volumes and its memory.
+
+**It ends by itself once the storage answers:** the host then gets the guest to run again. Nothing else
+happens by itself: no recovery, no fencing, and no new migration, also not for a drain, whose Machine
+shows `Migration=False/Blocked` meanwhile.
+
+1. Look at the storage first, and bring it back.
+2. The Machine is well again when its state is `Running`.
+3. If you cannot wait, set `spec.power: "Off"`, or move the Machine offline:
+
+    ```sh
+    epoch=$(kubectl -n <namespace> get machine <machine> -o jsonpath='{.status.epoch}')
+    kubectl -n <namespace> annotate machine <machine> --overwrite \
+      compute.ectobase.dev/migrate-mode=Offline compute.ectobase.dev/migrate=$epoch
+    ```
+
+    Both power the guest off, and **lose what is only in its memory**.

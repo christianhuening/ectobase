@@ -5,163 +5,250 @@ description: "The agent on each host, and the contract through which it drives m
 
 # The computelet and ERI
 
-The computelet is a host-scoped, kubelet-inspired reconciler, not a fleet scheduler. It manages local VM lifecycle and hardware operations for accepted assignments. It connects outward to the cell-apiserver over mutual TLS. Choose host-scoped Kubernetes LIST/WATCH and status updates for the initial management API, rather than inventing a separate gRPC control protocol. Local runtime, networking, storage and device plugin interfaces remain gRPC-based. Persistent watches, bounded queues, reconnect jitter and backpressure avoid coordinated reconnect storms.
+The computelet is the agent on each host. It makes the host run exactly the VMs that its cell bound to
+it. It does none of the work on machines, disks and networks itself, but calls providers through the
+**ectobase runtime interface (ERI)**, a gRPC contract. Read this page to understand a host, or before
+you write a provider. How to configure and operate a computelet is in
+[Hosts and the computelet](../operate/hosts.md).
+
+## What the computelet does
 
 ```mermaid
 flowchart TB
   api["cell-apiserver"]:::cell
-  i["Scoped API client / informer"]:::cell
-  ds["Durable accepted assignments"]:::neutral
-  rs["Runtime observer"]:::neutral
-  rec["Instance reconciler<br/>Ownership + activation gates"]:::host
-  j["Operation journal / resource manager"]:::neutral
-  vm["Hypervisor runtime"]:::host
-  api -->|"LIST/WATCH + status"| i
-  i -->|"checkpoint"| ds
-  ds -->|"desired"| rec
-  rs -->|"observed"| rec
-  rec -->|"persist steps"| j
-  rec -->|"execute"| vm
-  vm -->|"inspect"| rs
-  classDef central fill:#FFE4D0,stroke:#D95F0E,color:#042D31
+  c["computelet"]:::host
+  j["journal on the host's disk"]:::neutral
+  m["machine runtime<br/>such as Cloud Hypervisor"]:::neutral
+  n["network plugins<br/>such as evpn"]:::neutral
+  v["volume plugins<br/>such as Ceph"]:::neutral
+  api -->|"executions and grants<br/>of this host"| c
+  c -->|"observed state"| api
+  c -->|"calls before their outcome"| j
+  c -->|"ERI"| m
+  c -->|"ERI"| n
+  c -->|"ERI"| v
   classDef cell fill:#CFF1EC,stroke:#0D8A88,color:#042D31
   classDef host fill:#DCE9F5,stroke:#3F6E9A,color:#042D31
-  classDef warn fill:#FFF2C9,stroke:#A77A06,color:#042D31
   classDef neutral fill:#EEF3F3,stroke:#647F84,color:#042D31
-  classDef danger fill:#FBDCDC,stroke:#C0373A,color:#042D31
 ```
 
-*Figure 10. Computelet reconciles only assigned Instances using durable desired state and observed runtime state.*
+It compares what the cell wants with what the machine runtime has, and makes the calls in between:
 
-Maintain a durable checkpoint of accepted assignments, UID, desired generation, activation gate and ownership epochs. An informer cache alone is insufficient if the computelet restarts while the cell API is unavailable. Rebuild runtime observations from the hypervisor, then reconcile the last accepted assignment against runtime state. Explicit deletion/tombstone operations, rather than missing list results, authorize destructive actions. A disconnected host must not promote a shadow instance or resume a suspended source with stale authority.
+- **To start a VM** it attaches the interfaces, stages the volumes, and creates the machine with these
+  devices. To end one it goes the other way round.
+- **It observes** each machine every 10 seconds, as ERI has no watch, and reports its state.
+- **It reports the host**: its size, its plugins and what the runtime holds. It renews the host's Lease
+  every 10 seconds, as long as the machine runtime answers.
+- **It asks for a recovery** if a VM ended by itself and stays so for 30 seconds: `RecoveryRequested=True`
+  with the reason `Terminated`. The cell then ends the epoch and starts the next one, perhaps on the same
+  host. The computelet never starts such a VM again on its own.
 
-Enroll each host with a scoped certificate identity (e.g. system:hypervisor:hv-042). A dedicated Host authorizer enforces host ownership for GET/LIST/WATCH and status/Lease writes, including server-side scope for collection subscriptions. It may read its assigned Instances and attachment references, report its own device inventory and renew its heartbeat; it cannot assign itself workloads, alter public VM intent, bump epochs, claim unassigned devices, view other tenants or issue arbitrary deletes. Client-side label/field selectors alone are not authorization. Persisted status is event-driven; host health heartbeats do not expire committed VMs.
+It calls the cell and nobody else, with a certificate that names its host. It sees only the executions and
+grants that are bound to its host, and writes only its own reports. It cannot give itself a VM, change
+what a VM should be, or read what another host has.
 
-```mermaid
-flowchart TB
-  c["Computelet · desired-state reconciler"]:::cell
-  r["Runtime plugin"]:::central
-  n["Network plugin"]:::central
-  s["Storage plugin"]:::central
-  d["Device plugin"]:::central
-  rr["KVM / Cloud Hypervisor"]:::host
-  nn["SDN / OVS"]:::host
-  ss["Storage fabric"]:::host
-  dd["GPU / PCI / FPGA"]:::host
-  c -->|"gRPC"| r
-  c -->|"gRPC"| n
-  c -->|"gRPC"| s
-  c -->|"gRPC"| d
-  r --> rr
-  n --> nn
-  s --> ss
-  d --> dd
-  classDef central fill:#FFE4D0,stroke:#D95F0E,color:#042D31
-  classDef cell fill:#CFF1EC,stroke:#0D8A88,color:#042D31
-  classDef host fill:#DCE9F5,stroke:#3F6E9A,color:#042D31
-  classDef warn fill:#FFF2C9,stroke:#A77A06,color:#042D31
-  classDef neutral fill:#EEF3F3,stroke:#647F84,color:#042D31
-  classDef danger fill:#FBDCDC,stroke:#C0373A,color:#042D31
-```
+## What happens while it is away
 
-*Figure 11. A common computelet owns execution; gRPC plugins encapsulate runtime, network, storage and devices.*
+The VMs belong to the machine runtime. They run on while the computelet restarts, is upgraded or cannot
+reach its cell. When it is back, it finds them in the runtime and goes on with them. It creates none
+again.
 
-Provider controllers allocate the network resources their model requires, provision volumes and authorize attachments; host-side operations bind ports, stage/attach volumes and prepare runtime configuration. Add a device plugin abstraction for inventory, health and preparation:
+It keeps no copy of its work on disk. After a restart it does nothing until it has read from the cell what
+the host should run. That something is missing in an answer is no order to stop a VM: a VM ends when the
+cell deletes its execution, or changes what it should be.
 
-```protobuf
-service DevicePlugin {
-  rpc ListDevices(ListDevicesRequest)
-      returns (ListDevicesResponse);
-  rpc WatchDevices(WatchDevicesRequest)
-      returns (stream DeviceEvent);
-  rpc PrepareDevice(PrepareDeviceRequest)
-      returns (PrepareDeviceResponse);
-  rpc UnprepareDevice(UnprepareDeviceRequest)
-      returns (UnprepareDeviceResponse);
-  rpc GetDeviceHealth(GetDeviceHealthRequest)
-      returns (GetDeviceHealthResponse);
-}
-```
+While it cannot renew its Lease, its cell cannot tell it from a dead host. Once the Lease has run out and the
+grace period is over, the cell counts the host as lost and
+[recovers its VMs elsewhere](failure.md#what-happens-when-a-host-is-lost).
 
-This is an illustrative contract; message fields, permissions and error semantics must be specified. Each operation carries a resource UID, allocation ID, ownership epoch and idempotency key. Capability/version negotiation, deadlines and retryable versus terminal error codes are mandatory. Drivers must discover existing state after restart and never clean up resources merely because a controller connection vanished.
+## What the journal is for
 
-VM creation typically prepares devices, storage and network before boot. Reverse cleanup is explicit and reconciled; attachment credentials and single-writer ownership must be validated before reuse. No cross-plugin distributed transaction is assumed; use durable step state and compensating actions.
+A call can have an effect although its answer got lost. So before each call that brings something onto the
+host, the computelet writes down what it is about to do, and afterwards how it ended. The journal is on the
+host's disk (`--journal-dir`, `/var/lib/ectobase/computelet/journal` by default) and must survive a reboot.
 
-## ERI today
+If the outcome is not known, it depends on the operation:
 
-The runtime API persists desired work and observed results. ERI is the gRPC contract for executing steps. The [protobuf definitions](https://github.com/ectobase/ectobase/blob/main/eri/proto/ectobase/eri) and [conformance suites](https://github.com/ectobase/ectobase/blob/main/eri/conformance) are the implementation reference. All services below use `ectobase.eri.<package>.v1alpha1`.
+- The provider lists it in `eri.ectobase.dev/safe-retry`: the computelet repeats the call, and the answer
+  settles it.
+- It may have made a VM that nobody counts: the host takes nothing new until the outcome is known.
+- Any other: only that VM waits.
 
-| Service | Caller and responsibility | RPCs |
+[Uncertain operations](../operate/repair-host.md#uncertain-operations-and-foreign-machines) says what an
+operator does with an entry that does not settle.
+
+## What must be true before something starts
+
+Before it calls `Attach`, `Stage`, `CreateMachine`, a power-on, `PrepareMigration` or `Promote`, the
+computelet reads its execution anew from the cell-apiserver, past every cache. It goes on only if
+
+- the host's allocation record has an entry for this execution, by its UID and epoch
+- the execution has a role that it knows, and at least one volume
+- every grant is Ready, at this epoch and of this execution
+- each volume is authorized for exactly this registration of the host and this binding. It checks that
+  again right before the machine starts. Until then the execution says
+  `Ready=False/WaitingForAuthorization`
+
+Central is not asked for any of this. To keep a VM that runs, to find it again and to clean up need no
+check, and a disk in use stays when its authorization goes.
+[Hosts and the computelet](../operate/hosts.md#activation-needs-an-allocation) has the reasons that a refused
+call shows.
+
+## What ERI consists of
+
+The [protobuf definitions](https://github.com/ectobase/ectobase/blob/main/eri/proto/ectobase/eri) and the
+[conformance suites](https://github.com/ectobase/ectobase/blob/main/eri/conformance) are the reference. Each
+service is in a package `ectobase.eri.<package>.v1alpha1`.
+
+| Service | Who calls whom, and for what | Calls |
 |---|---|---|
-| Identity | Every endpoint exposes provider, contract version, services, capabilities and readiness | `GetInfo`, `Probe` |
-| MachineRuntime | Computelet to VMM provider for a single execution attempt | `CreateMachine`, `GetMachine`, `ListMachines`, `UpdatePower`, `DeleteMachine`, `AttachInterface`, `DetachInterface`, `AttachVolume`, `DetachVolume`, `PrepareMigration`, `Migrate`, `CancelMigration`, `Promote`, streaming `Exec` |
-| NetworkPlugin | Computelet to the network host agent for a compatible network device. Its requests name the host | `Attach`, `Promote`, `Detach` |
-| NetworkRuntime | [The network provider library](https://github.com/ectobase/ectobase/blob/main/pkg/networkprovider/doc.go) to provider authority for delegation, after host binding, during transfer and at release, and per-host readiness | `Delegate`, `Commit`, `Withdraw`, `Promote`, `Fence`, `AssessHosts` |
-| VolumePlugin | Computelet to the storage host agent for a usable disk. Its requests name the host | `Stage`, `Promote`, `Unstage` |
-| VolumeRuntime | [The volume provider library](https://github.com/ectobase/ectobase/blob/main/pkg/volumeprovider/doc.go) to storage authority for durable data and grants, and per-host readiness | `CreateVolume`, `ExpandVolume`, `DeleteVolume`, `Delegate`, `Publish`, `AuthorizeHost`, `Unpublish`, `Promote`, `Fence`, `Unfence`, `AssessHosts` |
-| KeyManagement | Draft, for encrypted volumes later: wrapped keys and their holders. Neither core nor any provider uses it yet | `WrapKey`, `UnwrapKey`, `Promote`, `ReleaseKey`, `Fence`, `Unfence` |
+| Identity | every endpoint has it: who it is, what it can do, and whether it is ready | `GetInfo`, `Probe` |
+| MachineRuntime | the computelet calls the hypervisor provider on its host, to run VMs | `CreateMachine`, `GetMachine`, `ListMachines`, `UpdatePower`, `DeleteMachine`, `AttachInterface`, `DetachInterface`, `AttachVolume`, `DetachVolume`, `PrepareMigration`, `Migrate`, `CancelMigration`, `Promote`, and `Exec` as a stream. The computelet does not call `AttachInterface` and `DetachInterface` yet: a VM gets all its interfaces when it is created |
+| NetworkPlugin | the computelet calls the network provider's part on its host, for a device. Each request names the host | `Attach`, `Promote`, `Detach` |
+| NetworkRuntime | the [network provider library](https://github.com/ectobase/ectobase/blob/main/pkg/networkprovider/doc.go) calls the authority of the network: to lend a subject to a cell, to announce it, to move it, to cut it off, and to ask how well each host is | `Delegate`, `Commit`, `Withdraw`, `Promote`, `Fence`, `AssessHosts` |
+| VolumePlugin | the computelet calls the storage provider's part on its host, for a disk. Each request names the host | `Stage`, `Promote`, `Unstage` |
+| VolumeRuntime | the [volume provider library](https://github.com/ectobase/ectobase/blob/main/pkg/volumeprovider/doc.go) calls the authority of the storage: for the data itself, and for who may use it | `CreateVolume`, `ExpandVolume`, `DeleteVolume`, `Delegate`, `Publish`, `AuthorizeHost`, `Unpublish`, `Promote`, `Fence`, `Unfence`, `AssessHosts` |
+| KeyManagement | a draft for encrypted volumes. Nothing in ectobase calls it, and no provider implements it | `WrapKey`, `UnwrapKey`, `Promote`, `ReleaseKey`, `Fence`, `Unfence` |
 
-**Identity across retries.** [Computelet requests](https://github.com/ectobase/ectobase/blob/main/pkg/computelet/requests.go) use the central MachineInstance UID for the runtime ID and the Machine UID for stable identity. Attachment IDs are original grant UIDs. The network subject is (Machine UID, interface name) at the Machine epoch. The storage subject is the Volume UID with a [separately allocated attachment epoch](https://github.com/ectobase/ectobase/blob/main/internal/controllers/instance/allocate.go). A disk can outlive a Machine. Never order disk access by comparing epochs from different Machines. Keep the same IDs on retries, reject conflicting reuse and retain stale-holder tombstones across restarts. `Unfence` must never resurrect a retired holder.
+**How the computelet finds plugins.** It looks through one directory (`--plugin-dir`) at every heartbeat. A
+socket says by its Identity which network or volume plugin it is and what it supports. A volume goes to the
+one plugin that lists the driver of its connection. If two list it, neither gets it. The journal records
+which plugin staged a volume, and only that one is asked to promote or unstage it: another one with the same
+driver inherits nothing.
 
-**Identity lifetimes.** Each identity in the contract names one thing for one lifetime. None stands in for another.
+**Which devices ERI can describe.** For interfaces TAP, vhost-user, VF, vDPA and macvtap. For disks block
+devices, vhost-user block sockets, native connections to a storage, and empty disks. The
+[Cloud Hypervisor provider](https://github.com/ectobase/ectobase-provider-cloud-hypervisor#readme) supports
+some of them. With [Ceph](https://github.com/ectobase/ectobase-provider-ceph#readme) it gets block devices
+of the kernel's RBD client. A network that no host can serve is ruled out before the VM is placed. Whatever
+else does not fit together, the provider answers with `UNSUPPORTED`.
 
-| Identity | Names | Ends when | Carried by |
-|---|---|---|---|
-| Provider registration UID | One logical provider installation | Its `VolumePool` or `NetworkPlugin` is deleted. Registered again under the name, it is another provider | `spec.storageProviderRef`, `spec.pluginRef`, a report's `spec.providerRef` |
-| Provider process instance ID | One process lifetime of an endpoint | The process exits | `GetInfoResponse.instance_id`, `ProbeResponse.instance_id` |
-| Host UID | One host incarnation | The `Host` is deleted. A host recreated under its name and address is another one | `hostRef.uid`, `HostIncarnation.uid` |
-| Attachment ID | One logical attachment: the central grant's UID | The grant is released | `attachment_id` |
-| Binding revision | One committed binding of an attachment to a host | Never reused: another binding takes a higher revision | `status.hostBinding.revision`, `authorization.bindingRevision`, `binding_revision` |
+## Which names a provider gets
 
-A provider process restart invalidates no attachment, binding or authorization, so none of them is keyed on an instance ID or compared with one. An instance ID has two uses: a caller that cached a `GetInfo` answer reads it again, and an operator sees that a process restarted.
+Repeated calls carry the same names, so a provider can tell a repetition from something new. It must refuse a
+known name with other content, and remember holders that have ended, also across a restart.
 
-**Capability, readiness, authorization.** These are three separate answers, and no field gives two of them. A capability (Identity capabilities, `status.capabilities`, a plugin's drivers) is what an implementation supports, and losing a backend never removes one. Readiness (`Probe`, `AssessHosts`, a `Ready` condition) is whether it can provide that now. An authorization (`AuthorizeHost`, the `Authorized` condition, the host-scoped refusals) is whether one operation is permitted. A provider that is not ready may refuse an operation for that reason, but a refusal makes the provider neither unready nor less capable. A placement needs every provider it uses to be ready for the host, the host's MachineRuntime included; a running instance is not disturbed when one is lost ([Provider readiness and placement](../operate/providers.md#provider-readiness-and-placement)).
+| Name | Stands for | Ends when |
+|---|---|---|
+| UID of the VolumePool or NetworkPlugin | one installation of a provider (`spec.storageProviderRef`, `spec.pluginRef`, `spec.providerRef` of a report) | the object is deleted. Registered again under the name, it is another provider |
+| instance ID of a process (`instance_id` in the answers of `GetInfo` and `Probe`) | one run of an endpoint | the process exits |
+| Host UID (`hostRef.uid`, `HostIncarnation.uid`) | one registration of a host | the `Host` is deleted. The next one under its name and address is another host |
+| Machine UID (`machine_id`) | a VM, through all its runs | the Machine is deleted |
+| `id` of a machine | one run of a VM: the UID of its execution | the run is over |
+| attachment ID (`attachment_id`) | one use of a volume or interface. The range that central lends has the UID of central's grant, and each run in the cell that UID with its epoch: `<UID>.<epoch>` | the grant is released |
+| binding revision (`status.hostBinding.revision`, `authorization.bindingRevision`, `binding_revision`) | the binding of an attachment to one host | another binding takes a higher one. None is used twice |
 
-**Plugin discovery.** The computelet scans one directory (`--plugin-dir`) at every heartbeat. A socket says by its `Identity` which network or volume plugin it is and what it supports. A volume goes to the one plugin that lists its connection's driver; a driver that two plugins list goes to neither. The journal records the plugin that staged a volume, and only that one is asked to promote or unstage it: a replacement that lists the same driver inherits nothing.
+Two more rules:
 
-**Host-scoped authorization.** The contract separates preparing a volume grant from permitting its use. `Publish` prepares it and returns no credential: core refuses a connection that carries one. The cell commits the execution to a host and records that on its grant as `status.hostBinding`, with a revision that increases with every other binding. The volume provider then calls `AuthorizeHost` for exactly that binding, and stores the answer as `status.authorization` only while the grant still shows the binding it asked for. The API server refuses any other write, so a delayed answer cannot replace a newer binding's.
+- **What is counted by which epoch.** An interface is known by the Machine's UID and the interface's name, at
+  the epoch of the Machine. A volume is known by its own UID, at an
+  [epoch of its own](https://github.com/ectobase/ectobase/blob/main/internal/controllers/instance/allocate.go), as
+  it can outlive a Machine. Never compare the epochs of two Machines to order access to a disk.
+  `Unfence` must never bring an ended holder back.
+- **A restarted provider process changes nothing.** No attachment, binding or authorization depends on the
+  instance ID. It only tells a caller to read `GetInfo` again, and an operator that a process restarted.
 
-| `AuthorizeHost` request, against the provider's record | Answer |
+## Can, ready, may
+
+These are three questions, and each has an answer of its own:
+
+| Question | Where the answer is |
 |---|---|
-| Same revision, host and intent | The same credential |
-| Older revision | `STALE_BINDING_REVISION` |
-| Same revision, another host or intent | `BINDING_REVISION_CONFLICT` |
-| Newer revision, previous credential revoked and its sessions excluded | A new credential |
-| Newer revision, before that | `PREVIOUS_BINDING_NOT_REVOKED`, and the caller repeats |
+| What **can** this provider do? | its capabilities: Identity, `status.capabilities`, the drivers of a plugin. A lost backend takes none of them away |
+| Is it **ready** now? | `Probe`, `AssessHosts`, a condition `Ready` |
+| **May** this host do this one thing? | `AuthorizeHost`, the condition `Authorized`, a refusal |
 
-A provider also refuses for a host-wide fence (`HOST_NOT_AUTHORIZED`), an earlier incarnation of the host (`STALE_HOST_INCARNATION`), its own readiness (`PROVIDER_NOT_READY`) and an open integrity incident (`INTEGRITY_INCIDENT`). A refusal removes `status.authorization` and shows on the grant's `Authorized` condition, the Machine's `VolumesAuthorized` and in the message of its `InstanceReady`; the grant stays Ready. A provider may refuse the `Publish` itself under an incident. A grant that was not Ready before then shows `Ready=False/IntegrityIncident`, no host is chosen, and the Machine shows `HostScheduled=False/IntegrityIncident`. Core repeats the call until the cause is gone, except after a stale revision, a revision conflict or a stale incarnation, which only another binding changes. A call without an answer changes nothing.
+A provider that is not ready may refuse a call for that reason. But a refusal makes it neither unready nor
+less capable. To be placed, a VM needs every provider that it uses to be ready for the host, the machine
+runtime included. A VM that runs is left alone when one is not
+([Provider readiness and placement](../operate/providers.md#provider-readiness-and-placement)).
 
-The request carries the Machine epoch and the volume epoch as separate fields, each compared only with its own resource. The provider reads the committed binding in the cell, and trusts the cell for its own hosts. A backend that scopes a credential by network address (Ceph's `/32` or `/128`) scopes a source and not a Host UID: it cannot tell two incarnations at one address apart. Credentials are therefore unique per attachment and binding, a rebind revokes and excludes the previous one first, and the cell authorizer delivers one only to the incarnation it was given for. A credential that may have been used needs the backend's exclusion before the volume is reassigned; a refusal alone never interrupts a running workload. The [conformance suite](https://github.com/ectobase/ectobase/blob/main/eri/conformance) holds a VolumeRuntime to these answers. How Ceph implements them is documented with the [Ceph provider](https://github.com/ectobase/ectobase-provider-ceph#readme).
+## How a host gets access to a volume
 
-**Device negotiation.** Compare Identity capabilities with the actual grant and host. ERI can describe TAP, vhost-user, VF, vDPA and macvtap, plus block paths, vhost-user block sockets, native storage connections and empty disks. The [Cloud Hypervisor provider](https://github.com/ectobase/ectobase-provider-cloud-hypervisor#readme) supports a subset. Its Ceph path uses [krbd](https://github.com/ectobase/ectobase-provider-ceph#readme) block devices. Exclude unsupported combinations before binding and handle `UNSUPPORTED` at execution. The DevicePlugin sketch above is an extension.
+1. `Publish` prepares the volume for an epoch. It returns no credential, and core refuses an answer that has
+   one.
+2. The cell binds the execution to a host, and writes that host to the grant as `status.hostBinding`, with a
+   revision that grows with every other binding.
+3. The volume provider calls `AuthorizeHost` for exactly this binding, and stores the answer in
+   `status.authorization`. The API server refuses the write if the grant shows another binding by then, so a
+   late answer replaces nothing newer.
+4. The computelet reads the credential there and stages the volume.
 
-**Gates before every activating call.** Before `AttachInterface`, `Stage`, `CreateMachine`, a power-on, `PrepareMigration` or `Promote`, the [computelet](https://github.com/ectobase/ectobase/blob/main/pkg/computelet/allocation.go) re-reads its instance copy past every cache, and requires a reserved allocation entry at the instance's UID and epoch, a known role, and every grant copy Ready at that epoch and of that instance. A `Stage` also needs the volume's authorization for exactly this host incarnation, on the grant copy re-read the same way; until then the instance reports `Ready=False/WaitingForAuthorization`. An execution, the instance a cell makes itself for a Machine assigned to it, needs its volumes authorized for exactly this host and binding revision, checked again right before its machine is started, and one without a volume is never started. None of this asks central. Keeping a running guest, adopting it and cleanup pass no gate, and a volume in use is kept when its authorization goes. A call whose outcome it does not know is journaled; unless the provider lists the operation in `eri.ectobase.dev/safe-retry`, the host stays quarantined until the outcome is known.
+This is what `AuthorizeHost` answers, by what the provider has on record:
 
-**Sensitive data.** The volume credential is in `status.authorization` of the execution's grant in the cell, never in central and never in the connection context. In the cell, the cell's controllers, the provider of the grant's pool and the host that the execution is bound to read it. Treat reads, watches, snapshots and backups as secret access, encrypt at rest and redact before logging. Prefer scoped redemption handles when the authority can remain available locally. Keep key material out of public objects. Require a tested key renewal path before advertising offline encrypted recovery.
+| The request has | Answer |
+|---|---|
+| the same revision, host and intent | the same credential |
+| an older revision | `STALE_BINDING_REVISION` |
+| the same revision, but another host or intent | `BINDING_REVISION_CONFLICT` |
+| a newer revision, and the old credential is revoked and its sessions are cut off | a new credential |
+| a newer revision, before that | `PREVIOUS_BINDING_NOT_REVOKED`, and the caller tries again |
 
-## Independent network APIs
+A provider also refuses
 
-Keep the Machine interface small. `attachment.className` selects the implementation, `ref` identifies a same-namespace object by group, kind and name, and `parameters` conveys opaque provider input. The provider defines valid combinations. Core reconciles a `NetworkAttachment` per execution attempt. An independently versioned provider API owns the long-lived intent, any address allocation, policy, routing and cleanup. A class can also offer an ephemeral interface without any tenant network object.
+- a host that is cut off as a whole: `HOST_NOT_AUTHORIZED`
+- an earlier registration of the host: `STALE_HOST_INCARNATION`
+- while it is not ready itself: `PROVIDER_NOT_READY`
+- while something is wrong with the data's integrity: `INTEGRITY_INCIDENT`. It may refuse `Publish` for that
+  too. A grant that was not Ready before then shows `Ready=False/IntegrityIncident`, no host is chosen, and
+  the Machine says `HostScheduled=False/IntegrityIncident`
 
-| Provider | Tenant contract | What survives a host change | Eligibility constraint |
-|---|---|---|---|
-| [EVPN today](https://github.com/ectobase/ectobase-provider-evpn#readme) | `evpn.ectobase.dev/v1alpha1 Network` with IPv4 CIDR and optional MTU | Provider NetworkLease holds IP and MAC per Machine interface and Network. VNI and address claims stay private | Same reachable fabric, guarded TAP and valid route originator |
-| Routed IPv6 example | Class with provider parameters requesting a delegated prefix | Provider retains prefix allocation and moves the next hop | Destination can advertise that prefix and suppress the old path |
-| VPC example | Typed reference to a provider-owned port | Provider retains port ID, addresses and policy | Destination can enforce the same policy and transfer ownership |
-| Direct VF example | Reference to a provider allocation | Only properties the provider explicitly guarantees | Reserve a compatible VF once through the cell allocator. Default to offline moves unless device state and isolation can transfer |
+A refusal removes `status.authorization`. It shows in the grant's condition `Authorized`, in the Machine's
+`VolumesAuthorized` and in the message of its `InstanceReady`. The grant stays Ready. Core repeats the call
+until the cause is gone, except after a stale revision, a revision conflict or an earlier registration, which
+only another binding changes. A call without an answer changes nothing.
 
-### Classes, plugins and bindings
+For whoever writes a storage provider:
 
-**Class and plugin.** An operator registers each network provider as a `NetworkPlugin` and offers it through a `NetworkAttachmentClass`, which names the plugin, selects among the attributes that hosts' plugins advertise, and sets the device kinds and `liveMigration`. A tenant names only the class. A grant pins the plugin by name and UID and the rest of the class as it was, so an edit affects new grants only. Central places an instance only on a cell with a host profile that serves **all** its interfaces, and the cell binds it only to a host whose ready plugins do. Nothing falls back to a default: an unknown class, or a plugin whose provider does not run, shows on the Machine. A `NetworkPlugin` registered again under its name is another provider, and gets no call for its predecessor's grants.
+- The request has the Machine's epoch and the volume's epoch in fields of their own. Compare each only with its
+  own kind.
+- An address is not a host. If your backend limits a credential to an address (Ceph: a `/32` or `/128`), it
+  cannot tell two registrations of a host at that address apart. So make each credential for one attachment and
+  one binding, and revoke and cut off the one before first.
+- A credential that may have been used needs a cut at the backend before the volume goes to somebody else. A
+  refusal alone never interrupts a VM.
 
-**Opaque binding.** `NetworkPlugin.Attach` returns the guest's device, with an optional MAC and MTU, and a binding of at most 4096 bytes that only the provider's own backend reads. The computelet writes it to `status.binding`, and core passes it to `NetworkRuntime.Commit` together with the host recorded for the grant. Core compares bindings byte by byte and nothing more: for one attachment on one host a plugin must return the same bytes every time, also after a restart.
+!!! warning "Credentials are in the cell's API"
 
-**Host fencing.** Every network provider can cut off a lost host: a Fence cuts off the interface on whatever host holds it, and the Machine starts elsewhere only after that. The backend declares it as the capability `eri.ectobase.dev/subject-fencing`. That is a duty and no choice: the NetworkPlugin of a backend that does not declare it is not Ready and says why, no interface of it is prepared, and it enforces no Fence. So nothing runs on such a network, and no recovery goes on without the cut ([Host fencing at the network](../operate/providers.md#host-fencing-at-the-network)).
+    The credential of a volume is in `status.authorization` of the execution's grant in the cell, never in
+    central. The cell's controllers, the provider of the pool and the host of the execution can read it. Treat
+    whoever reads VolumeAttachments there, and every backup of a cell's etcd, as you treat secrets.
 
-Class revisions that drain, and a schema for `parameters`, are not built.
+## How networks stay independent
 
-The [network provider library](https://github.com/ectobase/ectobase/blob/main/pkg/networkprovider) already offers provider hooks for constraining, preparing and releasing grants. Keep provider-specific Kubernetes clients there or in the provider controller. Validate tenant permission to use the referenced resource, pin its resolved UID and reject replacement under the same name. The provider should retain allocations needed for recovery while denying new uses of a deleting object. Cross-namespace access stays disabled. If introduced, require explicit approval from the target namespace, following the [Gateway API ReferenceGrant model](https://gateway-api.sigs.k8s.io/reference/api-types/referencegrant/).
+Networks differ more than disks: an EVPN network, a routed prefix and a port of a VPC have different fields,
+lifetimes and rules. So core has no network object of its own. A Machine's interface names three things:
 
-The host supplies evidence about local setup. Core does not judge a binding's content, and tells the provider the committed host so that it can. For the target, check host identity against independently registered fabric identities and the provider’s lease before accepting a binding. Only that provider may confirm commit, promotion or fencing for its subject. Persist evidence of the provider revision and cutover outcome so an old Withdraw cannot erase a newer binding.
+| Field of `attachment` | Meaning |
+|---|---|
+| `className` | the `NetworkAttachmentClass`, and by that the provider |
+| `ref` | an object of the provider in the Machine's namespace, by group, kind and name |
+| `parameters` | input for the provider that core does not read |
 
-**Why this boundary fits.** [Neutron ML2](https://docs.openstack.org/neutron/latest/admin/config-ml2.html) demonstrates how drivers can use agents or external controllers. Ectobase also needs different tenant object models, so the common layer ends at the attachment lifecycle. The [CSI controller and node split](https://github.com/container-storage-interface/spec/blob/master/spec.md) provides a precedent for separating authority from host preparation. ERI adds explicit migration roles and fencing. Neither precedent establishes the safety of a particular provider.
+The provider says which combinations are valid. Its own API holds what should live long: networks, addresses,
+policy and routes. For evpn that is
+[`Network` of `evpn.ectobase.dev/v1alpha1`](https://github.com/ectobase/ectobase-provider-evpn#readme), with an
+IPv4 CIDR and an optional MTU. A Machine keeps its IP and MAC address there when it moves. A class can also offer
+interfaces without any object. A provider must look `ref` up in the namespace of the grant, remember the UID that
+it found, and refuse another object that takes over the name.
+
+**Classes and plugins.** An operator registers each network provider as a `NetworkPlugin`, and offers it with a
+`NetworkAttachmentClass`. That names the plugin, selects among the attributes that the hosts' plugins report, and
+says which device kinds and whether live moves are allowed. Users name only the class.
+
+- A grant keeps the plugin, by name and UID, and the class as it was. A change of the class affects new grants
+  only.
+- A Machine goes only to a cell and a host whose ready plugins serve **all** its interfaces.
+- There is no default. An unknown class, or a plugin without a running provider, shows on the Machine.
+- A `NetworkPlugin` that is registered again under its name is another provider, and gets no call for the grants
+  of the one before.
+
+**What a plugin hands to its backend.** `Attach` returns the device for the guest, optionally a MAC address and an
+MTU, and a binding of at most 4096 bytes. Only the provider's own backend reads the binding. The computelet writes
+it to `status.binding`, and core passes it to `NetworkRuntime.Commit` together with the host on record. Core only
+compares bindings byte by byte. So for one attachment on one host a plugin must return the same bytes every time,
+also after a restart. Whether a binding belongs to its host is for the provider to check.
+
+**Every network provider can cut off a lost host.** Its backend has to declare
+`eri.ectobase.dev/subject-fencing`. Without that its NetworkPlugin is not Ready, and nothing runs on its networks
+([Host fencing at the network](../operate/providers.md#host-fencing-at-the-network)).

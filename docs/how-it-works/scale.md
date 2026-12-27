@@ -5,56 +5,52 @@ description: "How an installation grows, and what limits it"
 
 # Scale
 
-A dedicated etcd isolates IaaS metadata from management Kubernetes workloads. It does not shard data: every etcd member replicates the same keyspace. More API replicas improve request serving, not consensus write capacity.
+You grow an installation by adding cells. This page says what that takes off central, what stays there, and which
+sizes to watch. **Nothing here is measured**: the numbers are arithmetic, to help you think about a size. How large a
+cell or an installation can really get is [still to be tested](../get-started/status.md#what-is-not-tested).
 
-etcd documents a 2 GiB default backend quota and 8 GiB suggested maximum in typical environments [3]. Size using measured serialized object sizes and MVCC overhead, not object counts alone.
+## What grows with what
 
-| Illustrative fleet | Result |
+| Part | Grows with | What you do |
+|---|---|---|
+| a cell: its etcd, API server and controllers | its hosts and VMs | begin another cell |
+| central's etcd | all Machines, Volumes and grants of all cells | keep it on fast disks, and watch its size |
+| central's API server | requests and watches | add replicas. They serve more reads. Writes still go through one etcd |
+| the providers | all grants and hosts, and their own backends | see the guide of the provider |
+
+Hosts and their heartbeats, room on hosts and single runs of VMs stay in the cells. Central gets sums from each cell,
+and writes to an assignment when something about it changes. For 100 cells with 10 classes each, that is about 1000
+numbers for the room, however many hosts there are.
+
+What is not divided is the list of all Machines. There is one central with one etcd, and every member of an etcd holds
+all of the data.
+
+## How large the data gets
+
+etcd has a quota of 2 GiB by default, and its documentation suggests
+[at most 8 GiB](https://etcd.io/docs/v3.7/dev-guide/limit/) in a normal environment. The chart sets 2 GiB too
+(`etcd.quotaBackendBytes`).
+
+| An example | |
 |---|---:|
-| Hypervisors | 10,000 |
-| VMs/host | 50 |
-| Total VMs | 500,000 |
-| 4 KiB live metadata/VM | 1.91 GiB raw |
-| Per-VM status update every minute | 8,333 writes/s |
-| Per-VM status update every hour | 139 writes/s |
-| 30-second heartbeat from each host | 333 reports/s before aggregation |
+| hosts | 10,000 |
+| VMs on each | 50 |
+| VMs in all | 500,000 |
+| their data at 4 KiB for each VM | 1.9 GiB |
+| writes, if each VM's status changes once a minute | 8,333 per second |
+| writes, if it changes once an hour | 139 per second |
+| heartbeats, if each host sends one every 30 seconds | 333 per second |
 
-These are arithmetic examples, not measured throughput. Raw live size excludes historical revisions, associated objects, serialization overhead and fragmentation. Workload transitions can be bursty; measure p99 latency under churn, watches and reconnect storms.
+The 1.9 GiB leave out old revisions, the grants and other objects of each VM, and fragmentation. So the example does
+not fit into the default quota. The heartbeats show why hosts report to their cell: a host renews its Lease every 10 seconds,
+and none of that reaches central.
 
-For 100 cells with 10 hardware classes each, the placement cache needs roughly 1,000 summaries instead of real-time records for every host/device. Central public VM metadata still scales with number of VMs; it is not eliminated by cells.
+## What to watch
 
-## Partitioning sequence
+- the size of each etcd, and how long its commits take
+- how long requests to central's API server take, above all while many VMs change
+- how far the watches of the controllers lag behind, after a restart or a lost connection
+- [how large a cell is](topology.md#what-runs-in-a-cell) compared with the time that you can wait for its recovery
 
-```mermaid
-flowchart TB
-  api["One central API<br/>Replicated frontends"]:::central
-  dir["Project routing"]:::central
-  d1["Project shard A"]:::neutral
-  d2["Project shard B"]:::neutral
-  p["Central placement and ownership controllers"]:::central
-  a["Cell A<br/>Local store"]:::cell
-  b["Cell B<br/>Local store"]:::cell
-  api --> dir
-  dir --> d1
-  dir --> d2
-  p -->|"read intent / commit decisions"| api
-  p -->|"assign / report"| a
-  p -->|"assign / report"| b
-  classDef central fill:#FFE4D0,stroke:#D95F0E,color:#042D31
-  classDef cell fill:#CFF1EC,stroke:#0D8A88,color:#042D31
-  classDef host fill:#DCE9F5,stroke:#3F6E9A,color:#042D31
-  classDef warn fill:#FFF2C9,stroke:#A77A06,color:#042D31
-  classDef neutral fill:#EEF3F3,stroke:#647F84,color:#042D31
-  classDef danger fill:#FBDCDC,stroke:#C0373A,color:#042D31
-```
-
-*Figure 20. Optional project sharding behind one central API. A Machine stays on its project shard when it moves between cells.*
-
-1. Start with one dedicated IaaS etcd. Keep objects small, publish status on transitions and store telemetry separately. Compact installations can share the backend with a cell through a separate keyspace.
-2. Scale API replicas and controller workers behind the same endpoint. Keep a single authoritative writer for each placement decision.
-3. Separate storage by API resource type when measurements justify it [4]. Preserve atomicity for records that must commit together.
-4. If one store becomes a bottleneck, route namespaces or projects to stable shards. Maintain an authoritative directory and per-shard controllers and watch caches. Keep each Machine’s ownership decision on its authoritative shard.
-
-Independent revision streams complicate Kubernetes LIST/WATCH continuation and resourceVersion semantics [5]. An opaque composite token alone cannot guarantee a consistent snapshot across shards. Scope requests to a project or shard and expose an eventually consistent administrative index with explicit freshness and completeness indicators.
-
-API replicas and controller workers should be horizontally scalable where ownership permits. Partition controller work by tenant/shard or cell and use single ownership for conflicting reconciliation. Paginate large lists, bound watch buffers and apply admission rate limiting and backpressure. Keep API availability separate from VM availability.
+One central cannot be split over several etcds or API servers by project today
+([What is not built](../get-started/status.md#what-is-not-built)).

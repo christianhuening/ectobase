@@ -5,118 +5,147 @@ description: "Bringing back a cell's etcd or central's database without starting
 
 # Restore a database
 
+A backup of etcd is older than what runs. If you bring it back without care, a cell can place VMs on hosts that
+are full, and central shuts down every VM that it does not know. ectobase does not notice that it was restored,
+so **you have to follow these steps yourself**.
+
+| What happened | Read |
+|---|---|
+| a cell's etcd was restored from a backup | [Restoring a cell's etcd](#restoring-a-cells-etcd) |
+| `HostScheduled=False/AllocationQuarantined`, and the message says that the cell's etcd was restored | [Restoring a cell's etcd](#restoring-a-cells-etcd), from step 3 |
+| central's database was restored from a backup | [Restoring central's database](#restoring-centrals-database) |
+| central or a cell was only down, and has its data | Nothing to do: it goes on by itself |
+
 ## Restoring a cell's etcd
 
-The cell detects no restore by itself: a restored record may claim to be
-consistent while it lacks entries for machines that ran after the
-snapshot. After **any** restore of the cell's etcd, this procedure is
-mandatory, before anything else of the cell runs again:
+!!! danger "After any restore of the cell's etcd, step 1 comes before anything else of the cell runs"
 
-1. **Establish the barrier.** Start the cell-apiserver only. As a cell
-   admin, run:
+    That is before the broker, the cell scheduler, the cell controller manager and the computelets. A restored
+    record can look right although it lacks VMs that started after the backup. If you skip the step, the cell
+    places VMs against such records.
 
-   ```sh
-   KUBECONFIG=cell-admin.kubeconfig hack/cell-restore-quarantine.sh "restored from <snapshot>"
-   ```
+1. **Close all hosts for new VMs.** Start the cell's API server only. Then run this as a cell admin:
 
-   It sets `CellConfiguration` `spec.restore.phase` to `Establishing`
-   (the broker then neither delivers nor reflects), sets `restorePending`
-   on every `HostAllocation` (with an `InventoryPending` quarantine where
-   the record has none), creates a quarantined, `restorePending` record
-   for every Host without one, repeats until every Host is covered, and
-   sets the phase to `Established`. It runs the `restore-quarantine`
-   subcommand of `ectobase-cell-scheduler` (`CELL_SCHEDULER` names the
-   binary). Every step is idempotent and lowers no barrier: if the script
-   is interrupted, run it again. While `spec.restore` is present, every
-   record the scheduler creates is `restorePending` too.
-2. **Start the processes.** The broker resumes once the phase is
-   `Established`. Each computelet starts a new session and reports a
-   fresh inventory. The scheduler places nothing until its first sweep
-   has classified every host.
-3. **Reconcile.** Unexplained bindings become `MissingReservation`
-   (repair them as above), unexplained machines `ForeignMachines`. A host
-   that works under a newer name than the restored one says so by
-   [ending the restored name](repair-host.md#a-host-whose-generation-has-ended).
-4. **Resolve** with the host's operator wherever the evidence is
-   incomplete: an unavailable runtime, an incomplete inventory, unresolved
-   operations (`ectobase-computelet journal resolve`).
-5. **Clear** `restorePending` per host as a cell admin. While a record is
-   `restorePending` the scheduler keeps its quarantine standing: it drops
-   each inventory reason whose evidence holds, but never the last reason,
-   and never clears the quarantine. The cell refuses any clear of that
-   quarantine, the scheduler's or an admin's, that does not also lower
-   `restorePending`. The cell admits the restore clear only while the
-   record is quarantined and that quarantine is clearable: the host is
-   consistent, and the inventory of its current session is complete and
-   echoes the quarantine's nonce. Clear the quarantine in the same write,
-   or lower `restorePending` alone and let the scheduler clear the
-   quarantine after. The scheduler can keep running throughout. When no
-   record is `restorePending`, remove `spec.restore` from the
-   `CellConfiguration`.
+    ```sh
+    KUBECONFIG=cell-admin.kubeconfig hack/cell-restore-quarantine.sh "restored from <backup>"
+    ```
 
-What this means for the guests that run: on a host that restarted, or
-returned from a loss, after the snapshot was taken, the restored cell shows
-the host's old name. The host ends that name and lets go of everything that
-the cell's instances explain, so **the guests there that the cell still knows
-are stopped**, and their Machines start again. Those that it does not know go on, and keep the host from taking
-anything new, until you end them. On a host that still works under the name of
-the snapshot, the guests run on.
+    It runs `ectobase-cell-scheduler restore-quarantine`. `CELL_SCHEDULER` names that binary if it is not in the
+    `PATH`. You can run the script again at any time, for example if it was interrupted.
 
-If a host's journal was lost as well, run `ectobase-computelet journal init` and
-then restart the host. Without its journal the computelet does not see that the
-restored name is an old one, and would work under it.
+    It worked if the last line is `>> established`, and the cell says so:
 
-A restored record admits no reservation, NIC grow or bind until step 5.
-Until then the cell also gives no delegated Machine back to central for want of room, as
-the Machine may run on one of its hosts without the restored cell knowing it. Such a
-Machine waits, with `HostScheduled=False/AllocationQuarantined` on its execution. If the
-cell still has no room after step 5, it gives the Machine back.
-Skipping step 1 leaves the cell placing against records that may miss
-running machines until the next sweep and inventory.
+    ```sh
+    kubectl get cellconfiguration local -o jsonpath='{.spec.restore.phase}'    # Established
+    kubectl get hostallocations -o custom-columns=NAME:.metadata.name,PENDING:.spec.restorePending,QUARANTINE:.spec.quarantine.reason
+    ```
+
+    Every host has `restorePending: true` and a quarantine now.
+
+2. **Start the other processes:** the broker, the cell scheduler, the cell controller manager and the
+    computelets. Each computelet reports a fresh inventory of its host. Nothing is placed yet.
+
+    If a host's journal was lost as well, run `ectobase-computelet journal init` there and restart the host
+    ([The operation journal is not verified](repair-host.md#the-operation-journal-is-not-verified)). Without
+    its journal the computelet does not see that the restored cell shows an old name for the host, and would
+    work under it.
+
+3. **Look at what does not fit**, host by host:
+
+    | Quarantine or condition | Meaning | What to do |
+    |---|---|---|
+    | `MissingReservation` | An instance is bound to the host, and the record does not have it | [Repair the record](repair-host.md#repairing-an-inconsistent-host), but leave the quarantine |
+    | `ForeignMachines` | A VM runs that the restored cell does not know. It started after the backup | [Decide about it](repair-host.md#uncertain-operations-and-foreign-machines) with the operator of the host |
+    | `UnresolvedOperations` | Calls of which nobody knows what they did | Wait, or [resolve them](repair-host.md#resolve-an-entry-by-hand) |
+    | `Ready=False/GenerationEnded` on the Host | The host works under a newer name than the restored one | [It lets go by itself](repair-host.md#a-host-whose-generation-has-ended) of what the cell knows |
+    | `InventoryComplete=False` | The runtime does not answer, or the journal is not verified | Bring the runtime back |
+
+4. **Open each host again** once nothing of step 3 is left on it, as a cell admin. Lower the barrier and clear the
+    quarantine in one write:
+
+    ```sh
+    kubectl patch hostallocation <host> --type=merge -p '{"spec":{"restorePending":false,"quarantine":null}}'
+    ```
+
+    The cell refuses this while anything on the host is unexplained, or if the host's inventory is older than the
+    quarantine. The refusal says what is missing. Without this write the quarantine never clears: neither the
+    scheduler nor an admin can clear it alone while `restorePending` is set.
+
+5. **End the procedure** when no host is `restorePending` any more:
+
+    ```sh
+    kubectl patch cellconfiguration local --type=json -p '[{"op":"remove","path":"/spec/restore"}]'
+    ```
+
+### What happens to the VMs meanwhile
+
+- **On a host that did not restart since the backup**, the guests run on.
+- **On a host that restarted, or returned from a loss, after the backup**, the cell shows the host's old name.
+  The host ends that name and lets go of everything that the cell knows. So **the guests that the cell still
+  knows there are stopped**, and their Machines start again. Those that it does not know go on, and keep the
+  host from taking anything new until you end them.
+- **A Machine without a place waits**, with `HostScheduled=False/AllocationQuarantined` on its execution. The cell
+  does not give it back to central for want of room, as it may run on one of the hosts without the restored cell
+  knowing it. That ends with step 5.
 
 ## Restoring central's database
 
-A central that was only down and comes back with its data needs nothing:
-its cells go on.
+**If central was only down and comes back with its data, do nothing.** Its cells go on.
 
-**Restoring central's database from an older backup is a disaster-recovery
-operation.** Once it is activated, the restored central is authoritative
-([Who decides](../how-it-works/state.md#who-decides)): a Machine it does not
-contain, because it was created after the backup, is shut down, and so is
-an execution it knows only in an earlier epoch. Nothing recognizes a
-restore, and no cell adopts or keeps such a VM on its own.
+!!! danger "An older backup of central shuts VMs down"
 
-| Resource of a Machine the restored central does not contain | What should happen | This version |
-|---|---|---|
-| running VM, instance in the cell | shut down, removed | the cell's broker deletes the copy, the host stops the VM |
-| ephemeral disk, host reservation | released after the teardown | released by the cell |
-| persistent volume | kept, as orphaned | kept at the backend; nothing lists it |
-| storage credential | revoked | **stays**, until an operator fences or removes it at the backend |
-| network attachment | withdrawn | **stays announced**, until an operator removes it at the provider |
-| IP and MAC address | released after the teardown or an exclusion | **stay leased**, so they are not reused |
+    Once the restored central is reachable, it decides
+    ([Who decides](../how-it-works/state.md#who-decides)). A Machine that it does not contain, because it was
+    created after the backup, is shut down. So is a run that it knows only at an earlier epoch. No cell keeps
+    such a VM on its own. Look at what you would lose **before** any cell can reach it.
 
-The last three stay because a provider releases a grant when central
-deletes it, and the restored central never had it. That errs on the safe
-side: nothing is reused, but it needs cleaning up by hand.
+### Restore it
 
-The providers' records are not part of central's database. evpn keeps its
-leases and address claims in Kubernetes objects of its own, and checks
-them before it allocates; Ceph's are in the Ceph cluster. Restoring only
-central's database frees nothing there. If a provider's records are rolled
-back too, an address can be allocated again while a VM that is not stopped
-yet still uses it: do not create Machines before every cell has converged.
+1. Before the restored API can be reached, stop central's controller manager (Deployment
+    `<release>-controller-manager`) and the broker of every cell (`<release>-broker`, in the Kubernetes that the
+    cell runs in). Keep a cell whose broker you cannot stop away from central. Running guests go on. Nothing that
+    needs a new permission does, such as a start or a new binding.
 
-**To preserve VMs created after the backup**, decide so before central is
-activated. Stop central's controller manager
-(`<release>-controller-manager`) and the broker of every cell
-(`<release>-broker`, in the cell's cluster) before the restored API can be
-reached, and keep a cell whose broker you cannot stop away from it. Then
-compare each cell's `MachineInstance`s with central's: a copy whose label
-`runtime.ectobase.dev/central-uid` is not the UID of the central instance
-of its name is shut down as soon as that cell's broker runs. Meanwhile
-running guests keep running, but nothing gated (a start, a new binding)
-goes ahead. There is no tool yet that adopts such an instance; controlled
-recovery is planned for [M6](../contribute/roadmap.md#m6-engineering-preview).
+2. Restore the database, and start central's API server.
+3. Compare each cell's instances with central's. A cell's copy names its original in the label
+    `runtime.ectobase.dev/central-uid`:
 
-Do not delete a volume at a backend because the restored central does not
-know it: keep it until someone decides about it.
+    ```sh
+    # in each cell
+    kubectl get machineinstances -A -l runtime.ectobase.dev/central-uid -o json | jq -r '.items[]
+      | "\(.metadata.namespace)/\(.metadata.name) \(.metadata.labels["runtime.ectobase.dev/central-uid"])"' | sort > cell.txt
+    # in central
+    kubectl get machineinstances -A -o json | jq -r '.items[]
+      | "\(.metadata.namespace)/\(.metadata.name) \(.metadata.uid)"' | sort > central.txt
+
+    comm -23 cell.txt central.txt    # these are shut down
+    ```
+
+4. Decide about those VMs. **There is no tool that adopts them.** To keep the data, save it now, or note the
+    volumes: they stay at the backend.
+
+5. Start the controller manager and the brokers. The VMs of step 3 are shut down.
+6. Do not create Machines before every cell has caught up, if a provider's records were rolled back too: an
+    address could then be given away while a VM that is not stopped yet still uses it.
+
+7. Clean up what stays, as in the table.
+
+### What stays of a Machine that central does not know
+
+| What | What happens |
+|---|---|
+| running VM, and its instance in the cell | The broker deletes the copy, and the host stops the VM |
+| local ephemeral disk, room on the host | Released by the cell |
+| persistent volume | **Stays** at the backend, and nothing lists it |
+| storage credential | **Stays** until an operator fences or removes it at the backend |
+| network attachment | **Stays announced** until an operator removes it at the provider |
+| IP and MAC address | **Stay taken**, so they are not used again |
+
+They stay because a provider releases a grant when central deletes it, and the restored central never had it. No
+second VM gets any of them, but it needs cleaning up by hand.
+
+**Do not delete a volume at a backend because the restored central does not know it.** Keep it until someone
+decides about it.
+
+The providers' records are not part of central's database. evpn keeps its addresses in Kubernetes objects of its
+own, and Ceph's records are in the Ceph cluster. Restoring only central's database frees nothing there.

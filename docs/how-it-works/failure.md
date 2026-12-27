@@ -5,83 +5,86 @@ description: "What happens when a host, a cell or central is lost, and what keep
 
 # Failure, fencing and recovery
 
-**Runtime continuity is distinct from workload HA.** An isolated host may continue running indefinitely; restoring an instance elsewhere requires a safe proof that its previous owner cannot still execute or write.
+When a host goes silent, nobody can tell whether it is dead or only cut off. If its VMs start elsewhere too
+early, two hosts write to one disk. This page says how ectobase rules that out, what goes on during each kind of
+failure, and when it needs you. What to do in a failure is in
+[Remove or lose a host](../operate/remove-host.md), [Recovery and fences](../operate/fences.md) and
+[A lost cell](../operate/lost-cell.md).
 
-| Scenario | Existing VMs | New operations / recovery |
+## The rules
+
+- No VM stops because it cannot reach a control plane.
+- A VM starts elsewhere only once its old host let go of it, or was cut off from its disks and its network.
+- Silence proves nothing. It starts a recovery, but never frees a disk, an address or room on a host.
+- If it cannot be proved that the old run is cut off, the VM waits, and says for what.
+- A call with an unknown outcome is not made a second time under another name. It is settled first.
+- An answer from a cache, or none, is no order to delete.
+
+## What still works when something is out
+
+| What is out | VMs | What waits |
 |---|---|---|
-| Central IaaS API unavailable | Continue | Pause new placements and ownership transfers. Cells may act only within existing authority |
-| Central kube-apiserver or IaaS etcd quorum lost | Continue | Public API may fail; cells reconcile accepted work |
-| Central-to-cell partition | Continue | Stop new upstream placements to that cell; continue delegated local work |
-| Cell DB quorum lost | Continue | Freeze new allocation/failover until safe consistency restored |
-| Computelet restart | Continue | Inspect/adopt runtime; resume journal |
-| Hypervisor failure | Affected VMs stop | Cell HA only after reliable fencing and accessible storage |
-| Network/storage controller outage | Established paths continue if designed accordingly | New attach/config operations may wait |
-| Data-plane fabric failure | May interrupt workloads | Separate network/storage redundancy and recovery required |
-| Erroneous central delete or rollout | Potentially affected | Rate limits, scoped authority, safeguards and phased rollout |
+| central's API, or the Kubernetes under it | run on. The cells start, move and recover them | new Machines, moves to other cells, every change that you make in central |
+| the connection between central and one cell | run on. That cell works alone | the same, for that cell. After 5 minutes (`--cell-grace`) central declares it lost |
+| the etcd or API server of a cell | run on | everything in that cell: starts, moves and recoveries |
+| a computelet, for less than the Lease and the grace period | run on | changes to the VMs of this host |
+| a host | those on it end, or are cut off | their recovery, until the host counts as lost |
+| a provider's controller, or its backend | those that have their disk or interface run on, if the backend itself does | what needs a new disk, interface or cut |
+| the storage or the network itself | may stand still or be unreachable | that is up to the storage and the network |
 
-## Invariants
+A recovery without central still needs the cell, the provider, its backend, and whatever the provider keeps its
+state in. For evpn this is by default the Kubernetes under central, so a cell cannot recover a VM with an evpn
+interface while that is out
+([how to change it](../operate/providers.md#a-provider-that-serves-cells-directly)).
 
-- No VM stops merely because it cannot reach a management server.
-- Desired state that is missing because central cannot be read, or only from a cache, is not a deletion instruction. An assignment that a live read of an authoritative central does not contain is retired ([Who decides](state.md#who-decides)).
-- No active VM is registered to two host ownership epochs simultaneously; enforce at the effective fencing boundary, not just in a database.
-- No two owners may acquire a single-writer disk or exclusive PCI allocation.
-- No committed allocation is reclaimed because a management heartbeat expired.
-- No unconfirmed remote commit permits scheduling a duplicate instance.
-- No reconnect applies stale generations or mass-removes local workloads.
+## How an old run is shut out
 
-Use storage fencing (e.g., enforced writer tokens where supported), network isolation and/or independent host fencing appropriate to the deployment. If fencing cannot be established, freeze failover for that instance. A database epoch alone cannot stop a disconnected QEMU process. Local autonomous restart on the same host is allowed only under documented restart policy and retained ownership.
+Each run of a VM has a number, its **epoch**, and epochs only go up. Providers keep on record which epoch may use a
+volume or an interface, and refuse every call of one that has ended.
 
-DR restores are especially sensitive: a restored database can be older than actual running allocations (for central: [Restoring central's database](../operate/restore.md#restoring-centrals-database)). Before re-enabling new allocation, isolate the failed authority, reconcile surviving hosts and external attachments, rebuild reservations, and issue a new fenced epoch. Backups cannot substitute for runtime ownership verification.
+- **Central lends ranges.** With the assignment at epoch N it gives the cell the 1000 epochs after N. Each run in the
+  cell takes the next one, on the same host or on another. The next assignment, to whatever cell, begins above the
+  whole range. So any two epochs of a Machine can be compared, whoever counted them.
+- **Providers know the range.** `Delegate` records which cell has a volume or interface, for which assignment and
+  epochs. A provider makes a cell's calls under that record, and its backend refuses the calls of any other cell. The
+  record ends when the assignment's grant is released or its range is cut off, and never comes back.
+- **A Volume counts for itself.** It has epochs of its own, as it can outlive its Machine.
 
-## Network and storage independence
+A number alone stops nobody: a host that is cut off from the cell reads no database. So the old run also has to be
+**fenced**, which means that the backend itself keeps it from writing. The order is an object, a `Fence`. It names
+each provider that has to cut something off, and the next epoch begins only once all of them have.
 
-Existing forwarding/security policy, storage sessions, metadata and DHCP renewal paths must not require central reconciliation. For autonomous recovery and migration, the cell must also be authorized to transfer existing port bindings and volume attachment ownership without depending on the central Kubernetes API. Design credential rollover, plugin restart and host reboot behavior explicitly. Garbage collection must respect disconnected resources. Outage tolerance is bounded by the data plane and by any unavoidable credential or dependency expiration; test these limits rather than promise indefinite operation.
+| Provider | How it cuts off a run |
+|---|---|
+| Ceph | Each volume of each run has a Ceph user and a client address of its own. A Fence blocks exactly that address, so other VMs of the host keep their disks ([the provider](https://github.com/ectobase/ectobase-provider-ceph#readme)) |
+| evpn | It withdraws the routes of the interface. Every host that follows the fabric then drops the frames of the old one. A host that is itself cut off from the route reflectors keeps what it had until it is back ([its known gaps](https://github.com/ectobase/ectobase-provider-evpn/blob/main/docs/operations.md)) |
+| a disk on the host | It is lost with its host, and the next run begins with an empty one |
+| another storage, if it can only cut off whole hosts | It does so by [the host's addresses](state.md#which-addresses-belong-to-a-lost-host). If it cannot be sure, the VM waits until an operator confirms that the host is off |
 
-## Autonomy and operation authority
+!!! note
 
-Cells are not merely placement shards: each is an independent migration, HA and resource ownership domain. The central control plane owns VM intent, placement policy and cell ownership; the cell owns the concrete host assignment and local execution decisions. A request may enter through the central API, but an accepted intra-cell operation must not require synchronous central participation to complete.
+    The old VM may go on running on its lost host. Its writes are refused and its traffic goes nowhere, and the host
+    ends it once it is back.
 
-| Operation | Authority | Central API required? |
-|---|---|---|
-| Restart crashed VM on the same host | Computelet under accepted restart policy | No |
-| Recover VM on another host in the same cell | Cell HA controller, after effective fencing | No |
-| Intra-cell live or cold migration | Cell migration controller | No |
-| Host maintenance, evacuation and local rebalancing | Cell under delegated policy | No |
-| Customer-requested resize or entitlement change | Central control plane + cell | Normally yes |
-| Move a VM between cells | Central ownership coordinator + participating cells | For authorization and ownership transfer |
-| Recover after entire cell loss | Central recovery controller | Yes |
-
-**One side looks for a place at any time.** First the cell, once. If a delegated Machine does not run and no healthy host of its cell has room for it, the cell gives it back with one write to its own record, and starts it no more. Then central ends the range without a Fence, as nothing of it runs, and places the Machine in any cell. The cell gives it back only while it reaches central. Otherwise nobody else could start the Machine, so the cell keeps it and goes on looking on its own hosts. So a full cell cuts nobody off, and there is no moment in which both start it. A VM that still runs, as during a drain, is not given back: it runs on until it has a place.
-
-An unplanned host failure is not live migration: volatile guest state is lost unless independently replicated, and restart may entail application downtime. If autonomous recovery is not safe or there is insufficient local capacity, keep the instance Unknown/RecoveryBlocked and escalate rather than automatically expand the failure domain. Outage-triggered mass rebalancing or unnecessary live migration is prohibited by default; local maintenance and recovery may continue under policy.
-
-## Autonomous VM recovery and fencing
-
-During a central outage, a cell with explicit offline recovery authority may recover instances on healthy local hosts using its persisted accepted VM intent, policy, resource allocations and network/storage references. Distinguish the following paths:
-
-- Agent crash: adopt the existing runtime; do not restart healthy VMM processes.
-- Guest/VM process crash: restart on the same host only if policy permits and ownership remains valid.
-- Host failure: fence the previous execution authority, then recover elsewhere if compatible capacity and accessible durable disks exist.
-- Entire cell failure: centrally coordinated recovery only after establishing that the old cell cannot still execute the instance or write its storage.
-
-The cell health controller correlates agent heartbeats, independent host/BMC health, hypervisor signals and fabric/storage reachability. Loss of any one signal is not proof of death. A durable recovery workflow must verify effective fencing, reserve a replacement, transfer existing storage and network ownership, rebuild/start according to policy, verify runtime health and report an event upstream. If fencing fails or is ambiguous, block recovery and retain the ownership record. Fencing a host may affect many tenant VMs; apply blast-radius controls, audit and rate limits appropriate to the mechanism.
-
-Recovery preserves data only where the underlying volume or replicated disk is available and safe to attach. Local-only disks may be unrecoverable after host loss. Distinguish recovery time and recovery point objectives from management API availability.
+## What happens when a host is lost
 
 ```mermaid
 flowchart TB
-  l["Host unreachable"]:::warn
-  q["Can the cell prove prior<br/>execution / writer is fenced?"]:::neutral
-  no["NO / UNKNOWN<br/>Preserve ownership · block recovery"]:::danger
-  yes["YES<br/>Reserve compatible target"]:::cell
-  a["Transfer bindings / writer ownership"]:::cell
-  b["Reconstruct and boot<br/>Verify health"]:::host
-  l --> q
-  q -->|"no"| no
-  q -->|"yes"| yes
-  yes --> a
-  a --> b
-  classDef central fill:#FFE4D0,stroke:#D95F0E,color:#042D31
+  l["the host's Lease is not renewed"]:::warn
+  g["the grace period is over:<br/>the host is Lost"]:::warn
+  b{"are most hosts<br/>of the cell lost?"}:::neutral
+  w["wait: more likely the network<br/>or the cell is at fault"]:::danger
+  f["Fence: each provider<br/>cuts the old run off"]:::cell
+  q{"did all of them?"}:::neutral
+  o["wait, and say for whom"]:::danger
+  n["next epoch:<br/>new host, same disks and addresses"]:::host
+  l --> g
+  g --> b
+  b -->|"yes"| w
+  b -->|"no"| f
+  f --> q
+  q -->|"no"| o
+  q -->|"yes"| n
   classDef cell fill:#CFF1EC,stroke:#0D8A88,color:#042D31
   classDef host fill:#DCE9F5,stroke:#3F6E9A,color:#042D31
   classDef warn fill:#FFF2C9,stroke:#A77A06,color:#042D31
@@ -89,111 +92,67 @@ flowchart TB
   classDef danger fill:#FBDCDC,stroke:#C0373A,color:#042D31
 ```
 
-*Figure 13. Host loss is not proof of death. Without effective fencing, block recovery and retain ownership.*
+1. **The Lease runs out.** A computelet renews it every 10 seconds, for 40 seconds. It stops if the machine runtime
+   does not answer.
+2. **The grace period passes.** It is `hostGracePeriod` in the cell's `CellConfiguration`. It has no default, and
+   the [installation guide](../operate/cell.md#installing-a-cell) uses 2 minutes. The cell counts by its own clock. Then
+   the host is `Lost`.
+3. **The cell checks how many are lost.** If it is more than one host and more than half of all, no recovery starts
+   (`HostsLost`). [What you can do then](../operate/remove-host.md#many-hosts-lost-at-once).
+4. **The cell makes a Fence** for each VM of the host, and the providers cut the old runs off.
+5. **The VM starts elsewhere**, from its volumes. What it had only in memory is gone, as after a power cut. It keeps
+   its addresses.
+6. **If no healthy host has room**, the cell [gives the Machine back](cell.md#what-a-cell-without-room-does) to
+   central, which looks for another cell.
 
-### Epochs and ranges
+**When the host comes back** it is put into service by itself. It keeps the VMs that were not recovered. Those that
+were it ends, and lets go of their disks and interfaces, before it takes anything new. The Fences then go away
+([when one stays](../operate/fences.md#a-fence-that-stays)).
 
-A Machine has one scalar epoch, and so has each Volume for its attachments. Central assigns the Machine to a cell at epoch N, and with that lends the cell the 1000 epochs after N. Each execution in the cell takes the next of them, on the same host or on another one. Another assignment, to this cell or another, starts above the whole range. So any two epochs of a Machine can be compared, whoever counted them.
+**If a VM ends but its host lives**, no Fence is needed: the host lets go, and the cell starts the VM again. If the
+host does not let go, or does not know whether every write arrived, the cell cuts that one VM off
+([all cases](cell.md#how-one-run-ends-and-the-next-begins)).
 
-The backends enforce it: they refuse a cell's call outside its range, and every call at an epoch that has ended. A database row, an epoch in a payload, or a lease timeout alone cannot stop a disconnected hypervisor and is no proof that it is safe to recover. Management leases do not terminate healthy VMs.
+## What happens when a cell is lost
 
-### Cell assignment
+Central declares a cell lost when its broker has not renewed the heartbeat for 40 seconds and then 5 minutes. Its VMs
+may well run on, and the cell may recover them itself. So central starts none of them elsewhere on its own.
 
-Central owns the authoritative assignment of each Machine realization to a ComputeCell. It is the immutable `MachineInstance.spec.cellRef`, containing the cell's name and UID. Provider grants follow the committed assignment. Execution requires independent authorization and valid resource grants. There is no separate assignment resource.
+1. An operator finds out what happened to the cell.
+2. If it is healthy, the operator readmits it. Nothing has changed for its VMs.
+3. If it failed, the operator confirms that nothing of it runs or writes any more. Then central ends the ranges of its
+   Machines with Fences at the storage, and gives the Machines to other cells.
 
-The contract, each part enforced by central ([Current Ectobase resource lifecycle](lifecycle.md)) and tested through kube-apiserver with a cell's own principal:
+!!! danger "The confirmation is believed"
 
-1. Central is the only principal that commits a `cellRef`. A cell creates no instance or grant and assigns none.
-2. A `cellRef` is immutable for the instance's lifetime, for every writer, central's included.
-3. A grant (`VolumeAttachment`, `NetworkAttachment`) is assigned only to its instance's committed cell, by name and UID.
-4. Reassignment is a new instance at the next epoch, never an edit. The obsolete instance's cell keeps what it holds only to release it, until central retires it.
-5. A cell recreated under a name (same name, new UID) inherits no assignment of its predecessor.
-6. An assignment alone never authorizes execution: the execution's epoch and role, its binding to a host, and Ready grants are each still required.
+    Nothing checks the operator's word that a cell is out. If the cell still runs, and its storage cannot cut it off,
+    two VMs can write to one disk. Follow
+    [A Lost cell](../operate/lost-cell.md#a-lost-cell-confirming-exclusion-and-readmitting) step by step.
 
-Assignment is not authority. The desired configuration, the epoch, the assignment, the role, the host binding, host capacity and storage and network access each have their own record and writer ([Current Ectobase resource lifecycle](lifecycle.md)). The cell keeps its part on its copy of the assignment (`status.execution`): the current execution, and the steps to the next one. The broker reflects a summary of it. During a partition, central shows the last observation.
+Central does not need to know how far the cell got. Suppose that the cell moved a VM from epoch 18 to 19 while central
+still sees 18. Central's Fence ends the whole range, so 19 is refused as well.
 
-### Central's transitions and the cell's
+## Who recovers what
 
-| Operation | Only writer of the decision | Required evidence |
+| What is to be done | Who does it | Needs central |
 |---|---|---|
-| First placement or cell change | Central scheduler (a new instance committed to the cell; a move is the next epoch's instance) | The Machine's current epoch, committed capacity or prepared target hold as appropriate, release or effective exclusion of any former owner before activation |
-| Local move, host recovery or drain | Cell lifecycle controller within the accepted assignment | Local quorum, authorized policy, reserved capacity, provider access and source exclusion before replacement runs |
-| Publish or revoke access | Authority for that network subject or Volume | Current delegation, holder identity, subject epoch and proof appropriate to the backend |
-| Change desired power, delete or revoke entitlement | Central intent controller, acknowledged by cell | Serialized intent revision and explicit release or fencing. Keep deletion pending while the outcome is unknown |
+| start a VM again that ended by itself | the cell | no |
+| recover a VM from a lost host | the cell | no |
+| move a VM within the cell, empty a host | the cell | no |
+| find a place in another cell, for a VM that has none in its own | central | yes |
+| move a VM to another cell | central begins it. A live move then ends [without central](migration.md#how-a-guest-changes-its-cell) | yes, to begin |
+| recover VMs of a lost cell | central, after an operator's word | yes |
+| create or delete a VM, switch it on or off | you, in central | yes |
 
-**The delegation at the backends.** `Delegate` records at each backend which cell has the subject, under which assignment and for which epochs. A provider makes a cell's calls under that delegation, by its own connection to the cell, and the backend refuses the call of any other. The release of the assignment's grant, or a Fence of the whole range, ends the delegation, and an ended one is never active again. A range that was only prepared for a live move is taken back on a condition: every provider ends it only if the other cell never took over, by its own durable record, and refuses otherwise (`DELEGATION_TAKEN_OVER`). So what central knows of the move may be old, and the VM that runs keeps its disk and its network. This is all in the scalar epochs of ERI.
+Only one side looks for a place at any time. As long as the cell has the Machine, central does not. Once the cell gave
+it back, the cell never starts it again.
 
-**Partition race.** Suppose cell A advances from epoch 18 to 19 while central sees only 18. Central does not need to know: its Fence covers the whole range, and every backend refuses A from then on. If a backend that the recovery needs cannot confirm that, the Machine is not started elsewhere. For a lost cell this also takes an operator's word that nothing of it runs. A host disconnected from its cell can preserve a running guest, but starts none.
+A cell can only use what it was given. It cannot make a network or a volume, take one of another cell, or use one
+outside of its range of epochs.
 
-## Delegated network and storage operations
+## After a restore from a backup
 
-Cell-local migration/recovery requires more than existing data paths surviving: new attachment and port-binding operations for an existing instance must work without the central API.
-
-| Operation | Central authority | Cell authority |
-|---|---|---|
-| Create a tenant network or allocate new entitlement | Yes, or explicitly delegated | Not by default |
-| Rebind an interface and preserve provider identity | Authorize intent/policy | Execute through network authority |
-| Create a volume or allocate new entitlement | Yes, or explicitly delegated | Not by default |
-| Reattach existing authorized volume | Authorize intent/policy | Execute through storage authority |
-| Transfer exclusive storage writer ownership | Define constraints | Execute with effective storage fencing |
-| Reserve replacement GPU under same entitlement | Define allowed flavor and policy | Execute locally |
-
-A delegated network or volume operation should carry the instance UID, immutable provider subject or volume ID, allocation/operation ID, expected source and destination, the delegation and the epoch. Backends enforce scope, generation, idempotency, attachment ownership and authorization. A retry or stale instruction cannot rebind the port or reveal the volume to an unauthorized host. The cell should have no unrestricted network provisioning, arbitrary volume access or other-cell authority simply because it has recovery permissions.
-
-Network/storage control services may be shared if their availability and authorization remain independent of central management; established forwarding and volume sessions alone are insufficient to guarantee new bindings during failover. Validate plugin authentication and credentials throughout the supported offline interval.
-
-### What the current providers can guarantee
-
-- **EVPN.** Its controller originates routes and keeps its state in the Kubernetes cluster under central by default, or behind an [API server of the fabric's own](../operate/providers.md#a-provider-that-serves-cells-directly). After a Fence every host that follows the fabric drops the frames of the old holder. A host that is itself cut off from the reflectors keeps the state it had until it is back. [Operations and known gaps](https://github.com/ectobase/ectobase-provider-evpn/blob/main/docs/operations.md) has the bounds.
-- **Ceph.** [The RBD provider](https://github.com/ectobase/ectobase-provider-ceph#readme) gives each attachment and host binding a user and a client address of its own. A Fence blocklists exactly that address, so it cuts off one attachment and no other guest of the host.
-- **Cloud Hypervisor.** [The migration relay](https://github.com/ectobase/ectobase-provider-cloud-hypervisor#readme) freezes the source before forwarding Complete and persists markers. The target holds the guest paused, and runs it only when a `Promote` of that attempt resumes it. A lost response can require operator intervention.
-
-A provider serves each cell from that cell's own API, so a new binding there needs no central. It needs the provider, its backend and wherever the provider keeps its state. Measure steady-state traffic survival and ability to make new bindings separately.
-
-## Reserve compatible HA and maintenance capacity
-
-Distinguish physical capacity, normal allocatable capacity, committed and temporarily reserved resources, protected HA headroom and migration headroom. Headroom is a placement policy, not a separately existing device; avoid double counting in inventory. Normal availability advertisements subtract protected headroom, while the cell can explicitly draw from it for authorized recovery.
-
-A homogeneous 32-host cell with eight GPUs per host tolerating one host failure needs at least one host's equivalent spare capacity (3.125% of installed capacity, or eight GPUs), assuming otherwise identical hosts, surviving fabric and movable workloads. This is a lower bound, not a guarantee. A collection of eight single-GPU fragments on different hosts cannot recover an eight-GPU instance. Account for NUMA/CPU/memory, accelerator models and connectivity, exclusive devices, port/volume accessibility, power/rack failures and maintenance overlap.
-
-Use topology-aware N+M headroom and placement simulations for advertised HA classes. Bound migration concurrency and account for temporary allocation of both source and destination. Explicitly report degraded HA capacity; decide whether to reject new placements, defer maintenance, or escalate when the protected reserve is exhausted. A cell cannot promise failover of all workloads if migration or recovery depends on unavailable hardware or data.
-
-## Per-VM policy and cross-cell escalation
-
-Attach resolved availability policy to each accepted assignment. The following illustrates a policy shape, not finalized API fields:
-
-```yaml
-spec:
-  availabilityPolicy:
-    hostFailure:
-      action: RestartInCell
-    liveMigration:
-      enabled: true
-      scope: Cell
-    maintenance:
-      action: MigrateIfPossible
-    cellFailure:
-      action: CrossCellRecovery
-    recovery:
-      requireFencing: true
-      preserveVolumes: true
-      preserveNetworkIdentity: true
-```
-
-Candidate service classes include standard (same-host restart), HA (local recovery), dedicated (fixed hardware or licensing constraints), maintenance-resilient (eligible automatic migration) and disaster recovery (coordinated recovery beyond the owning cell). Resolve policy before assignment and retain it locally; a central outage must not silently broaden permission.
-
-Cross-cell moves are exceptional. Require a durable central ownership-transfer decision, target reservations, verified source release/fencing, storage and network handoff, and a new instance at the next epoch committed to the destination cell. An authorized transfer may complete a previously durably decided safe step during a coordinator outage; otherwise pause safely without competing ownership. Do not autonomously launch the VM in a different cell based on an unreachable source. Initially prioritize same-host restart, intra-cell recovery and migration, followed by autonomous evacuation and required cross-cell migration. Cross-cell cold migration is the baseline mobility capability; live migration between cells is a required capability for the explicitly eligible initial configuration described in [Cross-cell live migration: coordinated ownership handoff](migration.md#cross-cell-live-migration-coordinated-ownership-handoff). Cross-cell disaster recovery is distinct and requires validated fencing and durable data access. The cross-cell VM mobility contract applies independently of deployment profile; it does not imply support for migrating a cell controller between profiles.
-
-Nova Cells v2 provides a relevant precedent: its documentation distinguishes supported cross-cell cold migration/resize from intra-cell live migration and evacuation [11]. This is a precedent, not a requirement to replicate Nova's implementation.
-
-## Autonomy acceptance matrix (distributed profile)
-
-| Failure domain | Runtime on healthy hosts | Intra-cell migration / HA | New provisioning / cross-cell |
-|---|---|---|---|
-| Central API or IaaS etcd unavailable | Continue | Accepted or delegated local work, with local DB and dependencies healthy | New central requests unavailable; no new cross-cell ownership decision |
-| Cell DB quorum lost | Continue | No new unsafe ownership transfer; pause/reconcile in-flight work | No new allocations in affected cell |
-| Host failure | Other hosts continue | Recover affected VMs only after fencing and with compatible reserve | Healthy cells unaffected |
-| Network/storage control unavailable | Established paths continue if supported | Block operations requiring unavailable new bindings or ownership transfer | Restricted |
-| Entire cell unavailable | Depends on surviving hosts and data paths | No local coordination assumed | Central recovery, subject to effective fencing and replication/storage accessibility |
-
-For the distributed profile, a proposed acceptance target is 24 hours disconnected from the central IaaS API with healthy local control and data-plane dependencies: verify that existing VMs remain operational, explicitly authorized local migrations complete, and a deliberately failed host's eligible VMs recover safely in the same cell. The duration is a test target, not a guaranteed SLA. Extend the test to cover the longest planned credential rotation, storage session lifetime, maintenance and DHCP/metadata renewal behavior. Measure migration downtime, recovery time, recovery success and headroom depletion.
+A restored database is older than what runs. It may not know a VM that is running, or have an old epoch for it. The
+providers' records were not restored with it, and still refuse what has ended. But the restored side has to learn what
+really runs before it starts anything.
+[Restore a database](../operate/restore.md) has the steps for a cell and for central, and they are not optional.

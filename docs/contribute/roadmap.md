@@ -5,55 +5,51 @@ description: "What comes next, and what is still undecided"
 
 # Roadmap
 
-Ectobase is a proof of concept. [The cell PoC](../get-started/status.md) says what works, how to run it
-and what its limitations are. This page says what is built, in one line for each
-milestone, and what comes next.
+ectobase is a prototype. This page says what comes next and which decisions are open, so that you can see where help is
+welcome and what not to count on. There are no dates. What works today is in
+[Status and limits](../get-started/status.md).
 
-## Built
+## Next: a network provider on OVN
 
-| Milestone | Outcome |
-|---|---|
-| M1: the cell PoC | One central control plane and two cells, with the real Ceph, evpn and Cloud Hypervisor providers |
-| M1.5: direct cell placement | Central places a Machine on a `ComputeCell`, committed by name and UID, and the cell selects the host |
-| M2: disconnected operation | VMs run on while central is away. Central declares a silent cell lost, and only an operator confirms that and readmits it |
-| M3: cell assignment and delivery boundary | The committed `spec.cellRef` is the assignment, and central enforces what a cell can read and write ([Section 4.2](../how-it-works/lifecycle.md#delivery-boundary)) |
-| M4: provider modularity | A provider is installed by its chart, without a change in core. It reports its readiness per host, and its outage blocks only the Machines that need it |
-| M5: cell autonomy | The only way a Machine runs: central gives it to a cell with a range of epochs, and the cell starts it, drains its host and recovers it from a lost host, without central. A cell without room gives it back. Central moves Machines between cells, offline or live |
+evpn is the only network provider today, and a simple one. The next is planned on OVN. It also shows whether the
+[contract for networks](../how-it-works/computelet.md#how-networks-stay-independent) holds for a second, different
+network, on the same hosts as evpn.
 
-## The next network provider
+## Then: ready for a first real use
 
-It is planned on OVN. evpn is the only one today.
+- **High availability**, tested for central and the cells with several replicas and an etcd of several members.
+- **Tools for operators**, for what is a procedure by hand today.
+- **Measurements**: how fast VMs are placed and recovered, and how large a cell and an etcd can get.
+- **The failures that are [not tested yet](../get-started/status.md#what-is-not-tested)**, above all with real VMs.
 
-## M6: engineering preview
+## Recovery of a central restored from an old backup
 
-High-availability qualification of central and the cells, operational
-tooling, benchmarks (placement throughput, failover, etcd), and failure
-testing across the matrix in the architecture's Section 7.8 and the
-required failure-injection tests of Section 10.
+Today a restored central shuts down every VM that it does not know
+([Restoring central's database](../operate/restore.md#restoring-centrals-database)). The aim:
 
-Controlled recovery of a central restored from an older backup: an
-operator can preserve workloads created after it before normal
-reconciliation resumes, central decides on adopting or retiring each, and
-what the backends still hold for Machines central does not know is
-released after a verified teardown or a fence. Volumes without an owner
-stay as orphaned until someone decides
-([Operating a cell](../operate/restore.md#restoring-centrals-database)).
+1. An operator can keep the VMs that were created after the backup before the cells follow the restored central.
+2. Central decides for each of them whether to take it over or to end it.
+3. What the backends still hold for unknown Machines is released, after the VM was ended or cut off.
+4. A volume without an owner stays until somebody decides about it.
 
-## Live-migration qualification, in parallel
+## Live migration without the word "experimental"
 
-Live migration within a cell and between cells is part of the product, but experimental:
-it works as an opt-in, the end-to-end suite shows both, and it is not stable. It stays off
-by default until a provider combination is qualified. Left for that: the Cloud Hypervisor device_tree deadlock fixed
-upstream or patched, a migration watchdog, and a failure and a cancellation during a move
-with real VMs.
+Live moves work within a cell and between cells, and stay off by default until one combination of providers is
+qualified. Missing for that:
 
-## Open decisions
+- the deadlock in Cloud Hypervisor
+  ([cloud-hypervisor#9463](https://github.com/cloud-hypervisor/cloud-hypervisor/issues/9463)) fixed there, or patched
+- something that notices a move that does not get on, and ends it
+- failures and a cancellation during a move, tested with real VMs
 
-- Target fleet size, architecture mix, VM density and expected churn; management API latency/availability and workload continuity targets. Supported installation profiles and their minimum infrastructure prerequisites.
-- How long a cell has to work without central, and what must still be possible then.
-- Availability classes, protected HA and migration headroom, recovery-time and recovery-point objectives, and migration downtime.
-- Cell boundaries relative to racks, zones, network fabrics, storage ownership and failure-budget targets.
-- GPU modes and device catalog; custom shapes versus fixed flavors; MIG/vGPU layout management.
-- Which provider combination is qualified for live migration first, and what that takes.
-- The topology of a cell's etcd in production, and who backs it up and restores it.
-- Public API compatibility requirements for cross-shard LIST/WATCH and future re-sharding.
+## What is undecided
+
+- **Size:** how many hosts and VMs, how often they change, and how fast the API has to answer.
+- **Time without central:** how long a cell has to work alone, and what must still be possible then.
+- **Availability:** which classes there are, how much room is kept free for recoveries and moves, how long a recovery
+  or a move may take, and how much data it may lose.
+- **Where to draw a cell:** by rack, zone, network fabric or storage.
+- **Devices:** how GPUs are offered, whole or in parts, and whether VMs have fixed sizes or free ones.
+- **Live migration:** which combination of providers is qualified first.
+- **A cell's etcd in production:** how many members it has, and who backs it up and restores it.
+- **More than one etcd under central:** what LIST and WATCH have to promise then.
