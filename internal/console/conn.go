@@ -12,6 +12,7 @@ import (
 	"crypto/tls"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"strings"
 	"sync"
@@ -29,19 +30,24 @@ import (
 const (
 	// dialTimeout is how long it may take until a session is open, or refused.
 	dialTimeout = 20 * time.Second
-	// Who accepted a web socket gives a sign of life every beat, and who opened it takes
-	// silence for a broken connection: TCP alone would take many minutes to notice a dead
-	// host. The sign is a pong that nobody asked for, so that it also comes while a side is
-	// too busy to read.
-	beat    = 10 * time.Second
-	silence = 30 * time.Second
-	// maxMessage bounds a message that is received, and chunk one that is sent.
-	maxMessage = 1 << 20
+	// maxMessage bounds a message that is received, and chunk one that is sent. A hop
+	// keeps no more of the input than one message and the kernel's buffers (bounded): while
+	// the VM does not take it, the user is not read.
+	maxMessage = 64 << 10
 	chunk      = 32 << 10
 	// lastWords is how long the other side has to take the rest, and the reason of the end.
 	lastWords = time.Second
 	// maxReason is what fits into a close frame, beside its status.
 	maxReason = 123
+)
+
+// Who accepted a web socket gives a sign of life every beat, and who opened it takes silence
+// for a broken connection: TCP alone would take many minutes to notice a dead host. The sign
+// is a pong that nobody asked for, so that it also comes while a side is too busy to read, as
+// with input that the VM does not take. Tests shorten both.
+var (
+	beatEvery = 10 * time.Second
+	silence   = 30 * time.Second
 )
 
 // Side is one side of a session: a web socket, or the machine runtime. One goroutine reads it
@@ -68,6 +74,20 @@ type Conn struct {
 	goneOnce sync.Once
 }
 
+// bounded keeps the kernel's buffers of ws small. They grow to megabytes otherwise, at each hop,
+// and what waits in them would still be typed long after the user has left.
+func bounded(ws *websocket.Conn) *websocket.Conn {
+	c := ws.UnderlyingConn()
+	if t, ok := c.(*tls.Conn); ok {
+		c = t.NetConn()
+	}
+	if t, ok := c.(*net.TCPConn); ok {
+		_ = t.SetReadBuffer(maxMessage) // a wish: the session works without it
+		_ = t.SetWriteBuffer(maxMessage)
+	}
+	return ws
+}
+
 // Accept takes the web socket that r asks for. If that fails, r is answered.
 func Accept(w http.ResponseWriter, r *http.Request) (*Conn, error) {
 	u := websocket.Upgrader{Subprotocols: []string{runtimev1alpha1.ConsoleProtocol}}
@@ -76,7 +96,7 @@ func Accept(w http.ResponseWriter, r *http.Request) (*Conn, error) {
 		return nil, err
 	}
 	ws.SetReadLimit(maxMessage)
-	c := &Conn{ws: ws, closed: make(chan struct{}), gone: make(chan struct{})}
+	c := &Conn{ws: bounded(ws), closed: make(chan struct{}), gone: make(chan struct{})}
 	go c.beat()
 	return c, nil
 }
@@ -113,13 +133,13 @@ func dial(ctx context.Context, rt http.RoundTripper, holder clientwebsocket.Conn
 		return nil, err
 	}
 	ws.SetReadLimit(maxMessage)
-	c := &Conn{ws: ws, dialed: true, closed: make(chan struct{}), gone: make(chan struct{})}
+	c := &Conn{ws: bounded(ws), dialed: true, closed: make(chan struct{}), gone: make(chan struct{})}
 	ws.SetPongHandler(func(string) error { return ws.SetReadDeadline(time.Now().Add(silence)) })
 	return c, nil
 }
 
 func (c *Conn) beat() {
-	t := time.NewTicker(beat)
+	t := time.NewTicker(beatEvery)
 	defer t.Stop()
 	for {
 		select {

@@ -19,12 +19,15 @@ ectobase-apiserver --mode=central|cell [flags]
 ## Flags { #flags }
 
 These are the program's own flags and the ones that the chart sets. It also takes the other flags of
-every Kubernetes API server, 97 in all, which `ectobase-apiserver --help` lists and the
+every Kubernetes API server, 99 in all, which `ectobase-apiserver --help` lists and the
 [kube-apiserver's reference](https://kubernetes.io/docs/reference/command-line-tools-reference/kube-apiserver/)
 explains. The chart's `apiserver.extraArgs` passes them on.
 
 `--client-ca-file`{ #client-ca-file } string
 :   If set, any request presenting a client certificate signed by one of the authorities in the client-ca-file is authenticated with an identity corresponding to the CommonName of the client certificate.
+
+`--console-limit`{ #console-limit } int · default `500`
+:   How many console sessions this server has at most, for each replica. One more is refused.
 
 `--etcd-cafile`{ #etcd-cafile } string
 :   SSL Certificate Authority file used to secure etcd communication.

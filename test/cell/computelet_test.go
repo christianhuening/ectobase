@@ -150,7 +150,7 @@ var _ = Describe("a computelet the contended specs run", Ordered, func() {
 			con, err = openConsole(ctx, cc.AdminConfig(), inst.Namespace, inst.Name, "")
 			return err
 		}).WithTimeout(time.Minute).Should(Succeed(), "refused while the VM is on no host, or its host has not created it")
-		echoed(con, "\x00\x03hello\r")
+		testenv.Echoed(con, "\x00\x03hello\r")
 		h := &runtimev1alpha1.Host{}
 		Expect(c.Get(ctx, client.ObjectKey{Name: host}, h)).To(Succeed())
 		Expect(h.Status.ConsoleAddress).To(Equal(opts.ConsoleAddress))
@@ -167,11 +167,11 @@ var _ = Describe("a computelet the contended specs run", Ordered, func() {
 		inst.Spec.Power = runtimev1alpha1.PowerOff
 		Expect(c.Update(ctx, inst)).To(Succeed())
 		Eventually(p.Called).WithArguments("UpdatePower " + vms.id("console")).WithTimeout(time.Minute).Should(BeTrue())
-		echoed(con, "still here")
+		testenv.Echoed(con, "still here")
 
 		By("and ends with the run")
 		vms.forget(ctx, inst)
-		Expect(consoleEnd(con).Reason).To(Equal(runtimev1alpha1.ConsoleMoved))
+		Expect(testenv.ConsoleEnd(con).Reason).To(Equal(runtimev1alpha1.ConsoleMoved))
 	})
 })
 

@@ -341,6 +341,34 @@ func TestConsoleIsOpenWithTheHeaders(t *testing.T) {
 	}
 }
 
+// A runtime that does not take the input holds back who types, and not the output.
+func TestConsoleHoldsBackInput(t *testing.T) {
+	h := startConsoles(t)
+	h.runtime.session = func(_ *machinev1alpha1.MachineRef, stream machinev1alpha1.MachineRuntime_ConsoleServer) error {
+		_ = stream.SendHeader(nil)
+		time.Sleep(time.Second)
+		_ = stream.Send(&machinev1alpha1.ConsoleResponse{Stdout: []byte("output")})
+		<-stream.Context().Done()
+		return nil
+	}
+	c, err := h.asCell(t, webConsole)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var sent atomic.Int64
+	go func() {
+		for c.Write(make([]byte, 32<<10)) == nil {
+			sent.Add(32 << 10)
+		}
+	}()
+	if b, err := c.Read(); err != nil || string(b) != "output" {
+		t.Errorf("%q, %v", b, err)
+	}
+	if n := sent.Load(); n > 2<<20 {
+		t.Errorf("%d KiB were taken, and the runtime read none", n>>10)
+	}
+}
+
 // A computelet that stops ends its sessions.
 func TestConsoleEndsWithTheComputelet(t *testing.T) {
 	h := startConsoles(t)

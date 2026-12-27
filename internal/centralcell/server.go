@@ -8,6 +8,7 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/spf13/pflag"
 	"k8s.io/apiserver/pkg/authorization/authorizer"
 	"k8s.io/apiserver/pkg/authorization/union"
 	genericapirequest "k8s.io/apiserver/pkg/endpoints/request"
@@ -17,6 +18,7 @@ import (
 	"go.opendefense.cloud/kit/apiserver"
 
 	computev1alpha1 "github.com/ectobase/ectobase/api/compute/v1alpha1"
+	"github.com/ectobase/ectobase/internal/console/subresource"
 	"github.com/ectobase/ectobase/internal/fence"
 	"github.com/ectobase/ectobase/internal/finalizerguard"
 )
@@ -34,6 +36,8 @@ type Server struct {
 	index      *Index
 	bound      *Boundary
 	optsGetter generic.RESTOptionsGetter
+	consoles   consoles
+	console    *subresource.Storage
 }
 
 // Configure adds central isolation to b: the storage boundary, and —
@@ -47,11 +51,18 @@ func (s *Server) Configure(b *apiserver.Builder) *apiserver.Builder {
 	s.bound = NewBoundary(s.table)
 	s.index = NewIndex(s.table.Synced, s.cells, s.bound.Barrier)
 	s.bound.SetIndex(s.index)
+	s.console = s.consoles.storage()
 	return b.
+		WithAPIGroupFn(s.console.APIGroup(computev1alpha1.SchemeGroupVersion, "machines")).
+		WithFlags(func(fs *pflag.FlagSet) { s.console.AddFlags(fs); s.consoles.addFlags(fs) }).
 		WithStorageDecorator(s.bound.Decorate).
 		WithAuthorizationDecorator(func(c *genericapiserver.RecommendedConfig, delegated authorizer.Authorizer) (authorizer.Authorizer, error) {
 			c.RESTOptionsGetter = finalizerguard.Options(c.RESTOptionsGetter)
 			s.optsGetter = c.RESTOptionsGetter
+			c.LongRunningFunc = subresource.LongRunning
+			if err := s.consoles.connect(c); err != nil {
+				return nil, err
+			}
 			if err := c.AddPostStartHook("central-cell-fence", s.start); err != nil {
 				return nil, err
 			}
@@ -62,10 +73,11 @@ func (s *Server) Configure(b *apiserver.Builder) *apiserver.Builder {
 			c.BuildHandlerChainFunc = func(h http.Handler, conf *genericapiserver.Config) http.Handler {
 				return chain(s.bound.WithConnectionClose(h), conf) // inside authentication: it needs the user
 			}
-			return union.New(
+			both, err := union.New(
 				union.NamedAuthorizer{AuthorizerName: "ectobase.dev/cell-principals", Authorizer: NewAuthorizer(s.index)},
 				union.NamedAuthorizer{AuthorizerName: "delegated", Authorizer: delegated},
 			)
+			return consoleRights{both}, err
 		})
 }
 

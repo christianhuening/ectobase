@@ -34,6 +34,7 @@ import (
 	computev1alpha1 "github.com/ectobase/ectobase/api/compute/v1alpha1"
 	runtimeapi "github.com/ectobase/ectobase/api/runtime"
 	runtimev1alpha1 "github.com/ectobase/ectobase/api/runtime/v1alpha1"
+	"github.com/ectobase/ectobase/internal/console/subresource"
 	"github.com/ectobase/ectobase/internal/fence"
 )
 
@@ -144,6 +145,9 @@ func (b *Boundary) Barrier(ctx context.Context) (uint64, error) {
 // subresources) of the covered resources.
 func (b *Boundary) Decorate(group, path string, s rest.Storage) (rest.Storage, error) {
 	resource, sub, _ := strings.Cut(path, "/")
+	if sub == subresource.Name {
+		return s, nil // no store, and no cell's principal gets that far (NewAuthorizer)
+	}
 	k, ok := kinds[group][resource]
 	if !ok {
 		return s, nil

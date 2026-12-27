@@ -85,7 +85,7 @@ func startPrebuilt(scheme *runtime.Scheme, apiServiceDir string) *Central {
 
 	c.options = utilapiserver.Options{
 		Command:     []string{apiServer},
-		Args:        utilapiserver.EmptyProcessArgs().Set("mode", "central").Set("permit-port-sharing", "true"),
+		Args:        utilapiserver.EmptyProcessArgs().Set("mode", "central").Set("console-client-secret", consoleSecret).Set("permit-port-sharing", "true"),
 		ETCDServers: []string{env.ControlPlane.Etcd.URL.String()},
 		Host:        ext.APIServiceInstallOptions.LocalServingHost,
 		Port:        ext.APIServiceInstallOptions.LocalServingPort,

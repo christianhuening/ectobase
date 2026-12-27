@@ -68,7 +68,7 @@ func (c *consoles) open(ctx context.Context, namespace, name string, query url.V
 		return nil, console.Ended(runtimev1alpha1.ConsoleUnreachable, "the host of %s is gone", name)
 	}
 	if host.Status.ConsoleAddress == "" {
-		return nil, console.Ended(runtimev1alpha1.ConsoleUnsupported, "consoles are not switched on at the host of %s", name)
+		return nil, console.Ended(runtimev1alpha1.ConsoleUnsupported, "consoles are off in this cell: the host of %s has none", name)
 	}
 	conn, err := c.dial(ctx, host, inst)
 	if err != nil {

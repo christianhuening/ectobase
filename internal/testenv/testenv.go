@@ -134,7 +134,7 @@ func start(scheme *runtime.Scheme, dir string) (*envtest.Environment, client.Cli
 		[]string{dir},
 	)
 	gomega.Expect(err).NotTo(gomega.HaveOccurred())
-	env.SetAPIServerExtraArgs(envtest.ProcessArgs{"mode": {"central"}}) // --mode is required
+	env.SetAPIServerExtraArgs(envtest.ProcessArgs{"mode": {"central"}, "console-client-secret": {consoleSecret}}) // --mode is required
 	// Central serves no cell-only kinds.
 	env.SkipReadinessKinds(CellOnlyGVKs()...)
 	c, err := env.Start(scheme, ginkgo.GinkgoWriter)

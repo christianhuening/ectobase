@@ -39,7 +39,7 @@ var binaries = []binary{
 	{name: "ectobase-apiserver", description: "Serves ectobase's API, in central or in a cell",
 		about: "In central it is an aggregated API server behind the cluster's kube-apiserver. In a cell it stands\n" +
 			"alone, with its own certificates.",
-		commands: []command{{usage: "ectobase-apiserver --mode=central|cell [flags]"}}, own: []string{"mode"}},
+		commands: []command{{usage: "ectobase-apiserver --mode=central|cell [flags]"}}, own: []string{"mode", "console-limit"}},
 	{name: "ectobase-controller-manager", description: "Places Machines on cells, and moves and recovers them between cells",
 		about: "It runs in central.", commands: []command{{}}},
 	{name: "ectobase-cell-agent", description: "Connects one cell to central",

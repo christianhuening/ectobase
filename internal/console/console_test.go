@@ -170,6 +170,57 @@ func TestRelayNeverHoldsUpTheVM(t *testing.T) {
 	user.Close(nil)
 }
 
+// Input that the VM does not take is held back at the user, and collected nowhere. Meanwhile
+// the session is not taken for a dead one, and output goes on.
+func TestRelayHoldsBackInput(t *testing.T) {
+	b, s := beatEvery, silence
+	beatEvery, silence = 50*time.Millisecond, 300*time.Millisecond
+	t.Cleanup(func() { beatEvery, silence = b, s })
+	g := newGuest()
+	g.typed = make(chan []byte)
+	user, ended := relay(t, t.Context(), g, nil)
+	const paste = 64 << 20
+	var sent atomic.Int64
+	go func() {
+		for sent.Load() < paste && user.Write(make([]byte, 32<<10)) == nil {
+			sent.Add(32 << 10)
+		}
+	}()
+	read := make(chan string, 100)
+	go func() {
+		for {
+			b, err := user.Read()
+			if err != nil {
+				return
+			}
+			read <- string(b)
+		}
+	}()
+	time.Sleep(4 * silence)
+	if n := sent.Load(); n > 1<<20 {
+		t.Fatalf("%d KiB of input were taken, and the VM read none", n>>10)
+	}
+	select {
+	case end := <-ended:
+		t.Fatalf("a slow input ended the session: %v", end)
+	case g.out <- []byte("output"):
+	}
+	if got := within(t, read, "output"); got != "output" {
+		t.Errorf("read %q", got)
+	}
+	before := sent.Load()
+	for range 1000 { // it goes on once the VM takes input
+		_ = within(t, g.typed, "input")
+	}
+	if sent.Load() == before {
+		t.Error("the user is still held back")
+	}
+	go func() {
+		for range g.typed { //nolint:revive // it only takes the input
+		}
+	}()
+}
+
 // The records say what an end means, and end a session whose VM's side says nothing.
 func TestRelayJudge(t *testing.T) {
 	moved := Ended(runtimev1alpha1.ConsoleMoved, "over")

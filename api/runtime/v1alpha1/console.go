@@ -8,6 +8,7 @@ package v1alpha1
 // cell. It needs the verb create, although a web socket begins with a GET.
 const (
 	// ConsoleProtocol is the subprotocol of the web socket. A client may leave it out.
+	// A message has at most 64 KiB.
 	ConsoleProtocol = "v1.console.ectobase.dev"
 	// ConsoleCloseCode is the status with which the server closes the web socket. The
 	// reason beside it is a ConsoleReason, a colon, a space and a sentence for people,
