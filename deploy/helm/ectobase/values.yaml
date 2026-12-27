@@ -1,34 +1,39 @@
-# Images: <registry>/<component image>:<tag>; tag defaults to the chart's appVersion.
+# The images are <registry>/<component image>:<tag>. An empty tag is the chart's
+# appVersion.
 image:
   registry: ghcr.io/ectobase
   tag: ""
   pullPolicy: IfNotPresent
 
-# A single-member etcd for the apiserver, serving TLS only to
-# clients with a certificate its CA signed; a NetworkPolicy admits only
-# the apiserver. Disable it and set apiserver.etcdServers (and
-# apiserver.etcdTLS) to use an etcd of your own.
+# A single etcd for the apiserver. It serves TLS only, to clients with a
+# certificate of its CA, and a NetworkPolicy lets only the apiserver in.
+#
+# To use an etcd of your own, disable it and set apiserver.etcdServers and
+# apiserver.etcdTLS.
 etcd:
   enabled: true
   image: ectobase-etcd
   persistence:
-    # false: an emptyDir, for tests only (a new pod loses every object).
+    # false keeps the data in an emptyDir, which is for tests only: a new pod
+    # loses every object.
     enabled: true
     size: 4Gi
-    # "" uses the cluster's default StorageClass.
+    # Empty uses the default StorageClass of the cluster.
     storageClassName: ""
-  # etcd's space quota (--quota-backend-bytes), below persistence.size: at
-  # the quota etcd refuses writes (an alarm) instead of filling its volume.
-  # Raise both together.
+  # How much etcd may store (its flag --quota-backend-bytes). At the quota it
+  # refuses writes instead of filling its volume, so keep it below
+  # persistence.size and raise both together.
   quotaBackendBytes: 2147483648
   resources:
     requests: {cpu: 100m, memory: 256Mi}
     limits: {memory: 2Gi}
-  # etcd's serving certificate: a Secret of your own (ca.crt: the CA
-  # clients' certificates must be signed by; tls.crt, tls.key), with
-  # apiserver.etcdTLS.existingSecret. Both empty: the chart generates a CA,
-  # both certificates once and keeps them.
+  # The serving certificate of etcd. If this existingSecret and that of
+  # apiserver.etcdTLS are both empty, the chart generates a CA and both
+  # certificates once and keeps them.
   tls:
+    # A Secret of your own, with tls.crt, tls.key and in ca.crt the CA that has
+    # to have signed the certificates of clients. Set
+    # apiserver.etcdTLS.existingSecret as well.
     existingSecret: ""
 
 # The ectobase apiserver.
@@ -36,51 +41,59 @@ apiserver:
   enabled: true
   image: ectobase-apiserver
   replicas: 1
-  # What the apiserver serves: "central", the region's compute, storage,
-  # networking and runtime groups, aggregated behind its kube-apiserver; or
-  # "cell", a cell's runtime group and Leases, standalone on its own TLS
-  # endpoint with certificates of its own CA (see cell).
+  # What the chart installs. central: the control plane of all cells, whose
+  # compute, storage, networking and runtime groups the kube-apiserver of the
+  # cluster serves through aggregation. cell: the control plane of one cell,
+  # with the runtime group and Leases, on an address and with a CA of its own
+  # (cell).
   mode: central
   securePort: 8443
-  # etcd URLs; empty: the chart's etcd.
+  # The URLs of your own etcd. Empty uses the chart's.
   etcdServers: []
-  # The client certificate for etcd: a Secret (ca.crt: the CA of etcd's
-  # serving certificate; tls.crt, tls.key). Empty: the chart's generated
-  # one with the chart's etcd, no TLS with etcdServers.
+  # The client certificate for etcd.
   etcdTLS:
+    # A Secret with tls.crt, tls.key and in ca.crt the CA of etcd's serving
+    # certificate. Empty: with the chart's etcd the certificate that the chart
+    # generated, with etcdServers no TLS.
     existingSecret: ""
-  # The serving certificate (central). Empty existingSecret and certManager
-  # disabled: the chart generates a CA and a certificate once and keeps them.
-  # A cell's is cell.tlsSecret.
+  # The serving certificate of central. If existingSecret is empty and
+  # certManager.enabled is false, the chart generates a CA and a certificate
+  # once and keeps them. The certificate of a cell is in cell.tlsSecret.
   tls:
-    # A kubernetes.io/tls Secret of your own, and the CA that signed it.
+    # A Secret of your own of type kubernetes.io/tls.
     existingSecret: ""
+    # The CA that signed the certificate in existingSecret.
     caBundle: ""
   resources:
     requests: {cpu: 100m, memory: 256Mi}
     limits: {memory: 1Gi}
-  # Other flags of the generic apiserver (--help lists them).
+  # More flags of ectobase-apiserver.
   extraArgs: []
 
-# cert-manager issues the certificates. Central: the serving certificate
-# (self-signed), with its CA injected into the APIServices. A cell: its CA and
-# every certificate of the cell (cell.ca); without it another PKI fills the
-# Secrets named under cell.
+# Whether cert-manager issues the certificates.
+#
+# In central: the serving certificate, with its CA in the APIServices, and the
+# CA of the providers (providerCA). In a cell: its CA and every certificate of
+# the cell (cell.ca). In a cell without cert-manager you fill the Secrets named
+# under cell yourself.
 certManager:
   enabled: false
 
-# The CA of the providers, in central: every cell admits the providers with a
-# certificate of it, and gets it through its broker. Each of names is a CA with a
-# key of its own, in the Secret ectobase-provider-ca-<name> of the namespace
-# ectobase-providers. With certManager.enabled the chart makes them, and the
-# Issuer ectobase-provider-ca signs with signer; otherwise the Secrets are yours,
-# with a tls.crt at least. For a new key see docs/operate/certificates.md, "A new key for
-# the providers' CA".
+# The CA of the providers, in central. Every cell gets it through its broker,
+# and lets in the providers that have a certificate of it.
 providerCA:
+  # Each name is a CA with a key of its own, in the Secret
+  # ectobase-provider-ca-<name> of the namespace ectobase-providers. With
+  # certManager.enabled the chart makes them. Otherwise the Secrets are yours,
+  # with at least a tls.crt.
+  #
+  # One is enough: for a new key see docs/operate/certificates.md, "A new key
+  # for the providers' CA".
   names: [a]
+  # The one of names that the Issuer ectobase-provider-ca signs with.
   signer: a
 
-# The controller manager (central).
+# The controller manager of central.
 controllerManager:
   enabled: true
   image: ectobase-controller-manager
@@ -105,16 +118,15 @@ controllerManager:
     requests: {cpu: 100m, memory: 128Mi}
     limits: {memory: 512Mi}
 
-# A cell's broker (apiserver.mode cell): one Deployment, <release>-broker,
-# the cell (cell.name) in central. It reaches its cell with the certificate in
-# cell.brokerSecret, and central with the one it keeps in the Secret
-# ectobase-cell-central.
+# The broker of a cell: the Deployment <release>-broker. It connects the cell
+# with central, where the cell is the ComputeCell cell.name. It reaches its cell
+# with the certificate in cell.brokerSecret, and central with the one that it
+# keeps in the Secret ectobase-cell-central.
 broker:
   image: ectobase-broker
-  # The flags of ectobase-broker, by name, with its defaults
-  # (--cell-kubeconfig and --cell come from the cell).
-  # The election Lease is in the cell. The host grace period is in the
-  # cell's CellConfiguration, which its installer creates.
+  # The flags of ectobase-broker, by name, with its defaults. --cell-kubeconfig
+  # and --cell come from the cell. The time after which a silent host is lost is
+  # no flag: it is in the cell's CellConfiguration.
   flags:
     cell-api-burst: 100
     cell-api-qps: 50
@@ -133,16 +145,17 @@ broker:
     requests: {cpu: 100m, memory: 128Mi}
     limits: {memory: 512Mi}
 
-# A cell's scheduler (apiserver.mode cell): <release>-cell-scheduler, the host
-# scheduler and the binding controller under the certificate in
-# cell.schedulerSecret (cell-controllers spec §5.1). It always elects, in
-# ectobase-election; replicas beyond one are standbys.
+# The scheduler of a cell: the Deployment <release>-cell-scheduler. It places
+# the VMs on the hosts of the cell, and binds their volumes and interfaces to
+# the host. Its certificate is in cell.schedulerSecret.
+#
+# One replica works at a time, by leader election. More replicas stand by.
 cellScheduler:
   image: ectobase-cell-scheduler
   replicas: 1
-  # The flags of ectobase-cell-scheduler, by name, with its defaults
-  # (--cell-kubeconfig comes from the cell). leader-elect must stay true
-  # and leader-election-namespace ectobase-election.
+  # The flags of ectobase-cell-scheduler, by name, with its defaults.
+  # --cell-kubeconfig comes from the cell. leader-elect must stay true, and
+  # leader-election-namespace ectobase-election.
   flags:
     allocation-sweep-period: 10m
     cell-api-burst: 200
@@ -158,13 +171,18 @@ cellScheduler:
     requests: {cpu: 50m, memory: 64Mi}
     limits: {memory: 256Mi}
 
-# A cell's controller manager (apiserver.mode cell):
-# <release>-cell-controller-manager, the hostwatch (host loss, the release
-# of a deleted Host's copies, the drain) under the certificate in
-# cell.controllerManagerSecret. The same flags as the cell scheduler.
+# The controller manager of a cell: the Deployment
+# <release>-cell-controller-manager. It handles hosts that are lost, drained or
+# deleted, and what their VMs left behind. Its certificate is in
+# cell.controllerManagerSecret.
+#
+# One replica works at a time, by leader election. More replicas stand by.
 cellControllerManager:
   image: ectobase-cell-controller-manager
   replicas: 1
+  # The flags of ectobase-cell-controller-manager, by name, with its defaults.
+  # --cell-kubeconfig comes from the cell. leader-elect must stay true, and
+  # leader-election-namespace ectobase-election.
   flags:
     cell-api-burst: 100
     cell-api-qps: 50
@@ -181,104 +199,116 @@ cellControllerManager:
     requests: {cpu: 50m, memory: 64Mi}
     limits: {memory: 256Mi}
 
-# cell configures a cell (apiserver.mode: cell).
+# The cell, with apiserver.mode cell.
 cell:
-  # name is the cell's ComputeCell (required in cell mode). The cell joins
-  # central with the Secret that hack/cell-join.sh <name> prints; the broker
-  # waits for it.
+  # The name of the cell's ComputeCell in central. It is required. The cell
+  # joins central with the Secret that hack/cell-join.sh <name> prints; the
+  # broker waits for it.
   name: ""
-  # server is the URL every cell client (the broker, the computelets)
-  # reaches the cell-apiserver at; its host is a SAN of the serving
-  # certificate. Required in cell mode.
+  # The URL at which the broker, the computelets and every other client reach
+  # the cell's apiserver. It is required. The serving certificate names its
+  # host.
   server: ""
-  # hostLabelKeys are the labels a host may set on its Host besides the
-  # migration labels (--host-label-keys); the computelets' host-labels
-  # must stay within them.
+  # The labels that a host may set on its Host, besides those for live
+  # migration. computelet.flags.host-labels may use no others.
   hostLabelKeys: []
-  # hostLeaseDuration bounds the duration a host gives its Lease; it must
-  # contain computelet.flags.lease-duration.
+  # The shortest and the longest duration that a host may give its Lease.
+  # computelet.flags.lease-duration has to be in between.
   hostLeaseDuration:
     min: 20s
     max: 60s
   service:
     type: NodePort
     nodePort: 30443
-    # Local keeps the client's address for networkPolicy; cell.server must then
-    # name the node that runs the cell-apiserver (or a load balancer).
+    # Local keeps the address of the client, which networkPolicy needs.
+    # cell.server must then name the node that runs the cell's apiserver, or a
+    # load balancer.
     externalTrafficPolicy: Cluster
-  # networkPolicy limits who connects to the cell-apiserver, by address; which
-  # certificate a client has is checked as well, always. Both empty: no policy,
-  # everybody may connect. Each is a list of CIDRs, and opens the
-  # cell-apiserver's port, nothing else of the cell. The broker, the cell
+  # Who may connect to the cell's apiserver, by address. The certificate of a
+  # client is always checked as well. If both lists are empty there is no
+  # policy, and everybody may connect.
+  #
+  # The policy opens only the port of the cell's apiserver. The broker, the cell
   # scheduler and the cell controller manager of this release are let in too.
   networkPolicy:
-    # The cell's nodes: its computelets run in their network. Required with
-    # providers.
+    # The CIDRs of the cell's nodes, in whose network the computelets run. It is
+    # required if providers is set.
     nodes: []
-    # Where the providers that serve the cell directly run: the addresses their
-    # connections arrive with. With externalTrafficPolicy Cluster a NodePort
-    # shows every client as a node.
+    # The CIDRs from which the providers connect that serve the cell directly.
+    # With externalTrafficPolicy Cluster a NodePort shows every client as a
+    # node.
     providers: []
-  # ca is the cell's CA, with certManager.enabled. Each of names is a CA with
-  # a key of its own, in the Secret ectobase-cell-ca-<name>; signer is the one
-  # that signs. One is enough. For a new key add a second one, change signer,
-  # then drop the first, with an upgrade each (docs/operate/certificates.md, "A new key
-  # for the cell's CA").
+  # The CA of the cell. With certManager.enabled the chart makes it, and has all
+  # certificates of the cell issued. Otherwise the Secrets named below are yours
+  # to fill and to renew. The pods read them as files, so a renewed certificate
+  # needs no restart.
+  #
+  # A provider that serves the cell directly needs a certificate too, but of the
+  # providers' CA in central (providerCA). See docs/operate/providers.md, "A
+  # provider that serves cells directly".
   ca:
+    # Each name is a CA with a key of its own, in the Secret
+    # ectobase-cell-ca-<name>.
+    #
+    # One is enough: for a new key add a second one, change signer, then drop
+    # the first, with an upgrade each: docs/operate/certificates.md, "A new key
+    # for the cell's CA".
     names: [a]
+    # The one of names that signs.
     signer: a
-  # The Secrets of the cell's certificates. With certManager.enabled the chart
-  # has them issued; otherwise they are yours to fill and to renew.
-  #
-  # tlsSecret holds the serving certificate (tls.crt, tls.key) and the
-  # cell CA (ca.crt) every client certificate is verified against.
+  # The Secret with the serving certificate of the cell's apiserver (tls.crt,
+  # tls.key), and in ca.crt the CA that has to have signed the certificate of
+  # every client.
   tlsSecret: ectobase-cell-tls
-  # brokerSecret holds the broker's client certificate (tls.crt, tls.key)
-  # and ca.crt.
+  # The Secret with the client certificate of the broker (tls.crt, tls.key), and
+  # ca.crt.
   brokerSecret: ectobase-cell-broker
-  # schedulerSecret and controllerManagerSecret hold the cell scheduler's
-  # and the cell controller manager's client certificates (tls.crt,
-  # tls.key; CN = O = ectobase:cell-scheduler, ectobase:cell-controller-manager)
-  # and ca.crt. The pods read them as files, so a renewed certificate is
-  # picked up without a restart.
+  # The Secret with the client certificate of the cell scheduler (tls.crt,
+  # tls.key), and ca.crt. CN and O are ectobase:cell-scheduler.
   schedulerSecret: ectobase-cell-scheduler
+  # The Secret with the client certificate of the cell controller manager
+  # (tls.crt, tls.key), and ca.crt. CN and O are
+  # ectobase:cell-controller-manager.
   controllerManagerSecret: ectobase-cell-controller-manager
-  # A provider that serves the cell directly has a client certificate too (CN
-  # system:provider:<enforcer>, O ectobase:cell-providers), of the providers' CA
-  # and not of this one. It is the provider's, in central (docs/operate/providers.md,
-  # "A provider that serves cells directly").
+  # The hosts of the cell. Each gets a computelet: a Deployment that is pinned
+  # to the node, and that mounts only its own Secret ectobase-hypervisor-<name>
+  # (tls.crt, tls.key, ca.crt).
   #
-  # hosts are the cell's hosts: one computelet Deployment each, pinned to
-  # its node, mounting only the Secret ectobase-hypervisor-<name> (tls.crt,
-  # tls.key, ca.crt). The names are Host names: DNS-1123 labels.
-  # storageAddresses are the host's storage-network addresses: its
-  # certificate names each as an IP SAN, and the cell admits no other
-  # (cell-apiserver spec §4.2). A lost host is fenced at them. With
-  # certManager.enabled each host also gets ectobase-volumeplugin-<name>, which
-  # its storage provider's volume plugin mounts, and ectobase-migration-<name>,
-  # which its machine runtime mounts for live migration; a name has at most 44
-  # characters. migrationAddresses are the addresses at which other hosts reach
-  # that runtime, for its certificate: the storage addresses unless set. The
-  # cloud-hypervisor provider's chart advertises the node's IP.
+  # name is the name of the Host, a DNS label, with certManager.enabled of at
+  # most 44 characters. node is the node of the cluster.
+  #
+  # storageAddresses are the addresses of the host in the storage network. A
+  # lost host is cut off at them. Its certificate names each as an IP SAN, and
+  # the cell accepts no others.
+  #
+  # migrationAddresses are the addresses at which other hosts reach its machine
+  # runtime for live migration. They go into the certificate of the runtime.
+  # Without them the storage addresses are used. The chart of the
+  # cloud-hypervisor provider uses the IP of the node.
+  #
+  # With certManager.enabled each host also gets the Secrets
+  # ectobase-volumeplugin-<name>, which the volume plugin of its storage
+  # provider mounts, and ectobase-migration-<name>, which its machine runtime
+  # mounts.
   hosts: []
   # - name: host-1
   #   node: worker-1
   #   storageAddresses: [10.0.0.11]
   #   migrationAddresses: [192.168.0.11]
 
-# The computelets of a cell, one Deployment per cell.hosts entry.
+# The computelets of a cell: a Deployment for each of cell.hosts.
 computelet:
   enabled: false
   image: ectobase-computelet
-  # Further node selection, besides the host's node.
+  # More labels that the node must have. The node itself is set by cell.hosts.
   nodeSelector: {}
   tolerations: []
-  # E.g. system-node-critical, so that the host's agent is not evicted
-  # before the workloads it runs.
+  # For example system-node-critical, so that the computelet is not evicted
+  # before the VMs that it looks after.
   priorityClassName: ""
-  # The flags of ectobase-computelet, by name, with its defaults.
-  # --host-name, --storage-address and --cell-kubeconfig come from the cell
-  # and its hosts; --cpu and --memory are required.
+  # The flags of ectobase-computelet, by name, with its defaults. --host-name,
+  # --storage-address and --cell-kubeconfig come from the cell and its hosts.
+  # cpu and memory are required: what the host offers to VMs.
   flags:
     call-timeout: 30s
     cell-api-burst: 40
