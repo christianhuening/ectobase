@@ -7,7 +7,10 @@
   };
 
   outputs = { self, nixpkgs, flake-utils, ... }:
-    flake-utils.lib.eachDefaultSystem (system:
+    {
+      # The theme and the build of the documentation sites, for the providers' repositories.
+      lib.docs = import ./lib/docs.nix;
+    } // flake-utils.lib.eachDefaultSystem (system:
       let
         pkgs = import nixpkgs { inherit system; };
         lib = pkgs.lib;
@@ -25,7 +28,16 @@
         packages = lib.optionalAttrs (system == "x86_64-linux") (import ./nix/packages.nix {
           inherit pkgs simKubernetes;
           rev = self.shortRev or self.dirtyShortRev or "unknown";
-        });
+        }) // {
+          docs = import ./nix/docs { inherit pkgs; docsLib = self.lib.docs; };
+        };
+
+        apps.docs-serve = {
+          type = "app";
+          program = lib.getExe (self.lib.docs.serve { inherit pkgs; });
+        };
+
+        checks.docs = self.packages.${system}.docs;
 
         checks.chart = pkgs.callPackage ./nix/chart-check.nix {
           inherit k8sSchemas;

@@ -1,0 +1,57 @@
+# The ectobase documentation site, built with Zensical. nix build .#docs builds it, and nix run
+# .#docs-serve serves it while you edit.
+[project]
+site_name = "ectobase"
+site_description = "Virtual machines across many clusters: a Kubernetes-style API in front, cells that keep working on their own, and providers for compute, storage and network"
+site_url = "https://ectobase.dev/"
+repo_url = "https://github.com/ectobase/ectobase"
+repo_name = "ectobase/ectobase"
+docs_dir = "docs"
+site_dir = "site"
+nav = [
+  { "Home" = "index.md" },
+  { "How it works" = [
+    { "Architecture" = "architecture.md" },
+    { "Roadmap" = "roadmap.md" },
+  ] },
+  { "Operate" = [
+    { "Deployment" = "deployment.md" },
+    { "Operations" = "operations.md" },
+  ] },
+]
+
+# lib.docs.theme, the theme of every ectobase site. mkSite and docs-serve put it at this path.
+[project.theme]
+custom_dir = "ectobase-theme"
+
+# Zensical's default Markdown extensions must be listed here, because setting any extension replaces
+# them.
+[project.markdown_extensions]
+abbr = {}
+admonition = {}
+attr_list = {}
+def_list = {}
+footnotes = {}
+md_in_html = {}
+toc.permalink = true
+pymdownx.arithmatex.generic = true
+pymdownx.betterem = {}
+pymdownx.caret = {}
+pymdownx.details = {}
+pymdownx.emoji.emoji_generator = "zensical.extensions.emoji.to_svg"
+pymdownx.emoji.emoji_index = "zensical.extensions.emoji.twemoji"
+pymdownx.highlight.anchor_linenums = true
+pymdownx.highlight.line_spans = "__span"
+pymdownx.highlight.pygments_lang_class = true
+pymdownx.inlinehilite = {}
+pymdownx.keys = {}
+pymdownx.magiclink = {}
+pymdownx.mark = {}
+pymdownx.smartsymbols = {}
+pymdownx.superfences.custom_fences = [
+  { name = "mermaid", class = "mermaid", format = "pymdownx.superfences.fence_code_format" },
+]
+pymdownx.tabbed.alternate_style = true
+pymdownx.tabbed.combine_header_slug = true
+pymdownx.tasklist.custom_checkbox = true
+pymdownx.tilde = {}

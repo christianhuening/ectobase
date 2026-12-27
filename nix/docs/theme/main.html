@@ -1,0 +1,6 @@
+{#- The ectobase stylesheet after the theme's own, on every page of every ectobase site. -#}
+{% extends "base.html" %}
+{% block styles %}
+  {{ super() }}
+  <link rel="stylesheet" href="{{ 'stylesheets/ectobase.css' | url }}">
+{% endblock %}

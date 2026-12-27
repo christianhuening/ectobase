@@ -1,0 +1,32 @@
+# The theme of the ectobase sites: Zensical's, with the logo, palette, fonts and stylesheet of
+# ectobase, and the switcher between the sites in the header. A site's zensical.toml can override
+# any of these. The fonts come from assets/fonts, so that a visitor's browser asks no other server.
+logo: assets/icon.svg
+favicon: assets/icon.svg
+font: false
+features:
+  - content.code.copy
+  - content.tooltips
+  - content.tabs.link
+  - navigation.indexes
+  - navigation.sections
+  - navigation.tabs
+  - navigation.tabs.sticky
+  - navigation.footer
+  - navigation.top
+  - search.highlight
+palette:
+  - media: "(prefers-color-scheme: light)"
+    scheme: default
+    primary: custom
+    accent: custom
+    toggle:
+      icon: lucide/moon
+      name: Dark mode
+  - media: "(prefers-color-scheme: dark)"
+    scheme: slate
+    primary: custom
+    accent: custom
+    toggle:
+      icon: lucide/sun
+      name: Light mode

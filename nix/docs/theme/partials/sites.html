@@ -1,0 +1,29 @@
+{#-
+  The switcher between the ectobase sites of partials/site-list.html, with the current site marked. A
+  wide header shows the sites as a row of pills. A narrow one shows the current site's name, which
+  opens a menu.
+-#}
+{% from "partials/site-list.html" import sites %}
+{% set current = sites | selectattr("site_name", "equalto", config.site_name) | first %}
+<nav class="ectobase-sites" aria-label="ectobase sites">
+  <ul class="ectobase-sites__pills">
+    {% for site in sites %}
+      <li>
+        <a href="{{ site.url }}" title="{{ site.title }}" aria-label="{{ site.label }}: {{ site.title }}" class="ectobase-sites__link{% if site == current %} ectobase-sites__link--current{% endif %}"{% if site == current %} aria-current="true"{% endif %}>{{ site.label }}</a>
+      </li>
+    {% endfor %}
+  </ul>
+  <details class="ectobase-sites__menu">
+    <summary class="ectobase-sites__toggle"{% if current %} title="{{ current.title }}"{% endif %}>
+      {{ current.label if current else "Sites" }}
+      <span class="ectobase-sites__chevron" aria-hidden="true"></span>
+    </summary>
+    <ul class="ectobase-sites__list">
+      {% for site in sites %}
+        <li>
+          <a href="{{ site.url }}" title="{{ site.title }}" aria-label="{{ site.label }}: {{ site.title }}" class="ectobase-sites__link{% if site == current %} ectobase-sites__link--current{% endif %}"{% if site == current %} aria-current="true"{% endif %}>{{ site.label }}</a>
+        </li>
+      {% endfor %}
+    </ul>
+  </details>
+</nav>

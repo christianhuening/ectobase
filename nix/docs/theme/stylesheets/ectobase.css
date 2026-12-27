@@ -1,0 +1,404 @@
+/* The ectobase theme for Zensical. The colors come from the logo, assets/logo.svg. */
+@font-face {
+  font-family: "Nunito";
+  src: url("../assets/fonts/nunito-latin.woff2") format("woff2");
+  font-weight: 200 1000;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Inter";
+  src: url("../assets/fonts/inter-latin.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Inter";
+  src: url("../assets/fonts/inter-italic-latin.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: italic;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("../assets/fonts/jetbrains-mono-latin.woff2") format("woff2");
+  font-weight: 100 800;
+  font-display: swap;
+}
+
+:root {
+  --md-text-font: "Inter";
+  --md-code-font: "JetBrains Mono";
+  --ectobase-font-display: "Nunito", "Inter", sans-serif;
+  --ectobase-radius: .5rem;
+  --ectobase-orange: #fd7519;
+  --ectobase-peach: #fdb989;
+  --ectobase-mint: #3bbfb4;
+  --ectobase-teal: #046b6f;
+  --ectobase-ink: #042d31;
+}
+
+/* Light and dark palettes. Zensical uses the --md-* tokens. */
+[data-md-color-scheme="default"] {
+  --md-default-bg-color: #fcfefe;
+  --md-default-fg-color: #0c2b31;
+  --md-default-fg-color--light: #36565c;
+  --md-default-fg-color--lighter: #647f84;
+  --md-default-fg-color--lightest: #d2e2e2;
+  --md-primary-fg-color: #046b6f;
+  --md-primary-fg-color--light: #0d8a88;
+  --md-primary-fg-color--dark: #042d31;
+  --md-primary-bg-color: #fcfefe;
+  --md-typeset-a-color: #04676b;
+  --md-accent-fg-color: #b4470a;
+  --md-accent-fg-color--transparent: #fd75191a;
+  --md-code-bg-color: #eef6f5;
+  --md-code-fg-color: #0c2b31;
+  --ectobase-panel: #e6f4f2;
+  --ectobase-panel-border: #bddcd9;
+  --ectobase-button: #04676b;
+  --ectobase-button-hover: #034d50;
+  --ectobase-button-text: #ffffff;
+}
+
+[data-md-color-scheme="slate"] {
+  --md-default-bg-color: #0a1e23;
+  --md-default-fg-color: #dfeeed;
+  --md-default-fg-color--light: #afcaca;
+  --md-default-fg-color--lighter: #819fa2;
+  --md-default-fg-color--lightest: #21424a;
+  --md-primary-fg-color: #4fcfc2;
+  --md-primary-fg-color--light: #7be6da;
+  --md-primary-fg-color--dark: #2a9d93;
+  --md-primary-bg-color: #0a1e23;
+  --md-typeset-a-color: #62d8cb;
+  --md-accent-fg-color: #ffa05c;
+  --md-accent-fg-color--transparent: #fd751926;
+  --md-code-bg-color: #112c33;
+  --md-code-fg-color: #dfeeed;
+  --ectobase-panel: #102d34;
+  --ectobase-panel-border: #24505a;
+  --ectobase-button: #62d8cb;
+  --ectobase-button-hover: #8ce8de;
+  --ectobase-button-text: #06262b;
+}
+
+/* Text */
+.md-typeset :is(h1, h2, h3) {
+  font-family: var(--ectobase-font-display);
+  letter-spacing: -.01em;
+  color: var(--md-default-fg-color);
+}
+
+.md-typeset h1 {
+  font-weight: 800;
+}
+
+.md-typeset h2 {
+  font-weight: 800;
+}
+
+.md-typeset h3 {
+  font-weight: 700;
+}
+
+/* Every page has tooltips on glossary terms. The theme underlines each term with a dotted line, which
+   would mark every other word. Show the line only while the pointer is on the term. */
+[data-md-color-scheme] .md-typeset abbr,
+[data-md-color-scheme] .md-typeset abbr[title] {
+  border-bottom: none;
+  text-decoration: none;
+  cursor: help;
+}
+
+[data-md-color-scheme] .md-typeset abbr:hover,
+[data-md-color-scheme] .md-typeset abbr[title]:hover {
+  text-decoration: underline dotted var(--md-default-fg-color--light);
+  text-underline-offset: .2em;
+}
+
+/* Header. The site's name stays when the page is scrolled. */
+.md-header__title .md-header__topic:first-child {
+  font-family: var(--ectobase-font-display);
+  font-size: .95rem;
+  font-weight: 900;
+  z-index: auto;
+  pointer-events: auto;
+  opacity: 1;
+  transform: none;
+}
+
+.md-header__title [data-md-component="header-topic"] {
+  display: none;
+}
+
+.md-header__button.md-logo :is(img, svg) {
+  height: 1.5rem;
+  width: 1.5rem;
+}
+
+[data-md-color-scheme] :is(.md-header, .md-tabs) {
+  background-color: color-mix(in srgb, var(--md-default-bg-color) 92%, transparent);
+}
+
+.md-tabs__link {
+  opacity: .85;
+}
+
+.md-tabs__item--active .md-tabs__link {
+  font-weight: 600;
+  opacity: 1;
+}
+
+.md-tabs__item--active {
+  border-bottom-color: var(--ectobase-orange);
+}
+
+/* The switcher between the ectobase sites, partials/sites.html. A wide header shows pills, a narrow
+   one the current site's name, which opens a menu. */
+.ectobase-sites {
+  flex-shrink: 0;
+  margin: 0 .4rem;
+  font-size: .64rem;
+}
+
+.ectobase-sites ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ectobase-sites__pills {
+  display: flex;
+  gap: .1rem;
+}
+
+.ectobase-sites__link {
+  display: block;
+  padding: .2rem .5rem;
+  border-radius: 999px;
+  color: var(--md-default-fg-color--light);
+  white-space: nowrap;
+  transition: background-color 125ms, color 125ms;
+}
+
+.ectobase-sites__link:is(:hover, :focus-visible) {
+  background-color: var(--md-accent-fg-color--transparent);
+  color: var(--md-default-fg-color);
+}
+
+.ectobase-sites__link--current,
+.ectobase-sites__link--current:is(:hover, :focus-visible) {
+  background-color: var(--ectobase-button);
+  color: var(--ectobase-button-text);
+  font-weight: 700;
+}
+
+.ectobase-sites__menu {
+  display: none;
+  position: relative;
+}
+
+.ectobase-sites__toggle {
+  display: flex;
+  align-items: center;
+  gap: .3rem;
+  padding: .2rem .55rem .2rem .65rem;
+  border-radius: 999px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  list-style: none;
+  box-shadow: inset 0 0 0 1px var(--md-default-fg-color--lightest);
+}
+
+.ectobase-sites__toggle:is(:hover, :focus-visible),
+.ectobase-sites__menu[open] .ectobase-sites__toggle {
+  background-color: var(--md-accent-fg-color--transparent);
+}
+
+.ectobase-sites__toggle::-webkit-details-marker {
+  display: none;
+}
+
+.ectobase-sites__chevron {
+  width: .35rem;
+  height: .35rem;
+  margin-top: -.15rem;
+  border-right: 2px solid currentcolor;
+  border-bottom: 2px solid currentcolor;
+  transform: rotate(45deg);
+  transition: transform 125ms;
+}
+
+.ectobase-sites__menu[open] .ectobase-sites__chevron {
+  margin-top: .15rem;
+  transform: rotate(-135deg);
+}
+
+.ectobase-sites__list {
+  position: absolute;
+  top: calc(100% + .4rem);
+  right: 0;
+  z-index: 5;
+  min-width: 9rem;
+  padding: .3rem !important;
+  border-radius: var(--ectobase-radius);
+  background-color: var(--md-default-bg-color);
+  box-shadow: var(--md-shadow-z2), inset 0 0 0 1px var(--md-default-fg-color--lightest);
+}
+
+/* Six sites and the search fit beside each other only in a wide header. */
+@media screen and (max-width: 76.2344em) {
+  .ectobase-sites__pills {
+    display: none;
+  }
+
+  .ectobase-sites__menu {
+    display: block;
+  }
+}
+
+/* Notes and warnings in the logo's colors. */
+[data-md-color-scheme] .md-typeset :is(.admonition, details) {
+  --ectobase-note: var(--ectobase-mint);
+  --ectobase-note-icon: color-mix(in srgb, var(--ectobase-note) 65%, var(--md-default-fg-color));
+  background-color: color-mix(in srgb, var(--ectobase-note) 11%, var(--md-default-bg-color));
+  border-radius: var(--ectobase-radius);
+}
+
+[data-md-color-scheme] .md-typeset :is(.admonition, details).warning {
+  --ectobase-note: var(--ectobase-orange);
+}
+
+[data-md-color-scheme] .md-typeset :is(.admonition, details):is(.danger, .failure, .bug) {
+  --ectobase-note: #e0413c;
+}
+
+[data-md-color-scheme] .md-typeset :is(.admonition, details) > :is(.admonition-title, summary)::before {
+  background-color: var(--ectobase-note-icon);
+}
+
+[data-md-color-scheme] .md-typeset details > summary::after {
+  color: var(--ectobase-note-icon);
+}
+
+/* Tables: long reference tables need less room for each row. */
+.md-typeset table:not([class]) {
+  font-size: .68rem;
+}
+
+.md-typeset table:not([class]) th {
+  background-color: var(--ectobase-panel);
+}
+
+/* Mermaid takes these tokens into its shadow DOM. */
+.mermaid {
+  --md-default-fg-color--lightest: var(--ectobase-panel);
+  --md-mermaid-label-fg-color: var(--md-default-fg-color);
+}
+
+/* Cards */
+.md-typeset .grid.cards > :is(ul, ol) > li {
+  border: .05rem solid var(--md-default-fg-color--lightest);
+  border-radius: var(--ectobase-radius);
+  background-color: color-mix(in srgb, var(--ectobase-panel) 40%, var(--md-default-bg-color));
+  transition: border-color 125ms, box-shadow 125ms;
+}
+
+.md-typeset .grid.cards > :is(ul, ol) > li:is(:hover, :focus-within) {
+  border-color: var(--ectobase-mint);
+  box-shadow: var(--md-shadow-z1);
+}
+
+.md-typeset .grid.cards > :is(ul, ol) > li .twemoji {
+  color: var(--ectobase-orange);
+}
+
+.md-typeset .grid.cards > :is(ul, ol) > li a .twemoji {
+  color: inherit;
+}
+
+/* The home page's hero */
+.md-typeset .ectobase-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(1rem, 3vw, 2.4rem);
+  margin-bottom: 1.6rem;
+  padding: clamp(1.1rem, 3.4vw, 2.4rem);
+  border: 1px solid var(--ectobase-panel-border);
+  border-radius: calc(var(--ectobase-radius) * 2);
+  background: var(--ectobase-panel);
+}
+
+.md-typeset .ectobase-hero h1 {
+  margin: 0 0 .6rem;
+  font-size: clamp(2.4rem, 5.4vw, 3.8rem);
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: -.03em;
+}
+
+.md-typeset .ectobase-hero h1 .headerlink {
+  display: none;
+}
+
+.md-typeset .ectobase-hero p {
+  margin: 0 0 1rem;
+  font-size: .9rem;
+  line-height: 1.6;
+}
+
+.md-typeset .ectobase-hero p:last-child {
+  margin: 0;
+}
+
+.md-typeset .ectobase-hero__logo img {
+  display: block;
+  width: 100%;
+  max-width: 19rem;
+  margin-inline: auto;
+}
+
+.md-typeset .ectobase-hero .md-button {
+  margin: 0 .35rem .35rem 0;
+  border-color: var(--ectobase-button);
+  border-radius: 999px;
+  color: var(--ectobase-button);
+}
+
+.md-typeset .ectobase-hero .md-button--primary {
+  background: var(--ectobase-button);
+  color: var(--ectobase-button-text);
+}
+
+.md-typeset .ectobase-hero .md-button:is(:hover, :focus-visible) {
+  border-color: var(--ectobase-button-hover);
+  background: var(--ectobase-button-hover);
+  color: var(--ectobase-button-text);
+}
+
+@media screen and (max-width: 44em) {
+  .md-typeset .ectobase-hero {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .md-typeset .ectobase-hero__logo {
+    order: -1;
+  }
+
+  .md-typeset .ectobase-hero__logo img {
+    max-width: 14rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ectobase-sites__link,
+  .ectobase-sites__chevron,
+  .md-typeset .grid.cards > :is(ul, ol) > li {
+    transition: none;
+  }
+}
