@@ -65,7 +65,7 @@ var _ = Describe("the hypervisor boundary on two cell-apiservers (a B7.5 gate)",
 		GinkgoHelper()
 		old := &runtimev1alpha1.Host{}
 		Expect(adm.Get(ctx, client.ObjectKey{Name: h}, old)).To(Succeed())
-		Expect(adm.Delete(ctx, old)).To(Succeed())
+		Expect(testenv.DeleteHost(ctx, adm, h)).To(Succeed())
 		Eventually(adm.Get).WithArguments(ctx, client.ObjectKey{Name: h}, &runtimev1alpha1.Host{}).Should(Satisfy(apierrors.IsNotFound))
 		uid := register(ctx, h)
 		Expect(uid).NotTo(Equal(old.UID))

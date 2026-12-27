@@ -57,7 +57,7 @@ var _ = Describe("provider readiness", func() {
 		Expect(pool.Create(ctx, h)).To(Succeed())
 		// Before the instances (deleteInstances) and even if the spec fails: a
 		// host left behind would take the next spec's.
-		DeferCleanup(func(ctx context.Context) error { return client.IgnoreNotFound(pool.Delete(ctx, h)) }, ctx)
+		DeferCleanup(func(ctx context.Context) error { return client.IgnoreNotFound(testenv.DeleteHost(ctx, pool, h.Name)) }, ctx)
 		// Renewed twice: the scheduler takes a host only once it saw a
 		// renewal happen.
 		for range 2 {
@@ -191,7 +191,7 @@ var _ = Describe("provider readiness", func() {
 		By("the host recreated: A's report still names the earlier incarnation")
 		remove("before", "diskless", "on-b", "on-a", "on-both", "on-b-again")
 		h := &runtimev1alpha1.Host{ObjectMeta: metav1.ObjectMeta{Name: host}}
-		Expect(pool.Delete(ctx, h)).To(Succeed())
+		Expect(testenv.DeleteHost(ctx, pool, h.Name)).To(Succeed())
 		Eventually(pool.Get).WithArguments(ctx, client.ObjectKey{Name: host}, h).Should(Satisfy(apierrors.IsNotFound))
 		Expect(newHost()).NotTo(Equal(uid))
 		setReport(poolB, metav1.ConditionTrue, "Ready")

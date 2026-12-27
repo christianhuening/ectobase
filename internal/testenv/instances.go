@@ -400,3 +400,18 @@ func TakeGeneration(ctx context.Context, c client.Client, host string) error {
 			client.FieldOwner(FieldManagerComputelet+"-generation"), client.ForceOwnership)
 	})
 }
+
+// DeleteHost deletes the Host name by force (AnnotationForceDelete), whatever a spec left on
+// it: the cell refuses it otherwise.
+func DeleteHost(ctx context.Context, c client.Client, name string) error {
+	h := &runtimev1alpha1.Host{}
+	if err := c.Get(ctx, client.ObjectKey{Name: name}, h); err != nil {
+		return err
+	}
+	forced := h.DeepCopy()
+	metav1.SetMetaDataAnnotation(&forced.ObjectMeta, runtimev1alpha1.AnnotationForceDelete, string(h.UID))
+	if err := c.Patch(ctx, forced, client.MergeFrom(h)); err != nil {
+		return err
+	}
+	return c.Delete(ctx, forced, client.Preconditions{UID: &h.UID})
+}

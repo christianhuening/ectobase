@@ -300,7 +300,7 @@ var _ = Describe("host incarnations", Ordered, func() {
 		h := &runtimev1alpha1.Host{}
 		Expect(admin.Get(ctx, client.ObjectKey{Name: host}, h)).To(Succeed())
 		old := h.UID
-		Expect(admin.Delete(ctx, h, client.Preconditions{UID: &old})).To(Succeed())
+		Expect(testenv.DeleteHost(ctx, admin, h.Name)).To(Succeed())
 		var cur types.UID
 		Eventually(func(g Gomega) {
 			cur = hostUID(ctx, g)

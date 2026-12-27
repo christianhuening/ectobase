@@ -97,7 +97,7 @@ func (c *Cell) RecreateHost(ctx context.Context, name string) (types.UID, error)
 	if err := admin.Get(ctx, client.ObjectKey{Name: name}, old); err != nil {
 		return "", err
 	}
-	if err := admin.Delete(ctx, old, client.Preconditions{UID: &old.UID}); client.IgnoreNotFound(err) != nil {
+	if err := DeleteHost(ctx, admin, name); client.IgnoreNotFound(err) != nil {
 		return "", fmt.Errorf("deleting host %s: %w", name, err)
 	}
 	if err := wait.PollUntilContextTimeout(ctx, 100*time.Millisecond, time.Minute, true, func(ctx context.Context) (bool, error) {

@@ -43,6 +43,11 @@ type Options struct {
 	// InstancesOnHost lists the instance copies whose host label names a
 	// host.
 	InstancesOnHost func(ctx context.Context, host string) ([]runtimeapi.MachineInstance, error)
+	// GrantsOnHost lists the grant copies whose host label names a host, and
+	// FencesOnHost the Fences; Fence reads one.
+	GrantsOnHost func(ctx context.Context, host string) ([]HostGrant, error)
+	FencesOnHost func(ctx context.Context, host string) ([]runtimeapi.Fence, error)
+	Fence        func(ctx context.Context, namespace, name string) (*runtimeapi.Fence, error)
 	// NetworkAttachment and VolumeAttachment read a grant copy.
 	NetworkAttachment func(ctx context.Context, namespace, name string) (*runtimeapi.NetworkAttachment, error)
 	VolumeAttachment  func(ctx context.Context, namespace, name string) (*runtimeapi.VolumeAttachment, error)
@@ -106,6 +111,10 @@ func (p *Plugin) Validate(ctx context.Context, a admission.Attributes, _ admissi
 		case *runtimeapi.HostAllocation:
 			if a.GetOperation() == admission.Delete {
 				err = p.recordDelete(ctx, a, old)
+			}
+		case *runtimeapi.Host:
+			if a.GetOperation() == admission.Delete {
+				err = p.hostDelete(ctx, a, old)
 			}
 		case *runtimeapi.RevokedHostCredential:
 			if a.GetOperation() == admission.Delete {

@@ -240,7 +240,7 @@ var _ = Describe("the cell's controller identities (cell-controllers spec §5.4)
 		Expect(declare()).To(Succeed())
 
 		By("the operator deleting the Host, the trusted trigger")
-		Expect(admin.Delete(ctx, &runtimev1alpha1.Host{ObjectMeta: metav1.ObjectMeta{Name: h}})).To(Succeed())
+		Expect(testenv.DeleteHost(ctx, admin, h)).To(Succeed())
 		Expect(release(ctx, inst.DeepCopy())).To(Succeed())
 		Expect(finalizersOf(ctx, inst)).To(BeEmpty())
 
@@ -279,10 +279,21 @@ var _ = Describe("the cell's controller identities (cell-controllers spec §5.4)
 			return applyutil.DropFinalizer(ctx, d.manager, admin, n.DeepCopy(), runtimev1alpha1.FinalizerComputelet)
 		}
 
+		By("the cell keeping the Host, which the instance and its grant depend on, also while it drains")
+		refused := func() string {
+			err := admin.Delete(ctx, &runtimev1alpha1.Host{ObjectMeta: metav1.ObjectMeta{Name: h}})
+			Expect(refusedByAdmission(err)).To(BeTrue(), "%v", err)
+			return err.Error()
+		}
+		Expect(refused()).To(ContainSubstring("in service"))
+		Expect(admin.Patch(ctx, &runtimev1alpha1.Host{ObjectMeta: metav1.ObjectMeta{Name: h}}, client.RawPatch(types.MergePatchType, []byte(`{"spec":{"drain":true}}`)))).To(Succeed())
+		Expect(refused()).To(And(ContainSubstring(x.Namespace+"/"+x.Name), ContainSubstring("NetworkAttachment "+n.Namespace+"/"+n.Name)))
+		Expect(apierrors.IsForbidden(admin.DeleteAllOf(ctx, &runtimev1alpha1.Host{}, client.MatchingFields{"metadata.name": h}))).To(BeTrue(), "all at once")
+
 		By("the grant deleted, while its host is there and once it is not")
 		Expect(d.manager.Delete(ctx, n.DeepCopy())).To(Succeed())
 		Expect(refusedByAdmission(releases())).To(BeTrue(), "the Host is there")
-		Expect(admin.Delete(ctx, &runtimev1alpha1.Host{ObjectMeta: metav1.ObjectMeta{Name: h}})).To(Succeed())
+		Expect(testenv.DeleteHost(ctx, admin, h)).To(Succeed())
 		Expect(refusedByAdmission(releases())).To(BeTrue(), "the backend may still carry the interface")
 
 		By("the provider letting go of it, as it does under a Complete Fence")

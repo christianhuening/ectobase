@@ -21,6 +21,7 @@ import (
 	volumepluginv1alpha1 "github.com/ectobase/ectobase/eri/gen/ectobase/eri/volumeplugin/v1alpha1"
 	"github.com/ectobase/ectobase/internal/controllers/lifecycle"
 	"github.com/ectobase/ectobase/internal/hostlease"
+	"github.com/ectobase/ectobase/internal/testenv"
 	"github.com/ectobase/ectobase/internal/teststorage"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -114,7 +115,7 @@ var _ = Describe("recovery", func() {
 		DeferCleanup(start)
 
 		By("deleting the Host: its computelet registers a new incarnation, Ready, renewing its Lease")
-		Expect(golden.Delete(ctx, old)).To(Succeed())
+		Expect(testenv.DeleteHost(ctx, golden, old.Name)).To(Succeed())
 		cur := &runtimev1alpha1.Host{}
 		Eventually(func(g Gomega) {
 			g.Expect(golden.Get(ctx, client.ObjectKey{Name: h.name}, cur)).To(Succeed())

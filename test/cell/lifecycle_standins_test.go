@@ -161,7 +161,7 @@ func newLab(ctx context.Context, c *testenv.Cell, hosts int) *lab {
 	DeferCleanup(func(ctx context.Context) {
 		labs = slices.DeleteFunc(labs, func(o *lab) bool { return o == l })
 		for _, h := range l.hosts {
-			Expect(client.IgnoreNotFound(l.admin.Delete(ctx, &runtimev1alpha1.Host{ObjectMeta: metav1.ObjectMeta{Name: h.name}}))).To(Succeed())
+			Expect(client.IgnoreNotFound(testenv.DeleteHost(ctx, l.admin, h.name))).To(Succeed())
 		}
 	})
 	return l

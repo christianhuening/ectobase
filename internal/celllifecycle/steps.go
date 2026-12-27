@@ -223,7 +223,7 @@ func (r *Reconciler) host(ctx context.Context, ref *runtimev1alpha1.HostReferenc
 }
 
 // BrakeEnds is when the brake on mass loss (Brake) lets a recovery go on.
-const BrakeEnds = "no recovery starts until at least half of the hosts work. If hosts do not come back, a cell admin can delete their Host objects"
+const BrakeEnds = "no recovery starts until at least half of the hosts work. If hosts do not come back, a cell admin can delete their Host objects by force (" + runtimev1alpha1.AnnotationForceDelete + ")"
 
 // lose freezes the epoch of the lost host, and no other Machine's of that host. Whatever
 // may keep the Machine there is asked first, as there is no way back: a network that

@@ -16,6 +16,7 @@ import (
 	runtimev1alpha1 "github.com/ectobase/ectobase/api/runtime/v1alpha1"
 	"github.com/ectobase/ectobase/client-go/clientset/versioned"
 	"github.com/ectobase/ectobase/internal/cellserver/authn"
+	"github.com/ectobase/ectobase/internal/testenv"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -51,7 +52,7 @@ var _ = Describe("the hypervisor boundary per Host incarnation", func() {
 		By("the Host deleted and registered again: a new incarnation")
 		host := &runtimev1alpha1.Host{}
 		Expect(admin.Get(ctx, client.ObjectKey{Name: h}, host)).To(Succeed())
-		Expect(admin.Delete(ctx, host)).To(Succeed())
+		Expect(testenv.DeleteHost(ctx, admin, host.Name)).To(Succeed())
 		registerHost(ctx, h)
 		again := &runtimev1alpha1.Host{}
 		Expect(admin.Get(ctx, client.ObjectKey{Name: h}, again)).To(Succeed())

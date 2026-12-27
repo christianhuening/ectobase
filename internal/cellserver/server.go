@@ -198,6 +198,15 @@ func (o *Options) standalone() apiserver.Standalone {
 func (o *Options) admission() admission.Interface {
 	b := o.boundary
 	return o.admissionReading(b.Owner, b.Host, o.lease, allocadmission.Options{
+		GrantsOnHost: func(ctx context.Context, host string) ([]allocadmission.HostGrant, error) {
+			nets, err := b.NetworkAttachmentsOnHost(ctx, host)
+			if err != nil {
+				return nil, err
+			}
+			vols, err := b.VolumeAttachmentsOnHost(ctx, host)
+			return allocadmission.HostGrants(nets, vols), err
+		},
+		FencesOnHost: b.FencesOnHost, Fence: b.CellFence,
 		Host: b.Host, Record: b.Record, Instance: b.Owner, InstancesOnHost: b.InstancesOnHost,
 		NetworkAttachment: b.NetworkAttachment, VolumeAttachment: b.VolumeAttachment,
 		Lease: o.lease, HostLeaseNamespace: o.HostLeaseNamespace, CellConfiguration: b.CellConfiguration,

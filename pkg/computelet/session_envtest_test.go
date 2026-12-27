@@ -69,7 +69,7 @@ var _ = Describe("computelet session", func() {
 		}).Should(Succeed())
 
 		By("the Host deleted: the computelet's next apply makes a new incarnation")
-		Expect(pool.Delete(ctx, &runtimev1alpha1.Host{ObjectMeta: metav1.ObjectMeta{Name: h.name}})).To(Succeed())
+		Expect(testenv.DeleteHost(ctx, pool, h.name)).To(Succeed())
 		var err error
 		Eventually(ended).WithTimeout(20 * time.Second).Should(Receive(&err))
 		Expect(err).To(MatchError(computelet.ErrHostReplaced))

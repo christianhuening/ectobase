@@ -50,7 +50,7 @@ var _ = Describe("allocation records", func() {
 				corev1.ResourceCPU: resource.MustParse(cpu), corev1.ResourceMemory: resource.MustParse(mem)}},
 		}
 		Expect(pool.Create(ctx, h)).To(Succeed())
-		DeferCleanup(func(ctx context.Context) error { return client.IgnoreNotFound(pool.Delete(ctx, h)) }, ctx)
+		DeferCleanup(func(ctx context.Context) error { return client.IgnoreNotFound(testenv.DeleteHost(ctx, pool, h.Name)) }, ctx)
 		status := runtimeac.HostStatus().WithNetworkPlugins(
 			runtimeac.NetworkPlugin().WithName("evpn").WithDeviceKinds(runtimev1alpha1.DeviceKindTAP).WithReady(true).WithCapacity(2),
 			runtimeac.NetworkPlugin().WithName("sriov").WithDeviceKinds(runtimev1alpha1.DeviceKindTAP).WithReady(true).WithUnlimited(true))
@@ -488,7 +488,7 @@ var _ = Describe("allocation records", func() {
 		}).Should(Succeed())
 		Expect(cellEnv.Hold(ctx, pool, testenv.Scheme(), held)).To(Succeed())
 
-		Expect(pool.Delete(ctx, h)).To(Succeed())
+		Expect(testenv.DeleteHost(ctx, pool, h.Name)).To(Succeed())
 		// The reservation is voided on its instance first, then removed;
 		// the held binding stays until its copy is released.
 		Eventually(hostScheduled).WithArguments(reserved).Should(Equal("False/" + runtimev1alpha1.ReasonReservationVoided))
@@ -525,7 +525,7 @@ var _ = Describe("allocation records", func() {
 	It("never creates a record for a Host that is gone", func() {
 		h := newHost("a", "4", "8Gi")
 		Eventually(recordOf(h)).Should(Succeed())
-		Expect(pool.Delete(ctx, h)).To(Succeed())
+		Expect(testenv.DeleteHost(ctx, pool, h.Name)).To(Succeed())
 		Eventually(record).WithArguments(h.Name).Should(BeNil())
 		Consistently(record).WithArguments(h.Name).WithTimeout(time.Second).Should(BeNil())
 		Expect(apierrors.IsNotFound(pool.Get(ctx, client.ObjectKey{Name: h.Name}, &runtimev1alpha1.HostAllocation{}))).To(BeTrue())

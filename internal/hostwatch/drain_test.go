@@ -31,15 +31,15 @@ var _ = Describe("drain", func() {
 
 	key := func(name string) client.ObjectKey { return client.ObjectKey{Namespace: ns.Name, Name: name} }
 
-	newHost := func(drain bool) string {
+	newHost := func() string {
 		h := &runtimev1alpha1.Host{
 			ObjectMeta: metav1.ObjectMeta{Name: ns.Name + "-h", Labels: map[string]string{}},
-			Spec: runtimev1alpha1.HostSpec{Drain: drain, Resources: corev1.ResourceList{
+			Spec: runtimev1alpha1.HostSpec{Resources: corev1.ResourceList{
 				corev1.ResourceCPU: resource.MustParse("2"), corev1.ResourceMemory: resource.MustParse("2Gi"),
 			}},
 		}
 		Expect(pool.Create(ctx, h)).To(Succeed())
-		DeferCleanup(func() error { return client.IgnoreNotFound(pool.Delete(ctx, h)) })
+		DeferCleanup(func() error { return client.IgnoreNotFound(testenv.DeleteHost(ctx, pool, h.Name)) })
 		return h.Name
 	}
 	setDrain := func(host string, drain bool) {
@@ -77,10 +77,11 @@ var _ = Describe("drain", func() {
 	})
 
 	It("asks the executions of a draining host to migrate, counts what is still bound, and reports Drained once none is", func() {
-		h := newHost(true)
+		h := newHost()
 		web := newExecution(ctx, ns.Name, "web", h).inst
 		place := newPlace(h)
 		leaving := newExecution(ctx, ns.Name, "old", h).inst
+		setDrain(h, true)
 		Expect(pool.Delete(ctx, leaving)).To(Succeed())
 
 		Eventually(func(g Gomega) {
@@ -121,8 +122,9 @@ var _ = Describe("drain", func() {
 	})
 
 	It("counts only what is bound to the Host's current incarnation toward Drained", func() {
-		h := newHost(true)
+		h := newHost()
 		newExecution(ctx, ns.Name, "web", h)
+		setDrain(h, true)
 		Eventually(func(g Gomega) {
 			c := drained(g, h)
 			g.Expect(c).NotTo(BeNil())
@@ -131,7 +133,7 @@ var _ = Describe("drain", func() {
 		By("the Host recreated under its name: web.e2 is bound to a lost incarnation")
 		old := &runtimev1alpha1.Host{}
 		Expect(pool.Get(ctx, client.ObjectKey{Name: h}, old)).To(Succeed())
-		Expect(pool.Delete(ctx, old)).To(Succeed())
+		Expect(testenv.DeleteHost(ctx, pool, h)).To(Succeed())
 		Expect(pool.Create(ctx, &runtimev1alpha1.Host{ObjectMeta: metav1.ObjectMeta{Name: h, Labels: old.Labels}, Spec: old.Spec})).To(Succeed())
 		Eventually(func(g Gomega) {
 			c := drained(g, h)
@@ -141,7 +143,7 @@ var _ = Describe("drain", func() {
 	})
 
 	It("takes the request and Drained back once the drain is unset, under its own field manager", func() {
-		h := newHost(false)
+		h := newHost()
 		newExecution(ctx, ns.Name, "web", h)
 		Consistently(func(g Gomega) {
 			c, _ := requested(g, "web.e2")

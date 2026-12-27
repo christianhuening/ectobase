@@ -157,7 +157,7 @@ var _ = Describe("the cell lifecycle controller (M5 contracts, sections 2 to 6)"
 		m := l.deliver(ctx)
 		old := l.starts(ctx, m, 6)
 		old.away = true
-		Expect(l.admin.Delete(ctx, &runtimev1alpha1.Host{ObjectMeta: metav1.ObjectMeta{Name: old.name}})).To(Succeed())
+		Expect(testenv.DeleteHost(ctx, l.admin, old.name)).To(Succeed())
 		l.until(ctx, "the recovery waits for the Fence", func() bool { return m.why(ctx) == runtimev1alpha1.ReasonWaitingForFence })
 		l.settle(ctx)
 		f := m.fences(ctx)[0]
@@ -259,7 +259,7 @@ var _ = Describe("the cell lifecycle controller (M5 contracts, sections 2 to 6)"
 		}
 		deletes := func(ctx context.Context, l *lab, h *labHost) {
 			GinkgoHelper()
-			Expect(l.admin.Delete(ctx, &runtimev1alpha1.Host{ObjectMeta: metav1.ObjectMeta{Name: h.name}})).To(Succeed())
+			Expect(testenv.DeleteHost(ctx, l.admin, h.name)).To(Succeed())
 			l.watched = h.name
 		}
 		// released is away, and the Host is deleted.

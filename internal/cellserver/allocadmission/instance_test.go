@@ -53,6 +53,7 @@ func TestBind(t *testing.T) {
 		{"hostRef.uid other than the Host's", bindCell(func(c *cell, _ *runtimeapi.HostAllocation) { c.hosts["h1"].UID = "hu2" }), bound("hu1"), unbound, "incarnation"},
 		{"hostRef.generation other than the Host's", bindCell(func(c *cell, _ *runtimeapi.HostAllocation) { c.hosts["h1"].Status.HostGeneration.Name = "y" }), bound("hu1"), unbound, "generation"},
 		{"hostRef.generation that is over", bindCell(func(c *cell, _ *runtimeapi.HostAllocation) { c.hosts["h1"].Status.EndedHostGeneration = "x" }), bound("hu1"), unbound, "generation"},
+		{"a Host that drains", bindCell(func(c *cell, _ *runtimeapi.HostAllocation) { c.hosts["h1"].Spec.Drain = true }), bound("hu1"), unbound, "drains"},
 		{"a Host without a generation", bindCell(func(c *cell, _ *runtimeapi.HostAllocation) { c.hosts["h1"].Status.HostGeneration = nil }), bound("hu1"), unbound, "generation"},
 		{"no Host", bindCell(func(c *cell, _ *runtimeapi.HostAllocation) { delete(c.hosts, "h1") }), bound("hu1"), unbound, "incarnation"},
 		{"quarantined", bindCell(func(_ *cell, r *runtimeapi.HostAllocation) { r.Spec.Quarantine = newRecord().Spec.Quarantine }), bound("hu1"), unbound, "quarantined"},

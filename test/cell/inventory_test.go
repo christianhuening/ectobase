@@ -86,7 +86,7 @@ var _ = Describe("inventory and journal", Ordered, func() {
 	// have no other host to go to than its own.
 	gone := func(host string) {
 		DeferCleanup(func(ctx context.Context) {
-			Expect(client.IgnoreNotFound(c.Delete(ctx, &runtimev1alpha1.Host{ObjectMeta: metav1.ObjectMeta{Name: host}}))).To(Succeed())
+			Expect(client.IgnoreNotFound(testenv.DeleteHost(ctx, c, host))).To(Succeed())
 		})
 	}
 	run := func(o computelet.Options, faults *testenv.JournalFaults) *testenv.Computelet {

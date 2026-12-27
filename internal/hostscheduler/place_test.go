@@ -29,7 +29,9 @@ var _ = Describe("a place that is held for a move", func() {
 		host := &runtimev1alpha1.Host{ObjectMeta: metav1.ObjectMeta{Name: ns + "-a"},
 			Spec: runtimev1alpha1.HostSpec{Resources: corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("2"), corev1.ResourceMemory: resource.MustParse("2Gi")}}}
 		Expect(pool.Create(ctx, host)).To(Succeed())
-		DeferCleanup(func(ctx context.Context) error { return client.IgnoreNotFound(pool.Delete(ctx, host)) })
+		DeferCleanup(func(ctx context.Context) error {
+			return client.IgnoreNotFound(testenv.DeleteHost(ctx, pool, host.Name))
+		})
 		markReady(ctx, host.Name, metav1.ConditionTrue)
 		for range 2 { // the scheduler counts a host as alive once it saw its Lease renewed
 			lease := coordinationv1ac.Lease(host.Name, runtimev1alpha1.DefaultHostLeaseNamespace).WithSpec(coordinationv1ac.LeaseSpec().

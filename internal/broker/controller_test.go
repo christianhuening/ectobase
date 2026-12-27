@@ -54,7 +54,7 @@ var _ = Describe("broker", func() {
 		h := &runtimev1alpha1.Host{ObjectMeta: metav1.ObjectMeta{Name: host},
 			Spec: runtimev1alpha1.HostSpec{Resources: corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("1"), corev1.ResourceMemory: resource.MustParse("1Gi")}}}
 		Expect(pool.Create(ctx, h)).To(Succeed())
-		DeferCleanup(func(ctx context.Context) error { return client.IgnoreNotFound(pool.Delete(ctx, h)) })
+		DeferCleanup(func(ctx context.Context) error { return client.IgnoreNotFound(testenv.DeleteHost(ctx, pool, h.Name)) })
 		replica := &runtimev1alpha1.MachineInstance{}
 		Expect(pool.Get(ctx, key(name), replica)).To(Succeed())
 		Expect(testenv.Bind(ctx, pool, replica, host)).To(Succeed())

@@ -65,7 +65,7 @@ var _ = Describe("capacity reporter", func() {
 			Spec:       runtimev1alpha1.HostSpec{Resources: resources(cpu, mem)},
 		}
 		Expect(pool.Create(ctx, h)).To(Succeed())
-		DeferCleanup(pool.Delete, ctx, h)
+		DeferCleanup(testenv.DeleteHost, ctx, pool, h.Name)
 		setReady(h.Name, metav1.ConditionTrue)
 		return h.Name
 	}
@@ -188,7 +188,7 @@ var _ = Describe("capacity reporter", func() {
 			Spec:       runtimev1alpha1.HostSpec{Resources: resources("2", "2Gi")},
 		}
 		Expect(pool.Create(ctx, other)).To(Succeed())
-		DeferCleanup(pool.Delete, ctx, other)
+		DeferCleanup(testenv.DeleteHost, ctx, pool, other.Name)
 		setReady(other.Name, metav1.ConditionTrue)
 		advertise := func(host string, plugins ...*runtimeac.NetworkPluginApplyConfiguration) {
 			status := runtimeac.HostStatus().WithNetworkPlugins(plugins...)

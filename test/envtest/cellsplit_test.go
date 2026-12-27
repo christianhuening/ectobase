@@ -421,7 +421,7 @@ var _ = Describe("the cell split", Ordered, func() {
 		h := &runtimev1alpha1.Host{ObjectMeta: metav1.ObjectMeta{Name: "uid-check", UID: chosen},
 			Spec: runtimev1alpha1.HostSpec{Resources: corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("1"), corev1.ResourceMemory: resource.MustParse("1Gi")}}}
 		Expect(admin.Create(ctx, h)).To(Succeed())
-		DeferCleanup(func(ctx context.Context) { Expect(admin.Delete(ctx, h)).To(Succeed()) })
+		DeferCleanup(func(ctx context.Context) { Expect(testenv.DeleteHost(ctx, admin, h.Name)).To(Succeed()) })
 		for _, obj := range []client.Object{&coordinationv1.Lease{}, &runtimev1alpha1.MachineInstance{}, &runtimev1alpha1.Host{}} {
 			key := client.ObjectKeyFromObject(l)
 			switch obj.(type) {

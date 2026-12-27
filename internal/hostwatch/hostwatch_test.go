@@ -57,7 +57,7 @@ var _ = Describe("hostwatch", func() {
 			}},
 		}
 		Expect(pool.Create(ctx, h)).To(Succeed())
-		DeferCleanup(func() error { return client.IgnoreNotFound(pool.Delete(ctx, h)) })
+		DeferCleanup(func() error { return client.IgnoreNotFound(testenv.DeleteHost(ctx, pool, h.Name)) })
 		return h.Name
 	}
 
@@ -457,7 +457,7 @@ var _ = Describe("hostwatch", func() {
 	recreate := func(h string) types.UID {
 		old := &runtimev1alpha1.Host{}
 		Expect(pool.Get(ctx, client.ObjectKey{Name: h}, old)).To(Succeed())
-		Expect(pool.Delete(ctx, old)).To(Succeed())
+		Expect(testenv.DeleteHost(ctx, pool, h)).To(Succeed())
 		fresh := &runtimev1alpha1.Host{ObjectMeta: metav1.ObjectMeta{Name: h, Labels: old.Labels}, Spec: old.Spec}
 		Expect(pool.Create(ctx, fresh)).To(Succeed())
 		Expect(fresh.UID).NotTo(Equal(old.UID))
@@ -547,7 +547,7 @@ var _ = Describe("hostwatch", func() {
 		}).WithTimeout(time.Second).Should(Succeed())
 
 		By("deleting the Host, the operator's signal that it is gone")
-		Expect(pool.Delete(ctx, &runtimev1alpha1.Host{ObjectMeta: metav1.ObjectMeta{Name: h}})).To(Succeed())
+		Expect(testenv.DeleteHost(ctx, pool, h)).To(Succeed())
 		Eventually(func(g Gomega) { released(g, va) }).Should(Succeed())
 		x.cutOff(ctx)
 		Eventually(pool.Get).WithArguments(ctx, key(inst.Name), &runtimev1alpha1.MachineInstance{}).Should(Satisfy(apierrors.IsNotFound))
@@ -615,7 +615,7 @@ var _ = Describe("hostwatch", func() {
 		renew(gone, 0, 40)
 		x := newExecution(ctx, ns.Name, "web", gone)
 		inst, na, va := x.inst, x.na, x.va
-		Expect(pool.Delete(ctx, &runtimev1alpha1.Host{ObjectMeta: metav1.ObjectMeta{Name: gone}})).To(Succeed())
+		Expect(testenv.DeleteHost(ctx, pool, gone)).To(Succeed())
 		Eventually(func(g Gomega) {
 			c, _ := recoveryOf(g, inst.Name)
 			g.Expect(c).NotTo(BeNil())
@@ -749,7 +749,7 @@ var _ = Describe("hostwatch", func() {
 		Expect(pool.Status().Apply(ctx, ready, client.FieldOwner(computelet.FieldManager), client.ForceOwnership)).To(Succeed())
 
 		By("deleting the Host")
-		Expect(pool.Delete(ctx, &runtimev1alpha1.Host{ObjectMeta: metav1.ObjectMeta{Name: gone}})).To(Succeed())
+		Expect(testenv.DeleteHost(ctx, pool, gone)).To(Succeed())
 		Eventually(finalizersOf).WithArguments(va).Should(ConsistOf(otherHold, storagev1alpha1.FinalizerVolumeProvider, runtimev1alpha1.FinalizerDelegation),
 			"only the computelet's hold is released")
 		x.cutOff(ctx)
@@ -798,7 +798,7 @@ var _ = Describe("hostwatch", func() {
 		Expect(finalizersOf(Default, inst)).To(ConsistOf(runtimev1alpha1.FinalizerComputelet, metav1.FinalizerDeleteDependents))
 
 		By("deleting the Host")
-		Expect(pool.Delete(ctx, &runtimev1alpha1.Host{ObjectMeta: metav1.ObjectMeta{Name: h}})).To(Succeed())
+		Expect(testenv.DeleteHost(ctx, pool, h)).To(Succeed())
 		Eventually(func(g Gomega) {
 			g.Expect(pool.Get(ctx, key(inst.Name), &runtimev1alpha1.MachineInstance{})).To(Succeed(), "the deletion ended before foregroundDeletion was removed")
 			g.Expect(finalizersOf(g, inst)).To(ConsistOf(metav1.FinalizerDeleteDependents))
@@ -856,7 +856,7 @@ var _ = Describe("hostwatch", func() {
 		Expect(isLost(Default, h)).To(BeFalse())
 
 		By("deleting the Host before it is Lost")
-		Expect(pool.Delete(ctx, &runtimev1alpha1.Host{ObjectMeta: metav1.ObjectMeta{Name: h}})).To(Succeed())
+		Expect(testenv.DeleteHost(ctx, pool, h)).To(Succeed())
 		Eventually(func(g Gomega) {
 			r, generation := recoveryOf(g, inst.Name)
 			g.Expect(r).NotTo(BeNil())
@@ -902,7 +902,7 @@ var _ = Describe("hostwatch", func() {
 		requestedBy(heldBack, metav1.ConditionFalse, runtimev1alpha1.ReasonTerminated)
 
 		By("deleting the Host")
-		Expect(pool.Delete(ctx, &runtimev1alpha1.Host{ObjectMeta: metav1.ObjectMeta{Name: h}})).To(Succeed())
+		Expect(testenv.DeleteHost(ctx, pool, h)).To(Succeed())
 		Eventually(func(g Gomega) {
 			for _, c := range []*runtimev1alpha1.MachineInstance{terminated, rebind, heldBack, inst} {
 				hostLostNow(g, c.Name)
@@ -983,7 +983,7 @@ var _ = Describe("hostwatch", func() {
 		Expect(finalizersOf(Default, inst)).To(ConsistOf(runtimev1alpha1.FinalizerComputelet))
 
 		By("deleting the Host on the server")
-		Expect(pool.Delete(ctx, &runtimev1alpha1.Host{ObjectMeta: metav1.ObjectMeta{Name: h}})).To(Succeed())
+		Expect(testenv.DeleteHost(ctx, pool, h)).To(Succeed())
 		_, err = r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKey{Name: h}})
 		Expect(err).NotTo(HaveOccurred())
 		c, generation := recoveryOf(Default, inst.Name)
@@ -1001,7 +1001,7 @@ var _ = Describe("hostwatch", func() {
 		h := newHost("q5")
 		old := &runtimev1alpha1.Host{}
 		Expect(pool.Get(ctx, client.ObjectKey{Name: h}, old)).To(Succeed())
-		Expect(pool.Delete(ctx, old)).To(Succeed())
+		Expect(testenv.DeleteHost(ctx, pool, old.Name)).To(Succeed())
 		newHost("q5")
 		fresh := &runtimev1alpha1.Host{}
 		Expect(pool.Get(ctx, client.ObjectKey{Name: h}, fresh)).To(Succeed())
@@ -1059,7 +1059,7 @@ var _ = Describe("hostwatch", func() {
 		}
 
 		By("deleting the Host on the server")
-		Expect(pool.Delete(ctx, &runtimev1alpha1.Host{ObjectMeta: metav1.ObjectMeta{Name: h}})).To(Succeed())
+		Expect(testenv.DeleteHost(ctx, pool, h)).To(Succeed())
 		_, err = r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKey{Name: h}})
 		Expect(err).NotTo(HaveOccurred())
 		released(Default, va)

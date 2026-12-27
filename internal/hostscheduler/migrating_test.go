@@ -43,7 +43,7 @@ var _ = Describe("host scheduler and migration", func() {
 			h.Labels[k] = v
 		}
 		Expect(pool.Create(ctx, h)).To(Succeed())
-		DeferCleanup(pool.Delete, ctx, h)
+		DeferCleanup(testenv.DeleteHost, ctx, pool, h.Name)
 		// Renewed twice: the scheduler takes a host only once it saw a
 		// renewal happen.
 		for range 2 {

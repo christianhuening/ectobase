@@ -84,7 +84,7 @@ var _ = Describe("host scheduler", func() {
 			Spec:       runtimev1alpha1.HostSpec{Resources: resources(cpu, mem)},
 		}
 		Expect(pool.Create(ctx, h)).To(Succeed())
-		DeferCleanup(func(ctx context.Context) error { return client.IgnoreNotFound(pool.Delete(ctx, h)) }, ctx)
+		DeferCleanup(func(ctx context.Context) error { return client.IgnoreNotFound(testenv.DeleteHost(ctx, pool, h.Name)) }, ctx)
 		advertise(h.Name, evpnPlugin)
 		setReady(h.Name, metav1.ConditionTrue)
 		return h.Name
@@ -1495,7 +1495,7 @@ var _ = Describe("host scheduler", func() {
 		}).Should(Succeed())
 
 		By("the operator deleting the Host, and the hostwatch dropping the computelet's holds")
-		Expect(pool.Delete(ctx, &runtimev1alpha1.Host{ObjectMeta: metav1.ObjectMeta{Name: h}})).To(Succeed())
+		Expect(testenv.DeleteHost(ctx, pool, h)).To(Succeed())
 		Expect(holdOn(va, false)).To(Succeed())
 		letGo("web")
 		Consistently(hostOf).WithArguments("web").WithTimeout(2 * time.Second).Should(Equal(h))

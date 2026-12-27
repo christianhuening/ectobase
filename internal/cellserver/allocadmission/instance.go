@@ -96,7 +96,8 @@ func recorded(obj metav1.Object) runtimeapi.HostReference {
 
 // bind: B-bind (design §4.5, §4.6 item 2). A bind, spec.hostRef from unset
 // to {H, u} under generation x, is admitted iff u is H's current UID, x is its
-// generation now and is not over (M5 contracts, 13.17), the record H allocates
+// generation now and is not over (M5 contracts, 13.17), H does not drain (its
+// deletion counts on that: hostDelete), the record H allocates
 // u, is neither quarantined nor behind the restore barrier, and holds a
 // Reserved entry for the instance's UID and epoch whose
 // instanceResourceVersion is the instance's stored revision (old: the same
@@ -122,6 +123,9 @@ func (p *Plugin) bind(ctx context.Context, old, cur *runtimeapi.MachineInstance)
 	}
 	if g := h.Status.HostGeneration; g == nil || g.Name != to.Generation || g.Name == h.Status.EndedHostGeneration {
 		return fmt.Errorf("a bind names the generation its host works under: %s is not that of host %s, or is over", to.Generation, to.Name)
+	}
+	if h.Spec.Drain {
+		return fmt.Errorf("host %s drains: nothing is bound to it", to.Name)
 	}
 	rec, err := p.record(ctx, to.Name)
 	if err != nil {

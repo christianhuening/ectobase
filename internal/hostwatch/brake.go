@@ -33,7 +33,7 @@ const BrakePoll = 5 * time.Second
 // renewals this process has not seen yet counts too. So after a change of leaders the
 // brake holds until the hosts have renewed once.
 //
-// It lets go by itself when hosts come back, or when a cell admin deletes those that do
+// It lets go by itself when hosts come back, or when a cell admin deletes by force those that do
 // not. It holds nothing back of a host whose generation is over, as nothing is left
 // there to protect: whoever asks looks at that first.
 func (r *Reconciler) Brake(ctx context.Context) (string, error) {

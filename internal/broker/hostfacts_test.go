@@ -41,7 +41,7 @@ var _ = Describe("host facts reflection", func() {
 			}},
 		}
 		Expect(pool.Create(ctx, host)).To(Succeed())
-		DeferCleanup(func() error { return client.IgnoreNotFound(pool.Delete(ctx, host)) })
+		DeferCleanup(func() error { return client.IgnoreNotFound(testenv.DeleteHost(ctx, pool, host.Name)) })
 		Expect(testenv.Bind(ctx, pool, copied, host.Name)).To(Succeed())
 		Eventually(func(g Gomega) {
 			inst := &runtimev1alpha1.MachineInstance{}
@@ -77,7 +77,7 @@ var _ = Describe("host facts reflection", func() {
 		}).Should(Succeed())
 
 		By("deleting the Host: a lost host must stay fenceable, so its addresses stay")
-		Expect(pool.Delete(ctx, host)).To(Succeed())
+		Expect(testenv.DeleteHost(ctx, pool, host.Name)).To(Succeed())
 		Eventually(func(g Gomega) {
 			inst := &runtimev1alpha1.MachineInstance{}
 			g.Expect(central.Get(ctx, key, inst)).To(Succeed())

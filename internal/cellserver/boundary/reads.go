@@ -13,6 +13,7 @@ import (
 	metainternalversion "k8s.io/apimachinery/pkg/apis/meta/internalversion"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
+	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
 	genericapirequest "k8s.io/apiserver/pkg/endpoints/request"
 	genericregistry "k8s.io/apiserver/pkg/registry/generic/registry"
@@ -138,16 +139,46 @@ func (b *Boundary) CellIdentity(ctx context.Context) (*runtimeapi.CellIdentity, 
 // cache only once it has caught up with etcd's current revision), never a
 // stale one.
 func (b *Boundary) InstancesOnHost(ctx context.Context, host string) ([]runtimeapi.MachineInstance, error) {
-	store := b.stores["machineinstances"]
-	if store == nil {
-		return nil, fmt.Errorf("the machineinstances storage is not installed")
-	}
-	sel := labels.SelectorFromSet(labels.Set{runtimeapi.LabelHost: host})
-	obj, err := store.List(genericapirequest.WithNamespace(ctx, metav1.NamespaceAll), &metainternalversion.ListOptions{LabelSelector: sel})
+	obj, err := b.onHost(ctx, "machineinstances", host)
 	if err != nil {
 		return nil, err
 	}
 	return obj.(*runtimeapi.MachineInstanceList).Items, nil
+}
+
+// NetworkAttachmentsOnHost, VolumeAttachmentsOnHost and FencesOnHost list what else has a
+// host label that names host, as InstancesOnHost does.
+func (b *Boundary) NetworkAttachmentsOnHost(ctx context.Context, host string) ([]runtimeapi.NetworkAttachment, error) {
+	obj, err := b.onHost(ctx, "networkattachments", host)
+	if err != nil {
+		return nil, err
+	}
+	return obj.(*runtimeapi.NetworkAttachmentList).Items, nil
+}
+
+func (b *Boundary) VolumeAttachmentsOnHost(ctx context.Context, host string) ([]runtimeapi.VolumeAttachment, error) {
+	obj, err := b.onHost(ctx, "volumeattachments", host)
+	if err != nil {
+		return nil, err
+	}
+	return obj.(*runtimeapi.VolumeAttachmentList).Items, nil
+}
+
+func (b *Boundary) FencesOnHost(ctx context.Context, host string) ([]runtimeapi.Fence, error) {
+	obj, err := b.onHost(ctx, "fences", host)
+	if err != nil {
+		return nil, err
+	}
+	return obj.(*runtimeapi.FenceList).Items, nil
+}
+
+func (b *Boundary) onHost(ctx context.Context, resource, host string) (runtime.Object, error) {
+	store := b.stores[resource]
+	if store == nil {
+		return nil, fmt.Errorf("the %s storage is not installed", resource)
+	}
+	sel := labels.SelectorFromSet(labels.Set{runtimeapi.LabelHost: host})
+	return store.List(genericapirequest.WithNamespace(ctx, metav1.NamespaceAll), &metainternalversion.ListOptions{LabelSelector: sel})
 }
 
 // Hosts lists every Host at etcd's current revision, as InstancesOnHost does
