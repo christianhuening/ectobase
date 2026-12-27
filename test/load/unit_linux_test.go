@@ -107,9 +107,9 @@ func TestResult(t *testing.T) {
 func TestLimits(t *testing.T) {
 	r := &result{Seconds: 60, Limits: limits(map[string]float64{
 		"cpu": 3,
-		"limit|requests_total|cell agent|central|machineinstances":        4,
-		"limit|waited_seconds_total|cell agent|central|machineinstances":  0.2,
-		"limit|reached_seconds_total|cell agent|central|machineinstances": 0.1,
+		"limit|requests_total|cell-agent|central|machineinstances":        4,
+		"limit|waited_seconds_total|cell-agent|central|machineinstances":  0.2,
+		"limit|reached_seconds_total|cell-agent|central|machineinstances": 0.1,
 		"limit|requests_total|storage provider|cell-1|fences":             100,
 		"limit|waited_seconds_total|storage provider|cell-1|fences":       50,
 		"limit|reached_seconds_total|storage provider|cell-1|fences":      12,

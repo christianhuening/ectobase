@@ -20,7 +20,7 @@ var templateSet = []string{"cell", "cell-kubeconfig"}
 func TestChartFlags(t *testing.T) {
 	objs := charttest.Render(t, chart, "-f", chart+"/ci/cell-values.yaml")
 	d := charttest.Find(t, objs, "Deployment", charttest.Release+"-cell-agent")
-	args := charttest.ContainerArgs(t, d, "cellAgent")
+	args := charttest.ContainerArgs(t, d, "cell-agent")
 	charttest.FlagsAreTheDefaults(t, args, parseFlags, templateSet...)
 	// The cell agent elects in its cell's ectobase-election, the binary's
 	// default: the chart sets no other namespace.

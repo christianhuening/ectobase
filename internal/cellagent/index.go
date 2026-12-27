@@ -12,7 +12,7 @@ import (
 
 // byProviderLease finds the reports of a provider by the name of the Lease that it holds in
 // the cell while it runs there (providerLease).
-var byProviderLease = index.Index{Name: "cell agent/provider-lease", Of: func(obj client.Object) []string {
+var byProviderLease = index.Index{Name: "cell-agent/provider-lease", Of: func(obj client.Object) []string {
 	if report, ok := obj.(*runtimev1alpha1.HostProviderStatus); ok {
 		if name := providerLease(report.Spec.ProviderRef); name != "" {
 			return []string{name}
