@@ -110,3 +110,10 @@ cell's.
   one (`hostExclusionRequired`). If the backend cannot make sure of it, the recovery waits until an
   operator [confirms on the Fence](../operate/remove-host.md#confirming-that-a-lost-host-is-off) that
   the host cannot write any more.
+- A Fence names the addresses only if central knew the host, and that it was lost, when it wrote the Fence.
+  The cell picks the host and reports it a moment later, or once its connection to central is back. And a
+  host can be lost right after the Fence was written. Central does not add the addresses later, so the
+  recovery then waits for an operator too.
+
+This matters only for a storage that can cut off nothing smaller than a host. Ceph and the disks on the hosts
+do not use the addresses.
