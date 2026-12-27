@@ -1,367 +1,374 @@
 ---
 title: "Install central"
-description: "What central's Kubernetes needs, and how cells and their brokers are registered"
+description: "What central's Kubernetes needs, how to install central, and how cells are registered and connected"
 ---
 
 # Install central
 
-## Central requirements
+Central is where people create Machines, Volumes and networks, and where each Machine gets its cell. It
+runs in a Kubernetes cluster of its own, behind that cluster's kube-apiserver. The first two sections
+install it. The rest is for later: how central registers a cell, when it places Machines there, and how
+a cell's broker keeps its connection.
 
-Central's kube-apiserver must run with `--requestheader-uid-headers=X-Remote-Uid`
-(kube-apiserver 1.33 or later). It then publishes the header in
-`kube-system/extension-apiserver-authentication`, and the aggregated
-ectobase apiserver reads each user's UID from it. A provider is pinned to
-its ServiceAccount's UID, so its request without a UID is denied. On kubeadm (and kind) set it with a
-`ClusterConfiguration` patch, as `hack/kind-central.yaml` does:
+## What central's Kubernetes needs { #central-requirements }
 
-```yaml
-kind: ClusterConfiguration
-apiServer:
-  extraArgs:
-    requestheader-uid-headers: X-Remote-Uid
-```
+1. **Kubernetes 1.33 or later, with one flag set on the kube-apiserver**:
+   `--requestheader-uid-headers=X-Remote-Uid`. With it ectobase learns the UID of each user. A provider
+   is known by the UID of its ServiceAccount, so without the flag every provider is refused. With
+   kubeadm and kind this is a patch of the `ClusterConfiguration`, as in
+   [`hack/kind-central.yaml`](https://github.com/ectobase/ectobase/blob/main/hack/kind-central.yaml):
 
-Check it with `kubectl -n kube-system get configmap
-extension-apiserver-authentication -o
-jsonpath='{.data.requestheader-uid-headers}'`, which should print
-`["X-Remote-Uid"]`.
+    ```yaml
+    kind: ClusterConfiguration
+    apiServer:
+      extraArgs:
+        requestheader-uid-headers: X-Remote-Uid
+    ```
 
-A cell joins with a bootstrap token and gets a client certificate. For that
-central's kube-apiserver needs `--enable-bootstrap-token-auth`, and its
-kube-controller-manager signs for `kubernetes.io/kube-apiserver-client`. kubeadm and
-kind have both. The certificates are valid for what
-`--cluster-signing-duration` says: one year by default.
+    Check it. This prints `["X-Remote-Uid"]`:
 
-**The cells' group is reserved.** The chart binds the cells' ClusterRole
-`<release>-cell` once, to the group `ectobase:cells`, and central treats
-every member of that group as a cell: it serves a member only if its name is
-`ectobase:cell:<cell>:<UID>:<number>`, with the UID and the
-`spec.credentialGeneration` that the ComputeCell has now. It denies every other
-member. Nothing but the certificates of the cells may carry that group:
+    ```sh
+    kubectl --context central -n kube-system get configmap extension-apiserver-authentication \
+      -o jsonpath='{.data.requestheader-uid-headers}'
+    ```
 
-- nobody approves a request for a certificate with `O=ectobase:cells` by hand,
-  unless it was made with `cell-join.sh --approve-by-hand`. The controller
-  manager approves the others, after it has checked them;
-- no authenticator (OIDC claim mapping, an authentication webhook) may map
-  an identity to it;
-- an operator who impersonates the group is denied by central. Use
-  `system:masters` or a named identity instead.
+2. **Bootstrap tokens and signed client certificates.** A cell joins with a bootstrap token, and gets a
+   client certificate. The kube-apiserver needs `--enable-bootstrap-token-auth`, and the
+   kube-controller-manager has to sign for `kubernetes.io/kube-apiserver-client`. kubeadm and kind have
+   both. A certificate is valid for what `--cluster-signing-duration` says, one year by default.
 
-Whoever may approve requests for certificates of that signer can become anybody
-in central, a cell and an administrator alike. Give that right to administrators only.
+3. **An address that every cell reaches.** The brokers of the cells connect to central's kube-apiserver.
 
-## Cells
+!!! danger "The group `ectobase:cells` belongs to the cells alone"
+    Central treats every member of this group as a cell, and serves it only under a name that the
+    ComputeCell has now.
 
-A cell is registered in central as a `ComputeCell`, central's unit of
-compute placement: central selects a cell, and the cell selects a host. It
-is cluster-scoped and created by an operator:
+    - Approve no request for a certificate with `O=ectobase:cells` by hand, unless it was made with
+      `cell-join.sh --approve-by-hand`. The controller manager checks and approves the others.
+    - Let no authenticator (OIDC claim mapping, an authentication webhook) map anybody to it.
+    - Do not impersonate it. Central denies that. Use `system:masters` or an identity with a name.
+
+    Whoever may approve requests for certificates of the signer `kubernetes.io/kube-apiserver-client` can
+    become anybody in central, an administrator too. Give that right to administrators only.
+
+## Install it
+
+1. **Install cert-manager** in central's Kubernetes, as
+   [its documentation](https://cert-manager.io/docs/installation/) says. It issues the API server's
+   certificate, and those with which the providers reach the cells. Without it see
+   [With a PKI of your own](certificates.md#with-a-pki-of-your-own).
+
+2. **Write the values**, `central.yaml`:
+
+    ```yaml
+    certManager:
+      enabled: true
+    ```
+
+3. **Install the chart.** With images that you built, add `--set image.tag=$TAG`
+   ([Where the images and charts come from](install.md#where-the-images-and-charts-come-from)).
+
+    ```sh
+    helm --kube-context central install ectobase deploy/helm/ectobase \
+      -n ectobase-system --create-namespace -f central.yaml
+    ```
+
+    Keep the namespace. The providers renew their Leases in `ectobase-system`. If you choose another one
+    for them, set `controllerManager.flags.provider-lease-namespace` and the flag of the same name on
+    every provider.
+
+4. **See that it works**:
+
+    ```sh
+    kubectl --context central -n ectobase-system rollout status deployment/ectobase-apiserver
+    kubectl --context central -n ectobase-system rollout status deployment/ectobase-controller-manager
+    kubectl --context central wait --for=condition=Available --timeout=2m \
+      apiservice/v1alpha1.{compute,storage,networking,runtime}.ectobase.dev
+    kubectl --context central get computecells,machines,volumes -A
+    ```
+
+    The last command says `No resources found`. If it says that the server does not have such a resource
+    type, an APIService is not available, and `kubectl describe apiservice` has the reason.
+
+Now [install a cell](cell.md). To see who may do what in central, read [Access rights](rbac.md).
+
+## How central knows a cell { #cells }
+
+A cell is a `ComputeCell` in central. Central chooses a cell for each Machine, and the cell chooses the
+host. An operator creates the ComputeCell before the cell is installed:
 
 ```yaml
 apiVersion: compute.ectobase.dev/v1alpha1
 kind: ComputeCell
 metadata:
-  name: cell-a                # a DNS-1123 label, at most 58 characters
-  labels:                     # placement topology: what selectors match
+  name: cell-a                # a DNS label, at most 58 characters
+  labels:                     # what Machines and providers select cells by
     topology.ectobase.dev/zone: zone-a
 spec:
   lifecycle: Active           # Active (default) | Cordoned | Draining | Retired
-  revoked: false              # emergency revocation
+  revoked: false              # true shuts the cell out at once
   failureDomain: {zone: zone-a}
   hostRanges: [10.20.0.0/16]  # the storage addresses of its hosts; fixed at creation
 ```
 
-`hostRanges` say which host addresses are the cell's to have fenced. When a
-host or the whole cell is lost, central cuts off those of the addresses the
-cell states that are in its ranges, less any that another host of the cell
-which is not lost has too. It drops every other address, with the event
-`ForeignHostAddressesNotFenced` on the Machine, so no cell can have another
-cell's hosts cut off, or keep them from being cut off. List every network a
-host reaches the storage and the fabric from, and no address that hosts share
-(a bridge's, a NAT's). The prefixes are canonical, at most 64, and overlap no
-other cell's; they cannot be changed, and a cell without them has no address
-fenced. A cell created with ranges that contain an address a standing Fence of
-another cell names is refused until that Fence is gone. A range proves that an
-address is in the cell's administrative domain, not that the cell disclosed
-every address through which an old writer reaches the storage. A provider that
-serves the cell directly has its own copy of the ranges: see [A provider that
-serves cells directly](providers.md#a-provider-that-serves-cells-directly).
+**Labels** are matched by a Machine's `spec.cellSelector`, by the topology that a grant's provider allows
+(`status.allowedTopology`) and by a VolumePool's `status.reachableFrom`. They only filter, and give no
+rights.
 
-The Fence of a lost host therefore says `hostExclusionRequired`. A provider
-that cannot establish from the addresses that the host is cut off reports
-`Failed`, and the recovery waits: the Machine's `Recovery` condition (in the
-cell, the assignment's `LocalRecovery`) names the Fence, what is missing and
-the way out. Once the host is off, or was restarted since, an operator
-annotates that Fence with the evidence. That the host is only disconnected is
-not enough. If the operator deletes the Fence as well, what it blocks is taken back
-([Ending a Fence early](fences.md#ending-a-fence-early)):
+A cell is known by its name **and its UID**. If you delete a ComputeCell and create it again under the
+same name, it is another cell: it gets none of the Machines of the old one, and the old certificate has no
+rights.
+
+### Which addresses belong to a cell
+
+`hostRanges` say which host addresses central and the providers may cut off for this cell. When a host or
+the whole cell is lost, central has those of its addresses fenced that are in the ranges, less any that
+another host of the cell has too and that is not lost. It drops every other address, with the event
+`ForeignHostAddressesNotFenced` on the Machine. So no cell can have the hosts of another one cut off, or
+keep them from being cut off.
+
+- List every network from which a host reaches the storage and the fabric.
+- List no address that several hosts share, such as that of a bridge or a NAT.
+- Leave room for hosts to come: **the ranges cannot be changed later.**
+- Write each prefix in its canonical form. A cell has at most 64, and they overlap no other cell's.
+
+!!! warning "A cell without ranges"
+    No provider serves a cell without `hostRanges` directly, so no Machine starts there, and none of its
+    hosts can be cut off by address.
+
+A new ComputeCell is refused while a Fence of another cell names an address in its ranges.
+
+A range proves that an address belongs to the cell. It does not prove that the cell named every address
+from which an old VM reaches the storage. So the Fence of a lost host says `hostExclusionRequired`: a
+provider that cannot tell from the addresses that the host is cut off reports `Failed`, and the recovery
+waits until an operator [confirms that the host is off](remove-host.md#confirming-that-a-lost-host-is-off).
+
+### When central places Machines in a cell
+
+The ComputeCell has to be `Active`, not revoked and not `Lost`, and these conditions have to be `True`:
+
+| Condition | `True` means |
+|---|---|
+| `Registered` | the cell has joined, and is not revoked |
+| `Connected` | the cell renews its heartbeat Lease. Central trusts a Lease for at most `--cell-lease-duration-max` (2 minutes) |
+| `HealthReported` | the broker's report advanced within `--cell-health-deadline` (100 seconds) |
+| `Trusted` | every connected cell has the CA of this one, and it has theirs ([Trusted](certificates.md#trusted)) |
+| `SchedulingReady` | the cell's scheduler works, and at least one host takes Machines |
+
+Four more are for you to watch, and stop no placement:
+
+| Condition | It says |
+|---|---|
+| `ExecutionHealthy` | whether the hosts in service are live and Ready |
+| `RecoveryControllerReady` | whether the cell controller manager works, which recovers Machines |
+| `CredentialRenewal` | until when the cell can reach central ([below](#watch-the-certificate)) |
+| `DeliveryHealthy` | whether the cell takes what central sends ([below](#when-the-cell-refuses-a-change)) |
+
+Among the cells that are left, central goes by the Machine's `cellSelector`, by where its grants may be,
+and by what the cell reports in its status:
+
+| Field | What it has |
+|---|---|
+| `classes` | how many Machines of each class fit, and how many are there |
+| `networkProfiles` | the sets of network plugins that its healthy hosts have |
+| `servingProviders` | the providers that serve the cell: their Lease in the cell is renewed, and they are well on a healthy host |
+
+**A cell is lost** when its heartbeat has stayed expired for `--cell-grace` (5 minutes): `Lost=True`,
+reason `HeartbeatLost`. If another holder or none is in the Lease, it counts as last renewed when central
+first saw it like that. Only an operator ends a loss, and nothing on a lost cell is recovered before one
+confirms that nothing runs there any more: [A lost cell](lost-cell.md).
+
+### Take a cell out of service
+
+`spec.lifecycle` is the operator's: `Active ↔ Cordoned ↔ Draining → Retired`. A new cell starts `Active`
+or `Cordoned`.
+
+| Lifecycle | What happens |
+|---|---|
+| `Cordoned` | nothing new is placed there |
+| `Draining` | the same. Now move or delete the cell's Machines. Those with `evictionStrategy: External` show `EvictionRequested=True/CellDrain`. The broker goes on reporting and cleaning up |
+| `Retired` | allowed only from `Draining`. `Retired=False/NotEmpty` while a Machine or a grant names the cell. `Retired=True/Empty` once nothing does, and no [Fence](fences.md#a-fence-that-stays) of central's for the cell stands at a provider |
+
+To remove a cell for good:
+
+1. Set `Draining`, and move or delete its Machines.
+2. Look for [Fences of the cell's own](fences.md#a-cell-that-is-gone-for-good). Central does not know them.
+3. Set `Retired`, and wait for `Retired=True`. Until then you can go back to `Draining`. Afterwards it is
+   final, and central denies the cell.
+4. `kubectl --context central delete computecell <cell>`. A cell that is not retired and empty stays, with
+   `Retired=False/DeletionWaits`. The providers need no change.
+
+### Shut a cell out at once
 
 ```sh
-kubectl -n <namespace> annotate fence <fence> \
-  runtime.ectobase.dev/host-exclusion-confirmed="powered off, ticket 4711"
+kubectl --context central patch computecell <cell> --type=merge -p '{"spec":{"revoked":true}}'
 ```
 
-On a Fence of central's that takes the RBAC verb `confirm-exclusion` on
-`fences` in `runtime.ectobase.dev`, which a cluster admin has and no role of
-the chart. On a cell's own Fence it takes a cell admin. No controller, broker
-or provider can set it, and no Fence is created with it.
+Central denies the cell from then on, ends its open watches, gives it no further certificate, and places
+nothing there (`Registered=False/Revoked`). The providers end their connections to it. Nothing is cleaned
+up: you move or delete what ran there.
 
-The cell's labels are its placement topology: a Machine's
-`spec.cellSelector`, a grant's `status.allowedTopology` (its provider's) and
-a VolumePool's `status.reachableFrom` select over them. Labels only filter;
-they authorize nothing.
+The heartbeat goes on, as its Lease is not part of ectobase's API. So the cell does not become `Lost` by
+this alone. If somebody has taken it over, follow
+[Shutting out a cell that somebody has taken over](lost-cell.md#shutting-out-a-cell-that-somebody-has-taken-over).
 
-Central commits an instance and its grants to a cell by name and UID
-(`spec.cellRef: {name, uid}`, set once, with the index label
-`runtime.ectobase.dev/cell=<name>`). A cell reaches only
-what names its cell's current UID: a cell deleted and created again under
-the same name is another cell and inherits no assignment. A cell is
-deleted only once it is Retired and empty (below).
+### What central makes for each cell
 
-How a cell groups its hosts is its own. There is no central `MachinePool`
-any more (removed; hard cutover): recreate labs that had one.
+The controller manager makes these objects in `ectobase-cells`, and deletes them with the ComputeCell.
+They have the labels `compute.ectobase.dev/cell` and `compute.ectobase.dev/cell-uid`:
 
-**What central makes per cell.** The controller manager (its
-CellReconciler) creates these objects for each `ComputeCell`, and deletes
-them when it releases the cell:
+- the heartbeat Lease `cell-<cell>`;
+- the Role and RoleBinding `cell-<cell>-heartbeat`, with which the cell can `get`, `update` and `patch`
+  that Lease and no other. The admission policy `ectobase-cell-leases` keeps it from changing the Lease's
+  annotations, labels, owners and finalizers, as central has marks there, such as the cell's loss.
 
-- the heartbeat Lease `ectobase-cells/cell-<cell>`;
-- the Role and RoleBinding `cell-<cell>-heartbeat`, which let the name in the cell's
-  certificate `get`, `update` and `patch` that Lease only. RBAC does not tell the fields of a
-  Lease apart, so the chart's admission policy `ectobase-cell-leases` lets a cell
-  change no annotation, label, owner or finalizer of it: central keeps its own
-  marks there, the cell's loss among them.
+So the controller manager can renew the heartbeat of any cell, and it approves the cells' certificates.
+Treat it as a component that you have to trust. It has no `escalate` or `bind` right, and can make no
+ClusterRoleBinding.
 
-Each object carries the labels `compute.ectobase.dev/cell` and
-`compute.ectobase.dev/cell-uid` and an ownerReference to its
-`ComputeCell`. A cell recreated under the same name therefore gets new
-objects, and the certificate of its predecessor names another UID and has no
-rights. Kubernetes' garbage
-collector deletes any object left behind once its `ComputeCell` is gone.
-To make these objects, the controller manager holds the same rights in the
-namespace (Kubernetes' escalation prevention), but no `escalate`,
-`bind` or ClusterRoleBinding rights. It can renew any cell's heartbeat, and
-it approves the cells' certificates, so treat it as a trusted central
-component.
+## How a cell stays connected to central { #the-broker-and-its-credentials }
 
-**Conditions.** The CellReconciler writes `Registered` (the cell is registered and
-not revoked), `Connected` (the
-heartbeat Lease is renewed by the registered `CellIdentity`; a cell's
-Lease duration counts as at most `--cell-lease-duration-max`, 2m),
-`HealthReported` (the broker's report advanced within
-`--cell-health-deadline`, 100s), `Trusted` (every connected cell has the CA of this
-one, and it has theirs: [below](certificates.md#trusted)) and `Retired`. The broker writes
-`SchedulingReady`, `ExecutionHealthy`, `RecoveryControllerReady` and
-`CredentialRenewal`, and the cell's capacity report: `status.classes`
-(allocatable and allocated per machine class), `status.networkProfiles`
-(the plugin sets of its healthy hosts) and `status.servingProviders`, the providers
-whose Lease in the cell it saw renewed and that are well on a healthy host. Central places on a cell only if it is
-`Active`, not revoked, not `Lost`, and `Registered`, `Connected`,
-`HealthReported`, `SchedulingReady` and `Trusted` are True; among those, by the
-Machine's `cellSelector`, its grants' allowed topology, the network
-profiles and the class's capacity, and for a delegated Machine by
-`status.servingProviders`. A heartbeat expired for `--cell-grace`
-(5m) makes central declare the cell lost: a loss marker on the heartbeat
-Lease, which `Lost=True/HeartbeatLost` projects, naming the loss ID. The Lease
-of a registered cell that shows no renewal by it, because another holder or none
-is in it, counts as one that was last renewed when central first saw it like that,
-for `--cell-lease-duration-max`. Only
-the operator's readmission clears it, and nothing placed on a Lost cell is
-recovered before the operator confirms its exclusion ([A cell's
-loss](lost-cell.md#a-cells-loss)).
+Each cell runs one broker, `<release>-broker`, in the Kubernetes that the cell runs in. In central it is
+the cell: it has a client certificate in the group `ectobase:cells` with the name
+`ectobase:cell:<cell>:<UID>:<number>`. The UID is that of the ComputeCell. The number is its
+`spec.credentialGeneration`, 0 at first.
 
-**Lifecycle and retirement.** `spec.lifecycle` is the operator's:
-`Active ↔ Cordoned ↔ Draining → Retired`. A new cell starts `Active` or
-`Cordoned`.
+### Join
 
-- **Cordoned** and **Draining** place nothing new. Draining is where the
-  operator migrates or deletes the cell's Machines. Those with
-  `evictionStrategy: External` show `EvictionRequested=True/CellDrain`. The broker keeps its
-  full scope to reflect and clean up.
-- **Retired** is admitted from Draining. The CellReconciler then checks
-  that no instance or grant names the cell and sets `Retired=True/Empty`
-  (`NotEmpty` while some remain). It waits as well until nothing stands at a provider of a
-  [Fence](fences.md#a-fence-that-stays) of central's that names the cell. Look for the cell's
-  [own Fences](fences.md#a-cell-that-is-gone-for-good) first: central does not know them.
-  Until it is empty, the cell may go back
-  to Draining; once `Retired=True`, Retired is final and the cell is
-  denied.
-- **Deletion.** `kubectl delete computecell <cell>` waits on the finalizer
-  `compute.ectobase.dev/cell-protection` until the cell is Retired and
-  empty (`Retired=False/DeletionWaits` meanwhile). The CellReconciler then
-  deletes the cell's objects and releases it.
+Once the ComputeCell exists, one command lets the cell join:
 
-**Emergency revocation.** `kubectl patch computecell <cell> --type=merge -p
-'{"spec":{"revoked":true}}'` denies the cell at once and closes
-its open watches. It gets no further certificate. The cell is `Registered=False/Revoked` and placement
-stops. Nothing is cleaned up for you: the operator removes or moves what
-ran there. The heartbeat goes on, as its Lease is not part of ectobase's API, so
-the cell does not become Lost by this alone. For a cell that somebody has taken
-over, see [Shutting out a cell that somebody has taken
-over](lost-cell.md#shutting-out-a-cell-that-somebody-has-taken-over).
-
-**Registration.** The cell's broker creates the cell-local `CellIdentity`
-`local` and records its UID in the
-`ComputeCell`'s `status.registration` (a compare-and-swap). A cell whose
-identity no longer matches reports `IdentityConflict` on its
-`CellIdentity` and stops ([below](#the-broker-and-its-credentials)). That
-happens to a cell restored from another cell's etcd, pointed at another
-or pointed at another central.
-
-**Resetting a registration** (`status.registration: null`) stops the cell
-that held it: its broker now finds central empty while it holds a
-confirmed identity, which is a conflict (fail closed, never a silent
-re-registration). To bring the same cell back, delete its local
-`CellIdentity` and restart its broker:
-
-```
-kubectl patch computecell <cell> --subresource=status --type=merge \
-  -p '{"status":{"registration":null}}'                        # central
-kubectl --kubeconfig <cell admin> delete cellidentity local    # the cell
-kubectl -n ectobase-system rollout restart deployment/ectobase-broker   # the cell's cluster
+```sh
+KUBECONFIG=central.kubeconfig hack/cell-join.sh cell-a | kubectl --context cell-a apply -f -
 ```
 
-The broker then registers again under a new identity.
+The script makes a bootstrap token in central that is valid for one hour. It prints the Secret
+`ectobase-cell-central`, with central's address and CA, the name for the certificate, and the token.
 
-## The broker and its credentials
+| Option | For |
+|---|---|
+| `--server URL` | central's address, if the cell reaches it by another one than you do |
+| `--namespace NAME` | the namespace of the cell's release, if that is not `ectobase-system` |
+| `--approve-by-hand` | the token alone gets no certificate. An administrator of central looks at the request (`kubectl get csr`) and approves it (`kubectl certificate approve <name>`). Renewals are approved without them |
 
-Each cell runs one broker, `<release>-broker`, in the Kubernetes the cell
-runs in. In central it is the cell, with a client certificate of the user
-`ectobase:cell:<cell>:<UID>:<number>` in the group `ectobase:cells`: the UID is that
-of the ComputeCell, the number its `spec.credentialGeneration` (0 at first).
-Brokers no longer run in central: `brokerAccess` and `brokers` fail the render, and so
-do the values of the earlier credentials, `credentialAgent` and `cell.central`.
+You can install the cell's chart before or after. The broker waits for the Secret, and is not ready
+meanwhile.
 
-**A cell joins central** in one command, once its ComputeCell exists:
-
-```
-KUBECONFIG=<central> hack/cell-join.sh <cell> |
-  kubectl --context <the cell's Kubernetes> apply -f -
-```
-
-The script makes a bootstrap token in central, valid for one hour, and prints the Secret
-`ectobase-cell-central`: central's address and CA, the name for the certificate, and the
-token. `--server` gives the address if the cell reaches central by another one than the
-operator, `--namespace` the namespace of the cell's chart. The chart may be installed
-before or after: the broker waits for the Secret, alive and not ready.
-
-The broker makes a key and asks central for the certificate with a
-CertificateSigningRequest. Central's controller manager approves it if
+The broker makes a key, and asks for the certificate with a CertificateSigningRequest. Central's
+controller manager approves it if
 
 - the token was made for this cell, or the request comes with the cell's own certificate;
-- the ComputeCell has this UID and number and is not revoked;
-- the certificate has this name, the group `ectobase:cells` and nothing else: no other
-  name, and no usage but `digital signature` and `client auth`.
+- the ComputeCell has this UID and number, and is not revoked;
+- the certificate has this name, the group `ectobase:cells`, the usages `digital signature` and
+  `client auth`, and nothing else.
 
-It denies everything else that a cell asks for, with the reason on the request, and leaves
-the requests of others alone. kube-controller-manager signs. The broker writes certificate
-and key into the same Secret, and renews the certificate by itself with 10 to 30 percent of
-its life left: after 8 to 11 months of a year. It does not need the bootstrap token any more. A
-new broker pod starts with the certificate in the Secret.
+It denies everything else that a cell asks for, with the reason on the request, and leaves the requests of
+others alone. The broker keeps certificate and key in the same Secret, and renews the certificate by
+itself with 10 to 30 percent of its life left, which is after 8 to 11 months of a year.
 
-With `--approve-by-hand` the token alone gets no certificate: an administrator of central
-looks at the request (`kubectl get csr`) and approves it (`kubectl certificate approve`).
-The renewals are approved without them.
+A cell can read the requests of other cells. They contain names, UIDs and public keys, and no secret.
 
-A cell can read the requests of other cells: they contain names, UIDs and public keys, no
-secret. The kubelets of a Kubernetes cluster can do the same.
+### Join again
 
-**A cell joins again** when its certificate has expired, when its key may be stolen, or
-when the Kubernetes that it runs in was set up anew:
+A cell has to join again when its certificate has expired, when its key may be stolen, or when the
+Kubernetes that it runs in was set up anew. Its registration stays, and its Machines run on.
 
+1. If the key may be stolen, raise the number by one. The old certificate then loses its rights in
+   ectobase's API at once, and on the heartbeat Lease within seconds. The number can never be lowered.
+
+    ```sh
+    kubectl --context central get computecell cell-a -o jsonpath='{.spec.credentialGeneration}'   # empty is 0
+    kubectl --context central patch computecell cell-a --type=merge -p '{"spec":{"credentialGeneration":1}}'
+    ```
+
+    If nothing was stolen, leave this out: the cell then uses the old certificate until it has the new one.
+
+2. Run the command under [Join](#join) again.
+
+3. See that the ComputeCell is `Connected` again. If that takes longer than `--cell-grace`, the cell
+   becomes `Lost`.
+
+A second cell with the same Secret is refused, as its `CellIdentity` is another one.
+
+If **central has a new address or a new CA**, run the script again too. The broker starts again with it. If
+central's CA *for clients* was replaced, delete the Secret in the cell first, because central does not
+know the old certificate any more.
+
+### Watch the certificate
+
+The broker reports the certificate in the ComputeCell's condition `CredentialRenewal`. Its message says
+until when the cell can reach central:
+
+| Status and reason | Meaning |
+|---|---|
+| `True/Renewing` | all is well |
+| `False/RenewalFailing` | the last attempts at a new one failed |
+| `False/CredentialExpiring` | less than a tenth of its life is left |
+| `False/CredentialExpired` | it has expired. The cell has to [join again](#join-again) |
+
+Set an alert on the broker's metrics `ectobase_broker_central_certificate_expiry_timestamp_seconds` and
+`ectobase_broker_central_credential_renewal{reason}`. With an expired certificate the broker cannot renew
+the heartbeat: `Connected` turns `False`, and after `--cell-grace` the cell is [lost](lost-cell.md). The
+last `RenewalFailing` or `CredentialExpiring` stays visible meanwhile.
+
+### Which central a cell belongs to
+
+At its first registration the cell and central record each other. The cell has a `CellIdentity` named
+`local`, and central keeps its UID in the ComputeCell's `status.registration`. The `CellIdentity` has
+central's address and the fingerprints of its CAs (`spec.central`, which cannot be changed). The CAs that
+the broker checks are in `status.trustAnchors`.
+
+If one of them does not match any more, the `CellIdentity` reports `IdentityConflict`. That happens to a
+cell that was restored from another cell's etcd, or that was given another central or a CA bundle without
+any of the CAs it knew. The broker then stops delivering and reporting: it exits, starts again, stays
+detached from central, and looks again every 30 seconds until you solve it. It tolerates a denial (401 or
+403) for 60 seconds before it takes itself for not registered.
+
+**To rotate central's CA**, let both overlap:
+
+1. Put the old and the new CA into `ca.crt` of the Secret `ectobase-cell-central`, in every cell.
+2. Wait until each cell's `CellIdentity` shows both in `status.trustAnchors`.
+3. Put the new CA alone into the Secret.
+
+**To register the same cell anew**, for example after its bundle was replaced without an overlap, or **to
+move a cell to another central**, reset the registration. The broker never does that by itself:
+
+```sh
+kubectl --context central patch computecell <cell> --subresource=status --type=merge \
+  -p '{"status":{"registration":null}}'
+kubectl --kubeconfig cell-a-admin.kubeconfig delete cellidentity local
+kubectl --context cell-a -n ectobase-system rollout restart deployment/ectobase-broker
 ```
-kubectl patch computecell <cell> --type=merge -p '{"spec":{"credentialGeneration":1}}'   # one more than it has
-KUBECONFIG=<central> hack/cell-join.sh <cell> | kubectl --context <the cell's Kubernetes> apply -f -
-```
 
-With the higher number the certificate that the cell has loses its rights: in Ectobase's API
-at once, on the heartbeat Lease within seconds. The number can never be lowered. If nothing
-was stolen, leave out the first command: then the cell goes on with its certificate until it
-has the new one. The registration stays in both cases, and the cell's Machines run on. The
-cell has to be back within `--cell-grace`, or it becomes Lost. A second cell
-with the same Secret is refused: its `CellIdentity` is another one ([Registration](#cells)).
+The first command goes to central, the second to the cell's API server as
+[a cell admin](cell.md#become-a-cell-admin), the third to the Kubernetes that the cell runs in. The broker
+then registers under a new identity.
 
-If central moved or has a new CA, run the script again too: the broker starts again with the
-new address or CA. If central's CA *for clients* was replaced, delete the Secret in the cell
-first, because central does not know the old certificate any more.
+### When central's API is away
 
-The broker's flags (`broker.flags`; the chart sets the first two):
+If only ectobase's API in central is down, the broker goes on renewing the heartbeat, which is a Lease of
+central's kube-apiserver. It delivers and reports again once `runtime.ectobase.dev` and
+`compute.ectobase.dev` are served. The cell starts and recovers its Machines meanwhile. If the
+kube-apiserver of central is down too, the heartbeat stops, and the cell still goes on.
 
-| Flag | Default | |
+### When the cell refuses a change
+
+Once an instance has its host, the cell takes no change of what it was allocated: its class resources,
+epoch, Machine, the grant of an interface that it has, and its binding. If central sends one, the broker
+leaves that copy as it is, reports `DeliveryHealthy=False/FrozenFieldChange` with up to 10 copies by name,
+and counts it in `ectobase_broker_delivery_refused_total`. The refusal is forgotten once the copy is
+delivered or gone. After a change of the broker's leader the condition is `Unknown/Recomputing` until it
+has looked at every copy.
+
+**Upgrade central before its cells**, so that an older central sends nothing that a newer cell refuses.
+
+### Settings of the broker
+
+They are in `broker.flags`, and [the reference](../reference/cli/ectobase-broker.md) has all of them. Some have
+limits that depend on central:
+
+| Flag | Default | Limit |
 |---|---|---|
-| `--cell` | `cell.name` | the cell's ComputeCell; central's cache selects `runtime.ectobase.dev/cell=<cell>` |
-| `--cell-kubeconfig` | `/etc/ectobase/cell-kubeconfig/kubeconfig` | the cell-apiserver, with `cell.brokerSecret` |
-| `--heartbeat-duration` | `40s` | the heartbeat Lease's duration, at most 2m (the longest central trusts); renewed every quarter of it |
-| `--health-interval`, `--health-jitter` | `30s`, `10s` | how often the health report is written when nothing changed; their sum must stay below central's health deadline (100s) |
-| `--cell-api-qps`, `--cell-api-burst`, `--central-api-qps`, `--central-api-burst` | `50`, `100`, `50`, `100` | the client-side rate limits of the broker's clients of its cell and of central |
+| `heartbeat-duration` | `40s` | at most 2 minutes, the longest that central trusts. The Lease is renewed every quarter of it |
+| `health-interval`, `health-jitter` | `30s`, `10s` | their sum has to stay below central's `--cell-health-deadline` (100 seconds) |
 
-`--pool`, `--pools`, `--pool-lease-duration`, `--pool-lease-namespace`,
-`--central-kubeconfig`, `--central-credential-status` and `--host-grace` were removed
-and are refused by name (the last one is in the cell's `CellConfiguration`; the chart also
-refuses `broker.flags.host-grace`).
-
-The broker does not take a Secret that names no CA, or another cell than `--cell`.
-
-**Central's endpoint is pinned.** At its first registration the broker
-records central in its `CellIdentity`'s `spec.central`: the normalized
-server URL and the trust anchors of the configured CA bundle (the SHA-256
-of each CA's SubjectPublicKeyInfo). `spec.central` is immutable. The
-pinned set the broker checks is `status.trustAnchors`, which it rolls
-forward to the configured bundle's anchors only after a pass that
-verified the cell is still Registered. A different server, or a bundle
-that shares no anchor with the pinned set, is an identity conflict.
-
-- **Rotating central's CA** works by overlap: put the old and the new CA
-  into `ca.crt` of the Secret `ectobase-cell-central`, wait until every cell's `CellIdentity`
-  shows both anchors in `status.trustAnchors`, then replace the bundle
-  with the new CA alone.
-- **Moving a cell to another central**, or re-pinning after a disjoint
-  bundle: delete its `CellIdentity` and reset the registration (above).
-- **Hard cutover:** a `CellIdentity` written before trust anchors existed
-  (`spec.central.caSHA256`) is not read any more. Delete it, reset its
-  cell's registration and restart the broker.
-
-**A lost registration stops the broker.** When a broker that has
-confirmed its identity finds an identity conflict, or a registration it
-holds no identity for, it exits with code 1. Its delivery, reflection and
-capacity reports stop with it. Kubernetes restarts it, and the restarted
-broker finds the conflict at its first pass and stays detached from
-central, logging the state once per change and retrying every 30s until
-an operator resolves it. A denial (401 or 403) from central is tolerated
-for 60s from the first one, as a revocation in progress or a moment of an
-apiserver replica lagging. If it lasts longer, the broker turns
-Unregistered and reports the error.
-
-**Refused deliveries.** The cell refuses a delivery that changes a bound
-copy's allocation fields (its class resources, epoch, Machine, an existing
-interface's grant, its binding). The broker backs that copy off, keeps
-reflecting its status and deleting it with its original, counts the
-refusal in `ectobase_broker_delivery_refused_total`, and reports
-`DeliveryHealthy=False/FrozenFieldChange` on the `CellIdentity` and to
-central, naming up to 10 copies. A refusal is forgotten once the copy is
-delivered, or its original and the copy are both gone. A broker that
-starts leading reports `DeliveryHealthy=Unknown/Recomputing` until it has
-looked at every copy, since it does not inherit its predecessor's
-refusals. **Upgrade central before its cells**: a cell that already
-freezes these fields refuses what an older central still changes.
-
-**Observing the certificate.** The broker reports it as the cell's
-`CredentialRenewal` condition, whose message says until when the cell can reach central:
-`True/Renewing`; `False/RenewalFailing` when the last attempts at a new one failed;
-`False/CredentialExpiring` with under a tenth of its life left; `False/CredentialExpired`.
-It also exports `ectobase_broker_central_certificate_expiry_timestamp_seconds`
-and `ectobase_broker_central_credential_renewal{reason}`. Alert on these.
-An expired certificate stops the broker's writes: the heartbeat is no longer
-renewed, `Connected` turns False, and after `--cell-grace` the cell is
-declared Lost; its Machines wait for the operator ([A cell's
-loss](lost-cell.md#a-cells-loss)). The last `RenewalFailing` or
-`CredentialExpiring` stays visible in the meantime. The cell has to join again.
-
-**Central's ectobase API down.** The broker keeps going when central's
-ectobase API is down (its `ectobase-apiserver`, behind the APIServices).
-The heartbeat Lease is a Lease of central's kube-apiserver, and a broker
-whose identity is already confirmed keeps renewing it, also after a
-restart, while it runs its host scheduler and hostwatch. It delivers,
-reflects and reports once central serves `runtime.ectobase.dev` and
-`compute.ectobase.dev` again. A denial (401 or 403) is retried like an
-outage for 60s only (above). The cell goes on starting and recovering its
-Machines meanwhile.
+The broker takes no Secret that names no CA, or another cell than its own.

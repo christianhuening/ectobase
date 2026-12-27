@@ -1,306 +1,325 @@
 ---
 title: "Install a cell"
-description: "A cell's API server, controllers and certificates, step by step"
+description: "From an empty Kubernetes to a cell that has joined central, and what the cell consists of"
 ---
 
 # Install a cell
 
-## A cell
-
-A cell is central's unit of compute placement with its own execution API:
-the cell-apiserver (`apiserver.mode:
-cell`) serves the runtime group (without central's Fences) and Leases,
-standalone on its own TLS endpoint, on its own etcd. Nothing of it is
-aggregated into the kube-apiserver of the Kubernetes it runs in, which
-only runs the pods. The cell's broker alone has rights there: it reads and updates
-the one Secret `ectobase-cell-central`, in which it keeps the cell's certificate
-for central, and the one ConfigMap `ectobase-central-trust`, its copy of [the CAs that
-central hands out](certificates.md#the-providers-ca). No other ServiceAccount's token is mounted.
-
-```yaml
-apiserver:
-  mode: cell
-controllerManager:
-  enabled: false
-certManager:
-  enabled: true                     # cert-manager issues the cell's certificates
-cell:
-  name: cell-a                      # its ComputeCell in central
-  server: https://<node IP>:30443   # what every cell client dials
-  hostLabelKeys: [zone]             # labels a host may set besides the migration labels
-  hostLeaseDuration: {min: 20s, max: 60s}   # must contain computelet.flags.lease-duration
-  service: {type: NodePort, nodePort: 30443}
-  tlsSecret: ectobase-cell-tls      # tls.crt, tls.key: serving; ca.crt: the cell CA
-  brokerSecret: ectobase-cell-broker
-  schedulerSecret: ectobase-cell-scheduler
-  controllerManagerSecret: ectobase-cell-controller-manager
-  hosts:
-    - name: host-1                  # the Host's name: a DNS-1123 label
-      node: worker-1                # the node its computelet runs on
-      storageAddresses: [10.0.0.11] # the host's storage-network addresses
-computelet:
-  enabled: true
-  flags: {cpu: "32", memory: 128Gi, ...}
-```
-
-The cell-apiserver is reached through its Service, a NodePort (30443 by
-default) so that clients outside the pod network (the computelets run on
-the host network) reach it at `cell.server`. Its readiness (`/readyz`) and
-liveness (`/livez`) probes are anonymous; every other request needs a
-client certificate of the cell's CA.
-
-[Installing a cell](#installing-a-cell) has every step from an empty cluster.
-
-**Certificates.** Every cell has a CA of its own; a certificate of another cell's
-CA never authenticates, even for a host of the same name. The processes read
-Secrets, whoever fills them. Each holds `tls.crt`, `tls.key` and the cell CA as
-`ca.crt`:
-
-| Secret | Certificate | CN | O |
-|---|---|---|---|
-| `cell.tlsSecret` (`ectobase-cell-tls`) | serving: a SAN for `cell.server`'s host | any | — |
-| `cell.brokerSecret` (`ectobase-cell-broker`) | the broker | `ectobase:cell-broker` | exactly `ectobase:cell-broker` |
-| `cell.schedulerSecret` (`ectobase-cell-scheduler`) | the cell scheduler | `ectobase:cell-scheduler` | exactly `ectobase:cell-scheduler` |
-| `cell.controllerManagerSecret` (`ectobase-cell-controller-manager`) | the cell controller manager | `ectobase:cell-controller-manager` | exactly `ectobase:cell-controller-manager` |
-| `ectobase-hypervisor-<host>`, per `cell.hosts` entry | the host's computelet; one IP SAN per storage address | `system:hypervisor:<host>` | exactly `ectobase:hypervisors` |
-| the volume plugin's on the host, per host whose storage provider needs [release statements](certificates.md#release-statements) | the host's volume plugin; extended key usage code signing, **not** client authentication | `system:volumeplugin:<host>` | exactly `ectobase:volume-plugins` |
-| `ectobase-migration-<host>`, per host that migrates live | the host's machine runtime, for live migration; both server and client authentication, one IP SAN per address at which other hosts reach it (`migrationAddresses`, else the storage addresses). The cell-apiserver refuses it | `system:migration:<host>` | exactly `ectobase:migration` |
-| the provider's, in central ([below](providers.md#a-provider-that-serves-cells-directly)) | a provider that serves the cell's own executions: `<enforcer>` is its name on a Fence, `volumepool/<pool>` or the network plugin's | `system:provider:<enforcer>` | exactly `ectobase:cell-providers` |
-| (kept by the operator) | a cell admin | any | `ectobase:cell-admins` |
-| (yours) | monitoring or support, which only reads: `/metrics`, and every object but VolumeAttachments, as those hold the volumes' credentials | any | `ectobase:cell-viewers` |
-
-All are of the cell's CA but one: a provider's is of the [providers' CA](certificates.md#the-providers-ca).
-The cell takes nobody else from that CA, and no provider from its own.
-
-**With cert-manager** (`certManager.enabled`; it has to be installed in the
-cell's Kubernetes before the chart) the chart makes the CA, an `Issuer` for it in
-the release's namespace, and a `Certificate` for every Secret of the table down
-to those for live migration. An admin's or a viewer's you
-[request yourself](certificates.md#a-certificate-that-the-chart-does-not-make). The CA lives ten
-years and is renewed after two thirds of them, with the key it has. All others live
-90 days, and get a new key every 60. Watch for a `Certificate` that is not Ready:
-when a renewal first fails, 30 days are left. A name in a certificate has at most
-64 characters, so a host's has at most 44; the render fails for a longer one.
-`helm uninstall` leaves the Secrets, and a new installation takes the same CA.
-
-**With a PKI of your own** leave `certManager.enabled` off (the default). The chart
-then makes no certificate and changes no Secret: fill the same ones, by the same
-rules, and replace them in time. Nothing else is different. For the volume
-plugin the Ceph chart mounts `ectobase-volumeplugin-<host>` (`tls.crt`,
-`tls.key`), and for live migration the cloud-hypervisor chart mounts
-`ectobase-migration-<host>`. Both charts go into the namespace of the cell's release.
-
-A host's certificate names its storage addresses as IP SANs, and the cell
-admits on its Host only addresses its certificate names (spec §4.2: a lost
-host is fenced at them, so a host must not report another's). The chart
-runs each computelet with exactly its entry's `storageAddresses` as
-`--storage-address`, at most 16; a certificate of your own PKI has to name the
-same. `hack/cellpki` issues a cell's certificates for tests, by the rules in
-`internal/cellpki` (`go run ./hack/cellpki --out DIR --server URL --san IP --host
-NAME=IP,...`; each `--host` also gets its volume plugin's, and the one for live
-migration).
-
-A provider serves a cell only if the CellIdentity behind the address that the cell
-publishes has the UID of its ComputeCell. For any other it logs whose API it is, sets
-`ectobase_provider_cell_misconfigured{cell}` to 1, writes nothing there and tries
-again; its other cells are not affected. It never follows a redirect of a cell's
-API, so `cell.server` must name the API itself.
-
-A controller identity's CN is its one group (cell-controllers spec §5.2):
-authentication refuses a certificate with two controller groups, a
-controller group together with `ectobase:hypervisors` or
-`ectobase:cell-admins`, a CN that is not its group, and the retired group
-`ectobase:cell-controllers`.
-
-Nothing restarts for a new certificate: replace the Secret. The kubelet updates
-the mounted files within 1 to 1.5 minutes. The
-cell-apiserver takes up its serving certificate and the cell CA bundle
-(`--client-ca-file`) as soon as the kubelet has updated the mounted files, and
-the providers' CA (`--provider-client-ca-file`) too.
-Open connections go on; every request on them is verified against the
-present bundle. The broker, the cell scheduler and the cell controller
-manager name their certificates and the CA as files in the cell kubeconfig.
-client-go uses a new certificate for the next connection and closes the open
-ones within five minutes; it reads the CA file every five minutes.
-
-A CA that is renewed with its old key can replace the old one at once: what
-either of the two issued verifies against both. A CA with a new key has to be
-in the bundle beside the old one, on both sides, before it issues anything:
-[A new key for the cell's CA](certificates.md#a-new-key-for-the-cells-ca).
-
-**The computelets.** One Deployment per `cell.hosts` entry,
-`<release>-computelet-<host>`: one replica, `strategy: Recreate`, pinned to
-the entry's `node` (and `computelet.nodeSelector`), mounting only its own
-host's Secret. A replacement pod started while its predecessor still
-terminates (a pod deleted directly) waits for the host lock, an `flock` on
-`--host-lock-file` (`/run/ectobase/computelet.lock`, on the host path the
-providers' sockets share), before it reconciles anything.
-
-**The cell's configuration** is the cluster-scoped `CellConfiguration`
-`local` in the cell-apiserver (cell-controllers spec §5.5). The chart
-cannot create objects in the cell-apiserver: the installer creates it, as
-a cell admin, once the cell-apiserver is ready. A cell admin is its only
-writer; the broker, the cell scheduler and the cell controller manager
-read it. Without it each fails its readiness check `cell-configuration`
-and logs that it is missing once a minute; the cell scheduler binds
-nothing and the cell controller manager declares no host Lost. The broker
-reports zero capacity for the cell, and its health report says `SchedulingReady=False` and
-`ExecutionHealthy=Unknown`, both with reason `CellConfigurationMissing`,
-with no host schedulable, so central places nothing in the cell.
-Registration, the heartbeat (`Connected`), delivery and reflection go on,
-and so does everything of the hostwatch that is not a loss decision: a
-deleted Host's copies ask for recovery and their computelet holds are
-released (a network grant's once it was cut off), copies bound to a Host already Lost ask for recovery, and
-draining goes on.
-
-```yaml
-apiVersion: runtime.ectobase.dev/v1alpha1
-kind: CellConfiguration
-metadata: {name: local}
-spec:
-  hostGracePeriod: 2m      # > maxClockSkew; a host's Lease stays expired this long before it is Lost
-  maxClockSkew: 2s         # > 0 and at most 1m
-```
-
-A host that was declared Lost takes no new instance while it is Lost, and takes them
-again as soon as it has returned. No waiting time is needed: a backend that cut a
-host's run off keeps it cut off until there is evidence, and a host that returns
-works under a new generation, which nothing blocks.
-
-The host scheduler and the capacity report watch the configuration: once it is
-created, every instance waiting for a host is looked
-at again and the capacity is reported anew. The hostwatch reads the grace
-period at its next look at each host; for a host whose Lease already
-expired that is when it would have been Lost under the grace period it
-last read. The hostwatch times a Lease by its own clock from the moment
-it first saw each renewal, never by the renewTime the host wrote, and
-reads the Lease past its cache before it decides. It records the decision
-on the Lease itself, the annotation `runtime.ectobase.dev/lost`
-(`<hostUID>/<sessionUID>@<resourceVersion>`), by an update conditional on
-the resourceVersion it read: a renewal and the decision are writes of the
-same key, so exactly one of them wins. Once the marker is on the Lease the
-cell-apiserver refuses every renewal of that incarnation until the host
-has returned (below), and it admits the Host's Lost only while the Lease
-carries the marker. A host whose clock runs fast or slow is therefore
-declared Lost exactly when it stops renewing for the Lease duration plus
-the grace period, a host whose renewal commits first is never declared
-Lost, and a host that never renewed a Lease of its incarnation is never
-declared Lost.
-
-A host that comes back is put back in service by itself. Its computelet
-finds its renewal refused and repeats the marker on its Host
-(`status.returnedFrom`). The hostwatch then sets
-Lost=False/`HostReturned`, takes the marker off the Lease and withdraws the
-recovery requests it made for that loss. Do not remove the marker or clear
-Lost by hand: the hostwatch clears Lost only while the marker is there, so
-without it Lost stays until you clear that too. A drain and
-a Lost with another reason than `LeaseExpired` stay until whoever set them
-takes them back.
-
-A returned host keeps its VMs, but for those that were recovered elsewhere
-meanwhile: these it ends, one by one, and lets go of their volumes and
-interfaces. Until it has, it takes no new instance, and a VM that it kept gets no
-further interface. The message of the waiting instance names what the host still
-lets go of. If a host stays Lost with `Ready=False/GenerationEnded`, see [what to
-do](repair-host.md#a-host-whose-generation-has-ended).
-
-A host takes new instances, and counts as capacity and as `schedulable`,
-only while its Lease is live (as the reader observes it), it is not Lost,
-not draining, and `Ready=True`: a stale `Ready`
-never makes up for an expired Lease. A Lease counts as live only once the
-reader saw it renewed: after a broker start, a host counts again at its
-computelet's next renewal (`--probe-period`), never by a
-renewTime written before the start, which a computelet that died while
-the cell was down may have left.
-
-**The broker** (`<release>-broker`, one per cell) reaches the cell with
-`cell.brokerSecret` through the ConfigMap `<release>-cell-kubeconfig` and
-central as the cell's principal ([The broker and its
-credentials](central.md#the-broker-and-its-credentials)). It elects its leader on a
-Lease in the cell's `ectobase-election`, creates no Namespaces (a cell has
-none) and emits no Events.
+A cell is a group of hosts with an API server and controllers of its own, so that it can go on without
+central. This page takes you from an empty Kubernetes to a cell that has joined [central](central.md), and
+then says what the parts are, for when you change something. At the end the cell takes no work yet: its
+hosts and providers come on the next pages.
 
 ## Installing a cell
 
-From an empty Kubernetes to a cell that takes work. `C` is a kubectl context of
-central, `A` one of the Kubernetes the cell runs in.
+`central` and `cell-a` are the kubectl contexts of central's Kubernetes and of the one that the cell runs
+in ([the names](install.md#what-you-need)).
 
-1. **Create the ComputeCell** in central. Its ranges are fixed from then on
-   ([Cells](central.md#cells)).
+1. **Choose the hosts and mark their nodes.** The cell's control plane should run on a node that is no
+   host, so that it does not go down with one. A label and a taint keep it away from the hosts:
 
-   ```sh
-   kubectl --context C apply -f - <<EOF
-   apiVersion: compute.ectobase.dev/v1alpha1
-   kind: ComputeCell
-   metadata: {name: cell-a}
-   spec: {hostRanges: [10.0.0.0/24]}
-   EOF
-   ```
+    ```sh
+    kubectl --context cell-a label node worker-1 ectobase.dev/host=true
+    kubectl --context cell-a taint node worker-1 ectobase.dev/host=true:NoSchedule
+    ```
 
-2. **Install cert-manager** in the cell's Kubernetes, as its documentation says.
-   With a PKI of your own, fill the Secrets of [the table](#a-cell) instead, and
-   leave out `certManager` below.
+    What has to run on every node, such as the network plugin of this Kubernetes, has to tolerate the
+    taint. [Prepare the nodes](hosts.md#prepare-the-nodes) says what a host needs.
 
-3. **Let the cell join central** ([The broker and its
-   credentials](central.md#the-broker-and-its-credentials)). `C.kubeconfig` is an
-   administrator's kubeconfig of central; `--server` gives central's address if the
-   cell reaches it by another one.
+2. **Create the ComputeCell** in central:
 
-   ```sh
-   kubectl --context A create namespace ectobase-system
-   KUBECONFIG=C.kubeconfig hack/cell-join.sh cell-a | kubectl --context A apply -f -
-   ```
+    ```sh
+    kubectl --context central apply -f - <<EOF
+    apiVersion: compute.ectobase.dev/v1alpha1
+    kind: ComputeCell
+    metadata:
+      name: cell-a
+    spec:
+      hostRanges: [10.0.0.0/24]   # the storage addresses of the hosts, also of later ones
+    EOF
+    ```
 
-   The join token in it is valid for one hour. If the broker does not start in that
-   time, run the second command again.
+    !!! warning "The ranges are fixed from now on"
+        They have to contain the storage addresses of every host that the cell will ever have, and overlap
+        no other cell's. Read [Which addresses belong to a cell](central.md#which-addresses-belong-to-a-cell)
+        first.
 
-4. **Install the chart**, with the values [above](#a-cell) in `cell-a.yaml`. The
-   pods wait until cert-manager has filled their Secrets.
+3. **Install cert-manager** in the cell's Kubernetes, as
+   [its documentation](https://cert-manager.io/docs/installation/) says. With a PKI of your own, fill the
+   Secrets of [the table](#certificates) instead, and leave out `certManager` below.
 
-   ```sh
-   helm --kube-context A install ectobase deploy/helm/ectobase -n ectobase-system -f cell-a.yaml
-   kubectl --context A -n ectobase-system wait certificate --all --for=condition=Ready --timeout=2m
-   kubectl --context A -n ectobase-system rollout status deployment/ectobase-apiserver
-   ```
+4. **Let the cell join central.** `central.kubeconfig` is an administrator's kubeconfig of central. If the
+   cell reaches central by another address than you do, add `--server <URL>`.
 
-5. **Get a certificate as a cell admin** and [create the cell's
-   configuration](#a-cell) with it. Without a configuration the cell takes no work.
+    ```sh
+    kubectl --context cell-a create namespace ectobase-system
+    KUBECONFIG=central.kubeconfig hack/cell-join.sh cell-a | kubectl --context cell-a apply -f -
+    ```
 
-   ```sh
-   kubectl --context A apply -f - <<EOF
-   apiVersion: cert-manager.io/v1
-   kind: Certificate
-   metadata: {name: ectobase-cell-admin, namespace: ectobase-system}
-   spec:
-     secretName: ectobase-cell-admin
-     commonName: alice
-     subject: {organizations: ["ectobase:cell-admins"]}
-     usages: [digital signature, client auth]
-     duration: 24h
-     privateKey: {algorithm: ECDSA, size: 256, rotationPolicy: Always}
-     issuerRef: {kind: Issuer, name: ectobase-cell-ca-a}
-   EOF
-   kubectl --context A -n ectobase-system wait certificate/ectobase-cell-admin --for=condition=Ready
-   for f in ca.crt tls.crt tls.key; do
-     (umask 077; kubectl --context A -n ectobase-system get secret ectobase-cell-admin -o go-template="{{index .data \"$f\" | base64decode}}" > admin-$f)
-   done
-   kubectl --server https://<node IP>:30443 --certificate-authority admin-ca.crt \
-     --client-certificate admin-tls.crt --client-key admin-tls.key apply -f configuration.yaml
-   ```
+    The token in it is valid for one hour. If the broker does not start in that time, run the second
+    command again. [Join](central.md#join) has the options.
 
-   When you are done, delete the `Certificate`, its Secret and the files. The
-   certificate itself is valid until it runs out.
+5. **Write the values**, `cell-a.yaml`:
 
-6. **See it take work**, once its hosts have their [plugins](hosts.md#a-hosts-plugins) and
-   are Ready:
+    ```yaml
+    apiserver:
+      mode: cell
+    controllerManager:
+      enabled: false
+    certManager:
+      enabled: true
+    cell:
+      name: cell-a                      # the ComputeCell in central
+      server: https://<node IP>:30443   # where every client reaches the cell's API server
+      hosts:
+        - name: host-1                  # the host's name in ectobase: a DNS label, at most 44 characters
+          node: worker-1                # the Kubernetes node
+          storageAddresses: [10.0.0.11] # its addresses in the storage network, at most 16
+    computelet:
+      enabled: true
+      nodeSelector: {ectobase.dev/host: "true"}
+      tolerations:
+        - {key: ectobase.dev/host, operator: Exists, effect: NoSchedule}
+      flags:
+        cpu: "32"                       # what each host offers to VMs
+        memory: 128Gi
+        machine-runtime-endpoint: unix:///run/ectobase/eri/machine.sock
+    ```
 
-   ```sh
-   kubectl --context C wait computecell/cell-a --for=condition=SchedulingReady --timeout=10m
-   kubectl --context C wait computecell/cell-a --for=condition=Trusted --timeout=10m
-   ```
+    - `cell.server` has to be reachable from the hosts, and from central, where the providers run. Use the
+      address of a node, or of a load balancer in front of the NodePort.
+    - `storageAddresses` are all addresses from which the host reaches the storage and the network fabric.
+      A lost host is cut off at them.
+    - `machine-runtime-endpoint` is the socket of the Cloud Hypervisor provider. **The chart's default is
+      another path**, so set it.
 
-   If it does not, its conditions say what is missing.
+6. **Install the chart.** With images that you built, add `--set image.tag=$TAG`
+   ([Where the images and charts come from](install.md#where-the-images-and-charts-come-from)). The pods
+   wait until cert-manager has filled their Secrets.
 
-A **new host** is an entry in `cell.hosts` and an upgrade; its certificates come with
-it. For providers that serve the cell directly go on with [Adding a cell that
-providers serve directly](providers.md#adding-a-cell-that-providers-serve-directly).
+    ```sh
+    helm --kube-context cell-a install ectobase deploy/helm/ectobase -n ectobase-system -f cell-a.yaml
+    kubectl --context cell-a -n ectobase-system wait certificate --all --for=condition=Ready --timeout=2m
+    kubectl --context cell-a -n ectobase-system rollout status deployment/ectobase-apiserver
+    ```
+
+7. **[Become a cell admin](#become-a-cell-admin)**, and give the cell its configuration. The chart cannot do
+   that, as it has no rights in the cell's API server.
+
+    ```sh
+    kubectl --kubeconfig cell-a-admin.kubeconfig apply -f - <<EOF
+    apiVersion: runtime.ectobase.dev/v1alpha1
+    kind: CellConfiguration
+    metadata:
+      name: local
+    spec:
+      hostGracePeriod: 2m
+      maxClockSkew: 2s
+    EOF
+    ```
+
+8. **See that the cell has joined**:
+
+    ```sh
+    for c in Registered Connected Trusted; do
+      kubectl --context central wait computecell/cell-a --for=condition=$c --timeout=5m
+    done
+    kubectl --kubeconfig cell-a-admin.kubeconfig get hosts
+    ```
+
+    The hosts are listed once their computelets run. Until they have their machine runtime, they are not
+    Ready, and the ComputeCell says `SchedulingReady=False` with the reason `NoEligibleHosts`.
+
+    | What you see | What to do |
+    |---|---|
+    | `Registered` does not turn `True` | read the broker's log: `kubectl --context cell-a -n ectobase-system logs deployment/ectobase-broker`. It has not joined, or cannot reach central |
+    | `Trusted` is `False` | its message says which cell it waits for ([Trusted](certificates.md#trusted)) |
+    | `SchedulingReady` is `False` with `CellConfigurationMissing` | do step 7 |
+
+Go on with [the hosts](hosts.md). If you use a PKI of your own, read [Certificates](certificates.md) first.
+
+**To add a host later**, mark its node, add an entry to `cell.hosts` and upgrade the release. cert-manager
+issues its certificates. Then add it to the values of the providers' charts.
+
+## Become a cell admin
+
+The cell's API server has users of its own: whoever has a certificate of the cell's CA. An administrator is
+in the group `ectobase:cell-admins`. With cert-manager you get such a certificate for a day, and put it into
+a kubeconfig. The other pages call it `cell-a-admin.kubeconfig`.
+
+1. **Request the certificate**:
+
+    ```sh
+    kubectl --context cell-a apply -f - <<EOF
+    apiVersion: cert-manager.io/v1
+    kind: Certificate
+    metadata:
+      name: ectobase-cell-admin
+      namespace: ectobase-system
+    spec:
+      secretName: ectobase-cell-admin
+      commonName: alice                 # your name
+      subject:
+        organizations: ["ectobase:cell-admins"]
+      usages: [digital signature, client auth]
+      duration: 24h
+      privateKey: {algorithm: ECDSA, size: 256, rotationPolicy: Always}
+      issuerRef: {kind: Issuer, name: ectobase-cell-ca-a}
+    EOF
+    kubectl --context cell-a -n ectobase-system wait certificate/ectobase-cell-admin --for=condition=Ready
+    ```
+
+    The last `a` in `ectobase-cell-ca-a` is the name of the CA (`cell.ca.names`), not of the cell.
+
+2. **Write the kubeconfig**:
+
+    ```sh
+    for f in ca.crt tls.crt tls.key; do
+      (umask 077; kubectl --context cell-a -n ectobase-system get secret ectobase-cell-admin \
+        -o go-template="{{index .data \"$f\" | base64decode}}" > admin-$f)
+    done
+    export KUBECONFIG=cell-a-admin.kubeconfig
+    kubectl config set-cluster cell-a --embed-certs \
+      --server=https://<node IP>:30443 --certificate-authority=admin-ca.crt
+    kubectl config set-credentials admin --embed-certs \
+      --client-certificate=admin-tls.crt --client-key=admin-tls.key
+    kubectl config set-context cell-a-admin --cluster=cell-a --user=admin
+    kubectl config use-context cell-a-admin
+    unset KUBECONFIG
+    rm admin-ca.crt admin-tls.crt admin-tls.key
+    ```
+
+3. **Try it**. This prints the API's resources, `hosts` among them:
+
+    ```sh
+    kubectl --kubeconfig cell-a-admin.kubeconfig api-resources
+    ```
+
+When you are done, delete the `Certificate`, its Secret and the kubeconfig. The certificate itself is valid
+until it runs out, and nothing takes it back, so keep it short.
+
+## What a cell consists of { #a-cell }
+
+| Part | What it is |
+|---|---|
+| the cell-apiserver, with its etcd | the cell's own API: instances, grants, hosts, the cell's Fences, and Leases. It is not part of the kube-apiserver of the Kubernetes that it runs in |
+| the broker | [the connection to central](central.md#the-broker-and-its-credentials) |
+| the cell scheduler | chooses the host of each instance |
+| the cell controller manager | finds lost hosts, recovers Machines, and drains hosts |
+| a computelet for each host | [the agent on the host](hosts.md#the-computelet) |
+
+[A cell and its processes](../how-it-works/cell.md) says what each of them decides, and has the settings of
+the scheduler and the controller manager.
+
+The Kubernetes underneath only runs the pods. Of all of them only the broker has rights there: it reads and
+updates the Secret `ectobase-cell-central`, with the cell's certificate for central, and the ConfigMap
+`ectobase-central-trust`, its copy of [the CAs that central hands out](certificates.md#the-providers-ca).
+
+### How clients reach the cell's API
+
+The Service is a NodePort (30443 by default), because the computelets run on the host network. Clients
+reach it at `cell.server`. The probes `/readyz` and `/livez` need no identity. Every other request needs a
+client certificate of the cell's CA, or a provider's.
+
+`cell.server` has to name the API itself, as a provider follows no redirect. A provider also serves the
+cell only if the `CellIdentity` behind that address belongs to the ComputeCell. Otherwise it writes nothing
+there, logs whose API it found, sets `ectobase_provider_cell_misconfigured{cell}` to 1, and tries again.
+Its other cells are not affected.
+
+### Certificates
+
+Each cell has a CA of its own. A certificate of another cell's CA is worth nothing here, even for a host of
+the same name. Each Secret has `tls.crt`, `tls.key`, and the cell's CA as `ca.crt`:
+
+| Secret | Whose certificate | CN | O |
+|---|---|---|---|
+| `ectobase-cell-tls` (`cell.tlsSecret`) | the cell-apiserver's, with the host of `cell.server` as a SAN | any | – |
+| `ectobase-cell-broker` (`cell.brokerSecret`) | the broker's | `ectobase:cell-broker` | exactly `ectobase:cell-broker` |
+| `ectobase-cell-scheduler` (`cell.schedulerSecret`) | the cell scheduler's | `ectobase:cell-scheduler` | exactly `ectobase:cell-scheduler` |
+| `ectobase-cell-controller-manager` (`cell.controllerManagerSecret`) | the cell controller manager's | `ectobase:cell-controller-manager` | exactly `ectobase:cell-controller-manager` |
+| `ectobase-hypervisor-<host>` | the host's computelet, with an IP SAN for each storage address | `system:hypervisor:<host>` | exactly `ectobase:hypervisors` |
+| `ectobase-volumeplugin-<host>` | the host's volume plugin, for [release statements](certificates.md#release-statements). Its extended key usage is code signing, **not** client authentication | `system:volumeplugin:<host>` | exactly `ectobase:volume-plugins` |
+| `ectobase-migration-<host>` | the host's machine runtime, for live migration: server and client authentication, with an IP SAN for each address at which other hosts reach it (`migrationAddresses`, else the storage addresses). The cell-apiserver refuses it | `system:migration:<host>` | exactly `ectobase:migration` |
+| kept by you | an administrator of the cell | any | `ectobase:cell-admins` |
+| kept by you | monitoring or support, which only reads: `/metrics`, and every object but VolumeAttachments, as those have the volumes' credentials | any | `ectobase:cell-viewers` |
+
+A provider has a certificate too, `system:provider:<enforcer>` in exactly `ectobase:cell-providers`. It is
+of the [providers' CA](certificates.md#the-providers-ca) in central. The cell takes nobody else from that
+CA, and no provider from its own.
+
+A certificate is refused if it has two of the controllers' groups, a controller's group together with
+`ectobase:hypervisors` or `ectobase:cell-admins`, or a controller's group and another CN.
+
+**With cert-manager** the chart makes the CA, an `Issuer` for it, and a `Certificate` for every Secret of
+the table except those that you keep.
+
+- The CA lives ten years. It is renewed after two thirds of them, with the key that it has.
+- Everything else lives 90 days, and gets a new key every 60. Watch for a `Certificate` that is not Ready:
+  when a renewal first fails, 30 days are left.
+- A name in a certificate has at most 64 characters, so a host's has at most 44. The chart refuses a longer
+  one.
+- `helm uninstall` leaves the Secrets, and a new installation takes the same CA.
+
+**With a PKI of your own** leave `certManager.enabled` off, which is the default. Fill the same Secrets by
+the same rules, and replace them in time.
+
+**Nothing restarts for a new certificate.** The kubelet shows it to the processes within 1 to 1.5 minutes.
+Clients use it for their next connection, and close the open ones within five minutes. A CA that is renewed
+with its old key can replace the old one at once. One with a new key needs
+[a few steps](certificates.md#a-new-key-for-the-cells-ca).
+
+### Hosts in the values
+
+Each entry of `cell.hosts` becomes one Deployment, `<release>-computelet-<host>`, pinned to its node, with
+one pod that mounts only the certificate of its own host. The cell takes from a host only the storage
+addresses that its certificate names, so a host cannot report those of another.
+
+Two computelets never work on one host at the same time: a new pod waits for the lock
+`/run/ectobase/computelet.lock` (`--host-lock-file`) until the old one has ended.
+
+`cell.hostLabelKeys` are the labels that a host may set on its Host with `computelet.flags.host-labels`,
+besides those for live migration. `cell.hostLeaseDuration` (20 to 60 seconds) has to contain
+`computelet.flags.lease-duration`. [Chart values](../reference/chart.md#cell) has every value of a cell.
+
+### The cell's configuration
+
+The `CellConfiguration` named `local` in the cell's API says when a host counts as lost. Only a cell admin
+writes it.
+
+| Field | Meaning |
+|---|---|
+| `hostGracePeriod` | a host is lost once its Lease has stayed expired for this long. More than `maxClockSkew` |
+| `maxClockSkew` | how far the clocks in the cell may differ. More than 0 and at most 1 minute |
+
+**Without it the cell takes no work.** The broker, the scheduler and the controller manager are not ready
+(check `cell-configuration`), the scheduler binds nothing, no host is declared lost, and the cell reports no
+room to central: `SchedulingReady=False` and `ExecutionHealthy=Unknown`, both with the reason
+`CellConfigurationMissing`. The cell stays connected, and what runs goes on. A change needs no restart.
+
+## When a host is lost, and when it is back
+
+A host is **lost** when it has not renewed its Lease for the Lease's duration and then `hostGracePeriod`.
+The cell counts by its own clock, from when it saw the last renewal, so a host whose clock is wrong is not
+lost too early or too late. The mark `runtime.ectobase.dev/lost` on the Lease records the loss. From then on
+the host cannot renew the Lease until it has returned.
+
+A host that **comes back** is put into service by itself:
+
+1. The computelet finds its renewal refused, and says on its Host that it has returned
+   (`status.returnedFrom`).
+2. The cell sets `Lost=False/HostReturned`, takes the mark off the Lease, and withdraws the recoveries that
+   it asked for because of this loss.
+3. The host keeps its VMs, except those that were recovered elsewhere meanwhile. It ends these one by one,
+   and lets go of their volumes and interfaces.
+4. Until that is done it takes no new instance, and a VM that it kept gets no further interface. A waiting
+   instance says in its message what the host still lets go of.
+
+!!! warning "Do not take the mark off the Lease, and do not clear `Lost` by hand"
+    The cell clears `Lost` only while the mark is there. Without it `Lost` stays, until you clear that too.
+
+A drain, and a `Lost` with another reason than `LeaseExpired`, stay until whoever set them takes them back.
+If a host stays `Lost` with `Ready=False/GenerationEnded`, see
+[A host whose generation has ended](repair-host.md#a-host-whose-generation-has-ended).
+
+A host takes new instances only while it is `Ready`, renews its Lease, and is neither lost nor drained.
+After a start of the broker, each host counts again from its computelet's next renewal.
