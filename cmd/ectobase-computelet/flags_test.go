@@ -21,6 +21,9 @@ func TestParseFlags(t *testing.T) {
 		"--plugin-dir=/run/plugins",
 		"--lease-duration=20s",
 		"--call-timeout=5s",
+		"--probe-period=4s",
+		"--probe-timeout=3s",
+		"--runtime-stall-threshold=5",
 		"--terminated-grace=45s",
 		"--migration-poll-interval=250ms",
 		"--storage-address=10.0.0.1",
@@ -44,6 +47,9 @@ func TestParseFlags(t *testing.T) {
 	}
 	if o.LeaseDuration != 20*time.Second || o.ResyncInterval != computelet.DefaultResyncInterval {
 		t.Errorf("lease duration %v, resync %v", o.LeaseDuration, o.ResyncInterval)
+	}
+	if o.ProbePeriod != 4*time.Second || o.ProbeTimeout != 3*time.Second || o.RuntimeStallThreshold != 5 {
+		t.Errorf("probe period %v, timeout %v, stall threshold %d", o.ProbePeriod, o.ProbeTimeout, o.RuntimeStallThreshold)
 	}
 	if o.TerminatedGrace != 45*time.Second {
 		t.Errorf("terminated grace %v", o.TerminatedGrace)
@@ -80,6 +86,7 @@ func TestParseFlagsRejects(t *testing.T) {
 		"bad host label":      append(base, "--host-labels=zone"),
 		"unknown flag":        append(base, "--bogus"),
 		"relative plugin dir": append(base, "--plugin-dir=plugins"),
+		"no stall threshold":  append(base, "--runtime-stall-threshold=0"),
 		"no plugin dir":       append(base, "--plugin-dir="),
 	}
 	for name, args := range tests {

@@ -317,7 +317,7 @@ only while its Lease is live (as the reader observes it), it is not Lost,
 not draining, and `Ready=True`: a stale `Ready`
 never makes up for an expired Lease. A Lease counts as live only once the
 reader saw it renewed: after a broker start, a host counts again at its
-computelet's next renewal (a quarter of the Lease duration), never by a
+computelet's next renewal (`--probe-period`), never by a
 renewTime written before the start, which a computelet that died while
 the cell was down may have left.
 
@@ -1325,6 +1325,32 @@ not the resync, bounds how long a migrated machine's traffic still goes to
 its source after the transfer: about half of it on average. Each poll is
 one pass of the idempotent create sequence (`Attach`, `Stage`,
 `CreateMachine`), only for the machines that migrate.
+
+### When the machine runtime counts as down
+
+The computelet probes the machine runtime and the plugins, much as a kubelet
+probes a container. While the runtime fails, the host is not `Ready` and its
+Lease is not renewed; once the Lease has run out and the grace is over, the host
+is lost.
+
+| Flag | Default | Meaning |
+|---|---|---|
+| `--probe-period` | `0s`: a quarter of `--lease-duration`, so 10s | how often it probes, and renews the Lease if the runtime passes |
+| `--probe-timeout` | `0s`: `--probe-period`, so 10s | how long an endpoint may take to pass. The first failure makes the host not `Ready`, or the plugin not `ready` |
+| `--runtime-stall-threshold` | `3` | how many `ListMachines` calls in a row must run into `--call-timeout` before the host is not `Ready` although the runtime passes the probe |
+
+`--probe-period` and twice `--probe-timeout` must together be shorter than
+`--lease-duration`, else the computelet does not start: the runtime is probed
+first and then the plugins, and the Lease could run out between two renewals.
+
+Only calls about the whole runtime count. A call about one VM that hangs holds
+that VM, or closes the host for new VMs if it may bring something that the host's
+record does not count ([the rule](operations.md#a-call-that-holds-only-its-vm)). So
+if every call about a VM hangs while the probe and `ListMachines` are answered, the
+host stays `Ready`, and each VM is held on its own and says so in its `Ready`
+condition, unless its guest runs already. The same goes for a plugin: only its probe
+says whether it is ready. The computelet works on one VM at a time, so while calls
+hang, the host's other VMs wait up to `--call-timeout` for each.
 
 ### A host's plugins
 

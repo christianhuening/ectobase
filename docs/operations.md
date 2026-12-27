@@ -332,7 +332,9 @@ the host's record does not count. The entry names the VM (`machineUID`,
 | `Promote`, and any call whose VM has no entry any more | the host | Nothing counts what it may still bring |
 
 Foreign machines and the journal reasons always close the host. So does a
-machine runtime that does not answer at all: the host is not Ready then.
+machine runtime that does not answer at all: the host is not Ready then
+([when it counts as down](deployment.md#when-the-machine-runtime-counts-as-down)).
+However often a call about one VM hangs, that alone does not make the host not Ready.
 
 A call that holds only its VM ends without an operator. The computelet repeats
 it where that is safe, or finds its effect in the runtime's list. If the user

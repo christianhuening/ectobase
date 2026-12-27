@@ -745,7 +745,10 @@ spec:
             - "--metrics-bind-address=0"
             - "--migration-poll-interval=500ms"
             - "--plugin-dir=/run/ectobase/plugins"
+            - "--probe-period=0s"
+            - "--probe-timeout=0s"
             - "--resync-interval=10s"
+            - "--runtime-stall-threshold=3"
             - "--storage-address=172.18.0.3"
             - "--terminated-grace=30s"
           resources:
@@ -896,7 +899,10 @@ spec:
             - "--metrics-bind-address=0"
             - "--migration-poll-interval=500ms"
             - "--plugin-dir=/run/ectobase/plugins"
+            - "--probe-period=0s"
+            - "--probe-timeout=0s"
             - "--resync-interval=10s"
+            - "--runtime-stall-threshold=3"
             - "--storage-address=172.18.0.4"
             - "--terminated-grace=30s"
           resources:
