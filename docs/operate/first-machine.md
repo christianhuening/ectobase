@@ -107,7 +107,7 @@ has all formats.
     ```
 
     The provider reads a pull Secret only in the namespaces of `volumeprovider.secretNamespaces`
-    ([Ceph](providers.md#ceph-for-persistent-disks)).
+    ([Ceph](https://ceph.ectobase.dev/install/helm/#central)).
 
 3. **Wait until it runs.** The import of the image takes most of the time:
 
@@ -160,7 +160,7 @@ steps that are easily forgotten:
 |---|---|
 | `DelegationReady=False/NoProvider`, and the message names a pool or plugin | the provider does not run. For a volume or interface that is added later, `VolumesReady` or `NetworkReady` has this reason |
 | `DelegationReady=False/ProviderUnavailable` | the provider runs, and its backend does not answer or cannot do what ectobase needs. The message has what its check found |
-| `HostScheduled=False/Unschedulable`, and the message names a provider that does not serve the cell | the provider has no valid certificate for the cells, or no way to the cell's API. Look at [Check both sides](providers.md#check-both-sides). For evpn, the ComputeCell may lack [its label](providers.md#evpn-for-networks) |
+| `HostScheduled=False/Unschedulable`, and the message names a provider that does not serve the cell | the provider has no valid certificate for the cells, or no way to the cell's API. Look at [Check both sides](providers.md#check-both-sides). For evpn, the ComputeCell may lack [its label](https://evpn.ectobase.dev/install/#cells) |
 | the Volume is `Ready=False/SourcePullFailed` or `SourceTooLarge` | the image: its address, its pull Secret, or the size of the Volume |
 | `HostScheduled=False/ProviderIneligible`, and the message names an address | an address of the host is not in the `hostRanges` of its ComputeCell. The ranges cannot be changed: give the host an address inside of them, or make a new cell |
 | `RecoveryControllerReady=False` on the ComputeCell | the cell controller manager. Without it no new Machine starts in the cell, and none is recovered |

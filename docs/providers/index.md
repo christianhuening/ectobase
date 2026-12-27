@@ -13,10 +13,10 @@ ectobase runtime interface: gRPC services with one conformance suite for all.
 
 | Provider | Gives you | Good to know |
 |---|---|---|
-| [cloud-hypervisor](https://github.com/ectobase/ectobase-provider-cloud-hypervisor) | the VMs, on Cloud Hypervisor and KVM | live migration is experimental |
-| [ceph](https://github.com/ectobase/ectobase-provider-ceph) | persistent disks on Ceph RBD | fences lost hosts at the Ceph cluster |
-| [local-ephemeral](https://github.com/ectobase/ectobase-provider-local-ephemeral) | disks on the host itself | the disk is gone when the VM leaves its host |
-| [evpn](https://github.com/ectobase/ectobase-provider-evpn) | networks over BGP EVPN and VXLAN, with DHCP | a simple reference dataplane |
+| [cloud-hypervisor](https://cloud-hypervisor.ectobase.dev/) | the VMs, on Cloud Hypervisor and KVM | live migration is experimental |
+| [ceph](https://ceph.ectobase.dev/) | persistent disks on Ceph RBD | fences lost hosts at the Ceph cluster |
+| [local-ephemeral](https://local-ephemeral.ectobase.dev/) | disks on the host itself | the disk is gone when the VM leaves its host |
+| [evpn](https://evpn.ectobase.dev/) | networks over BGP EVPN and VXLAN, with DHCP | a simple reference dataplane |
 
 ## What you write
 

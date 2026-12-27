@@ -56,18 +56,17 @@ etcd that is restored to an older state, and certificates that are renewed.
 
 - **Live migration is experimental and off by default.** No combination of providers is qualified for it. A deadlock
   in Cloud Hypervisor ([cloud-hypervisor#9463](https://github.com/cloud-hypervisor/cloud-hypervisor/issues/9463)) can
-  hang the hypervisor process of the VM that is sent. The provider makes this rarer, but does not prevent it (see
-  "Known issue: the device_tree deadlock" in its guide).
+  hang the hypervisor process of the VM that is sent. The provider makes this rarer, but does not prevent it
+  ([the deadlock](https://cloud-hypervisor.ectobase.dev/operate/live-migration/#deadlock)).
 - **Nothing recovers from a lost cell without an operator.** Somebody has to
   [confirm](../operate/lost-cell.md#a-lost-cell-confirming-exclusion-and-readmitting) that nothing of the cell runs any
   more, and nothing checks that word. The cell itself goes on without central, but takes nothing new.
 - **evpn needs the Kubernetes under central.** Its controller keeps its state there by default. While that cluster is
   out, no interface is cut off or announced, so a cell cannot recover a VM with an evpn interface
-  ([another place for the state](../operate/providers.md#a-provider-that-serves-cells-directly)).
+  ([another place for the state](https://evpn.ectobase.dev/install/settings/#records)).
 - **evpn cuts an old interface off at the other hosts, not at the lost one.** Every host that follows the fabric drops
   the frames of the old holder. A host that is cut off from its route reflectors keeps what it had until it is back, and
-  an old route can stay there for up to 30 seconds after the controller changed its leader (see "Known gaps" in its
-  guide).
+  an old route can stay there for up to 30 seconds after the controller changed its leader ([its known gaps](https://evpn.ectobase.dev/how-it-works/limits/#known-gaps)).
 - **A volume can stay in use after its Machine was deleted during a live move to another cell.** Three things have to
   meet: the new host is lost before it took over, the Machine is deleted, and an order to the storage that was already
   on its way arrives only after the new host was cut off. There are never two hosts that can write. The volume is free

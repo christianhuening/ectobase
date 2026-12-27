@@ -118,8 +118,8 @@ driver inherits nothing.
 
 **Which devices ERI can describe.** For interfaces TAP, vhost-user, VF, vDPA and macvtap. For disks block
 devices, vhost-user block sockets, native connections to a storage, and empty disks. The
-[Cloud Hypervisor provider](https://github.com/ectobase/ectobase-provider-cloud-hypervisor#readme) supports
-some of them. With [Ceph](https://github.com/ectobase/ectobase-provider-ceph#readme) it gets block devices
+[Cloud Hypervisor provider](https://cloud-hypervisor.ectobase.dev/) supports
+some of them. With [Ceph](https://ceph.ectobase.dev/) it gets block devices
 of the kernel's RBD client. A network that no host can serve is ruled out before the VM is placed. Whatever
 else does not fit together, the provider answers with `UNSUPPORTED`.
 

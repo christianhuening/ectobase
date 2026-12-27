@@ -68,6 +68,6 @@ What the existing providers keep, and who removes it, is in their guides:
 
 | Provider | What it keeps |
 |---|---|
-| [Ceph](https://github.com/ectobase/ectobase-provider-ceph/blob/main/docs/operations.md#what-stays-and-who-removes-it) | blocks on Ceph's blocklist, the records of a volume, cephx users, the plugin's state |
-| [evpn](https://github.com/ectobase/ectobase-provider-evpn/blob/main/docs/operations.md#what-stays-and-who-removes-it) | addresses, routes, the records of interfaces, devices on a host |
-| [Cloud Hypervisor](https://github.com/ectobase/ectobase-provider-cloud-hypervisor/blob/main/docs/operations.md#what-stays-and-who-removes-it) | VM directories, the runtime's records |
+| [Ceph](https://ceph.ectobase.dev/operate/#cleanup) | blocks on Ceph's blocklist, the records of a volume, cephx users, the plugin's state |
+| [evpn](https://evpn.ectobase.dev/operate/cleanup/) | addresses, routes, the records of interfaces, devices on a host |
+| [Cloud Hypervisor](https://cloud-hypervisor.ectobase.dev/operate/cleanup/#what-stays) | VM directories, the runtime's records |

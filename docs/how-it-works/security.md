@@ -48,8 +48,7 @@ wrong: a part that somebody has taken over can do everything in its second colum
 - **A host is trusted with the VMs on it, and its word counts.** When it says that a VM has stopped and its writes
   are done, the volume goes to the next host. Every platform that runs VMs trusts its hosts in this way, and root on
   a host can read the VMs' memory in any case. A host that is taken over can therefore harm its own VMs. How far it
-  can disturb others on the network is up to the network provider, whose guide has to say so (evpn: "What a
-  compromised host can and cannot do").
+  can disturb others on the network is up to the network provider, whose guide has to say so ([evpn](https://evpn.ectobase.dev/how-it-works/security/#compromised-host)).
 - **A lost host is not asked.** Its VMs start elsewhere only once each storage provider has cut the old run off for
   good. A provider that cannot do that says so, and an operator has to confirm that the host is out. At the network
   there is no such way out: a network provider that cannot cut off a lost host is refused. When a whole cell is

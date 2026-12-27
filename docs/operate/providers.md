@@ -1,25 +1,37 @@
 ---
 title: "Connect providers"
-description: "Install the providers for disks and networks, and how a provider is known, trusted and found ready"
+description: "Choose and install the providers for disks and networks, and how a provider is known, trusted and found ready"
 ---
 
 # Connect providers
 
 A provider brings the disks or the networks. Each has two halves: a **controller** in central, which talks
-to the backend, and a **plugin** on every host, which gives a VM its disk or its interface. The first
-sections install Ceph for disks and evpn for networks. The rest says how ectobase knows a provider and when
-it takes it for ready. Read that when a Machine waits for a provider, or when you run a provider of your own.
+to the backend, and a **plugin** on every host, which gives a VM its disk or its interface. Each has a guide of
+its own that installs both. This page says which ones you need, in which order, and how to see that ectobase
+takes them. The second half explains how ectobase knows a provider and when it takes it for ready. Read that when
+a Machine waits for a provider, or when you run a provider of your own.
 
-Every VM needs at least one disk, so you need at least one storage provider. The guide of each provider has
-all its settings and the operation of its backend:
-[ceph](https://github.com/ectobase/ectobase-provider-ceph/blob/main/docs/operations.md),
-[evpn](https://github.com/ectobase/ectobase-provider-evpn/blob/main/docs/operations.md),
-[local-ephemeral](https://local-ephemeral.ectobase.dev/).
+## Choose and install
+
+Every VM needs at least one disk, so you need at least one provider of disks. A network is optional.
+
+| Provider | It gives | Decide before the first VM |
+|---|---|---|
+| [ceph](https://ceph.ectobase.dev/install/) | persistent disks. A VM can move with them, and starts elsewhere when its host is lost | [what is hard to change later](https://ceph.ectobase.dev/install/#decide), such as IPv6 for the monitors of a large cluster |
+| [local-ephemeral](https://local-ephemeral.ectobase.dev/install/) | disks on the host itself. **They are gone when the VM starts anew**, moves or loses its host | [where the controller keeps its records](https://local-ephemeral.ectobase.dev/install/#records) |
+| [evpn](https://evpn.ectobase.dev/install/) | private networks across the hosts, with DHCP. A simple demonstration | [where the controller keeps its records](https://evpn.ectobase.dev/install/settings/#records) |
+
+1. Install each one with its guide: in central, on the hosts of the cell, and the class that users name.
+2. [Check both sides](#check-both-sides).
+3. [Create the first Machine](first-machine.md).
+
+!!! warning "The records of evpn and local-ephemeral cannot be moved later"
+    By default they are in the kube-apiserver of central's Kubernetes. While that is away, no cell recovers a
+    Machine that uses the provider. Another API server can hold them, which you then run and back up.
 
 What holds for all of them:
 
-- Run each `helm` command in a checkout of the provider's repository. With images that you built, add
-  `--set image.tag=<its revision>`.
+- The guides call the contexts `central` and `cell-a`, as this one does.
 - `certManager.enabled: true` lets cert-manager issue the certificate with which the controller reaches the
   cells. It needs the `Issuer` that [central](central.md#install-it) makes with the same setting. If it is
   missing, the installation fails and says so. With a PKI of your own, fill the Secret that the message
@@ -27,203 +39,12 @@ What holds for all of them:
 - The controllers always run in `ectobase-providers`. **Install the release in another namespace.** Every
   ServiceAccount in `ectobase-providers` counts as a provider, and central lets none of them register one.
 - A job of the chart registers the provider in central after every installation and upgrade.
-
-## Ceph, for persistent disks
-
-You need a Ceph cluster that central and all hosts reach, a pool with the application `rbd` for ectobase
-alone, and a user for the provider. The provider's guide has the
-[pool](https://github.com/ectobase/ectobase-provider-ceph/blob/main/docs/operations.md#the-pool) and the
-[user with its rights](https://github.com/ectobase/ectobase-provider-ceph/blob/main/docs/operations.md#the-providers-cephx-user).
-
-1. **Give the controller its access to Ceph**, in central. The keys have to be named `ceph.conf` and
-   `keyring`:
-
-    ```sh
-    kubectl --context central -n ectobase-providers create secret generic ceph-conf \
-      --from-file=ceph.conf=ceph.conf
-    kubectl --context central -n ectobase-providers create secret generic ceph-keyring \
-      --from-file=keyring=ceph.client.ectobase.keyring
-    ```
-
-2. **Install the controller** in central, with `ceph-central.yaml`:
-
-    ```yaml
-    certManager:
-      enabled: true
-    volumePools:
-      - name: ceph-a
-        cephConfSecret: ceph-conf
-        keyringSecret: ceph-keyring
-        flags:
-          pool: ceph-a                     # the VolumePool in ectobase, at most 37 characters
-          provisioner: ceph.ectobase.dev   # what a VolumeClass names
-          capacity: 1Ti
-          ceph-pool: ectobase              # the pool in Ceph
-          ceph-user: ectobase              # client.ectobase
-    volumeprovider:
-      secretNamespaces: []                 # namespaces whose Volumes import from a private registry
-    ```
-
-    ```sh
-    helm --kube-context central install ceph deploy/helm/ectobase-provider-ceph \
-      -n ectobase-system -f ceph-central.yaml
-    ```
-
-3. **Install the plugin** in the cell, in the namespace of the cell's release, with `ceph-cell.yaml`. It uses
-   the Secret `ectobase-volumeplugin-<host>` that the cell's chart made:
-
-    ```yaml
-    volumeplugin:
-      enabled: true
-      hosts:                               # as in cell.hosts
-        - {name: host-1, node: worker-1}
-      nodeSelector: {ectobase.dev/host: "true"}
-      tolerations:
-        - {key: ectobase.dev/host, operator: Exists, effect: NoSchedule}
-    ```
-
-    ```sh
-    helm --kube-context cell-a install ceph-hosts deploy/helm/ectobase-provider-ceph \
-      -n ectobase-system -f ceph-cell.yaml
-    ```
-
-4. **Make the class** that users name in their Volumes:
-
-    ```sh
-    kubectl --context central apply -f - <<EOF
-    apiVersion: storage.ectobase.dev/v1alpha1
-    kind: VolumeClass
-    metadata:
-      name: ceph
-    spec:
-      provisioner: ceph.ectobase.dev
-      allowExpansion: true
-      liveMigration: true
-    EOF
-    ```
-
-    `liveMigration: true` only allows it. [Live migration](live-migration.md) is off until you turn it on
-    at the providers too.
-
-## evpn, for networks
-
-evpn connects the hosts with BGP and VXLAN. Beside the controller it has route reflectors, which every host
-has to reach. They run on nodes of central's Kubernetes here.
-
-!!! warning "Decide now where the controller keeps its records"
-    By default they are in the kube-apiserver of central's Kubernetes. While that is away, no cell recovers a
-    Machine with an evpn interface. `controller.state.kubeconfigSecret` names another API server, which you
-    then run and back up. **The records cannot be moved once there are VMs**,
-    and an old copy of them must not be restored: they keep a run that was cut off out of the network. The
-    provider's guide says [what the other one needs](https://github.com/ectobase/ectobase-provider-evpn/blob/main/docs/operations.md#cells).
-
-1. **Make two passwords** for the BGP sessions. The hosts get only the first one:
-
-    ```sh
-    for c in central cell-a; do
-      kubectl --context $c create namespace ectobase-evpn-system
-    done
-    (umask 077; openssl rand -hex 16 | tr -d '\n' > clients; openssl rand -hex 16 | tr -d '\n' > originators)
-    kubectl --context central -n ectobase-evpn-system create secret generic bgp-clients --from-file=password=clients
-    kubectl --context cell-a  -n ectobase-evpn-system create secret generic bgp-clients --from-file=password=clients
-    kubectl --context central -n ectobase-evpn-system create secret generic bgp-originators --from-file=password=originators
-    kubectl --context central -n ectobase-providers   create secret generic bgp-originators --from-file=password=originators
-    rm clients originators
-    ```
-
-2. **Install the controller and the reflector** in central, with `evpn-central.yaml`. Both run in the network
-   of their node, here the node `central-1` with the address `10.0.1.1`:
-
-    ```yaml
-    certManager:
-      enabled: true
-    bgpPasswords:
-      existingSecrets: {clients: bgp-clients, originators: bgp-originators}
-    controller:
-      nodeSelector: {kubernetes.io/hostname: central-1}
-      flags:
-        rr: [10.0.1.1]              # the reflectors
-    rr:
-      nodeSelector: {kubernetes.io/hostname: central-1}
-      flags:
-        clients: [10.0.0.0/24]      # the networks that the hosts connect from
-        originator: [10.0.1.1]      # the nodes of the controller
-    node:
-      enabled: false
-    ```
-
-    ```sh
-    helm --kube-context central install evpn deploy/helm/ectobase-provider-evpn \
-      -n ectobase-evpn-system -f evpn-central.yaml
-    ```
-
-    With one reflector, its failure together with that of the controller stops the network. For production
-    set `rr.replicas: 2`, a selector for two nodes, and both addresses in every `rr` list.
-
-3. **Install the agent on the hosts** of the cell, with `evpn-cell.yaml`:
-
-    ```yaml
-    bgpPasswords:
-      existingSecrets: {clients: bgp-clients, originators: bgp-originators}
-    controller:
-      enabled: false
-    rr:
-      enabled: false
-    node:
-      nodeSelector: {ectobase.dev/host: "true"}
-      tolerations:
-        - {key: ectobase.dev/host, operator: Exists, effect: NoSchedule}
-      flags:
-        rr: [10.0.1.1]
-    ```
-
-    ```sh
-    helm --kube-context cell-a install evpn-hosts deploy/helm/ectobase-provider-evpn \
-      -n ectobase-evpn-system -f evpn-cell.yaml
-    ```
-
-    The agent uses the node's IP as its address in the fabric (`node.flags.vtep-address`). That address has
-    to be in the host's `storageAddresses`, or the controller refuses the host's interfaces.
-
-4. **Say which cells the network spans.** evpn serves only cells with this label. `default` is the fabric
-   (`controller.flags.fabric`):
-
-    ```sh
-    kubectl --context central label computecell cell-a evpn.ectobase.dev/fabric=default
-    ```
-
-5. **Make the class** that users name in their interfaces:
-
-    ```sh
-    kubectl --context central apply -f - <<EOF
-    apiVersion: networking.ectobase.dev/v1alpha1
-    kind: NetworkAttachmentClass
-    metadata:
-      name: evpn
-    spec:
-      plugin: evpn.ectobase.dev
-      selectors:
-        - cel:
-            expression: 'plugin.attributes["evpn.ectobase.dev/fabric"].string == "default"'
-      liveMigration: true
-      deviceKinds: [TAP]
-    EOF
-    ```
-
-## Disks on the host itself
-
-The provider local-ephemeral makes disks on the VM's own host. **What is on them is gone when the VM starts
-anew**, moves or loses its host. The provider's guide has the steps. In short:
-
-- Each host needs a file system of its own, XFS or btrfs, at `/var/lib/ectobase/local-ephemeral`.
-- The machine runtime needs `vm-writable-paths: /var/lib/ectobase/local-ephemeral/disks`
-  ([Install the machine runtime](hosts.md#install-the-machine-runtime)).
-- The chart is installed twice, as with Ceph: `volumeprovider.enabled` in central, `volumeplugin.enabled` in
-  the cell.
-- Decide before the first Volume where the records are (`volumeprovider.state.kubeconfigSecret`). They cannot
-  be moved either.
+- `liveMigration: true` in a class only allows it. [Live migration](live-migration.md) is off until you turn it on
+  at the providers too.
 
 ## Check both sides
+
+The commands are for the VolumePool `ceph-a` and evpn. Put the names of yours in their place.
 
 1. **In central** every provider is Ready:
 
@@ -464,7 +285,7 @@ One process serves all cells of a pool or plugin. What that has to guarantee:
 
 The whole **evpn** controller runs in one election, and `controller.replicas` adds standbys. Its records
 (FabricSubjects, the FabricEpoch, its election Lease) are where you decided
-[at the installation](#evpn-for-networks). By default a cell recovers a Machine without central's ectobase
+[at the installation](#choose-and-install). By default a cell recovers a Machine without central's ectobase
 API, but not without the kube-apiserver of central's Kubernetes. With `controller.state.kubeconfigSecret` the
 chart puts what the other API server needs into the ConfigMap `<release>-controller-state`, for you to apply
 there. The controller refuses to start with empty records while central's Kubernetes still has some.

@@ -23,12 +23,13 @@ Each host needs:
 - the label and the taint from [Install a cell](cell.md#installing-a-cell), step 1.
 
 The providers add their own needs: kernel modules, a kernel version for evpn, a file system for local disks.
-Their guides have them, [cloud-hypervisor's](https://github.com/ectobase/ectobase-provider-cloud-hypervisor/blob/main/docs/operations.md#host-requirements)
+Their guides have them, [cloud-hypervisor's](https://cloud-hypervisor.ectobase.dev/install/#hosts)
 for the machine runtime.
 
 ## Install the machine runtime
 
-These steps use the [Cloud Hypervisor provider](https://github.com/ectobase/ectobase-provider-cloud-hypervisor).
+These steps use the [Cloud Hypervisor provider](https://cloud-hypervisor.ectobase.dev/install/).
+Its guide has more on each of them.
 
 1. **Write the values**, `cloud-hypervisor.yaml`. The hosts are the same as in `cell.hosts`:
 
@@ -41,7 +42,7 @@ These steps use the [Cloud Hypervisor provider](https://github.com/ectobase/ecto
         - {key: ectobase.dev/host, operator: Exists, effect: NoSchedule}
     ```
 
-    For VMs with [local ephemeral disks](providers.md#disks-on-the-host-itself) also set
+    For VMs with [local ephemeral disks](https://local-ephemeral.ectobase.dev/install/) also set
     `machineruntime.flags.vm-writable-paths` to `/var/lib/ectobase/local-ephemeral/disks`. The runtime waits
     while that directory is missing on its host.
 

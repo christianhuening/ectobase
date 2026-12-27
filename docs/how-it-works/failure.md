@@ -56,8 +56,8 @@ each provider that has to cut something off, and the next epoch begins only once
 
 | Provider | How it cuts off a run |
 |---|---|
-| Ceph | Each volume of each run has a Ceph user and a client address of its own. A Fence blocks exactly that address, so other VMs of the host keep their disks ([the provider](https://github.com/ectobase/ectobase-provider-ceph#readme)) |
-| evpn | It withdraws the routes of the interface. Every host that follows the fabric then drops the frames of the old one. A host that is itself cut off from the route reflectors keeps what it had until it is back ([its known gaps](https://github.com/ectobase/ectobase-provider-evpn/blob/main/docs/operations.md)) |
+| Ceph | Each volume of each run has a Ceph user and a client address of its own. A Fence blocks exactly that address, so other VMs of the host keep their disks ([the provider](https://ceph.ectobase.dev/how-it-works/fencing/)) |
+| evpn | It withdraws the routes of the interface. Every host that follows the fabric then drops the frames of the old one. A host that is itself cut off from the route reflectors keeps what it had until it is back ([its known gaps](https://evpn.ectobase.dev/how-it-works/limits/#known-gaps)) |
 | a disk on the host | It is lost with its host, and the next run begins with an empty one |
 | another storage, if it can only cut off whole hosts | It does so by [the host's addresses](state.md#which-addresses-belong-to-a-lost-host). If it cannot be sure, the VM waits until an operator confirms that the host is off |
 

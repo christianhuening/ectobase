@@ -47,7 +47,7 @@ After core's commit is pushed, run this in each provider:
 make bump-core REV=<core commit>
 ```
 
-It changes `go.mod`, `go.sum` and `nix/vendor-hash`.
+It changes `go.mod`, `go.sum` and `nix/vendor-hash`, and the flake input that brings the theme of the site.
 
 ## Tests of the parts together { #tests }
 
