@@ -29,10 +29,11 @@ import (
 // one whose host did not let go in time (overdue).
 
 // leaves is why the current epoch has to be left: reason, "" for nothing. host
-// is the one it had.
+// is the one it had. detail is what said so, for the log.
 type leaves struct {
 	reason runtimev1alpha1.ExecutionEndReason
 	host   *runtimev1alpha1.HostReference
+	detail string
 }
 
 // why says why the current epoch has to be left. x is its execution, nil if that
@@ -53,20 +54,23 @@ func (r *Reconciler) why(ctx context.Context, s *state, x *runtimev1alpha1.Machi
 	case r.startsAnew(s, x):
 		return leaves{reason: runtimev1alpha1.ExecutionTerminated, host: host}, nil
 	case meta.IsStatusConditionTrue(x.Status.Conditions, runtimev1alpha1.ConditionRecoveryRequested):
+		says := "its host asks for it: " + meta.FindStatusCondition(x.Status.Conditions, runtimev1alpha1.ConditionRecoveryRequested).Message
 		switch lifecycle.RequestedReason(x) {
 		case lifecycle.EndingBindingChanged:
-			return leaves{reason: runtimev1alpha1.ExecutionBindingChanged, host: host}, nil
+			return leaves{reason: runtimev1alpha1.ExecutionBindingChanged, host: host, detail: says}, nil
 		case lifecycle.EndingTerminated:
-			return leaves{reason: runtimev1alpha1.ExecutionTerminated, host: host}, nil
+			return leaves{reason: runtimev1alpha1.ExecutionTerminated, host: host, detail: says}, nil
 		case lifecycle.EndingMemoryDropped:
-			return leaves{reason: runtimev1alpha1.ExecutionMemoryDropped, host: host}, nil
+			return leaves{reason: runtimev1alpha1.ExecutionMemoryDropped, host: host, detail: says}, nil
 		}
 		// A lost host is none of these: only the Host says that it is lost, and it
 		// may be back since the hostwatch asked.
 	}
 	for _, e := range entries(s.record()) {
-		if g := s.grantOf(e); g != nil && s.wanted(e) && s.unusable(g, e, x) {
-			return leaves{reason: runtimev1alpha1.ExecutionBindingChanged, host: host}, nil
+		if g := s.grantOf(e); g != nil && s.wanted(e) {
+			if why := s.unusable(g, e, x); why != "" {
+				return leaves{reason: runtimev1alpha1.ExecutionBindingChanged, host: host, detail: "the grant " + g.GetName() + " " + why}, nil
+			}
 		}
 	}
 	return leaves{}, nil
@@ -106,6 +110,9 @@ func (r *Reconciler) stuck(s *state) bool {
 func (r *Reconciler) leave(ctx context.Context, s *state, l leaves) (next outcome, wait *metav1.Condition, err error) {
 	if l.reason == runtimev1alpha1.ExecutionHostLost {
 		return r.lose(ctx, s, l.host)
+	}
+	if l.detail != "" {
+		ctrl.LoggerFrom(ctx).Info("an epoch cannot go on", "epoch", s.record().Epoch, "why", l.detail)
 	}
 	next, err = r.release(ctx, s, l.reason, l.host)
 	return next, nil, err

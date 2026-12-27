@@ -193,16 +193,22 @@ func (r *Reconciler) run(ctx context.Context, s *state) (outcome, error) {
 var useless = []string{runtimev1alpha1.ReasonConflict, runtimev1alpha1.ReasonBindingConflict, runtimev1alpha1.ReasonBindingRevisionConflict,
 	runtimev1alpha1.ReasonStaleBindingRevision, runtimev1alpha1.ReasonSuperseded}
 
-// unusable: x never gets to use its grant g. One that goes since the
+// unusable says why x never gets to use its grant g, "" if it may. One that goes since the
 // assignment's went is none: that one comes again, and the entry follows it.
-func (s *state) unusable(g *grant, e entry, x *runtimev1alpha1.MachineInstance) bool {
+func (s *state) unusable(g *grant, e entry, x *runtimev1alpha1.MachineInstance) string {
 	if base := s.baseOf(e); g.deleting() && base != nil && !base.deleting() {
-		return true
+		return "is being deleted"
 	}
-	return g.owner != x.UID || slices.ContainsFunc(g.conditions, func(c metav1.Condition) bool {
-		return (c.Type == runtimev1alpha1.ConditionReady || c.Type == runtimev1alpha1.ConditionAuthorized) &&
-			c.Status == metav1.ConditionFalse && slices.Contains(useless, c.Reason)
-	})
+	if g.owner != x.UID {
+		return "is of another execution"
+	}
+	for _, c := range g.conditions {
+		if (c.Type == runtimev1alpha1.ConditionReady || c.Type == runtimev1alpha1.ConditionAuthorized) &&
+			c.Status == metav1.ConditionFalse && slices.Contains(useless, c.Reason) {
+			return fmt.Sprintf("says %s=False/%s: %s", c.Type, c.Reason, c.Message)
+		}
+	}
+	return ""
 }
 
 // hostLost: the host ref names is Lost, or that incarnation is gone.
