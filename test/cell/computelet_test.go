@@ -58,7 +58,7 @@ var _ = Describe("a computelet the contended specs run", Ordered, func() {
 			JournalDir:       testenv.NewJournalDir(),
 			ResyncInterval:   time.Second,
 			LeaseDuration:    8 * time.Second,
-			ConsoleAddress:   freeAddress(),
+			ConsoleAddress:   testenv.FreeAddress(),
 		}
 	})
 
@@ -162,11 +162,33 @@ var _ = Describe("a computelet the contended specs run", Ordered, func() {
 		Expect(apierrors.IsForbidden(err)).To(BeTrue(), "%v", err)
 		Expect(err.Error()).To(ContainSubstring(console.ServerName))
 
-		By("the session stays while the VM is switched off")
-		Expect(c.Get(ctx, client.ObjectKeyFromObject(inst), inst)).To(Succeed())
-		inst.Spec.Power = runtimev1alpha1.PowerOff
-		Expect(c.Update(ctx, inst)).To(Succeed())
+		By("a second session takes over, and nothing that the first one types arrives after that")
+		first := con
+		con, err = openConsole(ctx, cc.AdminConfig(), inst.Namespace, inst.Name, "")
+		Expect(err).NotTo(HaveOccurred())
+		_ = first.Write([]byte("too late"))
+		end := testenv.ConsoleEnd(first)
+		Expect(end.Reason).To(Equal(runtimev1alpha1.ConsoleTakenOver), "%v", end)
+		testenv.Echoed(con, "mine")
+
+		By("the session stays while the VM is switched off and on")
+		power := func(p runtimev1alpha1.Power) {
+			GinkgoHelper()
+			Eventually(func() error {
+				if err := c.Get(ctx, client.ObjectKeyFromObject(inst), inst); err != nil {
+					return err
+				}
+				inst.Spec.Power = p
+				return c.Update(ctx, inst)
+			}).Should(Succeed())
+		}
+		power(runtimev1alpha1.PowerOff)
 		Eventually(p.Called).WithArguments("UpdatePower " + vms.id("console")).WithTimeout(time.Minute).Should(BeTrue())
+		power(runtimev1alpha1.PowerOn)
+		Eventually(func() (string, error) {
+			err := c.Get(ctx, client.ObjectKeyFromObject(inst), inst)
+			return string(inst.Status.State), err
+		}).WithTimeout(time.Minute).Should(Equal("Running"))
 		testenv.Echoed(con, "still here")
 
 		By("and ends with the run")
@@ -174,12 +196,3 @@ var _ = Describe("a computelet the contended specs run", Ordered, func() {
 		Expect(testenv.ConsoleEnd(con).Reason).To(Equal(runtimev1alpha1.ConsoleMoved))
 	})
 })
-
-// freeAddress is an address of this machine with a port that nobody has now.
-func freeAddress() string {
-	GinkgoHelper()
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	Expect(err).NotTo(HaveOccurred())
-	defer func() { _ = l.Close() }()
-	return l.Addr().String()
-}

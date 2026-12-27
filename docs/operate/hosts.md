@@ -121,6 +121,9 @@ jsonpath='{.status.consoleAddress}'`.
 An API server has at most 500 sessions at once (`--console-limit`, in `apiserver.extraArgs`), and refuses more. Each
 ends after one hour, and `ectoctl` opens it again.
 
+What a machine runtime keeps of the output, and how much input it takes, is in its guide:
+[cloud-hypervisor](https://cloud-hypervisor.ectobase.dev/operate/#console).
+
 ## When the machine runtime counts as down
 
 The computelet probes the machine runtime and the plugins, much as a kubelet probes a container. While the

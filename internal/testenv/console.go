@@ -60,6 +60,14 @@ func OpenConsole(ctx context.Context, cfg *rest.Config, gv, resource, namespace,
 	return c, err
 }
 
+// FreeAddress is an address of this machine with a port that nobody has now.
+func FreeAddress() string {
+	ginkgo.GinkgoHelper()
+	l := must(net.Listen("tcp", "127.0.0.1:0"))
+	defer func() { _ = l.Close() }()
+	return l.Addr().String()
+}
+
 // Echoed expects that the console prints what is typed.
 func Echoed(c *console.Conn, text string) {
 	ginkgo.GinkgoHelper()

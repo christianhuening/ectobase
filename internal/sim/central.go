@@ -38,11 +38,12 @@ type central struct {
 	down  bool
 }
 
-func (b *builder) startCentral(context.Context) {
+func (b *builder) startCentral(ctx context.Context) {
 	c := &central{api: testenv.StartCentral(b.scheme), kubeconfig: wire.CentralKubeconfig(b.Dir),
 		kcm: filepath.Join(b.Dir, wire.Bin, wire.KubeControllerManager)}
 	b.env.central, b.central, b.config = c, c.api.Client, c.api.Config
 	succeed(writeKubeconfig(b.config, "central", c.kubeconfig))
+	testenv.SetConsoleCertificate(ctx, b.central, testenv.ProviderCA())
 	if b.fast() {
 		o := &c.options
 		o.AdvanceBackoff, o.MaxAdvanceBackoff = 2*time.Second, 10*time.Second

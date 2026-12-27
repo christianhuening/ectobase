@@ -124,6 +124,8 @@ guest, Ctrl-C too. You need the rights `get` and `create` on `machines/console`,
 - **The VM moves, or its host is lost**: the session goes on at the new place, and `ectoctl` says so. While the VM
   runs nowhere, `ectoctl` waits. What you type in that time is lost.
 - **Somebody else opens the console**: a VM has one console, so your session ends.
+- **Do not paste large files.** A guest that does not read them can lose its VM
+  ([limits](https://cloud-hypervisor.ectobase.dev/operate/#console-limits)).
 - **Log out before you leave.** The guest does not notice that you are gone, and the next one finds your login.
 
 For scripts there is `ectoctl console web -- uptime`. It types one line into the shell that the guest has on its

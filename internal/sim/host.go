@@ -369,6 +369,8 @@ func (h *host) start() {
 	r := &computeletRun{options: h.options, faults: &testenv.JournalFaults{}, done: make(chan struct{})}
 	r.stop = func() { r.current().Kill(); <-r.done; _ = conn.Close() }
 	r.options.MachineRuntime = conn
+	// Another one for each start: while the computelet is away somebody may take its port.
+	r.options.ConsoleAddress = testenv.FreeAddress()
 	r.computelet = testenv.RunComputelet(r.options, r.faults)
 	h.run = r
 	go h.supervise(r)

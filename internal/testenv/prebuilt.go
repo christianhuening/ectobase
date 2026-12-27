@@ -119,10 +119,13 @@ func (c *Central) startServer() {
 // no such flag, but kube-apiserver is its only client.
 func (c *Central) Stop() { gomega.Expect(c.stop()).To(gomega.Succeed()) }
 
-// stop is Stop for a cleanup as well. The ectobase-apiserver would wait up to
-// a minute for its watches, which end with kube-apiserver: that one goes first.
+// stop is Stop for a cleanup as well. Both at once, as each waits up to a minute for the
+// other: the ectobase-apiserver for its watches, which end with kube-apiserver, and that one
+// for the consoles, which end with the ectobase-apiserver.
 func (c *Central) stop() error {
-	return errors.Join(c.env.ControlPlane.GetAPIServer().Stop(), c.server.Stop())
+	stopped := make(chan error, 1)
+	go func() { stopped <- c.server.Stop() }()
+	return errors.Join(c.env.ControlPlane.GetAPIServer().Stop(), <-stopped)
 }
 
 // Restart starts what Stop stopped, with the same addresses, certificates
