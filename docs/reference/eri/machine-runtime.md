@@ -260,25 +260,37 @@ Promote succeeds only while the machine's execution state exists: the VMM that r
 `machine`{ #promoteresponse-machine } [Machine](#machine)
 :   `machine` is the machine as it is now.
 
-## Exec { #exec }
+## Console { #console }
 
-Exec attaches to the machine's serial console. It is epoch-checked like any other use of the machine.
+Console is a session on the machine's serial console. A runtime without one answers UNIMPLEMENTED, and the user is told so.
 
-**Request stream:** `ExecRequest`{ #execrequest }
+It carries raw bytes in both directions: no echo of its own, no line editing and no window size. The session is OK once the caller closes its side. It is epoch-checked like any other use of the machine, when it opens and for as long as it lasts:
 
-ExecRequest is a message from the user to the console.
+-   A machine has one session. A second one takes over, and the first ends with reason `CONSOLE_TAKEN_OVER`, so that a dead connection locks nobody out.
+-   The session stays while the machine is off, and while it starts again in place.
+-   `DeleteMachine` ends it with `NOT_FOUND`.
+-   The end of the machine's epoch ends it with `STALE_EPOCH`: a newer epoch is active on the host, or a migration of the machine `SUCCEEDED`, so that it goes on elsewhere. No input reaches the old copy after that, and a new session of it is refused in the same way.
+-   A `MIGRATION_TARGET` is refused with `FAILED_PRECONDITION` before its Promote.
+-   A caller that does not read never holds up the guest. The runtime drops output instead.
+-   A restart of the runtime ends the session with UNAVAILABLE, as any connection that breaks, and leaves the machine alone.
 
-`start`{ #execrequest-start } [ExecStart](#execstart) · oneof `input`
+A new session starts with as much of the output from before it as the provider keeps, which its documentation says. A move may lose that.
+
+**Request stream:** `ConsoleRequest`{ #consolerequest }
+
+ConsoleRequest is a message from the user to the console.
+
+`start`{ #consolerequest-start } [ConsoleStart](#consolestart) · oneof `input`
 :   `start` names the machine. It has to be the first message.
 
-`stdin`{ #execrequest-stdin } bytes · oneof `input`
+`stdin`{ #consolerequest-stdin } bytes · oneof `input`
 :   `stdin` is what the user typed.
 
-**Response stream:** `ExecResponse`{ #execresponse }
+**Response stream:** `ConsoleResponse`{ #consoleresponse }
 
-ExecResponse is a message from the console to the user.
+ConsoleResponse is a message from the console to the user.
 
-`stdout`{ #execresponse-stdout } bytes
+`stdout`{ #consoleresponse-stdout } bytes
 :   `stdout` is what the console printed.
 
 ## Messages { #messages }
@@ -437,11 +449,11 @@ Machine is a machine as its host observes it.
 
     If the backend cuts such a machine's host off after its memory was sent to another host, the volumes still match that memory. False, or a runtime that does not know: a write the guest was told is done may be lost.
 
-### ExecStart { #execstart }
+### ConsoleStart { #consolestart }
 
-ExecStart opens the console of a machine.
+ConsoleStart opens the console of a machine.
 
-`ref`{ #execstart-ref } [MachineRef](#machineref)
+`ref`{ #consolestart-ref } [MachineRef](#machineref)
 :   `ref` names the machine.
 
 ## Enums { #enums }

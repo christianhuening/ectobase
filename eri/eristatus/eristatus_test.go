@@ -28,6 +28,7 @@ func TestErrors(t *testing.T) {
 		{Cancelled("attempt %s was cancelled", "a"), codes.FailedPrecondition, ReasonCancelled},
 		{ExecutionStateLost("machine %s has no VMM", "m"), codes.FailedPrecondition, ReasonExecutionStateLost},
 		{PromotionRequired("machine %s is a received target", "m"), codes.FailedPrecondition, ReasonPromotionRequired},
+		{ConsoleTakenOver("machine %s has another session", "m"), codes.FailedPrecondition, ReasonConsoleTakenOver},
 		{ReleaseRequired("holder %s", "a"), codes.FailedPrecondition, ReasonReleaseRequired},
 		{ReleaseUnsure("holder %s", "a"), codes.FailedPrecondition, ReasonReleaseUnsure},
 		{DelegationEnded("assignment %s ended", "a"), codes.FailedPrecondition, ReasonDelegationEnded},

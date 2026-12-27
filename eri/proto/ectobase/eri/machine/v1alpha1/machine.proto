@@ -168,9 +168,33 @@ service MachineRuntime {
   //   - after its own restart, resumes nothing until the next validated
   //     Promote.
   rpc Promote(PromoteRequest) returns (PromoteResponse);
-  // Exec attaches to the machine's serial console. It is epoch-checked like
-  // any other use of the machine.
-  rpc Exec(stream ExecRequest) returns (stream ExecResponse);
+  // Console is a session on the machine's serial console. A runtime without one
+  // answers UNIMPLEMENTED, and the user is told so.
+  //
+  // It carries raw bytes in both directions: no echo of its own, no line
+  // editing and no window size. The session is OK once the caller closes its
+  // side. It is epoch-checked like any other use of the machine, when it opens
+  // and for as long as it lasts:
+  //   - A machine has one session. A second one takes over, and the first ends
+  //     with reason CONSOLE_TAKEN_OVER, so that a dead connection locks nobody
+  //     out.
+  //   - The session stays while the machine is off, and while it starts again
+  //     in place.
+  //   - DeleteMachine ends it with NOT_FOUND.
+  //   - The end of the machine's epoch ends it with STALE_EPOCH: a newer epoch
+  //     is active on the host, or a migration of the machine SUCCEEDED, so that
+  //     it goes on elsewhere. No input reaches the old copy after that, and a
+  //     new session of it is refused in the same way.
+  //   - A MIGRATION_TARGET is refused with FAILED_PRECONDITION before its
+  //     Promote.
+  //   - A caller that does not read never holds up the guest. The runtime drops
+  //     output instead.
+  //   - A restart of the runtime ends the session with UNAVAILABLE, as any
+  //     connection that breaks, and leaves the machine alone.
+  //
+  // A new session starts with as much of the output from before it as the
+  // provider keeps, which its documentation says. A move may lose that.
+  rpc Console(stream ConsoleRequest) returns (stream ConsoleResponse);
 }
 
 // MachineRef names a machine on a host.
@@ -579,25 +603,22 @@ message PromoteResponse {
   Machine machine = 1;
 }
 
-// ExecRequest is a message from the user to the console.
-message ExecRequest {
+// ConsoleRequest is a message from the user to the console.
+message ConsoleRequest {
   oneof input {
     // start names the machine. It has to be the first message.
-    ExecStart start = 1;
+    ConsoleStart start = 1;
     // stdin is what the user typed.
     bytes stdin = 2;
   }
 }
-// ExecStart opens the console of a machine.
-message ExecStart {
-  // 1 was id. ref replaced it, so that the console is epoch-checked.
-  reserved 1;
-  reserved "id";
+// ConsoleStart opens the console of a machine.
+message ConsoleStart {
   // ref names the machine.
-  MachineRef ref = 2;
+  MachineRef ref = 1;
 }
-// ExecResponse is a message from the console to the user.
-message ExecResponse {
+// ConsoleResponse is a message from the console to the user.
+message ConsoleResponse {
   // stdout is what the console printed.
   bytes stdout = 1;
 }

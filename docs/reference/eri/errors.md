@@ -47,6 +47,9 @@ Callers go by its **reason**, never by the text. The Go package
 `PROMOTION_REQUIRED`{ #promotion_required } code `FailedPrecondition`
 :   [`MachineRuntime.UpdatePower`](machine-runtime.md#updatepower), either value, of a received migration target (receive state `RECEIVED_PAUSED` or `PROMOTING`). Its code is `FailedPrecondition`; only Promote (resume) or DeleteMachine (discard) leaves the received state.
 
+`CONSOLE_TAKEN_OVER`{ #console_taken_over } code `FailedPrecondition`
+:   [`MachineRuntime.Console`](machine-runtime.md#console): another session of the machine's console opened, and this one ended for it. Its code is `FailedPrecondition`. The caller does not open it again by itself, as that would end the other one.
+
 `HOST_NOT_AUTHORIZED`{ #host_not_authorized } code `FailedPrecondition`
 :   The attachment is bound to another host, or to none ([`core.HostIncarnation`](core.md#hostincarnation)). Its code is `FailedPrecondition`, and the request is not repeated.
 

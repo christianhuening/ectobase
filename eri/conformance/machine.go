@@ -534,27 +534,27 @@ func MachineRuntime(t *testing.T, f MachineFixture) {
 		s.finishMigration(t, m)
 	})
 
-	t.Run("Exec is epoch-checked", func(t *testing.T) {
-		// ERI spec §7.6: ExecStart names the machine by MachineRef.
+	t.Run("Console is epoch-checked", func(t *testing.T) {
+		// ERI spec §7.6: ConsoleStart names the machine by MachineRef.
 		c, mid := s.source(t), unique("machine")
 		old := s.createReq(t, unique("m"), mid, 1, active)
 		_, err := s.create(t, c, old)
 		expectOK(t, err, "CreateMachine at epoch 1")
 		_, err = s.create(t, c, s.createReq(t, unique("m"), mid, 2, active))
 		expectOK(t, err, "CreateMachine at epoch 2")
-		exec := func(ref *machinev1alpha1.MachineRef) error {
-			stream, err := c.Exec(t.Context())
+		open := func(ref *machinev1alpha1.MachineRef) error {
+			stream, err := c.Console(t.Context())
 			if err != nil {
 				return err
 			}
-			if err := stream.Send(&machinev1alpha1.ExecRequest{Input: &machinev1alpha1.ExecRequest_Start{Start: &machinev1alpha1.ExecStart{Ref: ref}}}); err != nil {
+			if err := stream.Send(&machinev1alpha1.ConsoleRequest{Input: &machinev1alpha1.ConsoleRequest_Start{Start: &machinev1alpha1.ConsoleStart{Ref: ref}}}); err != nil {
 				return err
 			}
 			_, err = stream.Recv()
 			return err
 		}
-		expectReason(t, exec(old.GetRef()), eristatus.ReasonStaleEpoch, "Exec of the superseded machine")
-		expectCode(t, exec(machineRef(unique("m"), unique("machine"), 1)), codes.NotFound, "Exec of an unknown machine")
+		expectReason(t, open(old.GetRef()), eristatus.ReasonStaleEpoch, "Console of the superseded machine")
+		expectCode(t, open(machineRef(unique("m"), unique("machine"), 1)), codes.NotFound, "Console of an unknown machine")
 	})
 
 	t.Run("GetMachine of an unknown id is NotFound", func(t *testing.T) {

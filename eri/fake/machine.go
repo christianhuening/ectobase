@@ -1081,16 +1081,16 @@ func (f *MachineRuntime) Promote(_ context.Context, req *machinev1alpha1.Promote
 	return answer(f, "Promote", resp, nil)
 }
 
-// Exec echoes stdin back as stdout. The machine it names is epoch-checked
+// Console echoes stdin back as stdout. The machine it names is epoch-checked
 // like any other use.
-func (f *MachineRuntime) Exec(stream grpc.BidiStreamingServer[machinev1alpha1.ExecRequest, machinev1alpha1.ExecResponse]) error {
+func (f *MachineRuntime) Console(stream grpc.BidiStreamingServer[machinev1alpha1.ConsoleRequest, machinev1alpha1.ConsoleResponse]) error {
 	first, err := stream.Recv()
 	if err != nil {
 		return err
 	}
 	start := first.GetStart()
 	if start == nil {
-		return status.Error(codes.InvalidArgument, "the first Exec message must be start")
+		return status.Error(codes.InvalidArgument, "the first Console message must be start")
 	}
 	f.mu.Lock()
 	_, err = f.use(start.GetRef())
@@ -1107,9 +1107,9 @@ func (f *MachineRuntime) Exec(stream grpc.BidiStreamingServer[machinev1alpha1.Ex
 			return err
 		}
 		if msg.GetStart() != nil {
-			return status.Error(codes.InvalidArgument, "start may only be the first Exec message")
+			return status.Error(codes.InvalidArgument, "start may only be the first Console message")
 		}
-		if err := stream.Send(&machinev1alpha1.ExecResponse{Stdout: msg.GetStdin()}); err != nil {
+		if err := stream.Send(&machinev1alpha1.ConsoleResponse{Stdout: msg.GetStdin()}); err != nil {
 			return err
 		}
 	}

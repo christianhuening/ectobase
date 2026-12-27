@@ -35,7 +35,7 @@ const (
 	MachineRuntime_Migrate_FullMethodName          = "/ectobase.eri.machine.v1alpha1.MachineRuntime/Migrate"
 	MachineRuntime_CancelMigration_FullMethodName  = "/ectobase.eri.machine.v1alpha1.MachineRuntime/CancelMigration"
 	MachineRuntime_Promote_FullMethodName          = "/ectobase.eri.machine.v1alpha1.MachineRuntime/Promote"
-	MachineRuntime_Exec_FullMethodName             = "/ectobase.eri.machine.v1alpha1.MachineRuntime/Exec"
+	MachineRuntime_Console_FullMethodName          = "/ectobase.eri.machine.v1alpha1.MachineRuntime/Console"
 )
 
 // MachineRuntimeClient is the client API for MachineRuntime service.
@@ -203,9 +203,33 @@ type MachineRuntimeClient interface {
 	//   - after its own restart, resumes nothing until the next validated
 	//     Promote.
 	Promote(ctx context.Context, in *PromoteRequest, opts ...grpc.CallOption) (*PromoteResponse, error)
-	// Exec attaches to the machine's serial console. It is epoch-checked like
-	// any other use of the machine.
-	Exec(ctx context.Context, opts ...grpc.CallOption) (grpc.BidiStreamingClient[ExecRequest, ExecResponse], error)
+	// Console is a session on the machine's serial console. A runtime without one
+	// answers UNIMPLEMENTED, and the user is told so.
+	//
+	// It carries raw bytes in both directions: no echo of its own, no line
+	// editing and no window size. The session is OK once the caller closes its
+	// side. It is epoch-checked like any other use of the machine, when it opens
+	// and for as long as it lasts:
+	//   - A machine has one session. A second one takes over, and the first ends
+	//     with reason CONSOLE_TAKEN_OVER, so that a dead connection locks nobody
+	//     out.
+	//   - The session stays while the machine is off, and while it starts again
+	//     in place.
+	//   - DeleteMachine ends it with NOT_FOUND.
+	//   - The end of the machine's epoch ends it with STALE_EPOCH: a newer epoch
+	//     is active on the host, or a migration of the machine SUCCEEDED, so that
+	//     it goes on elsewhere. No input reaches the old copy after that, and a
+	//     new session of it is refused in the same way.
+	//   - A MIGRATION_TARGET is refused with FAILED_PRECONDITION before its
+	//     Promote.
+	//   - A caller that does not read never holds up the guest. The runtime drops
+	//     output instead.
+	//   - A restart of the runtime ends the session with UNAVAILABLE, as any
+	//     connection that breaks, and leaves the machine alone.
+	//
+	// A new session starts with as much of the output from before it as the
+	// provider keeps, which its documentation says. A move may lose that.
+	Console(ctx context.Context, opts ...grpc.CallOption) (grpc.BidiStreamingClient[ConsoleRequest, ConsoleResponse], error)
 }
 
 type machineRuntimeClient struct {
@@ -346,18 +370,18 @@ func (c *machineRuntimeClient) Promote(ctx context.Context, in *PromoteRequest, 
 	return out, nil
 }
 
-func (c *machineRuntimeClient) Exec(ctx context.Context, opts ...grpc.CallOption) (grpc.BidiStreamingClient[ExecRequest, ExecResponse], error) {
+func (c *machineRuntimeClient) Console(ctx context.Context, opts ...grpc.CallOption) (grpc.BidiStreamingClient[ConsoleRequest, ConsoleResponse], error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	stream, err := c.cc.NewStream(ctx, &MachineRuntime_ServiceDesc.Streams[0], MachineRuntime_Exec_FullMethodName, cOpts...)
+	stream, err := c.cc.NewStream(ctx, &MachineRuntime_ServiceDesc.Streams[0], MachineRuntime_Console_FullMethodName, cOpts...)
 	if err != nil {
 		return nil, err
 	}
-	x := &grpc.GenericClientStream[ExecRequest, ExecResponse]{ClientStream: stream}
+	x := &grpc.GenericClientStream[ConsoleRequest, ConsoleResponse]{ClientStream: stream}
 	return x, nil
 }
 
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
-type MachineRuntime_ExecClient = grpc.BidiStreamingClient[ExecRequest, ExecResponse]
+type MachineRuntime_ConsoleClient = grpc.BidiStreamingClient[ConsoleRequest, ConsoleResponse]
 
 // MachineRuntimeServer is the server API for MachineRuntime service.
 // All implementations must embed UnimplementedMachineRuntimeServer
@@ -524,9 +548,33 @@ type MachineRuntimeServer interface {
 	//   - after its own restart, resumes nothing until the next validated
 	//     Promote.
 	Promote(context.Context, *PromoteRequest) (*PromoteResponse, error)
-	// Exec attaches to the machine's serial console. It is epoch-checked like
-	// any other use of the machine.
-	Exec(grpc.BidiStreamingServer[ExecRequest, ExecResponse]) error
+	// Console is a session on the machine's serial console. A runtime without one
+	// answers UNIMPLEMENTED, and the user is told so.
+	//
+	// It carries raw bytes in both directions: no echo of its own, no line
+	// editing and no window size. The session is OK once the caller closes its
+	// side. It is epoch-checked like any other use of the machine, when it opens
+	// and for as long as it lasts:
+	//   - A machine has one session. A second one takes over, and the first ends
+	//     with reason CONSOLE_TAKEN_OVER, so that a dead connection locks nobody
+	//     out.
+	//   - The session stays while the machine is off, and while it starts again
+	//     in place.
+	//   - DeleteMachine ends it with NOT_FOUND.
+	//   - The end of the machine's epoch ends it with STALE_EPOCH: a newer epoch
+	//     is active on the host, or a migration of the machine SUCCEEDED, so that
+	//     it goes on elsewhere. No input reaches the old copy after that, and a
+	//     new session of it is refused in the same way.
+	//   - A MIGRATION_TARGET is refused with FAILED_PRECONDITION before its
+	//     Promote.
+	//   - A caller that does not read never holds up the guest. The runtime drops
+	//     output instead.
+	//   - A restart of the runtime ends the session with UNAVAILABLE, as any
+	//     connection that breaks, and leaves the machine alone.
+	//
+	// A new session starts with as much of the output from before it as the
+	// provider keeps, which its documentation says. A move may lose that.
+	Console(grpc.BidiStreamingServer[ConsoleRequest, ConsoleResponse]) error
 	mustEmbedUnimplementedMachineRuntimeServer()
 }
 
@@ -576,8 +624,8 @@ func (UnimplementedMachineRuntimeServer) CancelMigration(context.Context, *Cance
 func (UnimplementedMachineRuntimeServer) Promote(context.Context, *PromoteRequest) (*PromoteResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method Promote not implemented")
 }
-func (UnimplementedMachineRuntimeServer) Exec(grpc.BidiStreamingServer[ExecRequest, ExecResponse]) error {
-	return status.Error(codes.Unimplemented, "method Exec not implemented")
+func (UnimplementedMachineRuntimeServer) Console(grpc.BidiStreamingServer[ConsoleRequest, ConsoleResponse]) error {
+	return status.Error(codes.Unimplemented, "method Console not implemented")
 }
 func (UnimplementedMachineRuntimeServer) mustEmbedUnimplementedMachineRuntimeServer() {}
 func (UnimplementedMachineRuntimeServer) testEmbeddedByValue()                        {}
@@ -834,12 +882,12 @@ func _MachineRuntime_Promote_Handler(srv interface{}, ctx context.Context, dec f
 	return interceptor(ctx, in, info, handler)
 }
 
-func _MachineRuntime_Exec_Handler(srv interface{}, stream grpc.ServerStream) error {
-	return srv.(MachineRuntimeServer).Exec(&grpc.GenericServerStream[ExecRequest, ExecResponse]{ServerStream: stream})
+func _MachineRuntime_Console_Handler(srv interface{}, stream grpc.ServerStream) error {
+	return srv.(MachineRuntimeServer).Console(&grpc.GenericServerStream[ConsoleRequest, ConsoleResponse]{ServerStream: stream})
 }
 
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
-type MachineRuntime_ExecServer = grpc.BidiStreamingServer[ExecRequest, ExecResponse]
+type MachineRuntime_ConsoleServer = grpc.BidiStreamingServer[ConsoleRequest, ConsoleResponse]
 
 // MachineRuntime_ServiceDesc is the grpc.ServiceDesc for MachineRuntime service.
 // It's only intended for direct use with grpc.RegisterService,
@@ -903,8 +951,8 @@ var MachineRuntime_ServiceDesc = grpc.ServiceDesc{
 	},
 	Streams: []grpc.StreamDesc{
 		{
-			StreamName:    "Exec",
-			Handler:       _MachineRuntime_Exec_Handler,
+			StreamName:    "Console",
+			Handler:       _MachineRuntime_Console_Handler,
 			ServerStreams: true,
 			ClientStreams: true,
 		},

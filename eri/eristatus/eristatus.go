@@ -72,6 +72,11 @@ const (
 	// Its code is FailedPrecondition; only Promote (resume) or DeleteMachine
 	// (discard) leaves the received state.
 	ReasonPromotionRequired = "PROMOTION_REQUIRED"
+	// ReasonConsoleTakenOver: MachineRuntime.Console: another session of the
+	// machine's console opened, and this one ended for it. Its code is
+	// FailedPrecondition. The caller does not open it again by itself, as that
+	// would end the other one.
+	ReasonConsoleTakenOver = "CONSOLE_TAKEN_OVER"
 	// ReasonHostNotAuthorized: the attachment is bound to another host, or to
 	// none (core.HostIncarnation). Its code is FailedPrecondition, and the
 	// request is not repeated.
@@ -225,6 +230,11 @@ func ExecutionStateLost(format string, args ...any) error {
 // PromotionRequired refuses an UpdatePower of a received migration target.
 func PromotionRequired(format string, args ...any) error {
 	return New(codes.FailedPrecondition, ReasonPromotionRequired, format, args...)
+}
+
+// ConsoleTakenOver ends a console session for a newer one of the machine.
+func ConsoleTakenOver(format string, args ...any) error {
+	return New(codes.FailedPrecondition, ReasonConsoleTakenOver, format, args...)
 }
 
 // ReleaseRequired refuses a call while a holder is neither released nor

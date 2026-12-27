@@ -554,17 +554,17 @@ func TestMachineRuntimeHotplugConflict(t *testing.T) {
 	}
 }
 
-func TestMachineRuntimeExec(t *testing.T) {
+func TestMachineRuntimeConsole(t *testing.T) {
 	c := newMachineClient(t, nil)
 	req := createMachine("a", "m", 1, active, machinev1alpha1.Power_POWER_ON)
 	mustCreate(t, c, req)
-	start := func(ref *machinev1alpha1.MachineRef) machinev1alpha1.MachineRuntime_ExecClient {
+	start := func(ref *machinev1alpha1.MachineRef) machinev1alpha1.MachineRuntime_ConsoleClient {
 		t.Helper()
-		stream, err := c.Exec(t.Context())
+		stream, err := c.Console(t.Context())
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := stream.Send(&machinev1alpha1.ExecRequest{Input: &machinev1alpha1.ExecRequest_Start{Start: &machinev1alpha1.ExecStart{Ref: ref}}}); err != nil {
+		if err := stream.Send(&machinev1alpha1.ConsoleRequest{Input: &machinev1alpha1.ConsoleRequest_Start{Start: &machinev1alpha1.ConsoleStart{Ref: ref}}}); err != nil {
 			t.Fatal(err)
 		}
 		return stream
@@ -572,7 +572,7 @@ func TestMachineRuntimeExec(t *testing.T) {
 
 	stream := start(req.GetRef())
 	for _, in := range []string{"hello", "world"} {
-		if err := stream.Send(&machinev1alpha1.ExecRequest{Input: &machinev1alpha1.ExecRequest_Stdin{Stdin: []byte(in)}}); err != nil {
+		if err := stream.Send(&machinev1alpha1.ConsoleRequest{Input: &machinev1alpha1.ConsoleRequest_Stdin{Stdin: []byte(in)}}); err != nil {
 			t.Fatal(err)
 		}
 		out, err := stream.Recv()
@@ -580,7 +580,7 @@ func TestMachineRuntimeExec(t *testing.T) {
 			t.Fatal(err)
 		}
 		if string(out.GetStdout()) != in {
-			t.Fatalf("Exec echoed %q, want %q", out.GetStdout(), in)
+			t.Fatalf("Console echoed %q, want %q", out.GetStdout(), in)
 		}
 	}
 	if err := stream.CloseSend(); err != nil {
@@ -591,14 +591,14 @@ func TestMachineRuntimeExec(t *testing.T) {
 	}
 
 	if _, err := start(&machinev1alpha1.MachineRef{Id: "unknown", MachineId: "m", Epoch: 1}).Recv(); status.Code(err) != codes.NotFound {
-		t.Fatalf("Exec of an unknown machine: got %v, want NotFound", err)
+		t.Fatalf("Console of an unknown machine: got %v, want NotFound", err)
 	}
 	if _, err := start(&machinev1alpha1.MachineRef{Id: "a", MachineId: "m", Epoch: 2}).Recv(); eristatus.Reason(err) != eristatus.ReasonConflict {
-		t.Fatalf("Exec of the machine at another epoch: got %v, want CONFLICT", err)
+		t.Fatalf("Console of the machine at another epoch: got %v, want CONFLICT", err)
 	}
 	mustCreate(t, c, createMachine("b", "m", 2, active, machinev1alpha1.Power_POWER_ON))
 	if _, err := start(req.GetRef()).Recv(); eristatus.Reason(err) != eristatus.ReasonStaleEpoch {
-		t.Fatalf("Exec of a superseded machine: got %v, want STALE_EPOCH", err)
+		t.Fatalf("Console of a superseded machine: got %v, want STALE_EPOCH", err)
 	}
 }
 
