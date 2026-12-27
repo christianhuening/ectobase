@@ -1410,7 +1410,8 @@ replace or decommission a host's machine:
    cell-apiserver replica answers `/readyz/fence?revision=<its revision>`
    with OK. From then on every replica refuses the old certificate and has
    ended its watches.
-3. Only then delete the Host. If the old machine does not come back, go on with
+3. Only then [delete the Host](operations.md#removing-a-host), which the cell refuses while
+   something still depends on it. If the old machine does not come back, go on with
    [After a host is gone for good](cleanup.md#after-a-host-is-gone-for-good): another
    machine gets no VM under the old name while the old Lease is there.
 

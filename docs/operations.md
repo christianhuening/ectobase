@@ -387,13 +387,12 @@ down the machines that the message names, through the runtime, and restart the
 host: it takes a new name at once, and releases the attachments that its journal
 still has from before. If you cannot restart it, resolve the entries as above.
 
-**A `Host` that you delete while its machine still runs ends up like this too.** The
+**A `Host` that you delete by force while its machine still runs ends up like this too.** The
 computelet registers it again, but what its VMs had there stays attached to the host, and
 the cell no longer knows of it. **If it had VMs, the host takes no new ones until it was
 restarted.** It shows that as `Ready=False/GenerationEnded`, with what it still has in the
 message, for example `1 attachments`. The old VMs are recovered on other hosts as after any
-host loss. So shut a host down before you delete its Host, or
-restart it afterwards.
+host loss. So [remove a host](#removing-a-host) in the order given there, or restart it afterwards.
 
 ### A host without the newest CAs
 
@@ -411,6 +410,53 @@ CAs. Look at:
   there, with a certificate of the group `ectobase:migration`.
 - a runtime that takes its files from somewhere else than that ConfigMap: it never gets
   newer ones. Fix that, or switch its live migration off.
+
+## Removing a host
+
+A cell admin takes a host out of a cell in this order:
+
+1. Drain it, and wait until all VMs have left:
+
+   ```sh
+   kubectl patch host <host> --type=merge -p '{"spec":{"drain":true}}'
+   kubectl wait host/<host> --for=condition=Drained --timeout=1h
+   ```
+
+2. Shut the machine down. If it stays on, its computelet registers the host again within
+   seconds, as a new one that is not drained and takes VMs.
+3. Delete the Host: `kubectl delete host <host>`. What else is left of the host is in
+   [After a host is gone for good](cleanup.md#after-a-host-is-gone-for-good).
+
+The cell refuses the deletion while the host is in service, and while an instance, a grant
+that the host holds, or a Fence still depends on it. The message names one of each.
+
+**A lost host** cannot be drained. Its VMs are recovered first, and its Host can be deleted
+once each of them is cut off and no Fence blocks the host any more. If the machine is off for
+good, [confirm that](#confirming-that-a-lost-host-is-off) on the Fences that say `Stands`, and
+delete them. Their label is `runtime.ectobase.dev/host=<host>`. A Fence with `Lifted=True` that
+stays on record until the host let go is no obstacle: it goes with the Host.
+
+**By force**, if you cannot wait. The order names the UID of this one registration of the host:
+
+```sh
+uid=$(kubectl get host <host> -o jsonpath='{.metadata.uid}')
+kubectl annotate host <host> runtime.ectobase.dev/force-delete=$uid --overwrite
+kubectl delete host <host>
+```
+
+Only a cell admin can do that. The log of the cell's apiserver says who did, and what still
+depended on the host. Make sure that the machine is off. Then:
+
+- The VMs that it had are recovered on other hosts. A Fence made before the deletion keeps the
+  addresses of the host. **One made after it has none.** A storage that cuts off by address does
+  not take that for done: the VM starts nowhere until you
+  [confirm on the Fence](#confirming-that-a-lost-host-is-off) that the host is off. The
+  assignment says so in `LocalRecovery=False/WaitingForFence` and names the Fence, in the cell
+  and in central. The Machine itself still shows `Running` meanwhile.
+- A Fence that blocks the host stays until you [end it](#ending-a-fence-early): nobody can say any more
+  that the host let go.
+- If the machine was on, or comes back, restart it before it joins again: nobody ends its old
+  VMs ([A host whose generation has ended](#a-host-whose-generation-has-ended)).
 
 ## A volume that is not authorized
 
@@ -897,13 +943,10 @@ the cell runs says `NoPlaceInCell` and asks central for a place in another cell.
 
 If the hosts do not come back, choose one:
 
-- **They are gone for good:** delete their Hosts in the cell. Their Machines are
+- **They are gone for good:** delete their Hosts in the cell, [by force](#removing-a-host), as
+  nothing of them is cut off yet. Their Machines are
   recovered, and those of the other lost hosts as soon as no more than half of the
   hosts left are lost.
-
-  ```sh
-  kubectl delete host <host>
-  ```
 
   A Machine can wait for your word first. Its cell cuts it off itself, and
   with the Host it lost the host's addresses. A storage that cuts off by address then asks
@@ -1146,7 +1189,7 @@ Fence is ended on its own: if two block the same host, it stays blocked until bo
 The block is what ends at once. A cell's own Fence can stay `Terminating` longer, with
 `Lifted=True` and `stays on record until host ... let go`: the lost host still has its hold on
 the old run's disks and interfaces. Nothing is blocked by that, and it goes once the host is back.
-If the host is gone for good, delete its Host (`kubectl delete host <host>`).
+If the host is gone for good, [delete its Host](#removing-a-host).
 
 The confirmation that a whole *cell* is out of service completes its Fences and takes no
 block back.

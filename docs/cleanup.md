@@ -54,7 +54,7 @@ announced shows nowhere in core. What a restore leaves is in
 | **Copies of instances and grants**, made by the cell's broker | by the broker, once central's object is gone or being deleted and the host has let go | without central they stay, and the VMs run on. Without the host they stay until it is back or fenced | [A deleted host that never let go](operations.md#a-deleted-host-that-never-let-go-of-an-interface) |
 | **Executions, grants and Fences of a delegated Machine**, made by the cell | by the cell itself. An execution that only holds a place for a drain goes as soon as that move is given up, also while its host is `Lost`: that host has nothing of it. One that finds no room in the cell goes at once, and its grants after it, as no host has them. After a live move the execution that the guest left goes, once its host let go. If a live move is given up, its target and the target's grants go in the same way, once that host let go. The backends release them before that if the host is `Lost`, as the target never could write. Once the cell has cut off a `Lost` host, or an epoch whose host is not sure of the last writes, the backends release the grants without its word. The Machine can then go to another cell, and only the host's own hold on them stays until it is back. A Fence goes once nothing of it stands at a backend, the grants it covers are gone, and the next execution exists or the delegation has ended | the cell needs no central for it, but the provider and the host | [A delegated Machine that waits in its cell](operations.md#a-delegated-machine-that-waits-in-its-cell) |
 | **Allocation record of a host** (HostAllocation), made by the scheduler | entries go with their instances. The record of a deleted Host goes once it is empty | the scheduler goes on when it is back | – |
-| **Host**, registered by its computelet | when a cell admin deletes it. **It stays until then**, also if the machine is gone for good | – | delete it, once the machine will not come back under that name |
+| **Host**, registered by its computelet | when a cell admin deletes it. **It stays until then**, also if the machine is gone for good. The cell refuses that while something depends on it | – | [Removing a host](operations.md#removing-a-host) |
 | **Lease of a host**, made by its computelet | **stays until a cell admin deletes it**, also after the Host was deleted | – | [After a host is gone for good](#after-a-host-is-gone-for-good) |
 | **The machine runtime's report on a host** (HostProviderStatus), made by its computelet | **stays until a cell admin deletes it.** Each new registration of a host makes another | – | the same |
 | **Mark that a host was lost**, on its Lease, set by the cell | by the cell, once the host has returned. The mark of a deleted Host has no effect | – | – |
@@ -84,9 +84,11 @@ Do the steps in this order, as a cell admin, and before the new machine starts:
    kubectl delete host <host>
    ```
 
-   You need not wait until the host is `Lost`. What it held is cut off as described in
-   [A deleted host that never let go](operations.md#a-deleted-host-that-never-let-go-of-an-interface),
-   and its VMs start on other hosts.
+   The cell refuses that until the host was drained, or is `Lost` and its VMs are cut off, and
+   says what it waits for. If you cannot wait, force it:
+   [Removing a host](operations.md#removing-a-host). What the host still held then is cut off
+   as described in
+   [A deleted host that never let go](operations.md#a-deleted-host-that-never-let-go-of-an-interface).
 2. Wait until its allocation record is gone. Nothing is bound to the old registration then:
 
    ```sh
