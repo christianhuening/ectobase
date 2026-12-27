@@ -47,6 +47,8 @@ type IO struct {
 	In       io.Reader
 	Out, Err io.Writer
 	Terminal bool
+	// Raw makes the terminal pass on every key, until restore. nil: In or Out is no terminal.
+	Raw func() (restore func(), err error)
 }
 
 // app is one call of ectoctl.
@@ -97,6 +99,12 @@ func (a *app) fail(err error) int {
 	if err == nil {
 		return exitDone
 	}
+	if e := (exitStatus{}); errors.As(err, &e) {
+		if e.err != nil {
+			a.say("error: %s", e.err)
+		}
+		return e.code
+	}
 	code := exitFailed
 	switch {
 	case errors.As(err, &usageError{}):
@@ -117,9 +125,9 @@ func (a *app) root() *cobra.Command {
 	root := &cobra.Command{
 		Use:   "ectoctl",
 		Short: "Work with the VMs, cells and hosts of ectobase",
-		Long: `ectoctl shows why a VM waits, switches VMs on and off, moves them, and does an
-operator's work with cells and hosts. For the rest use kubectl. It takes kubectl's
-kubeconfig and contexts.
+		Long: `ectoctl shows why a VM waits, switches VMs on and off, moves them, opens their
+consoles, and does an operator's work with cells and hosts. For the rest use kubectl. It
+takes kubectl's kubeconfig and contexts.
 
 A command NAME that ectoctl does not have starts the program ectoctl-NAME from the PATH.
 
@@ -170,7 +178,7 @@ A command NAME that ectoctl does not have starts the program ectoctl-NAME from t
 			root.AddCommand(c)
 		}
 	}
-	add("users", a.statusCommand(), a.startCommand(), a.stopCommand(), a.restartCommand(), a.moveCommand())
+	add("users", a.statusCommand(), a.startCommand(), a.stopCommand(), a.restartCommand(), a.moveCommand(), a.consoleCommand())
 	add("operators", a.cellCommand(), a.hostCommand(), a.recoverCommand(), a.confirmOffCommand(), a.readmitCommand())
 	root.SetHelpFunc(a.help(root.HelpFunc()))
 	root.SetHelpCommand(a.helpCommand(root))
@@ -213,6 +221,7 @@ func (a *app) config() clientcmd.ClientConfig {
 type target struct {
 	*app
 	client versioned.Interface
+	config *rest.Config
 	ns     string
 }
 
@@ -238,7 +247,7 @@ func (a *app) connect() (*target, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &target{app: a, client: c, ns: ns}, nil
+	return &target{app: a, client: c, config: config, ns: ns}, nil
 }
 
 // missing says what a NotFound of an object of kind means: that the object is not there, or

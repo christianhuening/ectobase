@@ -11,7 +11,7 @@ Shows and changes VMs, cells and hosts from the command line.
 
 [Use ectoctl](../../get-started/ectoctl.md) shows it by task.
 
-ectoctl shows why a VM waits, switches VMs on and off, moves them, and does an operator's work with cells and hosts. For the rest use kubectl. It takes kubectl's kubeconfig and contexts.
+ectoctl shows why a VM waits, switches VMs on and off, moves them, opens their consoles, and does an operator's work with cells and hosts. For the rest use kubectl. It takes kubectl's kubeconfig and contexts.
 
 A command NAME that ectoctl does not have starts the program ectoctl-NAME from the PATH.
 
@@ -135,6 +135,26 @@ ectoctl move web --to cell-b --live
 
 `--to`{ #move-to } string · **required**
 :   The cell that the VM goes to.
+
+## `ectoctl console` { #console }
+
+Console connects your terminal with the serial console of a VM, wherever it runs. ctrl-\] leaves it. Every other key goes to the guest, &#94;C too.
+
+The session goes on at the new place when the VM moves, and waits while the VM runs nowhere. What you type meanwhile is lost. A VM has one console: if somebody else opens it, your session ends, and is not opened again.
+
+With a COMMAND it runs one line in the shell that the guest has on its console, without a login, prints what comes, and ends with the status of the command. 254 says that the command was not typed, and 255 that it is not known how it ended. It is never typed twice. The line may have about 800 characters.
+
+It needs the rights get and create on machines/console. With the context of a cell it opens the console there, without central.
+
+```text
+ectoctl console VM [-- COMMAND] [flags]
+```
+
+```bash
+ectoctl console web
+ectoctl console web -- uptime
+ectoctl --context cell-a console web
+```
 
 ## `ectoctl cell` { #cell }
 

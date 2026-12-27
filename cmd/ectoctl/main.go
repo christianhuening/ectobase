@@ -20,6 +20,13 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	// A second ^C ends it at once, also while it takes something back.
 	context.AfterFunc(ctx, stop)
-	os.Exit(ectoctl.Main(ctx, ectoctl.IO{In: os.Stdin, Out: os.Stdout, Err: os.Stderr,
-		Terminal: term.IsTerminal(int(os.Stdin.Fd()))}, os.Args[1:]))
+	streams := ectoctl.IO{In: os.Stdin, Out: os.Stdout, Err: os.Stderr,
+		Terminal: term.IsTerminal(int(os.Stdin.Fd()))}
+	if in := int(os.Stdin.Fd()); streams.Terminal && term.IsTerminal(int(os.Stdout.Fd())) {
+		streams.Raw = func() (func(), error) {
+			was, err := term.MakeRaw(in)
+			return func() { _ = term.Restore(in, was) }, err
+		}
+	}
+	os.Exit(ectoctl.Main(ctx, streams, os.Args[1:]))
 }
