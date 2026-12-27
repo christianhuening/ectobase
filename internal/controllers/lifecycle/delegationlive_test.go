@@ -362,20 +362,26 @@ var _ = Describe("the live migration of a delegated Machine to another cell", fu
 	})
 
 	It("prepares nothing while the hosts of the cell that has the Machine lack the CA of a new cell", func() {
-		notTrusted()
+		connected := func(want bool) {
+			GinkgoHelper()
+			Eventually(func(g Gomega) {
+				g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(from), from)).To(Succeed())
+				g.Expect(meta.IsStatusConditionTrue(from.Status.Conditions, computev1alpha1.ConditionConnected)).To(Equal(want))
+			}).Should(Succeed())
+		}
+		// Central hears nothing of the cell while the new one comes, however long that takes.
+		testenv.CellPlays(from.Name, true, true)
+		connected(false)
 		_, gone := connectedCell("new-" + ns.Name)
 		DeferCleanup(gone)
 		// The cell is back, and says nothing of the new bundle yet.
-		Eventually(func(g Gomega) {
-			testenv.RenewCellLease(ctx, k8sClient, from.Name, "identity-"+from.Name, 30, time.Now())
-			g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(from), from)).To(Succeed())
-			g.Expect(meta.IsStatusConditionTrue(from.Status.Conditions, computev1alpha1.ConditionConnected)).To(BeTrue())
-		}).Should(Succeed())
+		testenv.CellPlays(from.Name, false, true)
+		connected(true)
 		annotateMigrate(m, "1", nil)
 		st := expectMigration(m, computev1alpha1.ReasonQueued, "waiting to move live: its cell "+from.Name+" is not Trusted: waiting for "+from.Name+" to confirm")
 		Expect(computev1alpha1.MigrationActive(st)).To(BeFalse())
 
-		back()
+		testenv.CellPlays(from.Name, false, false)
 		expectMigration(m, computev1alpha1.ReasonPreparing, "")
 	})
 

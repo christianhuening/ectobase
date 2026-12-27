@@ -5,6 +5,7 @@ package testenv
 
 import (
 	"context"
+	"sync"
 	"time"
 
 	"github.com/onsi/gomega"
@@ -103,7 +104,8 @@ func renewCellLease(ctx context.Context, c client.Client, cell, holder string, s
 
 // StartCellHeartbeat renews cell's heartbeat Lease as holder, for seconds,
 // every quarter of that, until stop is called (or the spec ends). The cell that
-// it plays has a CA too, and takes those of the others: it becomes Trusted.
+// it plays has a CA too, and takes those of the others: it becomes Trusted. CellPlays
+// changes what it does.
 func StartCellHeartbeat(ctx context.Context, c client.Client, cell, holder string, seconds int32) (stop func()) {
 	hctx, cancel := context.WithCancel(ctx)
 	done := make(chan struct{})
@@ -111,11 +113,12 @@ func StartCellHeartbeat(ctx context.Context, c client.Client, cell, holder strin
 		defer ginkgo.GinkgoRecover()
 		defer close(done)
 		for hctx.Err() == nil {
-			if err := renewCellLease(hctx, c, cell, holder, seconds, time.Now()); err != nil && hctx.Err() == nil {
+			wait := time.Duration(seconds) * time.Second / 4
+			done, err := beat(hctx, c, cell, holder, seconds)
+			if err != nil && hctx.Err() == nil {
 				ginkgo.Fail("renewing the heartbeat Lease: " + err.Error())
 			}
-			wait := time.Duration(seconds) * time.Second / 4
-			if !exchangeCAs(hctx, c, cell) {
+			if !done {
 				wait = min(wait, 200*time.Millisecond)
 			}
 			select {
@@ -134,6 +137,47 @@ func StartCellHeartbeat(ctx context.Context, c client.Client, cell, holder strin
 	}
 	ginkgo.DeferCleanup(stop)
 	return stop
+}
+
+// cellPlay is what CellPlays says of a cell. A beat of its heartbeat has the lock.
+type cellPlay struct {
+	sync.Mutex
+	unheard, keepsCAs bool
+}
+
+// cellPlays has the *cellPlay of each cell that StartCellHeartbeat plays, by name.
+var cellPlays sync.Map
+
+func cellPlayOf(cell string) *cellPlay {
+	p, _ := cellPlays.LoadOrStore(cell, &cellPlay{})
+	return p.(*cellPlay)
+}
+
+// CellPlays has the cell that StartCellHeartbeat plays behave differently, from its next
+// beat on. No beat that began before is under way once it returns.
+//   - unheard: its Lease names another holder, so central does not take it for connected.
+//     Unlike a cell whose Lease runs out, it is not Lost soon after: central gives a Lease
+//     without a renewal by the cell the longest duration it trusts (CellLeaseDurationMax).
+//   - keepsCAs: it confirms no new CAs.
+func CellPlays(cell string, unheard, keepsCAs bool) {
+	p := cellPlayOf(cell)
+	p.Lock()
+	defer p.Unlock()
+	p.unheard, p.keepsCAs = unheard, keepsCAs
+}
+
+// beat is one beat of cell's heartbeat. done: it has nothing left to say of the CAs.
+func beat(ctx context.Context, c client.Client, cell, holder string, seconds int32) (done bool, err error) {
+	p := cellPlayOf(cell)
+	p.Lock()
+	defer p.Unlock()
+	if p.unheard {
+		holder = "another-holder"
+	}
+	if err := renewCellLease(ctx, c, cell, holder, seconds, time.Now()); err != nil {
+		return false, err
+	}
+	return !p.keepsCAs && exchangeCAs(ctx, c, cell), nil
 }
 
 // exchangeCAs does once what the broker's TrustCopy does, and reports whether the
