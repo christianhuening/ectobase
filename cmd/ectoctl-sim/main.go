@@ -63,11 +63,13 @@ func run(args []string) int {
 	return 2
 }
 
-func up(args []string) int {
+func up(args []string) (code int) {
 	fs := pflag.NewFlagSet("ectoctl-sim up", pflag.ContinueOnError)
 	options := environmentFlags(fs)
 	external := fs.StringArray("external", nil, `"network/PLUGIN": you run the provider of this NetworkPlugin, with provider-PLUGIN.kubeconfig for central and provider-PLUGIN-cells for the cells in the environment's directory. `+
 		`",simulated-host-plugin" after it gives each host a plugin that makes no device, ",capability=KEY=VALUE" adds to what that plugin says of itself, and ",service-account=NAME" names its identity (PLUGIN if left out). May be repeated.`)
+	kubeconfigs := fs.String("kubeconfig", "", "While the environment runs, add the contexts ectobase-sim (central, the current one) and ectobase-sim-CELL to this kubeconfig. Without a value it is the one that kubectl uses. Those of another environment are replaced.")
+	fs.Lookup("kubeconfig").NoOptDefVal = ownKubeconfig
 	if done, code := parse(fs, args); done {
 		return code
 	}
@@ -95,6 +97,17 @@ func up(args []string) int {
 			return fail(130, fmt.Errorf("interrupted"))
 		}
 		return fail(1, err)
+	}
+	if *kubeconfigs != "" {
+		remove, err := addContexts(*kubeconfigs, env)
+		if err != nil {
+			return fail(1, errors.Join(err, env.Stop()))
+		}
+		defer func() {
+			if err := remove(); err != nil {
+				code = fail(1, err)
+			}
+		}()
 	}
 	describe(os.Stdout, env)
 	ended := context.AfterFunc(ctx, func() { fmt.Fprintln(os.Stderr, "stopping") })

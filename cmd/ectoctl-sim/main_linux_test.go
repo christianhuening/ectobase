@@ -191,9 +191,9 @@ func TestNotStarted(t *testing.T) {
 }
 
 // startUp starts an environment in dir and returns once it is ready.
-func startUp(t *testing.T, tmp, dir string) *exec.Cmd {
+func startUp(t *testing.T, tmp, dir string, flags ...string) *exec.Cmd {
 	t.Helper()
-	cmd, _, stderr := command(tmp, "up", "--cells=1", "--hosts=1", "--dir", dir)
+	cmd, _, stderr := command(tmp, append([]string{"up", "--cells=1", "--hosts=1", "--dir", dir}, flags...)...)
 	cmd.Stdout = nil
 	out, err := cmd.StdoutPipe()
 	if err != nil {

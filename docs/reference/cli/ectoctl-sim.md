@@ -35,6 +35,9 @@ ectoctl-sim up [flags]
 `--hosts`{ #up-hosts } int · default `2`
 :   The number of hosts in each cell.
 
+`--kubeconfig`{ #up-kubeconfig } string[="$KUBECONFIG"]
+:   While the environment runs, add the contexts ectobase-sim (central, the current one) and ectobase-sim-CELL to this kubeconfig. Without a value it is the one that kubectl uses. Those of another environment are replaced.
+
 `--kubernetes-binaries`{ #up-kubernetes-binaries } string
 :   A directory with etcd, kube-apiserver and kube-controller-manager (`$ECTOBASE_SIM_KUBERNETES_BINARIES` if empty).
 
