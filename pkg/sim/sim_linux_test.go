@@ -336,7 +336,7 @@ func TestTwoEnvironments(t *testing.T) {
 					if apimeta.IsStatusConditionTrue(c.Status.Conditions, computev1alpha1.ConditionCredentialRenewal) {
 						return ""
 					}
-					return fmt.Sprintf("the broker of %s reports no certificate: %+v", cell.Name(), c.Status.Conditions)
+					return fmt.Sprintf("the cell agent of %s reports no certificate: %+v", cell.Name(), c.Status.Conditions)
 				})
 			}
 		}

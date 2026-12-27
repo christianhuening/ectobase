@@ -346,15 +346,15 @@ var _ = Describe("live-migration capability gating (§4.24)", func() {
 			says(metav1.ConditionTrue, runtimev1alpha1.ReasonReady, true)
 		})
 		h.rt.SetTrustNumber(0)
-		broker, err := client.New(goldenEnv.BrokerConfig(), client.Options{Scheme: testenv.CellScheme()})
+		agent, err := client.New(goldenEnv.CellAgentConfig(), client.Options{Scheme: testenv.CellScheme()})
 		Expect(err).NotTo(HaveOccurred())
 		Eventually(func() error {
 			id := &runtimev1alpha1.CellIdentity{}
-			if err := broker.Get(ctx, client.ObjectKey{Name: runtimev1alpha1.CellIdentityName}, id); err != nil {
+			if err := agent.Get(ctx, client.ObjectKey{Name: runtimev1alpha1.CellIdentityName}, id); err != nil {
 				return err
 			}
 			id.Status.TrustConfirmed = max(id.Status.TrustConfirmed, 1)
-			return broker.Status().Update(ctx, id)
+			return agent.Status().Update(ctx, id)
 		}).Should(Succeed())
 		says(metav1.ConditionFalse, runtimev1alpha1.ReasonTrustBehind, false)
 

@@ -253,7 +253,7 @@ var _ = Describe("a pass of the instance controller", func() {
 	reports := func(name string, status *runtimeac.MachineInstanceStatusApplyConfiguration) {
 		GinkgoHelper()
 		Expect(k8sClient.Status().Apply(ctx, runtimeac.MachineInstance(name, ns).WithStatus(status),
-			client.FieldOwner("test-broker"), client.ForceOwnership)).To(Succeed())
+			client.FieldOwner("test-cell-agent"), client.ForceOwnership)).To(Succeed())
 	}
 	inCell := func(name, cell string) {
 		GinkgoHelper()

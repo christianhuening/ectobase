@@ -1,6 +1,6 @@
 # A cell: the standalone cell-apiserver, a computelet per host and the
-# broker of ComputeCell cell-a. Not cert-manager but another PKI fills the Secrets
-# (ectobase-cell-tls, ectobase-cell-broker and ectobase-hypervisor-<host>); the
+# cell agent of ComputeCell cell-a. Not cert-manager but another PKI fills the Secrets
+# (ectobase-cell-tls, ectobase-cell-agent and ectobase-hypervisor-<host>); the
 # etcd certificates are supplied too (deterministic output). The Secret with
 # which it joins central is hack/cell-join.sh's.
 apiserver:

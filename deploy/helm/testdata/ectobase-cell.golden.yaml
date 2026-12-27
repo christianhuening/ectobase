@@ -47,15 +47,15 @@ metadata:
 automountServiceAccountToken: false
 
 ---
-# Source: ectobase/templates/broker.yaml
+# Source: ectobase/templates/cell-agent.yaml
 apiVersion: v1
 kind: ServiceAccount
 metadata:
-  name: ectobase-broker
+  name: ectobase-cell-agent
   namespace: ectobase-system
   labels:
     app.kubernetes.io/instance: ectobase
-    app.kubernetes.io/component: broker
+    app.kubernetes.io/component: cell-agent
     app.kubernetes.io/name: ectobase
     app.kubernetes.io/version: "dev"
     app.kubernetes.io/managed-by: Helm
@@ -107,8 +107,8 @@ metadata:
 automountServiceAccountToken: false
 
 ---
-# Source: ectobase/templates/broker.yaml
-# central's trust bundle: the providers' CA and the CAs of all cells. The broker
+# Source: ectobase/templates/cell-agent.yaml
+# central's trust bundle: the providers' CA and the CAs of all cells. The cell agent
 # fills it; an upgrade leaves what is in it.
 apiVersion: v1
 kind: ConfigMap
@@ -117,7 +117,7 @@ metadata:
   namespace: ectobase-system
   labels:
     app.kubernetes.io/instance: ectobase
-    app.kubernetes.io/component: broker
+    app.kubernetes.io/component: cell-agent
     app.kubernetes.io/name: ectobase
     app.kubernetes.io/version: "dev"
     app.kubernetes.io/managed-by: Helm
@@ -157,18 +157,18 @@ data:
     current-context: cell
 
 ---
-# Source: ectobase/templates/broker.yaml
-# What the broker does in the Kubernetes it runs in, all of it: it keeps the
+# Source: ectobase/templates/cell-agent.yaml
+# What the cell agent does in the Kubernetes it runs in, all of it: it keeps the
 # cell's certificate for central, and copies central's trust bundle. It creates
 # nothing here.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
-  name: ectobase-broker
+  name: ectobase-cell-agent
   namespace: ectobase-system
   labels:
     app.kubernetes.io/instance: ectobase
-    app.kubernetes.io/component: broker
+    app.kubernetes.io/component: cell-agent
     app.kubernetes.io/name: ectobase
     app.kubernetes.io/version: "dev"
     app.kubernetes.io/managed-by: Helm
@@ -183,25 +183,25 @@ rules:
     verbs: ["get", "update"]
 
 ---
-# Source: ectobase/templates/broker.yaml
+# Source: ectobase/templates/cell-agent.yaml
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
-  name: ectobase-broker
+  name: ectobase-cell-agent
   namespace: ectobase-system
   labels:
     app.kubernetes.io/instance: ectobase
-    app.kubernetes.io/component: broker
+    app.kubernetes.io/component: cell-agent
     app.kubernetes.io/name: ectobase
     app.kubernetes.io/version: "dev"
     app.kubernetes.io/managed-by: Helm
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: Role
-  name: ectobase-broker
+  name: ectobase-cell-agent
 subjects:
   - kind: ServiceAccount
-    name: ectobase-broker
+    name: ectobase-cell-agent
     namespace: ectobase-system
 
 ---
@@ -347,7 +347,7 @@ spec:
           secret:
             secretName: ectobase-cell-tls
             defaultMode: 0440
-        # Empty until the cell has joined central: then its broker fills it.
+        # Empty until the cell has joined central: then its agent fills it.
         - name: central-trust
           configMap:
             name: ectobase-central-trust
@@ -358,15 +358,15 @@ spec:
             defaultMode: 0440
 
 ---
-# Source: ectobase/templates/broker.yaml
+# Source: ectobase/templates/cell-agent.yaml
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: ectobase-broker
+  name: ectobase-cell-agent
   namespace: ectobase-system
   labels:
     app.kubernetes.io/instance: ectobase
-    app.kubernetes.io/component: broker
+    app.kubernetes.io/component: cell-agent
     app.kubernetes.io/name: ectobase
     app.kubernetes.io/version: "dev"
     app.kubernetes.io/managed-by: Helm
@@ -375,17 +375,17 @@ spec:
   selector:
     matchLabels:
       app.kubernetes.io/instance: ectobase
-      app.kubernetes.io/component: broker
+      app.kubernetes.io/component: cell-agent
   template:
     metadata:
       labels:
         app.kubernetes.io/instance: ectobase
-        app.kubernetes.io/component: broker
+        app.kubernetes.io/component: cell-agent
         app.kubernetes.io/name: ectobase
         app.kubernetes.io/version: "dev"
         app.kubernetes.io/managed-by: Helm
     spec:
-      serviceAccountName: ectobase-broker
+      serviceAccountName: ectobase-cell-agent
       securityContext:
         runAsNonRoot: true
         runAsUser: 65532
@@ -394,8 +394,8 @@ spec:
         seccompProfile:
           type: RuntimeDefault
       containers:
-        - name: broker
-          image: ghcr.io/ectobase/ectobase-broker:dev
+        - name: cell-agent
+          image: ghcr.io/ectobase/ectobase-cell-agent:dev
           imagePullPolicy: IfNotPresent
           args:
             - "--cell=cell-a"
@@ -445,10 +445,10 @@ spec:
         - name: cell-kubeconfig
           configMap:
             name: ectobase-cell-kubeconfig
-        # The broker's certificate (cell-apiserver spec §5).
+        # The cell agent's certificate (cell-apiserver spec §5).
         - name: cell
           secret:
-            secretName: ectobase-cell-broker
+            secretName: ectobase-cell-agent
             defaultMode: 0440
 
 ---

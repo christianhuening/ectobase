@@ -32,7 +32,7 @@ both in their CertificateRequests, for hack/cell-retire-credential.sh.
 {{- $dns = append $dns $url.hostname }}
 {{- end }}
 {{- $leaves := list (dict "secret" $cell.tlsSecret "cn" "ectobase-cell-apiserver" "usage" "server auth" "dns" (uniq $dns) "ips" $ips) }}
-{{- $leaves = append $leaves (dict "secret" $cell.brokerSecret "cn" "ectobase:cell-broker" "group" "ectobase:cell-broker" "usage" "client auth") }}
+{{- $leaves = append $leaves (dict "secret" $cell.agentSecret "cn" "ectobase:cell-agent" "group" "ectobase:cell-agent" "usage" "client auth") }}
 {{- $leaves = append $leaves (dict "secret" $cell.schedulerSecret "cn" "ectobase:cell-scheduler" "group" "ectobase:cell-scheduler" "usage" "client auth") }}
 {{- $leaves = append $leaves (dict "secret" $cell.controllerManagerSecret "cn" "ectobase:cell-controller-manager" "group" "ectobase:cell-controller-manager" "usage" "client auth") }}
 {{- range $h := $cell.hosts }}
@@ -49,7 +49,7 @@ both in their CertificateRequests, for hack/cell-retire-credential.sh.
 A new CA key, step by step (docs/operate/certificates.md, "A new key for the cell's
 CA"): nothing is signed by a CA that is not in the bundle of the upgrade
 before, nor by one that another cell or a provider may not have yet, by the
-broker's copy of central's trust bundle; and none leaves the bundle while a
+cell agent's copy of central's trust bundle; and none leaves the bundle while a
 certificate of it is in use.
 cert-manager notes on each Secret which Issuer it was signed by.
 */}}

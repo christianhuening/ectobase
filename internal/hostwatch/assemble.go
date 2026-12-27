@@ -34,7 +34,7 @@ type Options struct {
 	// seam).
 	APIReader client.Reader
 	// Holder is the progress Lease's holder: the process's election
-	// identity (the lock's), which the broker requires of it; empty means
+	// identity (the lock's), which the cell agent requires of it; empty means
 	// the hostname.
 	Holder string
 	// DrainConcurrency is how many delegated Machines leave a drained host at once;

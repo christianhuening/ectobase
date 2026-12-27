@@ -127,45 +127,45 @@ func TestControllerManagerCannotEscalate(t *testing.T) {
 	}
 }
 
-// Brokers no longer run in central, and the values of what they had for
+// Cell agents no longer run in central, and the values of what they had for
 // credentials before cell-join.sh are refused.
-func TestCentralHasNoBrokers(t *testing.T) {
+func TestCentralHasNoCellAgents(t *testing.T) {
 	for name, tt := range map[string]struct {
 		args []string
 		want string
 	}{
-		"brokerAccess":          {[]string{"--set-json", `brokerAccess=["pool-b"]`}, "brokerAccess was removed: a cell's broker is the cell in central"},
-		"credentialAgent":       {[]string{"-f", cellValues, "--set", "credentialAgent.image=x"}, "credentialAgent was removed"},
-		"cell.central":          {[]string{"-f", cellValues, "--set", "cell.central.server=https://central:6443"}, "hack/cell-join.sh"},
-		"brokerAccess in cells": {[]string{"-f", cellValues, "--set-json", `brokerAccess=["pool-b"]`}, "brokerAccess was removed"},
-		"a broker in central":   {[]string{"--set-json", `brokers=[{"name":"pool-a","pool":"pool-a","cellKubeconfigSecret":"x"}]`}, "brokers run in their cell (apiserver.mode cell)"},
+		"brokerAccess":            {[]string{"--set-json", `brokerAccess=["pool-b"]`}, "brokerAccess was removed: a cell's agent is the cell in central"},
+		"credentialAgent":         {[]string{"-f", cellValues, "--set", "credentialAgent.image=x"}, "credentialAgent was removed"},
+		"cell.central":            {[]string{"-f", cellValues, "--set", "cell.central.server=https://central:6443"}, "hack/cell-join.sh"},
+		"brokerAccess in cells":   {[]string{"-f", cellValues, "--set-json", `brokerAccess=["pool-b"]`}, "brokerAccess was removed"},
+		"a cell agent in central": {[]string{"--set-json", `brokers=[{"name":"pool-a","pool":"pool-a","cellKubeconfigSecret":"x"}]`}, "brokers run in their cell (apiserver.mode cell)"},
 	} {
 		if msg := charttest.RenderError(t, chart, tt.args...); !strings.Contains(msg, tt.want) {
 			t.Errorf("%s: render error %q lacks %q", name, msg, tt.want)
 		}
 	}
 	for _, o := range charttest.Render(t, chart) {
-		if strings.Contains(o.GetName(), "broker") {
+		if strings.Contains(o.GetName(), "cell-agent") {
 			t.Errorf("central renders %s %s", o.GetKind(), o.GetName())
 		}
 	}
 }
 
-// A cell runs one broker (cell-controllers plan A D-A10, D-A16).
-func TestCellBroker(t *testing.T) {
+// A cell runs one cell agent (cell-controllers plan A D-A10, D-A16).
+func TestCellAgent(t *testing.T) {
 	objs := charttest.Render(t, chart, "-f", cellValues)
-	d := charttest.Find(t, objs, "Deployment", charttest.Release+"-broker")
+	d := charttest.Find(t, objs, "Deployment", charttest.Release+"-cell-agent")
 	for _, o := range objs {
-		if o.GetKind() == "Deployment" && strings.HasPrefix(o.GetName(), charttest.Release+"-broker-") {
-			t.Errorf("a cell renders a second broker %s", o.GetName())
+		if o.GetKind() == "Deployment" && strings.HasPrefix(o.GetName(), charttest.Release+"-cell-agent-") {
+			t.Errorf("a cell renders a second cell agent %s", o.GetName())
 		}
 	}
 
-	bargs := charttest.ContainerArgs(t, d, "broker")
+	bargs := charttest.ContainerArgs(t, d, "cell-agent")
 	for _, want := range []string{"--cell=cell-a",
 		"--cell-kubeconfig=/etc/ectobase/cell-kubeconfig/kubeconfig"} {
 		if !slices.Contains(bargs, want) {
-			t.Errorf("broker args %q lack %s", bargs, want)
+			t.Errorf("cell agent args %q lack %s", bargs, want)
 		}
 	}
 
@@ -174,29 +174,29 @@ func TestCellBroker(t *testing.T) {
 	// which the chart makes, empty: it may read and update these two, and create
 	// nothing.
 	if auto, ok, _ := unstructured.NestedBool(d.Object, "spec", "template", "spec", "automountServiceAccountToken"); ok && !auto {
-		t.Error("the broker's pod has no token for the Kubernetes it runs in")
+		t.Error("the cell agent's pod has no token for the Kubernetes it runs in")
 	}
 	var r rbacv1.Role
-	decode(t, findIn(t, objs, "Role", charttest.Namespace, charttest.Release+"-broker"), &r)
+	decode(t, findIn(t, objs, "Role", charttest.Namespace, charttest.Release+"-cell-agent"), &r)
 	if want := []rbacv1.PolicyRule{
 		{APIGroups: []string{""}, Resources: []string{"secrets"}, ResourceNames: []string{celljoin.SecretName}, Verbs: []string{"get", "update"}},
 		{APIGroups: []string{""}, Resources: []string{"configmaps"}, ResourceNames: []string{trust.CellConfigMap}, Verbs: []string{"get", "update"}},
 	}; !reflect.DeepEqual(r.Rules, want) {
-		t.Errorf("the broker's Role is %+v, want %+v", r.Rules, want)
+		t.Errorf("the cell agent's Role is %+v, want %+v", r.Rules, want)
 	}
 	bundle := findIn(t, objs, "ConfigMap", charttest.Namespace, trust.CellConfigMap)
 	if _, ok := bundle.Object["data"]; ok {
-		t.Error("an upgrade would take the bundle back that the broker wrote")
+		t.Error("an upgrade would take the bundle back that the cell agent wrote")
 	}
 	apiserver := charttest.Find(t, objs, "Deployment", charttest.Release+"-apiserver")
 	if at := "/etc/ectobase/central-trust/" + trust.KeyProviderCA; !slices.Contains(charttest.ContainerArgs(t, apiserver, "apiserver"), "--provider-client-ca-file="+at) {
 		t.Errorf("the cell-apiserver does not read %s", at)
 	}
 	var b rbacv1.RoleBinding
-	decode(t, findIn(t, objs, "RoleBinding", charttest.Namespace, charttest.Release+"-broker"), &b)
-	account := []rbacv1.Subject{{Kind: rbacv1.ServiceAccountKind, Namespace: charttest.Namespace, Name: charttest.Release + "-broker"}}
+	decode(t, findIn(t, objs, "RoleBinding", charttest.Namespace, charttest.Release+"-cell-agent"), &b)
+	account := []rbacv1.Subject{{Kind: rbacv1.ServiceAccountKind, Namespace: charttest.Namespace, Name: charttest.Release + "-cell-agent"}}
 	if b.RoleRef.Name != r.Name || !reflect.DeepEqual(b.Subjects, account) {
-		t.Errorf("the broker's RoleBinding is %+v to %+v", b.RoleRef, b.Subjects)
+		t.Errorf("the cell agent's RoleBinding is %+v to %+v", b.RoleRef, b.Subjects)
 	}
 }
 

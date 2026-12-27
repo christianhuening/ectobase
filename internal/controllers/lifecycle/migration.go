@@ -147,7 +147,7 @@ func ModeAllowed(inst *runtimev1alpha1.MachineInstance, mode computev1alpha1.Mig
 //     status.liveMigrationRefusal saying which failed
 //   - the disks of the guest, as its host compares them with the instance's
 //     (Ready with reason VolumeNotPlugged)
-//   - the source host's live-migration capability, as the broker reflects
+//   - the source host's live-migration capability, as the cell agent reflects
 //     its label, which its computelet sets only for a runtime with the whole
 //     protocol (live migration, durable cancellation, paused receive)
 //   - the source host's migration group
@@ -708,7 +708,7 @@ func HandOffOutcome(handedOff, attemptID string, source *runtimev1alpha1.Machine
 }
 
 // TargetRefusal says why the live target refuses its attempt, or returns
-// "": its computelet reports MigrationTargetReady=False, as the broker
+// "": its computelet reports MigrationTargetReady=False, as the cell agent
 // reflects it ([af] §4.8, §4.22.2): the destination turned ineligible before
 // it was prepared, or its received execution state is lost. The attempt then
 // rolls back on the source's positive evidence, unless the source's transfer

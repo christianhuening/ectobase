@@ -36,7 +36,7 @@ has an entry for each instance that is bound to the host, and for each place tha
 nothing to a host without an entry in its record.
 
 If the record and the host do not agree, the record is quarantined. It then takes no new VM and no additional
-interface, and the broker reports no room on the host. Running VMs keep running.
+interface, and the cell agent reports no room on the host. Running VMs keep running.
 
 | `spec.quarantine.reason` | Meaning | Does it end by itself? |
 |---|---|---|

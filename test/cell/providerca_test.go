@@ -30,7 +30,7 @@ func answer(cfg *rest.Config) int {
 var _ = Describe("the providers' CA", func() {
 	It("vouches for providers, and the cell's CA for everybody else", func() {
 		identities := map[string][]string{ // CN: O
-			policy.GroupCellBroker:            {policy.GroupCellBroker},
+			policy.GroupCellAgent:             {policy.GroupCellAgent},
 			policy.GroupCellScheduler:         {policy.GroupCellScheduler},
 			policy.GroupCellControllerManager: {policy.GroupCellControllerManager},
 			policy.HypervisorPrefix + "a":     {policy.GroupHypervisors},

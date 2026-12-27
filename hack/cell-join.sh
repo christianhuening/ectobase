@@ -10,10 +10,10 @@
 #   hack/cell-join.sh cell-a | kubectl --context <cell's Kubernetes> apply -f -
 #
 # The ComputeCell has to exist. The Secret has central's address and CA, the name for
-# the cell's certificate, and the token. The cell's broker gets its certificate with
+# the cell's certificate, and the token. The cell's agent gets its certificate with
 # it, keeps it in the same Secret, and renews it by itself. To apply it again over an
 # earlier one is how a cell joins again: its certificate and its registration stay
-# until the broker has the new ones.
+# until the cell agent has the new ones.
 #
 # Options:
 #   --server URL        central's address as the cell reaches it (default: that of

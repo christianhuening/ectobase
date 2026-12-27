@@ -225,7 +225,7 @@ var _ = Describe("host incarnations", Ordered, func() {
 	}
 	BeforeAll(func(ctx SpecContext) {
 		cc = testenv.StartCell(testenv.WithFaults())
-		cc.Identify(context.Background()) // no broker does it
+		cc.Identify(context.Background()) // no cell agent does it
 		var err error
 		admin, err = client.NewWithWatch(cc.AdminConfig(), client.Options{Scheme: testenv.CellScheme()})
 		Expect(err).NotTo(HaveOccurred())

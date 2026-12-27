@@ -442,7 +442,7 @@ func (r *Reconciler) preparedStateOf(ctx context.Context, m *computev1alpha1.Mac
 	return preparedOpen, nil
 }
 
-// endPrepared ends a's range, which was prepared in vain, by its release. The broker of
+// endPrepared ends a's range, which was prepared in vain, by its release. The agent of
 // a's cell holds the grants until nothing of them is left there. If that cell is Lost,
 // central lets go in its place: nothing there ever had the right to write, so no word of it is
 // needed, nor of an operator.
@@ -497,7 +497,7 @@ func (r *Reconciler) onLostCell(ctx context.Context, a *runtimev1alpha1.MachineI
 	return c.UID == a.Spec.CellRef.UID && meta.IsStatusConditionTrue(c.Status.Conditions, computev1alpha1.ConditionLost), nil
 }
 
-// dropPreparedHolds drops the broker's hold on a's base grants that are being deleted,
+// dropPreparedHolds drops the cell agent's hold on a's base grants that are being deleted,
 // if they say themselves that they were prepared beside the same range as a. The one of
 // the subject by which the Machine would have changed hands goes first, and the others
 // only once its backend released it: should a's cell have taken over against all that is
@@ -512,7 +512,7 @@ func (r *Reconciler) dropPreparedHolds(ctx context.Context, a *runtimev1alpha1.M
 			ctrl.LoggerFrom(ctx).Info("the grant of a lost migration target stays held: it was not prepared beside the Machine's range", "grant", g.GetName())
 			return nil
 		}
-		return r.dropBrokerHold(ctx, g)
+		return r.dropCellAgentHold(ctx, g)
 	}
 	first := decidingGrant(a)
 	for _, s := range instance.RecordOf(a) {

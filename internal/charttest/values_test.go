@@ -56,7 +56,7 @@ func TestEveryPodHasSeccompAndResources(t *testing.T) {
 	}
 	cell := workloads(charttest.Render(t, chart, "-f", cellValues))
 	if len(cell) != 7 {
-		t.Errorf("a cell: %d workloads, want etcd, apiserver, broker, cell scheduler, cell controller manager, two computelets", len(cell))
+		t.Errorf("a cell: %d workloads, want etcd, apiserver, cell agent, cell scheduler, cell controller manager, two computelets", len(cell))
 	}
 	for _, w := range append(central, cell...) {
 		if p, _, _ := unstructured.NestedString(w.Object, "spec", "template", "spec", "securityContext", "seccompProfile", "type"); p != "RuntimeDefault" {
@@ -76,12 +76,12 @@ func TestEveryPodHasSeccompAndResources(t *testing.T) {
 	}
 }
 
-// The controller manager and the brokers are probed on their health probe
+// The controller manager and the cell agents are probed on their health probe
 // port: liveness /healthz, readiness /readyz.
 func TestControllersHaveProbes(t *testing.T) {
 	for _, c := range []struct{ values, deployment, container string }{
 		{"", charttest.Release + "-controller-manager", "controller-manager"},
-		{cellValues, charttest.Release + "-broker", "broker"},
+		{cellValues, charttest.Release + "-cell-agent", "cell-agent"},
 		{cellValues, charttest.Release + "-cell-scheduler", "cell-scheduler"},
 		{cellValues, charttest.Release + "-cell-controller-manager", "cell-controller-manager"},
 	} {

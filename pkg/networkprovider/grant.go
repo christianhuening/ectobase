@@ -473,7 +473,7 @@ func (r *grantReconciler) promote(ctx context.Context, na *runtimev1alpha1.Netwo
 }
 
 // finish releases na, which is being deleted, once it may (Decision 9 of
-// the plan): no finalizer but the library's holds it (the broker's stays
+// the plan): no finalizer but the library's holds it (the cell agent's stays
 // until the pool copy is gone, which the computelet keeps until it detached
 // the interface), or a Complete Fence covers it (its backend fenced it
 // already), or it is a live migration's target in a cell: that deletes the grant of one

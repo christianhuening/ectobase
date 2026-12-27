@@ -8,8 +8,8 @@
 //     fake VolumeRuntime whose class allows live migration
 //   - central runs the CellReconciler and places directly on ComputeCells
 //   - the golden cell runs its three processes, each under its own
-//     certificate: the broker as its cell's registered principal
-//     (broker.Assemble: registration, heartbeat, health report, delivery,
+//     certificate: the cell agent as its cell's registered principal
+//     (cellagent.Assemble: registration, heartbeat, health report, delivery,
 //     capacity), the cell scheduler (hostscheduler.Assemble) and the cell
 //     controller manager (hostwatch.Assemble); and two computelets on fake
 //     hosts
@@ -55,7 +55,7 @@ import (
 	corev1alpha1 "github.com/ectobase/ectobase/eri/gen/ectobase/eri/core/v1alpha1"
 	machinev1alpha1 "github.com/ectobase/ectobase/eri/gen/ectobase/eri/machine/v1alpha1"
 	volumepluginv1alpha1 "github.com/ectobase/ectobase/eri/gen/ectobase/eri/volumeplugin/v1alpha1"
-	"github.com/ectobase/ectobase/internal/broker"
+	"github.com/ectobase/ectobase/internal/cellagent"
 	"github.com/ectobase/ectobase/internal/centralmanager"
 	"github.com/ectobase/ectobase/internal/hosteligibility"
 	"github.com/ectobase/ectobase/internal/testenv"
@@ -80,7 +80,7 @@ const (
 	hostGrace = 2 * time.Second
 	cellLease = 12 * time.Second
 	cellGrace = 4 * time.Second
-	// A cell's broker reports its health every healthInterval; central
+	// A cell's agent reports its health every healthInterval; central
 	// turns HealthReported False once the sequence stood still for
 	// healthDeadline.
 	healthInterval = 2 * time.Second
@@ -150,9 +150,9 @@ var (
 	// network is central's network provider: a networkprovider of the plugin
 	// evpn on a fake NetworkRuntime, whose routes the specs check.
 	network *testnetwork.Network
-	// stopGoldenBroker stops the golden cell's broker; startGoldenBroker
+	// stopGoldenCellAgent stops the golden cell's agent; startGoldenCellAgent
 	// runs a new one.
-	stopGoldenBroker func()
+	stopGoldenCellAgent func()
 	// goldenScheduler and goldenControllerManager are the golden cell's
 	// other two processes; startGoldenScheduler and
 	// startGoldenControllerManager run new ones.
@@ -215,14 +215,14 @@ var _ = BeforeSuite(func(ctx SpecContext) {
 	// what the specs' cell selectors match.
 	testenv.CreateCell(ctx, central, goldenName, map[string]string{"golden": goldenName}, "10.0.0.0/16", "fd00:10::/64")
 
-	By("starting the golden cell with its broker, a registered cell principal, its cell scheduler and its cell controller manager")
+	By("starting the golden cell with its agent, a registered cell principal, its cell scheduler and its cell controller manager")
 	golden, goldenEnv = testenv.StartCellClient(scheme)
 	cells.add(goldenName, golden)
 	inCell, err := client.NewWithWatch(goldenEnv.AdminConfig(), client.Options{Scheme: scheme})
 	Expect(err).NotTo(HaveOccurred())
 	pastInCell.record(inCell)
-	startGoldenBroker()
-	DeferCleanup(func() { stopGoldenBroker() })
+	startGoldenCellAgent()
+	DeferCleanup(func() { stopGoldenCellAgent() })
 	startGoldenScheduler()
 	startGoldenControllerManager()
 	DeferCleanup(func() {
@@ -246,10 +246,10 @@ func machineClass(name, cpu, memory string) *computev1alpha1.MachineClass {
 	}}
 }
 
-// startGoldenBroker runs a new broker for the golden cell, and returns once that
+// startGoldenCellAgent runs a new cell agent for the golden cell, and returns once that
 // reported. Until then central shows the report of the one before it, and a new
-// broker says nothing of the scheduler before it watched it for a while.
-func startGoldenBroker() {
+// cell agent says nothing of the scheduler before it watched it for a while.
+func startGoldenCellAgent() {
 	sequence := func(g Gomega) int64 {
 		if h := goldenCell(g).Status.Health; h != nil {
 			return h.Sequence
@@ -257,13 +257,13 @@ func startGoldenBroker() {
 		return 0
 	}
 	before := sequence(Default)
-	startGoldenBrokerUnheard()
-	Eventually(func(g Gomega) { g.Expect(sequence(g)).NotTo(Equal(before), "the new broker's report") }).Should(Succeed())
+	startGoldenCellAgentUnheard()
+	Eventually(func(g Gomega) { g.Expect(sequence(g)).NotTo(Equal(before), "the new cell agent's report") }).Should(Succeed())
 }
 
-// startGoldenBrokerUnheard is startGoldenBroker for a spec in which central cannot be
+// startGoldenCellAgentUnheard is startGoldenCellAgent for a spec in which central cannot be
 // asked for the report.
-func startGoldenBrokerUnheard() { stopGoldenBroker = startBroker(goldenEnv, goldenName) }
+func startGoldenCellAgentUnheard() { stopGoldenCellAgent = startCellAgent(goldenEnv, goldenName) }
 
 // startGoldenScheduler runs a new cell scheduler in the golden cell.
 func startGoldenScheduler() {
@@ -286,45 +286,45 @@ func cellConfiguration() runtimev1alpha1.CellConfigurationSpec {
 	return spec
 }
 
-// startBroker runs, against cell with the broker's certificate and against
+// startCellAgent runs, against cell with the cell agent's certificate and against
 // central as the registered principal of cell name, what
-// cmd/ectobase-broker runs for it (broker.Assemble): the
+// cmd/ectobase-cell-agent runs for it (cellagent.Assemble): the
 // registration, the heartbeat, the health report, the delivery and
 // reflection, and the capacity reporter, until the returned func is
 // called. It first sets the cell's configuration
 // (cellConfiguration), as its installer would. Every call builds a new
-// manager, so a spec can stop a cell's broker and
-// start it again. opts adjust the broker's configuration.
-func startBroker(cell *testenv.Cell, name string, opts ...func(*broker.Config)) func() {
+// manager, so a spec can stop a cell's agent and
+// start it again. opts adjust the cell agent's configuration.
+func startCellAgent(cell *testenv.Cell, name string, opts ...func(*cellagent.Config)) func() {
 	admin, err := client.New(cell.AdminConfig(), client.Options{Scheme: scheme})
 	Expect(err).NotTo(HaveOccurred())
 	testenv.SetCellConfiguration(context.Background(), admin, cellConfiguration())
-	c := brokerConfig(name)
+	c := cellAgentConfig(name)
 	for _, o := range opts {
 		o(&c)
 	}
-	return testenv.StartBroker(cell, scheme, c)
+	return testenv.StartCellAgent(cell, scheme, c)
 }
 
-// startCell runs the three processes of cell, the ComputeCell name: its broker
-// (startBroker, with opts), its cell scheduler and its cell controller
+// startCell runs the three processes of cell, the ComputeCell name: its agent
+// (startCellAgent, with opts), its cell scheduler and its cell controller
 // manager (testenv.StartCellControllers), until the returned func is called.
-func startCell(cell *testenv.Cell, name string, opts ...func(*broker.Config)) func() {
-	stopBroker := startBroker(cell, name, opts...)
+func startCell(cell *testenv.Cell, name string, opts ...func(*cellagent.Config)) func() {
+	stopCellAgent := startCellAgent(cell, name, opts...)
 	stopControllers := testenv.StartCellControllers(cell, scheme)
 	return func() {
 		stopControllers()
-		stopBroker()
+		stopCellAgent()
 	}
 }
 
-// brokerConfig is the configuration of cell name's broker in this suite.
-func brokerConfig(name string) broker.Config {
-	return broker.Config{
+// cellAgentConfig is the configuration of cell name's agent in this suite.
+func cellAgentConfig(name string) cellagent.Config {
+	return cellagent.Config{
 		Cell:              name,
 		CentralConfig:     testenv.ReconciledCellPrincipal(context.Background(), central, name),
 		HeartbeatDuration: cellLease,
-		Health:            broker.Cadence{Interval: healthInterval},
+		Health:            cellagent.Cadence{Interval: healthInterval},
 	}
 }
 

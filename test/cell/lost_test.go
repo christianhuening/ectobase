@@ -72,12 +72,12 @@ var _ = Describe("a host's loss, serialized on its Lease (design §4.21)", func(
 		By("refusing Lost while the Lease carries no marker, however long it went unrenewed")
 		Expect(refusedByAdmission(declare(ctx, h))).To(BeTrue(), "Lost without the marker")
 
-		By("refusing the marker of the host itself, the broker, the cell scheduler")
+		By("refusing the marker of the host itself, the cell agent, the cell scheduler")
 		hostMark := lease.DeepCopy()
 		hostMark.Annotations = map[string]string{runtimev1alpha1.AnnotationLost: hostlease.Marker(holder, lease.ResourceVersion)}
 		_, err := hostLeases(h).Update(ctx, hostMark, metav1.UpdateOptions{})
 		Expect(apierrors.IsForbidden(err)).To(BeTrue(), "the host: %v", err)
-		Expect(apierrors.IsForbidden(markLost(ctx, clientFor(cell.BrokerConfig()), lease))).To(BeTrue(), "the broker")
+		Expect(apierrors.IsForbidden(markLost(ctx, clientFor(cell.CellAgentConfig()), lease))).To(BeTrue(), "the cell agent")
 		scheduler := clientFor(cell.Fenced(ctx, cell.SchedulerConfig(), policy.GroupCellScheduler))
 		Expect(apierrors.IsForbidden(markLost(ctx, scheduler, lease))).To(BeTrue(), "the cell scheduler")
 

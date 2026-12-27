@@ -27,12 +27,12 @@ const ReportFieldManager = "ectobase-provider-reports"
 
 // Reports are the central HostProviderStatus objects a cell's hosts get
 // (design §4.26, plan B PR.4): one per Host incarnation the cell lists on
-// its ComputeCell (status.hosts, its broker's) and central provider it
+// its ComputeCell (status.hosts, its agent's) and central provider it
 // applies (status.providers, central's projection), named
 // HostProviderStatusName, with the UID of the ComputeCell as central has it, labelled with the cell's name, by which the cell
 // reads them, and with the provider (a pool's
 // storage.ectobase.dev/volume-pool, a plugin's runtime.ectobase.dev/provider),
-// by which the provider selects them, with the host's generation and addresses. A cell's broker creates nothing in
+// by which the provider selects them, with the host's generation and addresses. A cell's agent creates nothing in
 // central: central makes its reports, from its own ComputeCell only, so a
 // cell names no other cell's host or provider.
 func Reports(cc *computev1alpha1.ComputeCell) []runtimev1alpha1.HostProviderStatus {

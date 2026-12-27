@@ -15,7 +15,7 @@ import (
 	"github.com/ectobase/ectobase/internal/charttest"
 )
 
-// cellProcesses are the cell's two controller processes besides the broker
+// cellProcesses are the cell's two controller processes besides the cell agent
 // (cell-controllers spec §5.1): Deployment and container name, and the
 // Secret holding the process's certificate by default.
 var cellProcesses = []struct{ name, secret string }{
@@ -140,8 +140,8 @@ func TestCellProcessesRefuse(t *testing.T) {
 		"scheduler without election":          {cell("--set", "cellScheduler.flags.leader-elect=false"), "cellScheduler.flags.leader-elect must stay true"},
 		"controller manager without election": {cell("--set", "cellControllerManager.flags.leader-elect=false"), "cellControllerManager.flags.leader-elect must stay true"},
 		"another election namespace":          {cell("--set", "cellScheduler.flags.leader-election-namespace=kube-system"), "must be ectobase-election"},
-		"the broker elsewhere":                {cell("--set", "broker.flags.leader-election-namespace=kube-system"), "must be ectobase-election"},
-		"the broker's host grace":             {cell("--set", "broker.flags.host-grace=2m"), "broker.flags.host-grace moved to CellConfiguration"},
+		"the cell agent elsewhere":            {cell("--set", "cellAgent.flags.leader-election-namespace=kube-system"), "must be ectobase-election"},
+		"the cell agent's host grace":         {cell("--set", "cellAgent.flags.host-grace=2m"), "cellAgent.flags.host-grace moved to CellConfiguration"},
 	} {
 		if msg := charttest.RenderError(t, chart, tt.args...); !strings.Contains(msg, tt.want) {
 			t.Errorf("%s: render error %q lacks %q", name, msg, tt.want)

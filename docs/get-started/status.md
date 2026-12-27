@@ -29,7 +29,7 @@ and real VMs. Its scenarios run in order on one environment:
 
 | Scenario | What it shows |
 |---|---|
-| Environment | Every host is Ready through its cell. A cell reaches only its own API server and central's external endpoint: not the services inside central's cluster, not the other cell, and not the Kubernetes that hosts it. Only its broker reaches that, for the Secret with the cell's certificate for central |
+| Environment | Every host is Ready through its cell. A cell reaches only its own API server and central's external endpoint: not the services inside central's cluster, not the other cell, and not the Kubernetes that hosts it. Only its agent reaches that, for the Secret with the cell's certificate for central |
 | GoldenPath | A Machine with a network and a boot disk from an OCI artifact gets its address by DHCP and answers. Its data survives a power cycle. Its volume is authorized for its own host, and neither another host nor central has the credential |
 | CellIsolation | A cell's API server accepts only certificates of its own cell. In central, a cell reads and writes only what is assigned to it, and cannot change an assignment |
 | DrainOffline | A Machine moves offline to another host, and a cell moves one off a drained host by itself. Nothing is cut off for it |
@@ -37,7 +37,7 @@ and real VMs. Its scenarios run in order on one environment:
 | SameHostRecovery | The hypervisor process of a VM is killed, and only the same host fits. The host lets go of the old run, and the VM starts there again with its data, without a Fence |
 | TwoNetworks | A Machine with interfaces in two networks gets an address in each and reaches a peer over each |
 | ProviderIndependence | While Ceph's or evpn's provider is out, exactly the new Machines that need it wait, and say for what. Running VMs notice nothing. All start by themselves once the provider is back |
-| CentralLoss | Central is out for five minutes: its endpoint, API server and controller manager. The VMs run on while a broker and a computelet restart. Afterwards nothing has moved, and a power cycle works |
+| CentralLoss | Central is out for five minutes: its endpoint, API server and controller manager. The VMs run on while a cell agent and a computelet restart. Afterwards nothing has moved, and a power cycle works |
 | CellRecoversAlone | Central's API is away, and a host is lost. Its cell cuts the VM off and runs it on another host, with its address and data, before central is back |
 | HostLoss | A host loses the connection to its cell. The cell recovers its VM elsewhere, and the VM that is left on the host is cut off. The host comes back by itself and takes Machines again |
 | CellDisconnect | A Machine moves offline to the other cell, and the first one has nothing of it any more. Then that other cell is cut off from central until it is Lost. Its VM runs on, and nothing is recovered until an operator confirms the loss. After it is readmitted, it takes Machines again |

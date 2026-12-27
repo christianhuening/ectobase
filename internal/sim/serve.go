@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Package sim is the simulator process behind pkg/sim: it runs the real
-// central, cells, brokers and computelets of internal/testenv, with fake
+// central, cells, cell agents and computelets of internal/testenv, with fake
 // providers and hosts, outside a test suite.
 package sim
 

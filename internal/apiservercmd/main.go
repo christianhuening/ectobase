@@ -118,7 +118,7 @@ func Main() int {
 			// A grant names its instance by UID and is assigned only to that
 			// instance's committed cell (cell-controllers spec §3.4, §12).
 			WithAdmissionPlugin(grantassignment.PluginName, grantassignment.Register).
-			// A cell principal writes only the fields its broker owns
+			// A cell principal writes only the fields its agent owns
 			// (cell-controllers spec §3.4, §5.4).
 			WithAdmissionPlugin(cellprincipal.PluginName, cellprincipal.Register).
 			// An address belongs to one cell at most (M5 contracts, 12.1).

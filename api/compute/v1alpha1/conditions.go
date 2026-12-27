@@ -121,29 +121,29 @@ const (
 	CellNamespace = "ectobase-cells"
 
 	// ConditionRegistered reports whether a cell has joined under this ComputeCell: its
-	// broker recorded the UID of its CellIdentity in status.registration. Central writes
+	// agent recorded the UID of its CellIdentity in status.registration. Central writes
 	// it.
 	ConditionRegistered = "Registered"
-	// ConditionConnected reports whether the cell's broker renews the cell's heartbeat
+	// ConditionConnected reports whether the cell's agent renews the cell's heartbeat
 	// Lease. Central writes it. A cell that is not Connected gets no new Machine, and its
 	// VMs run on.
 	ConditionConnected = "Connected"
-	// ConditionHealthReported reports whether the cell's broker still sends new health
+	// ConditionHealthReported reports whether the cell's agent still sends new health
 	// reports (status.health). Central writes it.
 	ConditionHealthReported = "HealthReported"
 	// ConditionSchedulingReady reports whether the cell can place a VM now: its scheduler
-	// works, and at least one host is eligible. The cell's broker writes it. Central gives
+	// works, and at least one host is eligible. The cell's agent writes it. Central gives
 	// a Machine only to a cell where it is True.
 	ConditionSchedulingReady = "SchedulingReady"
 	// ConditionExecutionHealthy reports whether every host in service is live and Ready. A
-	// host that is lost or draining is not in service. The cell's broker writes it.
+	// host that is lost or draining is not in service. The cell's agent writes it.
 	ConditionExecutionHealthy = "ExecutionHealthy"
 	// ConditionRecoveryControllerReady reports whether the cell's controller manager
-	// works, which recovers and moves the VMs of the cell. The cell's broker writes it.
+	// works, which recovers and moves the VMs of the cell. The cell's agent writes it.
 	ConditionRecoveryControllerReady = "RecoveryControllerReady"
 	// ConditionDeliveryHealthy reports whether the cell takes everything that central
 	// delivers. It is False while the cell refuses a delivery, because that would change
-	// what is fixed once an instance has a host. The cell's broker writes it.
+	// what is fixed once an instance has a host. The cell's agent writes it.
 	ConditionDeliveryHealthy = "DeliveryHealthy"
 	// ConditionRetired reports whether a cell with the lifecycle Retired is empty: no
 	// instance and no grant names it, and no Fence still needs its word. Central writes
@@ -161,7 +161,7 @@ const (
 	ReasonNotRegistered = "NotRegistered"
 	// ReasonRevoked (Registered False): the cell is shut out by spec.revoked.
 	ReasonRevoked = "Revoked"
-	// ReasonHeartbeatFresh (Connected True): the cell's broker renews the heartbeat Lease.
+	// ReasonHeartbeatFresh (Connected True): the cell's agent renews the heartbeat Lease.
 	ReasonHeartbeatFresh = "HeartbeatFresh"
 	// ReasonHeartbeatStale (Connected False): the heartbeat Lease has expired, or the
 	// registered cell never renewed it.
@@ -225,7 +225,7 @@ const (
 	// ReasonNoHostInService (ExecutionHealthy False): no host is in service.
 	ReasonNoHostInService = "NoHostInService"
 	// ReasonInsufficientObservation (ExecutionHealthy, SchedulingReady,
-	// RecoveryControllerReady Unknown): the cell's broker started a moment ago, and has
+	// RecoveryControllerReady Unknown): the cell's agent started a moment ago, and has
 	// not watched the Leases of the hosts or processes for long enough yet.
 	ReasonInsufficientObservation = "InsufficientObservation"
 	// ReasonFrozenFieldChange (DeliveryHealthy False): central changed a field of an
@@ -233,17 +233,17 @@ const (
 	ReasonFrozenFieldChange = "FrozenFieldChange"
 	// ReasonDelivering (DeliveryHealthy True): the cell refuses nothing.
 	ReasonDelivering = "Delivering"
-	// ReasonRecomputing (DeliveryHealthy Unknown): the broker started a moment ago, and
+	// ReasonRecomputing (DeliveryHealthy Unknown): the cell agent started a moment ago, and
 	// does not know yet which deliveries the cell refuses.
 	ReasonRecomputing = "Recomputing"
 
-	// ConditionCredentialRenewal reports whether the broker renews its certificate for
+	// ConditionCredentialRenewal reports whether the cell agent renews its certificate for
 	// central in time. It is for the operator and has no effect on placement.
 	//
-	// A broker whose certificate has expired cannot write any more. So the condition then
+	// A cell agent whose certificate has expired cannot write any more. So the condition then
 	// keeps the value it had last, and Connected turns False.
 	ConditionCredentialRenewal = "CredentialRenewal"
-	// ReasonRenewing (True): the certificate is valid, and the broker renews
+	// ReasonRenewing (True): the certificate is valid, and the cell agent renews
 	// it in time.
 	ReasonRenewing = "Renewing"
 	// ReasonRenewalFailing (False): the last attempt at a new certificate
@@ -263,17 +263,17 @@ func CellLeaseName(cell string) string { return "cell-" + cell }
 const (
 	// CellLeaseDurationMax is the longest heartbeat Lease duration central
 	// trusts by default (the controller manager's --cell-lease-duration-max):
-	// a broker's --heartbeat-duration stays within it.
+	// a cell agent's --heartbeat-duration stays within it.
 	CellLeaseDurationMax = 2 * time.Minute
 	// CellHealthDeadline is how long a cell's health sequence may stand
 	// still before HealthReported turns False, by default (the controller
 	// manager's --cell-health-deadline): three report intervals of 30 s
-	// plus the broker's 10 s of jitter. A broker's --health-interval plus
+	// plus the cell agent's 10 s of jitter. A cell agent's --health-interval plus
 	// its --health-jitter stays below it.
 	CellHealthDeadline = 100 * time.Second
 )
 
-// CellOwnedConditions are the ComputeCell conditions that the cell's broker writes. Every
+// CellOwnedConditions are the ComputeCell conditions that the cell's agent writes. Every
 // other condition is central's, and admission refuses a cell that writes one.
 var CellOwnedConditions = []string{ConditionSchedulingReady, ConditionExecutionHealthy, ConditionRecoveryControllerReady, ConditionCredentialRenewal,
 	ConditionDeliveryHealthy}

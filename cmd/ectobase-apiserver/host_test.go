@@ -18,7 +18,7 @@ import (
 )
 
 // Central owns no Host (the delivery boundary: a cell's hosts reach central
-// only as the summaries its broker reports). A Host is a cell's
+// only as the summaries its agent reports). A Host is a cell's
 // (runtime.CellOnlyKinds); its API behaviour is the cell-apiserver's
 // (test/cell).
 var _ = Describe("Host", func() {

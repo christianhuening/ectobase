@@ -14,7 +14,7 @@ the deployed ones.
 | --- | --- |
 | [`ectobase-apiserver`](ectobase-apiserver.md) | Serves ectobase's API, in central or in a cell. |
 | [`ectobase-controller-manager`](ectobase-controller-manager.md) | Places Machines on cells, and moves and recovers them between cells. |
-| [`ectobase-broker`](ectobase-broker.md) | Connects one cell to central. |
+| [`ectobase-cell-agent`](ectobase-cell-agent.md) | Connects one cell to central. |
 | [`ectobase-cell-scheduler`](ectobase-cell-scheduler.md) | Binds the instances of a cell to its hosts. |
 | [`ectobase-cell-controller-manager`](ectobase-cell-controller-manager.md) | Watches a cell's hosts, and recovers and drains its Machines. |
 | [`ectobase-computelet`](ectobase-computelet.md) | Runs the Machines of one host. |

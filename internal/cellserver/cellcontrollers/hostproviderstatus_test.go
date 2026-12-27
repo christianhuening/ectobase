@@ -28,23 +28,23 @@ func report(kind runtimeapi.ProviderKind, name string) *runtimeapi.HostProviderS
 	}
 }
 
-// TestBrokerProviderReports (plan B PR.2; design §4.26): in the cell the
-// broker reflects the central reports, of VolumePools and network plugins,
+// TestCellAgentProviderReports (plan B PR.2; design §4.26): in the cell the
+// cell agent reflects the central reports, of VolumePools and network plugins,
 // spec and status, and deletes reports of a replaced incarnation; a
-// MachineRuntime report is its host's, which the broker never writes. The
+// MachineRuntime report is its host's, which the cell agent never writes. The
 // scheduler and the controller manager write none.
-func TestBrokerProviderReports(t *testing.T) {
+func TestCellAgentProviderReports(t *testing.T) {
 	p := testPlugin(nil)
 	pool, plugin, runtime := report(runtimeapi.ProviderVolumePool, "ceph-a"), report(runtimeapi.ProviderNetworkPlugin, "evpn"),
 		report(runtimeapi.ProviderMachineRuntime, "ch")
 	check(t, p, []row{
-		{"reflect a pool's report", create(broker, pool), true},
-		{"reflect a plugin's report", create(broker, plugin), true},
-		{"reflect a pool's status", update(broker, "status", pool, pool), true},
-		{"refresh a plugin's report", update(broker, "", plugin, plugin), true},
-		{"delete a replaced incarnation's report", del(broker, runtime), true},
-		{"create a machine runtime's report", create(broker, runtime), false},
-		{"write a machine runtime's status", update(broker, "status", runtime, runtime), false},
+		{"reflect a pool's report", create(agent, pool), true},
+		{"reflect a plugin's report", create(agent, plugin), true},
+		{"reflect a pool's status", update(agent, "status", pool, pool), true},
+		{"refresh a plugin's report", update(agent, "", plugin, plugin), true},
+		{"delete a replaced incarnation's report", del(agent, runtime), true},
+		{"create a machine runtime's report", create(agent, runtime), false},
+		{"write a machine runtime's status", update(agent, "status", runtime, runtime), false},
 		{"the scheduler writes a report", update(scheduler, "status", pool, pool), false},
 		{"the controller manager writes a report", update(controllerManager, "status", pool, pool), false},
 	})

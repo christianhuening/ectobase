@@ -30,7 +30,7 @@ import (
 // conditions written as a central admin (Registered, Connected,
 // HealthReported, SchedulingReady, Trusted True): a cell central's scheduler places
 // on once it reports capacity, for suites that run no CellReconciler and
-// no broker. It returns the cell.
+// no cell agent. It returns the cell.
 func CreatePlaceableCell(ctx context.Context, c client.Client, name string, labels map[string]string, ranges ...string) *computev1alpha1.ComputeCell {
 	cell := &computev1alpha1.ComputeCell{ObjectMeta: metav1.ObjectMeta{Name: name, Labels: labels},
 		Spec: computev1alpha1.ComputeCellSpec{HostRanges: ranges}}
@@ -77,7 +77,7 @@ func CreateCell(ctx context.Context, c client.Client, name string, labels map[st
 	return cell
 }
 
-// RegisterCell records cell's registration as its broker does: identity
+// RegisterCell records cell's registration as its agent does: identity
 // as its CellIdentity UID.
 func RegisterCell(ctx context.Context, c client.Client, cell *computev1alpha1.ComputeCell, identity string) {
 	gomega.Eventually(func() error {
@@ -180,7 +180,7 @@ func beat(ctx context.Context, c client.Client, cell, holder string, seconds int
 	return !p.keepsCAs && exchangeCAs(ctx, c, cell), nil
 }
 
-// exchangeCAs does once what the broker's TrustCopy does, and reports whether the
+// exchangeCAs does once what the cell agent's TrustCopy does, and reports whether the
 // cell has nothing left to say. What fails is tried again at the next beat.
 func exchangeCAs(ctx context.Context, c client.Client, name string) (done bool) {
 	cc, bundle := &computev1alpha1.ComputeCell{}, &corev1.ConfigMap{}

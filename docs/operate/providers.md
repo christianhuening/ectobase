@@ -219,7 +219,7 @@ away. No Machine starts in a cell that one of its providers does not serve.
 
 **Which cells there are** the provider reads in central, from the ComputeCells. It needs no list and no
 restart. It serves each cell that has `hostRanges` and publishes where its API is (`status.endpoint`, which
-the cell's broker writes):
+the cell's agent writes):
 
 | The ComputeCell | The provider |
 |---|---|

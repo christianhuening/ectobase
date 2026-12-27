@@ -113,7 +113,7 @@ func TestRestoring(t *testing.T) {
 	}
 }
 
-// TestOffering: what the scheduler places on, and the broker reports the room of.
+// TestOffering: what the scheduler places on, and the cell agent reports the room of.
 func TestOffering(t *testing.T) {
 	var hosts []runtimev1alpha1.Host
 	records := map[string]*runtimev1alpha1.HostAllocation{}

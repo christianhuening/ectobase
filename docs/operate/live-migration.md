@@ -86,7 +86,7 @@ any other.
 
 ## The CAs that the hosts need
 
-The two hosts check each other's certificate against the CAs of all cells. The broker copies these into the
+The two hosts check each other's certificate against the CAs of all cells. The cell agent copies these into the
 ConfigMap `ectobase-central-trust`, and each version has a number. The machine runtime says which number it
 has, and the Host shows it as `status.trustNumber`.
 

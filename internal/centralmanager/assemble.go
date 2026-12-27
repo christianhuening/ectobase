@@ -108,7 +108,7 @@ func Assemble(mgr ctrl.Manager, o Options) error {
 			ProviderCAs:      o.ProviderCAs,
 		}).SetupWithManager},
 		{"approver of the cells' certificates", (&celljoin.Approver{Client: c, APIReader: mgr.GetAPIReader()}).SetupWithManager},
-		// The providers each cell's broker discovers (design §4.26).
+		// The providers each cell's agent discovers (design §4.26).
 		{"cell providers projection", (&cellproviders.Reconciler{Client: c}).SetupWithManager},
 		{"cells' provider reports", (&cellproviders.ReportReconciler{Client: c}).SetupWithManager},
 		// A provider that is not live, by its provider Lease, has no current

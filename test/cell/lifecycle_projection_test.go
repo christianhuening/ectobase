@@ -124,7 +124,7 @@ var _ = Describe("the execution of a delegated Machine follows its assignment", 
 		Expect(l.runs(m, 6)).NotTo(BeNil(), "the VM ran on")
 
 		By("the same name again, for the same volume with a new range")
-		Expect(m.broker.Delete(ctx, data)).To(Succeed())
+		Expect(m.agent.Delete(ctx, data)).To(Succeed())
 		_, err := m.volumes.Unpublish(ctx, &volumeruntimev1alpha1.UnpublishRequest{AttachmentId: "c-data", VolumeId: "v2", Epoch: 20,
 			EndsDelegation: &corev1alpha1.EndedDelegation{AssignmentUid: m.central, UpToEpoch: 20 + runtimev1alpha1.DelegatedEpochs}})
 		Expect(err).NotTo(HaveOccurred())
@@ -150,13 +150,13 @@ var _ = Describe("the execution of a delegated Machine follows its assignment", 
 				l.settle(ctx)
 				Expect(l.vm(m, 6).off).To(BeTrue())
 			}
-			Expect(m.broker.Delete(ctx, data)).To(Succeed())
+			Expect(m.agent.Delete(ctx, data)).To(Succeed())
 			m.addVolume(ctx, "v3", "c-other", 40)
 			next := &runtimev1alpha1.VolumeAttachment{ObjectMeta: *data.ObjectMeta.DeepCopy(), Spec: *data.Spec.DeepCopy()}
 			next.UID, next.ResourceVersion, next.CreationTimestamp, next.ManagedFields = "", "", metav1.Time{}, nil
 			next.Labels[runtimev1alpha1.LabelCentralUID], next.Labels[storagev1alpha1.LabelVolumeUID] = "c-other", "v3"
 			next.Spec.VolumeRef.Name, next.Spec.Epoch, next.Spec.Delegation = "web-other", 40, &runtimev1alpha1.EpochDelegation{UpToEpoch: 40 + runtimev1alpha1.DelegatedEpochs}
-			Expect(m.broker.Create(ctx, next)).To(Succeed())
+			Expect(m.agent.Create(ctx, next)).To(Succeed())
 			m.accept(ctx, next)
 			if off {
 				m.wants(ctx, func(s *runtimev1alpha1.MachineInstanceSpec) { s.Power = runtimev1alpha1.PowerOn })

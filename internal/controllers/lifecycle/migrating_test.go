@@ -20,8 +20,8 @@ import (
 	. "github.com/onsi/gomega"
 )
 
-// reflection is the broker's whole reflection onto a central instance: every
-// field it owns, as broker.AssignmentStatus writes them.
+// reflection is the cell agent's whole reflection onto a central instance: every
+// field it owns, as agent.AssignmentStatus writes them.
 type reflection struct {
 	host       string
 	state      runtimev1alpha1.InstanceState
@@ -31,7 +31,7 @@ type reflection struct {
 	conditions []*metav1ac.ConditionApplyConfiguration
 }
 
-// reflectOnto applies r onto the central instance name as the broker.
+// reflectOnto applies r onto the central instance name as the cell agent.
 func reflectOnto(name string, r reflection) {
 	status := runtimeac.MachineInstanceStatus().WithHost(r.host).WithState(r.state).WithConditions(r.conditions...)
 	if r.state == runtimev1alpha1.InstanceStateStopped && len(r.conditions) == 0 {
@@ -52,7 +52,7 @@ func reflectOnto(name string, r reflection) {
 	if len(r.addresses) > 0 {
 		status.WithHostAddresses(r.addresses...)
 	}
-	asBroker(name, status)
+	asCellAgent(name, status)
 }
 
 // source is name as a live migration's source: running on host(1), a

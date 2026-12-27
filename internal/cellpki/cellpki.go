@@ -3,7 +3,7 @@
 
 // Package cellpki issues a cell's certificates (cell-apiserver spec §5): its
 // CA, the cell-apiserver's serving certificate, and the client certificates
-// of its controllers (broker, cell scheduler, cell controller manager), its
+// of its controllers (cell agent, cell scheduler, cell controller manager), its
 // admins, each of its hosts and each provider that serves it; and of each host's
 // volume plugin the certificate it signs release statements with (eri/statement).
 package cellpki
@@ -75,7 +75,7 @@ func newCA(name string, key *ecdsa.PrivateKey, lifetime time.Duration) (*CA, err
 }
 
 // Client issues a client certificate for user cn in groups orgs. It checks
-// nothing of the identity: Hypervisor, Broker, Scheduler, ControllerManager,
+// nothing of the identity: Hypervisor, Cell agent, Scheduler, ControllerManager,
 // Provider and Admin issue the cell's identities.
 func (ca *CA) Client(cn string, orgs ...string) (certPEM, keyPEM []byte, err error) {
 	return ca.issue(pkix.Name{CommonName: cn, Organization: orgs}, nil, nil, x509.ExtKeyUsageClientAuth)
@@ -98,10 +98,10 @@ func (ca *CA) Hypervisor(host string, storage ...net.IP) (certPEM, keyPEM []byte
 	return ca.issue(pkix.Name{CommonName: policy.HypervisorPrefix + host, Organization: []string{policy.GroupHypervisors}}, nil, storage, x509.ExtKeyUsageClientAuth)
 }
 
-// Broker issues the broker's certificate: ectobase:cell-broker, CN = O
+// Cell agent issues the cell agent's certificate: ectobase:cell-agent, CN = O
 // (cell-controllers spec §5.2).
-func (ca *CA) Broker() (certPEM, keyPEM []byte, err error) {
-	return ca.Client(policy.GroupCellBroker, policy.GroupCellBroker)
+func (ca *CA) CellAgent() (certPEM, keyPEM []byte, err error) {
+	return ca.Client(policy.GroupCellAgent, policy.GroupCellAgent)
 }
 
 // Scheduler issues the cell scheduler's certificate: ectobase:cell-scheduler,

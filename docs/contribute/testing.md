@@ -10,7 +10,7 @@ Test a change at the cheapest level that can show it.
 | Kind | Where | What it shows | Time |
 |---|---|---|---|
 | Unit test | beside the code | logic, errors, formats | seconds |
-| Controller test | `internal/controllers`, `internal/broker`, `internal/hostscheduler`, `pkg/computelet` and others | a component against a real API server and etcd (envtest) | minutes |
+| Controller test | `internal/controllers`, `internal/cellagent`, `internal/hostscheduler`, `pkg/computelet` and others | a component against a real API server and etcd (envtest) | minutes |
 | Control plane test | `test/envtest`, `test/cell`, `test/centralcell`, `test/cellprovider`, `test/autonomy` | the APIs, admission and several components together | 5 to 15 minutes each |
 | Scenario | `pkg/sim/scenarios`, run by [the simulator](https://ectobase.dev/providers/simulator/) | the whole of ectobase with simulated hosts, through crashes, lost answers and lost hosts | seconds to minutes each |
 | Model | `models/tla` | that a protocol is right in every order of events, for small numbers of hosts and faults | seconds to hours |

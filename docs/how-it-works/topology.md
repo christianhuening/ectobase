@@ -14,15 +14,15 @@ flowchart TB
   client["your platform · operators"]:::neutral
   kube["kube-apiserver<br/>of the Kubernetes under central"]:::neutral
   api["central's API server · etcd<br/>controller manager"]:::central
-  a["cell-a: cell-apiserver · etcd<br/>broker · scheduler · controller manager"]:::cell
-  b["cell-b: cell-apiserver · etcd<br/>broker · scheduler · controller manager"]:::cell
+  a["cell-a: cell-apiserver · etcd<br/>cell agent · scheduler · controller manager"]:::cell
+  b["cell-b: cell-apiserver · etcd<br/>cell agent · scheduler · controller manager"]:::cell
   ah["hosts of cell-a<br/>computelet · plugins · VMs"]:::host
   bh["hosts of cell-b<br/>computelet · plugins · VMs"]:::host
   data["network and storage of the providers"]:::neutral
   client --> kube
   kube -->|"aggregation"| api
-  api ---|"its broker calls central"| a
-  api ---|"its broker calls central"| b
+  api ---|"its agent calls central"| a
+  api ---|"its agent calls central"| b
   a ---|"computelets call the cell"| ah
   b ---|"computelets call the cell"| bh
   ah -.->|"VM traffic"| data
@@ -33,7 +33,7 @@ flowchart TB
   classDef neutral fill:#EEF3F3,stroke:#647F84,color:#042D31
 ```
 
-*Calls go upwards: central calls no cell, and a cell calls no host. A broker reaches central through the
+*Calls go upwards: central calls no cell, and a cell calls no host. A cell agent reaches central through the
 kube-apiserver as well. Traffic of the VMs never passes central or a cell's control plane.*
 
 ## What runs in central
@@ -84,7 +84,7 @@ A cell runs these as pods, in a Kubernetes of its own or in one that it shares:
   group `runtime` and the hosts' Leases on an endpoint of its own. It is not aggregated into the
   kube-apiserver of the cluster that it runs in, and authenticates by certificates of the cell's CA.
 - **etcd** for the cell alone.
-- **the broker, the cell scheduler and the cell controller manager**.
+- **the cell agent, the cell scheduler and the cell controller manager**.
   [A cell and its processes](cell.md) says what each does.
 
 With these a cell starts, moves and recovers its VMs without central. What it cannot do alone is
@@ -101,13 +101,13 @@ A name is not enough: a cell that was deleted and created again under its name i
 
 1. An operator creates the `ComputeCell` in central, and lets the cell join with a token that is valid
    for one hour ([the steps](../operate/cell.md#installing-a-cell)).
-2. The cell's broker checks central's endpoint against the CA that it was given, and gets a certificate
+2. The cell's agent checks central's endpoint against the CA that it was given, and gets a certificate
    that names the ComputeCell and its UID.
 3. The cell keeps that name and UID in its own `CellIdentity`. Central records the UID of the
    `CellIdentity` on the ComputeCell, once.
-4. The broker checks both directions before it exchanges anything, and again every minute.
+4. The cell agent checks both directions before it exchanges anything, and again every minute.
 
-If they do not match, for example after a restore or a copy of an etcd, the broker exchanges nothing
+If they do not match, for example after a restore or a copy of an etcd, the cell agent exchanges nothing
 until an operator has solved it.
 
 !!! warning

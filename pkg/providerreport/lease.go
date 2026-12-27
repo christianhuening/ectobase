@@ -62,7 +62,7 @@ type Lease struct {
 
 // Held reports whether this process renewed the Lease so recently that nobody
 // takes it for expired yet: a quarter of its duration before that. In a cell
-// the broker writes the reports of a provider whose Lease it saw expire, so a
+// the cell agent writes the reports of a provider whose Lease it saw expire, so a
 // provider writes them only while Held (M5 contracts, section 5).
 func (l *Lease) Held() bool {
 	at := l.renewed.Load()

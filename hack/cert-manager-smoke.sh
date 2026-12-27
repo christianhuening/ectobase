@@ -7,7 +7,7 @@
 # also when a step fails. The chart tests issue what cert-manager would; this
 # checks that cert-manager does. It installs the chart with certManager.enabled
 # and runs the cell-apiserver, the cell scheduler and the cell controller
-# manager (no central, no plugins, so neither broker nor computelet), then:
+# manager (no central, no plugins, so neither cell agent nor computelet), then:
 #
 # - every Certificate turns Ready, the cell admits each client certificate and
 #   refuses the volume plugin's and the migration's, and the three processes reach
@@ -94,7 +94,7 @@ until_ok 60 "cert-manager's webhook does not answer" issuer
 helm_cell install a '["a"]' >/dev/null
 say "chart installed"
 certificates() { k get certificate -o name; }
-leaves=(ectobase-cell-tls ectobase-cell-broker ectobase-cell-scheduler ectobase-cell-controller-manager ectobase-hypervisor-host-1 ectobase-volumeplugin-host-1 ectobase-migration-host-1)
+leaves=(ectobase-cell-tls ectobase-cell-agent ectobase-cell-scheduler ectobase-cell-controller-manager ectobase-hypervisor-host-1 ectobase-volumeplugin-host-1 ectobase-migration-host-1)
 processes=(apiserver cell-scheduler cell-controller-manager)
 ready() { k wait certificate --all --for=condition=Ready --timeout=120s >/dev/null || fail "not every Certificate is Ready"; }
 ready
@@ -254,7 +254,7 @@ fetch ectobase-cell-scheduler "$tmp/of-a"
 say "every process has both CAs"
 refused 'still has a certificate of CA "a"' b '["b"]'
 refused 'not every cell and provider has CA "b" yet' b '["a","b"]'
-# The broker of this cell never joins central, so its copy of the bundle is made here.
+# The agent of this cell never joins central, so its copy of the bundle is made here.
 b_sum=$(k get secret ectobase-cell-ca-b -o go-template='{{index .data "tls.crt" | base64decode}}' | openssl x509 -outform DER | sha256sum | cut -d' ' -f1)
 k patch configmap ectobase-central-trust --type merge \
   -p "{\"data\":{\"number\":\"2\",\"everywhere\":\"2\",\"cas.json\":\"[{\\\"owner\\\":\\\"cell/cell-a/uid\\\",\\\"number\\\":2,\\\"sha256\\\":\\\"$b_sum\\\"}]\"}}" >/dev/null

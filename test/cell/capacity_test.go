@@ -125,7 +125,7 @@ var _ = Describe("capacity, demand and consistency", Ordered, func() {
 	}
 	BeforeAll(func(ctx SpecContext) {
 		cc = testenv.StartCell(testenv.WithAPIServerReplicas(2), testenv.WithFaults())
-		cc.Identify(context.Background()) // no broker does it
+		cc.Identify(context.Background()) // no cell agent does it
 		var err error
 		admin, err = client.NewWithWatch(cc.AdminConfig(), client.Options{Scheme: testenv.CellScheme()})
 		Expect(err).NotTo(HaveOccurred())
@@ -288,10 +288,10 @@ var _ = Describe("capacity, demand and consistency", Ordered, func() {
 	ready := func(ctx context.Context, g Gomega, name string) *metav1.Condition {
 		return meta.FindStatusCondition(get(ctx, g, name).Status.Conditions, runtimev1alpha1.ConditionReady)
 	}
-	// reported is what the broker's capacity reporter computes for the
-	// class class from the cell as it is (brokerReport).
+	// reported is what the cell agent's capacity reporter computes for the
+	// class class from the cell as it is (cellAgentReport).
 	reported := func(ctx context.Context, g Gomega, class string) (int64, int64) {
-		return brokerReport(ctx, g, admin, class)
+		return cellAgentReport(ctx, g, admin, class)
 	}
 	registryKey := func(ctx context.Context, suffix string) string {
 		GinkgoHelper()
@@ -448,7 +448,7 @@ var _ = Describe("capacity, demand and consistency", Ordered, func() {
 			}
 		}
 
-		By("no reservation on H is admitted, and the broker reports nothing allocatable, and the true allocated")
+		By("no reservation on H is admitted, and the cell agent reports nothing allocatable, and the true allocated")
 		x := newCopy(ctx, "x15", "1Gi", runtimev1alpha1.PowerOn)
 		err = reserve(ctx, host, x)
 		Expect(apierrors.IsForbidden(err)).To(BeTrue(), "%v", err)

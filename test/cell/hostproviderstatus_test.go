@@ -19,7 +19,7 @@ import (
 
 // Provider reports in a cell (plan B PR.2; design §4.26): the hypervisor of
 // {H, u} applies its machine runtime's report of {H, u}, and nothing else;
-// the broker reflects the central reports and never writes a machine
+// the cell agent reflects the central reports and never writes a machine
 // runtime's.
 var _ = Describe("provider reports in a cell", func() {
 	runtimeReport := func(host string, uid types.UID) *runtimeac.HostProviderStatusApplyConfiguration {
@@ -58,11 +58,11 @@ var _ = Describe("provider reports in a cell", func() {
 		_, err = reports.Apply(ctx, pool, opts)
 		Expect(apierrors.IsForbidden(err)).To(BeTrue(), "a volume pool's report: %v", err)
 
-		By("the broker: a pool's report, never the machine runtime's")
-		broker := versioned.NewForConfigOrDie(cell.BrokerConfig()).RuntimeV1alpha1().HostProviderStatuses()
-		_, err = broker.Apply(ctx, pool, metav1.ApplyOptions{FieldManager: "ectobase-broker", Force: true})
+		By("the cell agent: a pool's report, never the machine runtime's")
+		agent := versioned.NewForConfigOrDie(cell.CellAgentConfig()).RuntimeV1alpha1().HostProviderStatuses()
+		_, err = agent.Apply(ctx, pool, metav1.ApplyOptions{FieldManager: "ectobase-cell-agent", Force: true})
 		Expect(err).NotTo(HaveOccurred())
-		_, err = broker.ApplyStatus(ctx, ready(runtimeReport("hps-a", uid), uid), metav1.ApplyOptions{FieldManager: "ectobase-broker", Force: true})
-		Expect(apierrors.IsForbidden(err)).To(BeTrue(), "the broker writing a machine runtime's status: %v", err)
+		_, err = agent.ApplyStatus(ctx, ready(runtimeReport("hps-a", uid), uid), metav1.ApplyOptions{FieldManager: "ectobase-cell-agent", Force: true})
+		Expect(apierrors.IsForbidden(err)).To(BeTrue(), "the cell agent writing a machine runtime's status: %v", err)
 	})
 })

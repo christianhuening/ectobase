@@ -20,7 +20,7 @@ type FenceStatusApplyConfiguration struct {
 	// writes them, in central or in the cell.
 	Conditions []v1.ConditionApplyConfiguration `json:"conditions,omitempty"`
 	// Cells has, on a Fence of central, one entry for each cell that has nothing left of
-	// what is cut off. The broker of that cell writes it. A cell in which the Host was
+	// what is cut off. The agent of that cell writes it. A cell in which the Host was
 	// deleted writes none, since nobody can say then that the host let go.
 	Cells []FenceCellStatusApplyConfiguration `json:"cells,omitempty"`
 }

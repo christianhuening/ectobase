@@ -14,11 +14,11 @@
 #   cell's UID;
 # - a cell (ci/cell-values.yaml's profile: certificates hack/cellpki issues,
 #   the standalone cell-apiserver on a NodePort, a computelet Deployment for
-#   the node, cell-a's broker, joined with hack/cell-join.sh, and its cell
+#   the node, cell-a's agent, joined with hack/cell-join.sh, and its cell
 #   scheduler and cell controller manager, each under its own certificate): waits until the
 #   cell-apiserver is ready, creates its CellConfiguration as the cell
 #   admin (the installer's step), checks that its health paths answer
-#   anonymously and nothing else does, sees the broker register the cell
+#   anonymously and nothing else does, sees the cell agent register the cell
 #   (its CellIdentity's UID in central), renew the cell's heartbeat Lease
 #   as that identity, and turn Connected and HealthReported True; all three processes elected on
 #   Leases of their own with distinct holders, both progress Leases renewed
@@ -76,7 +76,7 @@ kind create cluster --name "$cell_cluster" --image "$node_image" --kubeconfig "$
 for image in ectobase-apiserver ectobase-controller-manager; do
   kind load docker-image --name "$central" "ghcr.io/ectobase/$image:$tag"
 done
-for image in ectobase-apiserver ectobase-broker ectobase-cell-scheduler ectobase-cell-controller-manager ectobase-computelet; do
+for image in ectobase-apiserver ectobase-cell-agent ectobase-cell-scheduler ectobase-cell-controller-manager ectobase-computelet; do
   kind load docker-image --name "$cell_cluster" "ghcr.io/ectobase/$image:$tag"
 done
 
@@ -181,7 +181,7 @@ cell_secret() { # NAME CERT
     --from-file=tls.crt="$cell_dir/$2.crt" --from-file=tls.key="$cell_dir/$2.key" --from-file=ca.crt="$cell_dir/ca.crt"
 }
 cell_secret ectobase-cell-tls serving
-cell_secret ectobase-cell-broker broker
+cell_secret ectobase-cell-agent cell-agent
 cell_secret ectobase-cell-scheduler scheduler
 cell_secret ectobase-cell-controller-manager controller-manager
 cell_secret "ectobase-hypervisor-$node" "hypervisor-$node"
@@ -198,7 +198,7 @@ for _ in $(seq 60); do cellk get --raw /readyz >/dev/null 2>&1 && break; sleep 5
 cellk get --raw /readyz || fail "the cell-apiserver is not ready"
 echo
 # The installer configures the cell as its admin (cell-controllers spec
-# §5.5): without it the broker binds nothing and reports no health.
+# §5.5): without it the cell agent binds nothing and reports no health.
 cellk apply -f - <<EOF
 apiVersion: runtime.ectobase.dev/v1alpha1
 kind: CellConfiguration
@@ -213,11 +213,11 @@ if curl -fsS --cacert "$cell_dir/ca.crt" "$cell_server/apis/runtime.ectobase.dev
   fail "the cell serves its hosts to an anonymous client"
 fi
 cellk get machineinstances.runtime.ectobase.dev,hosts.runtime.ectobase.dev -A
-pk --namespace "$ns" rollout status deployment/ectobase-broker --timeout=120s
+pk --namespace "$ns" rollout status deployment/ectobase-cell-agent --timeout=120s
 
-# Registration: central records the cell's CellIdentity, and the broker
+# Registration: central records the cell's CellIdentity, and the cell agent
 # renews the heartbeat Lease as that identity.
-until_ok 120 "the broker creates no CellIdentity local in the cell" \
+until_ok 120 "the cell agent creates no CellIdentity local in the cell" \
   cellk get cellidentities.runtime.ectobase.dev local
 identity=$(cellk get cellidentities.runtime.ectobase.dev local -o jsonpath='{.metadata.uid}')
 registered() {
@@ -227,27 +227,27 @@ registered() {
 until_ok 120 "cell-a is not Registered with its CellIdentity $identity" registered
 echo "cell-a is registered as CellIdentity $identity"
 holder() { [ "$(ck --namespace ectobase-cells get lease cell-cell-a -o jsonpath='{.spec.holderIdentity}')" = "$identity" ]; }
-until_ok 60 "the broker does not renew cell-a's heartbeat Lease as $identity" holder
+until_ok 60 "the cell agent does not renew cell-a's heartbeat Lease as $identity" holder
 condition_true() { [ "$(ck get computecell cell-a -o jsonpath="{.status.conditions[?(@.type==\"$1\")].status}")" = True ]; }
 until_ok 120 "cell-a is not Connected" condition_true Connected
 until_ok 120 "cell-a has not HealthReported" condition_true HealthReported
 [ -z "$(ck --namespace ectobase-cells get lease cell-cell-a -o jsonpath='{.metadata.annotations.compute\.ectobase\.dev/lost}')" ] \
   || fail "cell-a's heartbeat Lease carries a loss marker"
 ck get computecell cell-a -o jsonpath='{range .status.conditions[*]}{.type}={.status} {.reason}{"\n"}{end}'
-cellk --namespace ectobase-election get lease -o name | grep -q . || fail "the broker holds no election Lease in the cell"
+cellk --namespace ectobase-election get lease -o name | grep -q . || fail "the cell agent holds no election Lease in the cell"
 
 # The cell's three processes (cell-controllers spec §5.1): each elected on
 # its own Lease, under its own certificate; the scheduler's and the
 # controller manager's progress Leases renewed, held by their election
-# holders; the broker reports both processes operational.
+# holders; the cell agent reports both processes operational.
 pk --namespace "$ns" rollout status deployment/ectobase-cell-scheduler --timeout=120s
 pk --namespace "$ns" rollout status deployment/ectobase-cell-controller-manager --timeout=120s
 lease_field() { cellk --namespace ectobase-election get lease "$1" -o jsonpath="{.spec.$2}" 2>/dev/null; }
 elected() { [ -n "$(lease_field "$1" holderIdentity)" ]; }
-for lease in ectobase-broker.ectobase.dev ectobase-cell-scheduler.ectobase.dev ectobase-cell-controller-manager.ectobase.dev; do
+for lease in ectobase-cell-agent.ectobase.dev ectobase-cell-scheduler.ectobase.dev ectobase-cell-controller-manager.ectobase.dev; do
   until_ok 120 "no process holds the election Lease $lease" elected "$lease"
 done
-holders=$(for lease in ectobase-broker.ectobase.dev ectobase-cell-scheduler.ectobase.dev ectobase-cell-controller-manager.ectobase.dev; do
+holders=$(for lease in ectobase-cell-agent.ectobase.dev ectobase-cell-scheduler.ectobase.dev ectobase-cell-controller-manager.ectobase.dev; do
   lease_field "$lease" holderIdentity; echo; done | sort -u | grep -c .)
 [ "$holders" = 3 ] || fail "the three election Leases have $holders distinct holders, want 3"
 progress_of() { # PROCESS: its progress Lease is held by its election holder
@@ -264,7 +264,7 @@ done
 # A Ready host: the smoke's computelet has no providers and may never turn
 # Ready, so the cell admin keeps a Ready Host of the cell and renews its
 # Lease, as a computelet would. No computelet reports its inventory, so its
-# allocation record stays quarantined (InventoryPending): the broker reports
+# allocation record stays quarantined (InventoryPending): the cell agent reports
 # it quarantined and SchedulingReady False with NoEligibleHosts, a reason it
 # gives only once the cell scheduler is elected, progressing and configured.
 cellk apply -f - <<EOF

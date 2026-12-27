@@ -29,7 +29,7 @@ type InstanceExecutionApplyConfiguration struct {
 	// Release, once set, ends the epoch for good. Its execution and grants are deleted,
 	// its host lets go of them, and the next epoch begins once nothing is left.
 	//
-	// After the reason NoRoom no further epoch begins. The broker reports it to central,
+	// After the reason NoRoom no further epoch begins. The cell agent reports it to central,
 	// which ends the range and places the Machine anew.
 	Release *ExecutionReleaseApplyConfiguration `json:"release,omitempty"`
 	// Previous is how the epoch before this one ended. It is not set for the first one.

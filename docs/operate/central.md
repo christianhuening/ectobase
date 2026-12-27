@@ -8,7 +8,7 @@ description: "What central's Kubernetes needs, how to install central, and how c
 Central is where people create Machines, Volumes and networks, and where each Machine gets its cell. It
 runs in a Kubernetes cluster of its own, behind that cluster's kube-apiserver. The first two sections
 install it. The rest is for later: how central registers a cell, when it places Machines there, and how
-a cell's broker keeps its connection.
+a cell's agent keeps its connection.
 
 ## What central's Kubernetes needs { #central-requirements }
 
@@ -37,7 +37,7 @@ a cell's broker keeps its connection.
    kube-controller-manager has to sign for `kubernetes.io/kube-apiserver-client`. kubeadm and kind have
    both. A certificate is valid for what `--cluster-signing-duration` says, one year by default.
 
-3. **An address that every cell reaches.** The brokers of the cells connect to central's kube-apiserver.
+3. **An address that every cell reaches.** The agents of the cells connect to central's kube-apiserver.
 
 !!! danger "The group `ectobase:cells` belongs to the cells alone"
     Central treats every member of this group as a cell, and serves it only under a name that the
@@ -151,7 +151,7 @@ The ComputeCell has to be `Active`, not revoked and not `Lost`, and these condit
 |---|---|
 | `Registered` | the cell has joined, and is not revoked |
 | `Connected` | the cell renews its heartbeat Lease. Central trusts a Lease for at most `--cell-lease-duration-max` (2 minutes) |
-| `HealthReported` | the broker's report advanced within `--cell-health-deadline` (100 seconds) |
+| `HealthReported` | the cell agent's report advanced within `--cell-health-deadline` (100 seconds) |
 | `Trusted` | every connected cell has the CA of this one, and it has theirs ([Trusted](certificates.md#trusted)) |
 | `SchedulingReady` | the cell's scheduler works, and at least one host takes Machines |
 
@@ -193,7 +193,7 @@ kubectl --context central patch computecell <cell> --type=merge -p '{"spec":{"li
 | Lifecycle | What happens |
 |---|---|
 | `Cordoned` | nothing new is placed there |
-| `Draining` | the same. Now move or delete the cell's Machines. Those with `evictionStrategy: External` show `EvictionRequested=True/CellDrain`. The broker goes on reporting and cleaning up |
+| `Draining` | the same. Now move or delete the cell's Machines. Those with `evictionStrategy: External` show `EvictionRequested=True/CellDrain`. The cell agent goes on reporting and cleaning up |
 | `Retired` | allowed only from `Draining`. `Retired=False/NotEmpty` while a Machine or a grant names the cell. `Retired=True/Empty` once nothing does, and no [Fence](fences.md#a-fence-that-stays) of central's for the cell stands at a provider |
 
 To remove a cell for good:
@@ -233,9 +233,9 @@ So the controller manager can renew the heartbeat of any cell, and it approves t
 Treat it as a component that you have to trust. It has no `escalate` or `bind` right, and can make no
 ClusterRoleBinding.
 
-## How a cell stays connected to central { #the-broker-and-its-credentials }
+## How a cell stays connected to central { #the-cell-agent-and-its-credentials }
 
-Each cell runs one broker, `<release>-broker`, in the Kubernetes that the cell runs in. In central it is
+Each cell runs one cell agent, `<release>-cell-agent`, in the Kubernetes that the cell runs in. In central it is
 the cell: it has a client certificate in the group `ectobase:cells` with the name
 `ectobase:cell:<cell>:<UID>:<number>`. The UID is that of the ComputeCell. The number is its
 `spec.credentialGeneration`, 0 at first.
@@ -257,10 +257,10 @@ The script makes a bootstrap token in central that is valid for one hour. It pri
 | `--namespace NAME` | the namespace of the cell's release, if that is not `ectobase-system` |
 | `--approve-by-hand` | the token alone gets no certificate. An administrator of central looks at the request (`kubectl get csr`) and approves it (`kubectl certificate approve <name>`). Renewals are approved without them |
 
-You can install the cell's chart before or after. The broker waits for the Secret, and is not ready
+You can install the cell's chart before or after. The cell agent waits for the Secret, and is not ready
 meanwhile.
 
-The broker makes a key, and asks for the certificate with a CertificateSigningRequest. Central's
+The cell agent makes a key, and asks for the certificate with a CertificateSigningRequest. Central's
 controller manager approves it if
 
 - the token was made for this cell, or the request comes with the cell's own certificate;
@@ -269,7 +269,7 @@ controller manager approves it if
   `client auth`, and nothing else.
 
 It denies everything else that a cell asks for, with the reason on the request, and leaves the requests of
-others alone. The broker keeps certificate and key in the same Secret, and renews the certificate by
+others alone. The cell agent keeps certificate and key in the same Secret, and renews the certificate by
 itself with 10 to 30 percent of its life left, which is after 8 to 11 months of a year.
 
 A cell can read the requests of other cells. They contain names, UIDs and public keys, and no secret.
@@ -296,13 +296,13 @@ Kubernetes that it runs in was set up anew. Its registration stays, and its Mach
 
 A second cell with the same Secret is refused, as its `CellIdentity` is another one.
 
-If **central has a new address or a new CA**, run the script again too. The broker starts again with it. If
+If **central has a new address or a new CA**, run the script again too. The cell agent starts again with it. If
 central's CA *for clients* was replaced, delete the Secret in the cell first, because central does not
 know the old certificate any more.
 
 ### Watch the certificate
 
-The broker reports the certificate in the ComputeCell's condition `CredentialRenewal`. Its message says
+The cell agent reports the certificate in the ComputeCell's condition `CredentialRenewal`. Its message says
 until when the cell can reach central:
 
 | Status and reason | Meaning |
@@ -312,8 +312,8 @@ until when the cell can reach central:
 | `False/CredentialExpiring` | less than a tenth of its life is left |
 | `False/CredentialExpired` | it has expired. The cell has to [join again](#join-again) |
 
-Set an alert on the broker's metrics `ectobase_broker_central_certificate_expiry_timestamp_seconds` and
-`ectobase_broker_central_credential_renewal{reason}`. With an expired certificate the broker cannot renew
+Set an alert on the cell agent's metrics `ectobase_cell_agent_central_certificate_expiry_timestamp_seconds` and
+`ectobase_cell_agent_central_credential_renewal{reason}`. With an expired certificate the cell agent cannot renew
 the heartbeat: `Connected` turns `False`, and after `--cell-grace` the cell is [lost](lost-cell.md). The
 last `RenewalFailing` or `CredentialExpiring` stays visible meanwhile.
 
@@ -322,11 +322,11 @@ last `RenewalFailing` or `CredentialExpiring` stays visible meanwhile.
 At its first registration the cell and central record each other. The cell has a `CellIdentity` named
 `local`, and central keeps its UID in the ComputeCell's `status.registration`. The `CellIdentity` has
 central's address and the fingerprints of its CAs (`spec.central`, which cannot be changed). The CAs that
-the broker checks are in `status.trustAnchors`.
+the cell agent checks are in `status.trustAnchors`.
 
 If one of them does not match any more, the `CellIdentity` reports `IdentityConflict`. That happens to a
 cell that was restored from another cell's etcd, or that was given another central or a CA bundle without
-any of the CAs it knew. The broker then stops delivering and reporting: it exits, starts again, stays
+any of the CAs it knew. The cell agent then stops delivering and reporting: it exits, starts again, stays
 detached from central, and looks again every 30 seconds until you solve it. It tolerates a denial (401 or
 403) for 60 seconds before it takes itself for not registered.
 
@@ -337,22 +337,22 @@ detached from central, and looks again every 30 seconds until you solve it. It t
 3. Put the new CA alone into the Secret.
 
 **To register the same cell anew**, for example after its bundle was replaced without an overlap, or **to
-move a cell to another central**, reset the registration. The broker never does that by itself:
+move a cell to another central**, reset the registration. The cell agent never does that by itself:
 
 ```sh
 kubectl --context central patch computecell <cell> --subresource=status --type=merge \
   -p '{"status":{"registration":null}}'
 kubectl --kubeconfig cell-a-admin.kubeconfig delete cellidentity local
-kubectl --context cell-a -n ectobase-system rollout restart deployment/ectobase-broker
+kubectl --context cell-a -n ectobase-system rollout restart deployment/ectobase-cell-agent
 ```
 
 The first command goes to central, the second to the cell's API server as
-[a cell admin](cell.md#become-a-cell-admin), the third to the Kubernetes that the cell runs in. The broker
+[a cell admin](cell.md#become-a-cell-admin), the third to the Kubernetes that the cell runs in. The cell agent
 then registers under a new identity.
 
 ### When central's API is away
 
-If only ectobase's API in central is down, the broker goes on renewing the heartbeat, which is a Lease of
+If only ectobase's API in central is down, the cell agent goes on renewing the heartbeat, which is a Lease of
 central's kube-apiserver. It delivers and reports again once `runtime.ectobase.dev` and
 `compute.ectobase.dev` are served. The cell starts and recovers its Machines meanwhile. If the
 kube-apiserver of central is down too, the heartbeat stops, and the cell still goes on.
@@ -360,17 +360,17 @@ kube-apiserver of central is down too, the heartbeat stops, and the cell still g
 ### When the cell refuses a change
 
 Once an instance has its host, the cell takes no change of what it was allocated: its class resources,
-epoch, Machine, the grant of an interface that it has, and its binding. If central sends one, the broker
+epoch, Machine, the grant of an interface that it has, and its binding. If central sends one, the cell agent
 leaves that copy as it is, reports `DeliveryHealthy=False/FrozenFieldChange` with up to 10 copies by name,
-and counts it in `ectobase_broker_delivery_refused_total`. The refusal is forgotten once the copy is
-delivered or gone. After a change of the broker's leader the condition is `Unknown/Recomputing` until it
+and counts it in `ectobase_cell_agent_delivery_refused_total`. The refusal is forgotten once the copy is
+delivered or gone. After a change of the cell agent's leader the condition is `Unknown/Recomputing` until it
 has looked at every copy.
 
 **Upgrade central before its cells**, so that an older central sends nothing that a newer cell refuses.
 
-### Settings of the broker
+### Settings of the cell agent
 
-They are in `broker.flags`, and [the reference](../reference/cli/ectobase-broker.md) has all of them. Some have
+They are in `cellAgent.flags`, and [the reference](../reference/cli/ectobase-cell-agent.md) has all of them. Some have
 limits that depend on central:
 
 | Flag | Default | Limit |
@@ -378,4 +378,4 @@ limits that depend on central:
 | `heartbeat-duration` | `40s` | at most 2 minutes, the longest that central trusts. The Lease is renewed every quarter of it |
 | `health-interval`, `health-jitter` | `30s`, `10s` | their sum has to stay below central's `--cell-health-deadline` (100 seconds) |
 
-The broker takes no Secret that names no CA, or another cell than its own.
+The cell agent takes no Secret that names no CA, or another cell than its own.

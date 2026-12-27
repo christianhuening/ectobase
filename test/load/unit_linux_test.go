@@ -107,14 +107,14 @@ func TestResult(t *testing.T) {
 func TestLimits(t *testing.T) {
 	r := &result{Seconds: 60, Limits: limits(map[string]float64{
 		"cpu": 3,
-		"limit|requests_total|broker|central|machineinstances":        4,
-		"limit|waited_seconds_total|broker|central|machineinstances":  0.2,
-		"limit|reached_seconds_total|broker|central|machineinstances": 0.1,
-		"limit|requests_total|storage provider|cell-1|fences":         100,
-		"limit|waited_seconds_total|storage provider|cell-1|fences":   50,
-		"limit|reached_seconds_total|storage provider|cell-1|fences":  12,
+		"limit|requests_total|cell agent|central|machineinstances":        4,
+		"limit|waited_seconds_total|cell agent|central|machineinstances":  0.2,
+		"limit|reached_seconds_total|cell agent|central|machineinstances": 0.1,
+		"limit|requests_total|storage provider|cell-1|fences":             100,
+		"limit|waited_seconds_total|storage provider|cell-1|fences":       50,
+		"limit|reached_seconds_total|storage provider|cell-1|fences":      12,
 	})}
-	want := []limit{{"storage provider", "cell-1", "fences", 100, 50, 12}, {"broker", "central", "machineinstances", 4, 0.2, 0.1}}
+	want := []limit{{"storage provider", "cell-1", "fences", 100, 50, 12}, {"cell-agent", "central", "machineinstances", 4, 0.2, 0.1}}
 	if !reflect.DeepEqual(r.Limits, want) {
 		t.Fatalf("got %+v, want %+v", r.Limits, want)
 	}

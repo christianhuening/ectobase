@@ -113,7 +113,7 @@ func (p *ProviderCells) Via(way func(cell string, cfg *rest.Config)) *providerce
 	return providercell.New(c)
 }
 
-// PublishEndpoint writes, as the cell's broker does, where the API of cell name is, for a
+// PublishEndpoint writes, as the cell's agent does, where the API of cell name is, for a
 // suite without one.
 func PublishEndpoint(ctx context.Context, central client.Client, name, server string, ca []byte) {
 	gomega.Eventually(func() error {

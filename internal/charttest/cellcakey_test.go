@@ -96,7 +96,7 @@ func (c *cluster) upgrade(signer string, names ...string) []*unstructured.Unstru
 	return objs
 }
 
-// central writes the broker's copy of central's trust bundle: this cell's CAs, the
+// central writes the cell agent's copy of central's trust bundle: this cell's CAs, the
 // last of them new with number.
 func (c *cluster) central(t *testing.T, number, everywhere int64, names ...string) {
 	t.Helper()
@@ -181,7 +181,7 @@ func TestCellCAGetsANewKey(t *testing.T) {
 			t.Errorf("names %v, signer %s: render error %q lacks %q", names, signer, msg, want)
 		}
 	}
-	all := []string{"ectobase-apiserver", "ectobase-broker", "ectobase-cell-controller-manager", "ectobase-cell-scheduler", "ectobase-computelet-host-1"}
+	all := []string{"ectobase-apiserver", "ectobase-cell-agent", "ectobase-cell-controller-manager", "ectobase-cell-scheduler", "ectobase-computelet-host-1"}
 
 	for range 2 { // the installation, and any upgrade after it
 		if objs := c.upgrade("a", "a"); bundle(objs) != "" || readsBundle(objs) != nil {
@@ -207,7 +207,7 @@ func TestCellCAGetsANewKey(t *testing.T) {
 	}
 	refused(`still has a certificate of CA "a"`, "b", "b")
 
-	// Nor does b sign before every other cell has it, by the broker's copy of
+	// Nor does b sign before every other cell has it, by the cell agent's copy of
 	// central's bundle.
 	refused(`not every cell and provider has CA "b" yet`, "b", "a", "b")
 	c.central(t, 100, 100, "a")
@@ -222,9 +222,9 @@ func TestCellCAGetsANewKey(t *testing.T) {
 		t.Fatalf("with signer b the bundle is read by %v, want both CAs for %v", got, all)
 	}
 	// One certificate that is not renewed yet keeps the old CA.
-	old := issue(t, certificateOf(t, objs, "ectobase-cell-broker"), c.cas["ectobase-cell-ca-a"])
-	c.issued("ectobase-cell-broker", "ectobase-cell-ca-a", old)
-	refused(`Secret ectobase-cell-broker still has a certificate of CA "a"`, "b", "b")
+	old := issue(t, certificateOf(t, objs, "ectobase-cell-agent"), c.cas["ectobase-cell-ca-a"])
+	c.issued("ectobase-cell-agent", "ectobase-cell-ca-a", old)
+	refused(`Secret ectobase-cell-agent still has a certificate of CA "a"`, "b", "b")
 	c.upgrade("b", "a", "b")
 
 	for range 2 {

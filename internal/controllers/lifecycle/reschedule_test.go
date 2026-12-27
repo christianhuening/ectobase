@@ -135,7 +135,7 @@ var _ = Describe("the reschedule annotation", func() {
 	runs := func(epoch int64) {
 		GinkgoHelper()
 		lists(atHome(), 1, false)
-		asBroker(fmt.Sprintf("web.e%d", epoch), onHost(epoch+1, 1))
+		asCellAgent(fmt.Sprintf("web.e%d", epoch), onHost(epoch+1, 1))
 	}
 	// moved plays the cells while web moves offline from the range of epoch, whose run on
 	// host(1) is the first one, to the next range, whose first run is on host(1) again.
@@ -145,12 +145,12 @@ var _ = Describe("the reschedule annotation", func() {
 		place(fmt.Sprintf("web.e%d", epoch+w+1))
 		expectMigration(m, computev1alpha1.ReasonStopping, "")
 		toldToStop(from)
-		asBroker(from, onHost(epoch+1, 1, readyNow(from)).WithState(runtimev1alpha1.InstanceStateStopped))
+		asCellAgent(from, onHost(epoch+1, 1, readyNow(from)).WithState(runtimev1alpha1.InstanceStateStopped))
 		to := epoch + w + 2
 		active(to)
 		noFence(Default, from)
 		Expect(epochOf(Default, m)).To(Equal(to))
-		asBroker(fmt.Sprintf("web.e%d", to), onHost(to+1, 1))
+		asCellAgent(fmt.Sprintf("web.e%d", to), onHost(to+1, 1))
 		expectMigration(m, computev1alpha1.ReasonSucceeded, "")
 	}
 	staysAt := func(m *computev1alpha1.Machine, epoch int64) {
@@ -185,13 +185,13 @@ var _ = Describe("the reschedule annotation", func() {
 			m.Annotations = map[string]string{computev1alpha1.AnnotationReschedule: "a"}
 		})
 		Expect(recorded(Default, m)).To(Equal(&computev1alpha1.MachineReschedule{Value: "a"}))
-		asBroker("web.e1", onHost(2, 1))
+		asCellAgent("web.e1", onHost(2, 1))
 		staysAt(m, 1)
 	})
 
 	It("is used up by the move that goes on already", func() {
 		m := newMachine()
-		asBroker("web.e1", onHost(2, 1))
+		asCellAgent("web.e1", onHost(2, 1))
 		annotateMigrate(m, "1", nil)
 		expectMigration(m, computev1alpha1.ReasonPreparing, "")
 		reschedule(m, "a")
@@ -206,7 +206,7 @@ var _ = Describe("the reschedule annotation", func() {
 		reschedule(m, "a")
 		expectMigration(m, computev1alpha1.ReasonPreparing, "")
 		lists(home, 1, true)
-		asBroker("web.e1", onHost(2, 1, heldBack()))
+		asCellAgent("web.e1", onHost(2, 1, heldBack()))
 		waits := func(g Gomega) {
 			isHeld(g, m)
 			g.Expect(recoveryOf(g, m).Message).To(ContainSubstring(`its value "a" does not, as it was set before that`))
@@ -228,8 +228,8 @@ var _ = Describe("the reschedule annotation", func() {
 	It("cuts off only the Machine that has it, and the others of that host wait on", func() {
 		m, other := newMachine(), newMachineNamed("db", "small")
 		lists(atHome(), 1, true)
-		asBroker("web.e1", onHost(2, 1, heldBack()))
-		asBroker("db.e1", onHost(2, 1, heldBack()))
+		asCellAgent("web.e1", onHost(2, 1, heldBack()))
+		asCellAgent("db.e1", onHost(2, 1, heldBack()))
 		Eventually(isHeld).WithArguments(m).Should(Succeed())
 		Eventually(isHeld).WithArguments(other).Should(Succeed())
 		reschedule(m, "a")
@@ -248,7 +248,7 @@ var _ = Describe("the reschedule annotation", func() {
 		lost := func() {
 			GinkgoHelper()
 			lists(cc, 1, true)
-			asBroker("web.e1", onHost(2, 1, heldBack()))
+			asCellAgent("web.e1", onHost(2, 1, heldBack()))
 			Eventually(isHeld).WithArguments(m).Should(Succeed())
 		}
 		waits := func(g Gomega) {
@@ -262,7 +262,7 @@ var _ = Describe("the reschedule annotation", func() {
 
 		By("the host being back")
 		lists(cc, 1, false)
-		asBroker("web.e1", onHost(2, 1))
+		asCellAgent("web.e1", onHost(2, 1))
 		Eventually(func(g Gomega) { g.Expect(recoveryOf(g, m).Status).To(Equal(metav1.ConditionTrue)) }).Should(Succeed())
 		expectMigration(m, computev1alpha1.ReasonPreparing, "") // it still asks for a new place
 

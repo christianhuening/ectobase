@@ -70,7 +70,7 @@ func (l lagging) Get(ctx context.Context, key client.ObjectKey, obj client.Objec
 	return l.Client.Get(ctx, key, obj, opts...)
 }
 
-// The parts of the two cells are played by hand here, as their brokers would report them.
+// The parts of the two cells are played by hand here, as their cell agents would report them.
 // above shows what keeps m from an epoch above both ranges.
 func above(m *computev1alpha1.Machine, assignment string) func() string {
 	return func() string {
@@ -136,7 +136,7 @@ var _ = Describe("the live migration of a delegated Machine to another cell", fu
 			status.WithConditions(metav1ac.Condition().WithType(runtimev1alpha1.ConditionMigrationRequested).WithStatus(metav1.ConditionTrue).
 				WithReason(runtimev1alpha1.ReasonNoPlaceInCell).WithMessage("0/2 hosts fit").WithLastTransitionTime(metav1.Now()))
 		}
-		asBroker("web.e1", status)
+		asCellAgent("web.e1", status)
 	}
 	theTarget := func(state runtimev1alpha1.InstanceState, h *runtimeac.ExecutionHandoverApplyConfiguration) {
 		GinkgoHelper()
@@ -149,7 +149,7 @@ var _ = Describe("the live migration of a delegated Machine to another cell", fu
 		if state == runtimev1alpha1.InstanceStateRunning {
 			status.WithConditions(readyNow(name))
 		}
-		asBroker(name, status)
+		asCellAgent(name, status)
 	}
 	// has waits until central shows that name has the Machine since epoch, or, without a
 	// name, that it goes to movingTo.
@@ -321,7 +321,7 @@ var _ = Describe("the live migration of a delegated Machine to another cell", fu
 		theSource(handover(runtimev1alpha1.HandoverLeft, "", ""))
 		theTarget(runtimev1alpha1.InstanceStatePending, handover(runtimev1alpha1.HandoverTookOver, "", ""))
 		Eventually(epochIs(next)).Should(Succeed())
-		asBroker(fenceOfNext, runtimeac.MachineInstanceStatus().WithHost(host(2)).WithState(runtimev1alpha1.InstanceStateRunning).
+		asCellAgent(fenceOfNext, runtimeac.MachineInstanceStatus().WithHost(host(2)).WithState(runtimev1alpha1.InstanceStateRunning).
 			WithExecution(runtimeac.InstanceExecution().WithEpoch(next+2).WithHostRef(runtimeac.HostReference().WithName(host(2)).WithUID("uid-2").WithGeneration("x"))).
 			WithConditions(readyNow(fenceOfNext), metav1ac.Condition().WithType(runtimev1alpha1.ConditionLocalRecovery).WithStatus(metav1.ConditionTrue).
 				WithReason(runtimev1alpha1.ReasonMemoryDropped).WithMessage("test").WithLastTransitionTime(metav1.Now())))
@@ -478,7 +478,7 @@ var _ = Describe("the live migration of a delegated Machine to another cell", fu
 		ordered()
 		disk := &runtimev1alpha1.VolumeAttachment{}
 		Expect(k8sClient.Get(ctx, key(fmt.Sprintf("web.e%d.root", next)), disk)).To(Succeed())
-		holdAsBroker(disk) // the attempt is not over before that cell lets go
+		holdAsCellAgent(disk) // the attempt is not over before that cell lets go
 		theSource(handover(runtimev1alpha1.HandoverStayed, "", "the transfer failed"))
 		Expect(expectMigration(m, computev1alpha1.ReasonRollingBack, "the guest stayed").HandedOff).To(BeEmpty())
 		theTarget(runtimev1alpha1.InstanceStateRunning, handover(runtimev1alpha1.HandoverTookOver, "", ""))
@@ -487,7 +487,7 @@ var _ = Describe("the live migration of a delegated Machine to another cell", fu
 		has(from.Name, "", 2)
 		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(disk), disk)).To(Succeed())
 		Expect(disk.DeletionTimestamp).NotTo(BeNil(), "central takes back what it prepared")
-		Expect(applyutil.DropFinalizer(ctx, k8sClient, k8sClient, disk, runtimev1alpha1.FinalizerBroker)).To(Succeed())
+		Expect(applyutil.DropFinalizer(ctx, k8sClient, k8sClient, disk, runtimev1alpha1.FinalizerCellAgent)).To(Succeed())
 		expectMigration(m, computev1alpha1.ReasonRolledBack, "")
 		nothingOf(next)
 		keepsIt(Default)
@@ -513,11 +513,11 @@ var _ = Describe("the live migration of a delegated Machine to another cell", fu
 			eth0   = fmt.Sprintf("web.e%d.eth0", next)
 			grants []client.Object // the base grants of the prepared range
 		)
-		heldByBroker := func(g Gomega, obj client.Object) bool {
+		heldByCellAgent := func(g Gomega, obj client.Object) bool {
 			g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(obj), obj)).To(Succeed())
-			return controllerutil.ContainsFinalizer(obj, runtimev1alpha1.FinalizerBroker)
+			return controllerutil.ContainsFinalizer(obj, runtimev1alpha1.FinalizerCellAgent)
 		}
-		// delivered goes on until the prepared range is in the other cell, whose broker
+		// delivered goes on until the prepared range is in the other cell, whose cell agent
 		// holds its grants.
 		delivered := func() {
 			GinkgoHelper()
@@ -528,7 +528,7 @@ var _ = Describe("the live migration of a delegated Machine to another cell", fu
 			}
 			for _, g := range grants {
 				Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(g), g)).To(Succeed())
-				holdAsBroker(g)
+				holdAsCellAgent(g)
 			}
 		}
 		lost := func(confirmed bool) {
@@ -573,7 +573,7 @@ var _ = Describe("the live migration of a delegated Machine to another cell", fu
 			Eventually(func(g Gomega) { g.Expect(get(g, next).DeletionTimestamp).NotTo(BeNil()) }).Should(Succeed())
 			Consistently(func(g Gomega) {
 				for _, o := range grants {
-					g.Expect(heldByBroker(g, o)).To(BeTrue(), "%s: only that cell's broker lets go of it", o.GetName())
+					g.Expect(heldByCellAgent(g, o)).To(BeTrue(), "%s: only that cell's agent lets go of it", o.GetName())
 				}
 			}).WithTimeout(time.Second).Should(Succeed())
 			lost(false)
@@ -635,7 +635,7 @@ var _ = Describe("the live migration of a delegated Machine to another cell", fu
 				g.Expect(machine(g).Status.Migration.HandedOff).To(Equal(endpoint), "the order is out")
 				g.Expect(get(g, next).DeletionTimestamp).To(BeNil(), "the guest may be there")
 				for _, o := range grants {
-					g.Expect(heldByBroker(g, o)).To(BeTrue(), "%s", o.GetName())
+					g.Expect(heldByCellAgent(g, o)).To(BeTrue(), "%s", o.GetName())
 				}
 			}).WithTimeout(time.Second).Should(Succeed())
 
@@ -660,7 +660,7 @@ var _ = Describe("the live migration of a delegated Machine to another cell", fu
 			own := []client.Object{&runtimev1alpha1.VolumeAttachment{}, &runtimev1alpha1.NetworkAttachment{}}
 			for i, name := range []string{"web.e1.root", "web.e1.eth0"} {
 				Expect(k8sClient.Get(ctx, key(name), own[i])).To(Succeed())
-				holdAsBroker(own[i])
+				holdAsCellAgent(own[i])
 			}
 			lost(true)
 			Expect(k8sClient.Delete(ctx, m)).To(Succeed())
@@ -673,7 +673,7 @@ var _ = Describe("the live migration of a delegated Machine to another cell", fu
 			for _, g := range own {
 				Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(g), g)).To(Succeed())
 				Expect(g.GetDeletionTimestamp()).NotTo(BeNil(), "released, and not cut off")
-				Expect(applyutil.DropFinalizer(ctx, k8sClient, k8sClient, g, runtimev1alpha1.FinalizerBroker)).To(Succeed())
+				Expect(applyutil.DropFinalizer(ctx, k8sClient, k8sClient, g, runtimev1alpha1.FinalizerCellAgent)).To(Succeed())
 			}
 			nothingOf(1)
 			gone("web", &computev1alpha1.Machine{})
@@ -686,8 +686,8 @@ var _ = Describe("the live migration of a delegated Machine to another cell", fu
 			delivered()
 			lost(false)
 			disk, nic := grants[0].(*runtimev1alpha1.VolumeAttachment), grants[1]
-			Eventually(func(g Gomega) { g.Expect(heldByBroker(g, disk)).To(BeFalse()) }).Should(Succeed())
-			Consistently(func(g Gomega) { g.Expect(heldByBroker(g, nic)).To(BeTrue(), "the disk's backend answers first") }).WithTimeout(time.Second).Should(Succeed())
+			Eventually(func(g Gomega) { g.Expect(heldByCellAgent(g, disk)).To(BeFalse()) }).Should(Succeed())
+			Consistently(func(g Gomega) { g.Expect(heldByCellAgent(g, nic)).To(BeTrue(), "the disk's backend answers first") }).WithTimeout(time.Second).Should(Succeed())
 			Eventually(func(g Gomega) {
 				g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(disk), disk)).To(Succeed())
 				meta.SetStatusCondition(&disk.Status.Conditions, metav1.Condition{Type: runtimev1alpha1.ConditionDelegated, Status: metav1.ConditionFalse,
@@ -706,7 +706,7 @@ var _ = Describe("the live migration of a delegated Machine to another cell", fu
 			}
 			Consistently(func(g Gomega) {
 				untouched(g)
-				g.Expect(heldByBroker(g, grants[1])).To(BeTrue(), "only an operator speaks for that cell now")
+				g.Expect(heldByCellAgent(g, grants[1])).To(BeTrue(), "only an operator speaks for that cell now")
 			}).WithTimeout(3 * time.Second).Should(Succeed())
 
 			confirm()
@@ -718,7 +718,7 @@ var _ = Describe("the live migration of a delegated Machine to another cell", fu
 			active(anew)
 			placeOn(name, from)
 			ref := runtimeac.HostReference().WithName(host(3)).WithUID("uid-3").WithGeneration("x")
-			asBroker(name, runtimeac.MachineInstanceStatus().WithHost(host(3)).WithHostRef(ref).WithState(runtimev1alpha1.InstanceStateRunning).
+			asCellAgent(name, runtimeac.MachineInstanceStatus().WithHost(host(3)).WithHostRef(ref).WithState(runtimev1alpha1.InstanceStateRunning).
 				WithExecution(runtimeac.InstanceExecution().WithEpoch(anew+1).WithHostRef(ref)).WithConditions(readyNow(name)))
 			nothingOf(1)
 			nothingOf(next)
@@ -872,7 +872,7 @@ var _ = Describe("the live migration of a delegated Machine to another cell", fu
 				}
 			}
 		}
-		// delivered goes on until the prepared range is in the other cell, whose broker
+		// delivered goes on until the prepared range is in the other cell, whose cell agent
 		// holds its grants.
 		delivered := func() {
 			GinkgoHelper()
@@ -880,7 +880,7 @@ var _ = Describe("the live migration of a delegated Machine to another cell", fu
 			for _, g := range []client.Object{&runtimev1alpha1.VolumeAttachment{ObjectMeta: metav1.ObjectMeta{Name: fenceOfNext + ".root"}},
 				&runtimev1alpha1.NetworkAttachment{ObjectMeta: metav1.ObjectMeta{Name: fenceOfNext + ".eth0"}}} {
 				Expect(k8sClient.Get(ctx, key(g.GetName()), g)).To(Succeed())
-				holdAsBroker(g)
+				holdAsCellAgent(g)
 				grants = append(grants, g)
 			}
 			Eventually(onRecord(1, false)).Should(Succeed())
@@ -921,7 +921,7 @@ var _ = Describe("the live migration of a delegated Machine to another cell", fu
 			Expect(epochOf(Default, m)).To(Equal(anew))
 			onRecord(anew, true)(Default)
 		}
-		// lettingGo: the other cell's broker lets go of what central deleted.
+		// lettingGo: the other cell's agent lets go of what central deleted.
 		lettingGo := func() {
 			GinkgoHelper()
 			for _, o := range grants {
@@ -929,7 +929,7 @@ var _ = Describe("the live migration of a delegated Machine to another cell", fu
 					g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(o), o)).To(Succeed())
 					g.Expect(o.GetDeletionTimestamp()).NotTo(BeNil())
 				}).Should(Succeed())
-				Expect(applyutil.DropFinalizer(ctx, k8sClient, k8sClient, o, runtimev1alpha1.FinalizerBroker)).To(Succeed())
+				Expect(applyutil.DropFinalizer(ctx, k8sClient, k8sClient, o, runtimev1alpha1.FinalizerCellAgent)).To(Succeed())
 			}
 		}
 
@@ -1045,7 +1045,7 @@ var _ = Describe("the live migration of a delegated Machine to another cell", fu
 		It("releases the other cell's range like any other once it knows that that cell took over", func() {
 			delivered()
 			tookOver()
-			away() // disconnected, not Lost: its broker lets go later
+			away() // disconnected, not Lost: its agent lets go later
 			expectMigration(m, computev1alpha1.ReasonRollingBack, "disconnected")
 			lettingGo()
 			Eventually(epochIs(next)).Should(Succeed())

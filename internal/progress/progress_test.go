@@ -74,7 +74,7 @@ func start(ctx context.Context, mgr manager.Manager) {
 	Eventually(mgr.Elected()).Should(BeClosed())
 }
 
-// watcher reads a progress Lease as the broker will: through an Observer,
+// watcher reads a progress Lease as the cell agent will: through an Observer,
 // by local observation of its renewals.
 type watcher struct {
 	key client.ObjectKey

@@ -333,11 +333,11 @@ var _ = Describe("contended capacity in the golden cell", func() {
 		mu.Unlock()
 
 		By("a cell admin's bind of an unreserved copy is refused")
-		// A copy without a Machine of central's: the broker, which would
+		// A copy without a Machine of central's: the cell agent, which would
 		// delete it, is stopped meanwhile.
-		stopGoldenBroker()
+		stopGoldenCellAgent()
 		DeferCleanup(func() {
-			startGoldenBroker()
+			startGoldenCellAgent()
 			expectPlaceable()
 		})
 		stray := failoverInstance(ns.Name, "stray.e1", goldenName)

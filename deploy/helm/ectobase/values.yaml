@@ -80,7 +80,7 @@ apiserver:
 certManager:
   enabled: false
 
-# The CA of the providers, in central. Every cell gets it through its broker,
+# The CA of the providers, in central. Every cell gets it through its agent,
 # and lets in the providers that have a certificate of it.
 providerCA:
   # Each name is a CA with a key of its own, in the Secret
@@ -119,13 +119,13 @@ controllerManager:
     requests: {cpu: 100m, memory: 128Mi}
     limits: {memory: 512Mi}
 
-# The broker of a cell: the Deployment <release>-broker. It connects the cell
+# The agent of a cell: the Deployment <release>-cell-agent. It connects the cell
 # with central, where the cell is the ComputeCell cell.name. It reaches its cell
-# with the certificate in cell.brokerSecret, and central with the one that it
+# with the certificate in cell.agentSecret, and central with the one that it
 # keeps in the Secret ectobase-cell-central.
-broker:
-  image: ectobase-broker
-  # The flags of ectobase-broker, by name, with its defaults. --cell-kubeconfig
+cellAgent:
+  image: ectobase-cell-agent
+  # The flags of ectobase-cell-agent, by name, with its defaults. --cell-kubeconfig
   # and --cell come from the cell. The time after which a silent host is lost is
   # no flag: it is in the cell's CellConfiguration.
   flags:
@@ -204,9 +204,9 @@ cellControllerManager:
 cell:
   # The name of the cell's ComputeCell in central. It is required. The cell
   # joins central with the Secret that hack/cell-join.sh <name> prints; the
-  # broker waits for it.
+  # cell agent waits for it.
   name: ""
-  # The URL at which the broker, the computelets and every other client reach
+  # The URL at which the cell agent, the computelets and every other client reach
   # the cell's apiserver. It is required. The serving certificate names its
   # host.
   server: ""
@@ -229,7 +229,7 @@ cell:
   # client is always checked as well. If both lists are empty there is no
   # policy, and everybody may connect.
   #
-  # The policy opens only the port of the cell's apiserver. The broker, the cell
+  # The policy opens only the port of the cell's apiserver. The cell agent, the cell
   # scheduler and the cell controller manager of this release are let in too.
   networkPolicy:
     # The CIDRs of the cell's nodes, in whose network the computelets run. It is
@@ -261,9 +261,9 @@ cell:
   # tls.key), and in ca.crt the CA that has to have signed the certificate of
   # every client.
   tlsSecret: ectobase-cell-tls
-  # The Secret with the client certificate of the broker (tls.crt, tls.key), and
+  # The Secret with the client certificate of the cell agent (tls.crt, tls.key), and
   # ca.crt.
-  brokerSecret: ectobase-cell-broker
+  agentSecret: ectobase-cell-agent
   # The Secret with the client certificate of the cell scheduler (tls.crt,
   # tls.key), and ca.crt. CN and O are ectobase:cell-scheduler.
   schedulerSecret: ectobase-cell-scheduler

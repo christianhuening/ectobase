@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Package election is the leader-election lock of the cell's controller
-// processes: the broker, the cell scheduler and the cell controller manager
+// processes: the cell agent, the cell scheduler and the cell controller manager
 // each elect on a Lease of their own in the cell (cell-controllers spec
-// §5.1), whose name the cell's permission matrix pins (policy.LeaseBroker,
+// §5.1), whose name the cell's permission matrix pins (policy.LeaseCellAgent,
 // LeaseScheduler, LeaseControllerManager) in runtimev1alpha1's
 // DefaultElectionNamespace.
 package election

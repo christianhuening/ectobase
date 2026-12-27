@@ -13,7 +13,7 @@ const (
 	// ReasonUnschedulable: no cell satisfies the instance's constraints.
 	ReasonUnschedulable = "Unschedulable"
 
-	// ConditionDelivered reports whether the broker of the cell copied the instance into
+	// ConditionDelivered reports whether the agent of the cell copied the instance into
 	// its cell.
 	ConditionDelivered = "Delivered"
 	// ReasonDelivered: the instance and its grants are in the cell.
@@ -115,7 +115,7 @@ const (
 	// at its epoch: its host is lost, or its VM ended.
 	//
 	// The cell recovers an execution by itself. For an instance that only holds a place,
-	// the broker reports the condition to central, which gives the place up.
+	// the cell agent reports the condition to central, which gives the place up.
 	//
 	// It is False with HostsLost while too many hosts of the cell are lost at once: then
 	// no recovery is asked for.
@@ -446,7 +446,7 @@ const (
 )
 
 // ConditionIdentityConflict reports, on a CellIdentity, that central's record of the cell,
-// or central itself, is not the one that this cell joined. The broker has then stopped.
+// or central itself, is not the one that this cell joined. The cell agent has then stopped.
 const ConditionIdentityConflict = "IdentityConflict"
 
 const (
@@ -456,10 +456,10 @@ const (
 	ReasonRegistered = "Registered"
 )
 
-// BrokerReflectedConditions are the conditions that the broker reports to central for an
+// CellAgentReflectedConditions are the conditions that the cell agent reports to central for an
 // instance that holds a place (role Reservation), besides Delivered: whether it found a
 // host, and whether that host is lost since.
-var BrokerReflectedConditions = []string{
+var CellAgentReflectedConditions = []string{
 	ConditionHostScheduled,
 	ConditionRecoveryRequested,
 }

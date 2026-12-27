@@ -5,8 +5,8 @@
 // plugin: a central MachineInstance never carries spec.hostRef. Binding an
 // instance to a host is a cell's host scheduler's decision, on the cell's
 // copy (cell-apiserver spec §4.4); nothing reflects it up into central's
-// spec (the broker reflects the bound host's facts into status only), and
-// the broker never copies central's spec.hostRef down.
+// spec (the cell agent reflects the bound host's facts into status only), and
+// the cell agent never copies central's spec.hostRef down.
 package centralinstance
 
 import (

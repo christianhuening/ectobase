@@ -207,7 +207,7 @@ func TestHostDelete(t *testing.T) {
 				}
 			}
 			o.host.Annotations[runtimev1alpha1.AnnotationForceDelete] = string(o.host.UID)
-			for _, u := range []user.Info{broker, scheduler, controllerManager, hypervisor} {
+			for _, u := range []user.Info{agent, scheduler, controllerManager, hypervisor} {
 				if err := o.plugin().Validate(context.Background(), del(u, o.host), nil); (err == nil) != (len(tc.left) == 0) {
 					t.Errorf("%s forces it: %v", u.GetName(), err)
 				}

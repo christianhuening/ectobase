@@ -26,24 +26,24 @@ const CellUID types.UID = "cell-uid"
 
 // IdentifyCell creates the cell's CellIdentity as that of the ComputeCell ref,
 // if it has none.
-func IdentifyCell(ctx context.Context, broker client.Client, ref runtimev1alpha1.CellObjectReference) {
+func IdentifyCell(ctx context.Context, agent client.Client, ref runtimev1alpha1.CellObjectReference) {
 	gomega.Eventually(func() error {
-		_, err := cellIdentity(ctx, broker, ref)
+		_, err := cellIdentity(ctx, agent, ref)
 		return err
 	}).Should(gomega.Succeed())
 }
 
 // cellIdentity is the cell's CellIdentity, created for ref if there is none.
-func cellIdentity(ctx context.Context, broker client.Client, ref runtimev1alpha1.CellObjectReference) (*runtimev1alpha1.CellIdentity, error) {
+func cellIdentity(ctx context.Context, agent client.Client, ref runtimev1alpha1.CellObjectReference) (*runtimev1alpha1.CellIdentity, error) {
 	id := &runtimev1alpha1.CellIdentity{}
-	err := broker.Get(ctx, client.ObjectKey{Name: runtimev1alpha1.CellIdentityName}, id)
+	err := agent.Get(ctx, client.ObjectKey{Name: runtimev1alpha1.CellIdentityName}, id)
 	if !apierrors.IsNotFound(err) {
 		return id, err
 	}
 	id = &runtimev1alpha1.CellIdentity{ObjectMeta: metav1.ObjectMeta{Name: runtimev1alpha1.CellIdentityName},
 		Spec: runtimev1alpha1.CellIdentitySpec{ComputeCellRef: ref,
 			Central: runtimev1alpha1.CentralEndpoint{Server: "https://central.example:6443", TrustAnchors: []string{strings.Repeat("a", 64)}}}}
-	return id, broker.Create(ctx, id)
+	return id, agent.Create(ctx, id)
 }
 
 // DeclareCellLost declares the ComputeCell cell lost, as the CellReconciler
@@ -94,10 +94,10 @@ func AnnotateCell(ctx context.Context, c client.Client, cell *computev1alpha1.Co
 	}).Should(gomega.Succeed())
 }
 
-// Identify creates the cell's CellIdentity, if it has none, as its broker would:
-// for suites that run the cell's processes without a broker.
+// Identify creates the cell's CellIdentity, if it has none, as its agent would:
+// for suites that run the cell's processes without a cell agent.
 func (c *Cell) Identify(ctx context.Context) {
-	broker, err := client.New(c.BrokerConfig(), client.Options{Scheme: CellScheme()})
+	agent, err := client.New(c.CellAgentConfig(), client.Options{Scheme: CellScheme()})
 	gomega.Expect(err).NotTo(gomega.HaveOccurred())
-	IdentifyCell(ctx, broker, runtimev1alpha1.CellObjectReference{Name: "test-cell", UID: CellUID})
+	IdentifyCell(ctx, agent, runtimev1alpha1.CellObjectReference{Name: "test-cell", UID: CellUID})
 }

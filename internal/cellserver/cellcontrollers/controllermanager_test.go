@@ -281,7 +281,7 @@ func TestControllerManager(t *testing.T) {
 		{"release one that its provider still holds", update(controllerManager, "", with(withdrawn("gone"), provided, released), with(withdrawn("gone"), provided, holding)), false},
 		{"release one that is not being deleted", update(controllerManager, "", with(withdrawn("gone"), kept, released), with(withdrawn("gone"), kept, holding)), false},
 		{"remove the provider's finalizer from a held one", update(controllerManager, "", with(withdrawn("gone"), holding), with(withdrawn("gone"), provided, holding)), false},
-		{"the same by the broker", update(broker, "", with(withdrawn("gone"), holding), with(withdrawn("gone"), provided, holding)), false},
+		{"the same by the cell agent", update(agent, "", with(withdrawn("gone"), holding), with(withdrawn("gone"), provided, holding)), false},
 		{"the same by the scheduler", update(scheduler, "", with(withdrawn("gone"), holding), with(withdrawn("gone"), provided, holding)), false},
 		{"release a volume grant labelled with a Lost Host", update(controllerManager, "", with(volGrant("lost"), released), with(volGrant("lost"), holding)), false},
 		{"release a grant labelled with a live Host", update(controllerManager, "", with(netGrant("live"), released), with(netGrant("live"), holding)), false},
@@ -304,8 +304,8 @@ func TestControllerManager(t *testing.T) {
 			l.Spec.RenewTime = &metav1.MicroTime{}
 		}), electionLease(policy.LeaseControllerManagerProgress)), true},
 		{"create the scheduler's progress Lease", create(controllerManager, electionLease(policy.LeaseSchedulerProgress)), false},
-		{"create the broker's election Lease", create(controllerManager, electionLease(policy.LeaseBroker)), false},
-		{"create the Lease of the broker's contact with central", create(controllerManager, electionLease(policy.LeaseBrokerCentral)), false},
+		{"create the cell agent's election Lease", create(controllerManager, electionLease(policy.LeaseCellAgent)), false},
+		{"create the Lease of the cell agent's contact with central", create(controllerManager, electionLease(policy.LeaseCellAgentCentral)), false},
 	})
 }
 
@@ -379,8 +379,8 @@ func TestReleasePerIncarnation(t *testing.T) {
 		{"release a grant of the live incarnation", update(controllerManager, "", with(withdrawn("live"), released), with(withdrawn("live"), holding)), false},
 		{"release a grant that records no incarnation", update(controllerManager, "",
 			with(withdrawn("again"), noUID, released), with(withdrawn("again"), noUID, holding)), false},
-		{"release a copy, as the broker", update(broker, "", with(netGrant("again"), leaving, released), with(netGrant("again"), leaving, holding)), false},
-		{"release a copy of the live incarnation, as the broker", update(broker, "", with(netGrant("live"), leaving, released), with(netGrant("live"), leaving, holding)), false},
+		{"release a copy, as the cell agent", update(agent, "", with(netGrant("again"), leaving, released), with(netGrant("again"), leaving, holding)), false},
+		{"release a copy of the live incarnation, as the cell agent", update(agent, "", with(netGrant("live"), leaving, released), with(netGrant("live"), leaving, holding)), false},
 		{"request the recovery of a recreated Host's old incarnation", update(controllerManager, "status", with(bound("again"), hostLost), bound("again")), true},
 		{"request the recovery of the live incarnation", update(controllerManager, "status", with(bound("live"), hostLost), bound("live")), false},
 	})

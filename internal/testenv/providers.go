@@ -138,7 +138,7 @@ const PluginUID types.UID = "plugin-uid"
 // ReportReady creates, for the current incarnation of Host host, the
 // reports of its machine runtime and of the network plugins plugins (of
 // registration PluginUID) that it lacks, each assessed and Ready, as its
-// computelet and the cell's broker would. One that exists is left alone:
+// computelet and the cell's agent would. One that exists is left alone:
 // its writer, or a spec, decides what it says (SetReport).
 func ReportReady(ctx context.Context, c client.Client, host string, plugins ...string) error {
 	providers := []runtimev1alpha1.ProviderReference{{Kind: runtimev1alpha1.ProviderMachineRuntime, Name: runtimev1alpha1.MachineRuntimeProvider}}

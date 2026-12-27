@@ -53,10 +53,10 @@ type CellRestorePhase string
 
 const (
 	// CellRestoreEstablishing: the restore is still marking the allocation records of all
-	// hosts. The broker copies nothing in either direction.
+	// hosts. The cell agent copies nothing in either direction.
 	CellRestoreEstablishing CellRestorePhase = "Establishing"
 	// CellRestoreEstablished: the allocation record of every host has restorePending. The
-	// broker works again, and each host stays closed until its record was checked.
+	// cell agent works again, and each host stays closed until its record was checked.
 	CellRestoreEstablished CellRestorePhase = "Established"
 )
 

@@ -15,7 +15,7 @@ import (
 //
 // MachineInstanceStatus is how far the instance is. In the cell the computelet, the host
 // scheduler and the cell controller manager write it. In central most of it is what the
-// broker of the cell reports.
+// agent of the cell reports.
 type MachineInstanceStatusApplyConfiguration struct {
 	// Host is the name of the host that the VM runs on. The computelet of that host writes
 	// it.

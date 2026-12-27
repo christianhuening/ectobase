@@ -203,7 +203,7 @@ func TestCellCertificates(t *testing.T) {
 	roots.AddCert(ca.cert)
 
 	client := map[string]string{ // Secret: CN and O
-		"ectobase-cell-broker":             "ectobase:cell-broker ectobase:cell-broker",
+		"ectobase-cell-agent":              "ectobase:cell-agent ectobase:cell-agent",
 		"ectobase-cell-scheduler":          "ectobase:cell-scheduler ectobase:cell-scheduler",
 		"ectobase-cell-controller-manager": "ectobase:cell-controller-manager ectobase:cell-controller-manager",
 		"ectobase-hypervisor-host-1":       "system:hypervisor:host-1 ectobase:hypervisors",

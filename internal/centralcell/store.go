@@ -377,7 +377,7 @@ func (s *Store) disagreement(name string) error {
 // MachineClass, which the scope table lets no cell read there. This
 // withholds nothing: the main resource carries the status, and a
 // VolumeAttachment's status.authorization (the credential of one host
-// binding) is what the cell's broker reads and copies to its cell, by
+// binding) is what the cell's agent reads and copies to its cell, by
 // design. Isolation keeps it to the cell it is assigned to.
 func (s *Store) readable() bool {
 	return s.sub == "" || (s.sub == "status" && s.kind != kindVolume && s.kind != kindClass && s.kind != kindReport)
@@ -631,7 +631,7 @@ func (s *Store) judgeEventWith(ctx context.Context, scope Scope, t watch.EventTy
 }
 
 // writable reports whether a principal may write this path: its cell's
-// status, that of a Fence that names it, and the instances and grants (main: the broker's
+// status, that of a Fence that names it, and the instances and grants (main: the cell agent's
 // finalizer; status: what it reflects).
 func (s *Store) writable() bool {
 	switch s.kind {

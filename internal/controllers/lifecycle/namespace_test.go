@@ -115,7 +115,7 @@ var _ = Describe("a namespace being deleted", func() {
 	holdInterface := func() {
 		na := &runtimev1alpha1.NetworkAttachment{}
 		Expect(k8sClient.Get(ctx, key("web.e1.eth0"), na)).To(Succeed())
-		holdAsBroker(na)
+		holdAsCellAgent(na)
 	}
 	hold := func(held func(testenv.DelegateStep) bool) {
 		spec := ns.Name
@@ -130,7 +130,7 @@ var _ = Describe("a namespace being deleted", func() {
 		holdInterface()
 		va := &runtimev1alpha1.VolumeAttachment{}
 		Expect(k8sClient.Get(ctx, key("web.e1.root"), va)).To(Succeed())
-		holdAsBroker(va)
+		holdAsCellAgent(va)
 		hold(func(s testenv.DelegateStep) bool { return s == testenv.StepFence("dnet") })
 		terminate()
 		empty()

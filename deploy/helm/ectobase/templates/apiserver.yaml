@@ -144,7 +144,7 @@ spec:
         - name: tls
           {{- if $cell }}
           {{- include "ectobase.cellCertificate" (list . $tlsSecret) | nindent 10 }}
-        # Empty until the cell has joined central: then its broker fills it.
+        # Empty until the cell has joined central: then its agent fills it.
         - name: central-trust
           configMap:
             name: ectobase-central-trust

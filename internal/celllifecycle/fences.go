@@ -45,7 +45,7 @@ func (r *Reconciler) endFence(ctx context.Context, s *state, f *runtimev1alpha1.
 	}
 	// The Fence of a host whose Host was deleted waits for more: it is the last to know that
 	// this host never said that it let go, which central must not take for the opposite
-	// (broker.FenceReporter).
+	// (agent.FenceReporter).
 	over := !s.mine(f.Spec.AssignmentRef.UID) && healthy.Reason != runtimev1alpha1.ReasonHostDeleted
 	changed, ended := lifecycle.EndFence(f, healthy, over, s.needs(f))
 	switch {

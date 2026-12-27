@@ -51,7 +51,7 @@ var _ = Describe("scheduler", func() {
 		}
 	}
 
-	// report sets the cell's capacity for class "small", as its broker would.
+	// report sets the cell's capacity for class "small", as its agent would.
 	report := func(name string, allocatable, allocated int64) {
 		status := computeac.ComputeCell(cellName(name)).WithStatus(computeac.ComputeCellStatus().WithClasses(
 			computeac.CellClassStatus().WithName("small").WithAllocatable(allocatable).WithAllocated(allocated)).WithNetworkProfiles(testenv.EvpnProfile()).

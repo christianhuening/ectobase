@@ -66,7 +66,7 @@ type Reconciler struct {
 	// holds it back (hostwatch.Reconciler.Brake).
 	Brake func(context.Context) (string, error)
 	// Connected says whether central was reached a short while ago. Only then a Machine is
-	// given back. Nil means by the Lease that the broker renews (reachesCentral).
+	// given back. Nil means by the Lease that the cell agent renews (reachesCentral).
 	Connected func(context.Context) (bool, error)
 	// Tracker, if set, records every pass for the progress Lease.
 	Tracker *progress.Tracker
@@ -102,7 +102,7 @@ type Reconciler struct {
 	// stopping are the VMs that a host was told to stop and has not yet, by the
 	// name of the assignment, which is all that is known of one that is gone (see stopsBy).
 	stopping map[types.NamespacedName]stopping
-	// central times the renewals of the broker's Lease by the local clock.
+	// central times the renewals of the cell agent's Lease by the local clock.
 	central liveness.Observer
 }
 

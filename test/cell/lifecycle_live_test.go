@@ -194,8 +194,8 @@ var _ = Describe("the live migration of delegated Machines off a drained host", 
 			l.group(ctx, h, "g1")
 		}
 		m := l.deliver(ctx, change...)
-		Expect(writeStatus(ctx, m.delegated, m.broker, m.disk, func(g *runtimev1alpha1.VolumeAttachment) { g.Status.LiveMigration = true })).To(Succeed())
-		Expect(writeStatus(ctx, m.delegated, m.broker, m.eth0, func(g *runtimev1alpha1.NetworkAttachment) { g.Status.LiveMigration = true })).To(Succeed())
+		Expect(writeStatus(ctx, m.delegated, m.agent, m.disk, func(g *runtimev1alpha1.VolumeAttachment) { g.Status.LiveMigration = true })).To(Succeed())
+		Expect(writeStatus(ctx, m.delegated, m.agent, m.eth0, func(g *runtimev1alpha1.NetworkAttachment) { g.Status.LiveMigration = true })).To(Succeed())
 		return l, m, l.starts(ctx, m, 6)
 	}
 	// neverOff fails if an execution is told to stop.
@@ -343,7 +343,7 @@ var _ = Describe("the live migration of delegated Machines off a drained host", 
 				l.settle(ctx)
 			}
 			m.revoke(ctx)
-			Expect(m.broker.Delete(ctx, m.assignment(ctx))).To(Succeed())
+			Expect(m.agent.Delete(ctx, m.assignment(ctx))).To(Succeed())
 			l.settle(ctx)
 			Expect(l.runs(m, 6)).To(BeNil())
 			Expect(m.assignment(ctx).Status.Execution.Subjects).To(BeNil(), "the backends hold nothing any more:\n%s", l.dump(ctx))

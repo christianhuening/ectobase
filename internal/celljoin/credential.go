@@ -32,8 +32,8 @@ import (
 	computev1alpha1 "github.com/ectobase/ectobase/api/compute/v1alpha1"
 )
 
-// SecretName is the Secret of the cell's Kubernetes, in the broker's namespace, with
-// which the cell reaches central. cell-join.sh writes the first four keys, the broker
+// SecretName is the Secret of the cell's Kubernetes, in the cell agent's namespace, with
+// which the cell reaches central. cell-join.sh writes the first four keys, the cell agent
 // its certificate and key: to apply the script's Secret again keeps those.
 const SecretName = "ectobase-cell-central"
 
@@ -55,7 +55,7 @@ var (
 	ErrCentralChanged = errors.New("the address or the CA of central has changed: starting again with it")
 )
 
-// Secrets are what a Credential does with the Secrets of the broker's namespace.
+// Secrets are what a Credential does with the Secrets of the cell agent's namespace.
 type Secrets interface {
 	Get(ctx context.Context, name string, o metav1.GetOptions) (*corev1.Secret, error)
 	Update(ctx context.Context, s *corev1.Secret, o metav1.UpdateOptions) (*corev1.Secret, error)
@@ -77,7 +77,7 @@ type Options struct {
 // join token, for each further one with the certificate itself, and keeps them in the
 // Secret SecretName. When the Secret gets another name, for a cell that joins again, it
 // asks for a certificate of that name with the token that came with it, and uses the
-// one it has until then. Add it to the broker's manager.
+// one it has until then. Add it to the cell agent's manager.
 type Credential struct {
 	o       Options
 	server  string
@@ -189,7 +189,7 @@ func (c *Credential) Status() Status {
 	return s
 }
 
-// NeedLeaderElection is false: a broker that waits to lead has a certificate too.
+// NeedLeaderElection is false: a cell agent that waits to lead has a certificate too.
 func (*Credential) NeedLeaderElection() bool { return false }
 
 // Start keeps the certificate until ctx ends. It returns ErrCentralChanged when the
@@ -225,7 +225,7 @@ func (c *Credential) Start(ctx context.Context) error {
 			err = c.read(s)
 		}
 		if err != nil && ctx.Err() == nil {
-			log.Error(err, "reading the Secret of the cell's join; going on with what the broker has")
+			log.Error(err, "reading the Secret of the cell's join; going on with what the cell agent has")
 		}
 	}
 }

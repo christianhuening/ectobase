@@ -25,7 +25,7 @@ func TestValidateProviderIdentity(t *testing.T) {
 		{"no group", "system:provider:evpn", nil, false},
 		{"an admin's group", "system:provider:evpn", []string{GroupCellAdmins}, false},
 		{"the group and the admins'", "system:provider:evpn", []string{GroupCellProviders, GroupCellAdmins}, false},
-		{"the group and a controller's", GroupCellBroker, []string{GroupCellBroker, GroupCellProviders}, false},
+		{"the group and a controller's", GroupCellAgent, []string{GroupCellAgent, GroupCellProviders}, false},
 		{"the group and the hypervisors'", "system:hypervisor:h", []string{GroupHypervisors, GroupCellProviders}, false},
 		{"the group twice", "system:provider:evpn", []string{GroupCellProviders, GroupCellProviders}, false},
 		{"another CN", "evpn", []string{GroupCellProviders}, false},

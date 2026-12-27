@@ -33,7 +33,7 @@ func provider(enforcer string) user.Info {
 }
 
 var (
-	broker            = identity(policy.GroupCellBroker)
+	agent             = identity(policy.GroupCellAgent)
 	scheduler         = identity(policy.GroupCellScheduler)
 	controllerManager = identity(policy.GroupCellControllerManager)
 	poolProvider      = provider("volumepool/ssd")
@@ -144,7 +144,7 @@ func cond(typ string, status metav1.ConditionStatus, reason string) metav1.Condi
 	return metav1.Condition{Type: typ, Status: status, Reason: reason, LastTransitionTime: metav1.Unix(1, 0)}
 }
 
-// instance is the place t/web.e1 (UID u1) as the broker delivered
+// instance is the place t/web.e1 (UID u1) as the cell agent delivered
 // it, unbound.
 func instance() *runtimeapi.MachineInstance {
 	return &runtimeapi.MachineInstance{
@@ -236,7 +236,7 @@ func TestMixedIdentitiesAreNoAdmins(t *testing.T) {
 	p := testPlugin(nil)
 	cfg := &runtimeapi.CellConfiguration{ObjectMeta: metav1.ObjectMeta{Name: "local"}}
 	for _, u := range []user.Info{
-		&user.DefaultInfo{Name: "alice", Groups: []string{policy.GroupCellBroker, policy.GroupCellAdmins, user.AllAuthenticated}},
+		&user.DefaultInfo{Name: "alice", Groups: []string{policy.GroupCellAgent, policy.GroupCellAdmins, user.AllAuthenticated}},
 		&user.DefaultInfo{Name: "alice", Groups: []string{policy.GroupRetiredCellControllers, policy.GroupCellAdmins, user.AllAuthenticated}},
 		&user.DefaultInfo{Name: policy.GroupCellScheduler, Groups: []string{policy.GroupCellScheduler, policy.GroupCellAdmins}},
 		&user.DefaultInfo{Name: "alice", Groups: []string{policy.GroupCellProviders, policy.GroupCellAdmins, user.AllAuthenticated}},
@@ -255,7 +255,7 @@ func TestNoControllerWritesTheConfiguration(t *testing.T) {
 	p := testPlugin(nil)
 	cfg := &runtimeapi.CellConfiguration{ObjectMeta: metav1.ObjectMeta{Name: "local"}}
 	changed := with(cfg, func(c *runtimeapi.CellConfiguration) { c.Spec.HostGracePeriod.Duration = 1 })
-	for _, u := range []user.Info{broker, scheduler, controllerManager} {
+	for _, u := range []user.Info{agent, scheduler, controllerManager} {
 		check(t, p, []row{
 			{u.GetName() + " creates", create(u, cfg), false},
 			{u.GetName() + " updates", update(u, "", changed, cfg), false},

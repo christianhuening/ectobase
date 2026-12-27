@@ -17,8 +17,8 @@ import (
 
 func valid() *coordinationv1.Lease {
 	return &coordinationv1.Lease{
-		ObjectMeta: metav1.ObjectMeta{Namespace: "ectobase-election", Name: "ectobase-broker.ectobase.dev"},
-		Spec:       coordinationv1.LeaseSpec{HolderIdentity: ptr.To("broker-1"), LeaseDurationSeconds: ptr.To[int32](15)},
+		ObjectMeta: metav1.ObjectMeta{Namespace: "ectobase-election", Name: "ectobase-cell-agent.ectobase.dev"},
+		Spec:       coordinationv1.LeaseSpec{HolderIdentity: ptr.To("cell-agent-1"), LeaseDurationSeconds: ptr.To[int32](15)},
 	}
 }
 
@@ -91,7 +91,7 @@ func TestStorageCodecRoundTrip(t *testing.T) {
 	if _, _, err := codec.Decode(data, nil, into); err != nil {
 		t.Fatal(err)
 	}
-	if *into.Spec.HolderIdentity != "broker-1" {
+	if *into.Spec.HolderIdentity != "cell-agent-1" {
 		t.Fatalf("decoded %+v", into)
 	}
 	if _, err := s.ConvertToVersion(valid(), schema.GroupVersion{Group: coordinationv1.GroupName, Version: runtime.APIVersionInternal}); err != nil {

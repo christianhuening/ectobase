@@ -88,7 +88,7 @@ TLC 2.18, 16 workers. "Distinct" is the number of distinct states.
 
 | Configuration | Set | What it covers | Outcome | Distinct | Time |
 |---|---|---|---|---|---|
-| `MCAllocation` | full | 2 hosts × capacity 1, 2 copies, 2 scheduler processes, one leader change, one client time-out or broker spec change | pass | 3,391,478 | 39 s |
+| `MCAllocation` | full | 2 hosts × capacity 1, 2 copies, 2 scheduler processes, one leader change, one client time-out or cell agent spec change | pass | 3,391,478 | 39 s |
 | `MCAllocationOneHost` | full | 1 host × capacity 1 contended by 2 copies, two leader changes, two faults | pass | 11,096,815 | 1 min 59 s |
 | `MCAllocationIncarnation` | full | Host deleted and recreated, stalled requests, ERI time-outs, one leader change | pass | 33,090,780 | 5 min 40 s |
 | `MCAllocationShrink` | full | capacity 2 → 1 under 2 copies, stalls, user deletes, one leader change | pass | 27,075,626 | 4 min 20 s |
@@ -182,7 +182,7 @@ TLC 2.18, 16 workers. "Distinct" is the number of distinct states.
 | `DelegationUnfenceKeepsOnly` | quick | rule 1 without rule 2 | pass | 128,593 | 5 s |
 | `DelegationFenceRecordsOnly` | quick | rule 2 without rule 1: each is enough alone (delegated Machines) | pass | 128,593 | 7 s |
 | `SubjectRecordCentral` | quick | the record of an assignment: late creates and deletes, removal, re-adding, Fence, release | pass | 2,602,722 | 44 s |
-| `SubjectRecordCell` | quick | the record of an execution, with the broker's phase | pass | 2,353,804 | 29 s |
+| `SubjectRecordCell` | quick | the record of an execution, with the cell agent's phase | pass | 2,353,804 | 29 s |
 | `SubjectRecordCentralLive` | quick | its liveness in central | pass | 16,296 | 5 s |
 | `SubjectRecordCellLive` | quick | its liveness in the cell | pass | 29,824 | 7 s |
 | `CellAnswers` | quick | every release or Fence of any cell, for any delegation ever accepted | pass | 555,144 | 55 s (4 workers) |
@@ -430,7 +430,7 @@ name the property; the table names the one the configuration checks.
 | `anyLoanPromotes`: a promotion is taken for another loan than the one it names | section 10 | `HandoverMany` | `SparesTheLiving` fails, the same way |
 | `deletedStartsAnew`: central starts a Machine anew that is to go | section 10 | `HandoverMany` | `OnlyTheResponsibleStarts` fails |
 | `dropByName`: "the entry's grant" is matched by name | rule 11 | `SubjectRecordCentral`, `SubjectRecordCell` | `HolderRecorded` fails |
-| `brokerOverwrites`: the broker writes the phase with the whole status it once read | rule 12 | `SubjectRecordCell` | `HolderRecorded` fails |
+| `cellAgentOverwrites`: the cell agent writes the phase with the whole status it once read | rule 12 | `SubjectRecordCell` | `HolderRecorded` fails |
 | `oldRangeIsStale`: a cell's release or Fence below the base of its own active delegation is `STALE_EPOCH` | rule 13 | `CellAnswers` | `AnswerEndsIt` fails (D11) |
 | rule 14 removed (configurations, not mutations): a cell calls before its delegation was accepted, and takes `DELEGATED_TO_ANOTHER`, or `NOT_DELEGATED`, as done | rule 14 | `CellAnswersEarly`, `CellAnswersNotDelegated` | `DoneIsExcluded` fails |
 | `releaseEndsNewerRange`: a delayed release of a volume's old range ends its newer range under the same assignment (the earlier wording) | contracts 1.2 | `CellAnswers` | `NewerRangeStands` fails |
@@ -1086,7 +1086,7 @@ nothing deletes it, so it keeps its name and the assignment's finalizer.
 
 #### D10. A frozen entry without a grant never leaves the record (liveness)
 
-Trace (`SubjectRecordFrozenEntry`, `RecordEmpties`): `Record`, `BrokerPhase`
+Trace (`SubjectRecordFrozenEntry`, `RecordEmpties`): `Record`, `CellAgentPhase`
 (Revoking), `Freeze`, `CreateFence`, `FenceLand`. The entry may go only after
 a release of its grant, the grant does not exist, and it may not be created for
 a frozen epoch. **Fix:** rule 10.
@@ -1600,7 +1600,7 @@ or central's Reserve/Commit (Stage 3).
 | `Rogue` | cell admin writes under the same admission, [af] §4.18, Q2 |
 | `DeleteHost`, `RecreateHost` | admin delete, heartbeat recreate, [af] §4.14 |
 | `Shrink` | reported capacity decreases, [af] §4.15 |
-| `Touch` | broker delivers a spec change to an unbound copy, [af] §4.16 |
+| `Touch` | cell agent delivers a spec change to an unbound copy, [af] §4.16 |
 | `CentralDelete`, `UserDelete`, `Gone` | recovery of a replaced incarnation's copy ([af] §4.21), deletion with finalizers |
 | `CMRelease` | F-release, [af] §4.5, §4.14 |
 | `SessionEnd`, `SessionStart` | computelet session and quiescence, [af] §4.19 |
@@ -1739,7 +1739,7 @@ computelet; `ColdStart` central's recovery.
 | `PlaceRun`, `Arrived` | the first execution takes the reserved host; then the reservation goes |
 | `GiveUp`, `RolledBack` | the rollback, only until the loan is ended |
 | `Fence` | the range of a lost cell is fenced |
-| `Deliver*`, `Drop*`, `Tell*` | the broker of a cell, in each direction |
+| `Deliver*`, `Drop*`, `Tell*` | the agent of a cell, in each direction |
 
 ### CellLive.tla
 
@@ -1795,7 +1795,7 @@ computelet; `ColdStart` central's recovery.
 | `Want`, `Record`, `Drop` | the spec; an entry of `status.delegation.subjects`, or of `status.execution.subjects` (2.1, 2.5, 6) |
 | `Create`, `AdmitCreate`, `CommitCreate`, `Delete`, `LateDelete`, `RemoveFinalizer` | the grant object, its creates and deletes, `FinalizerDelegation` (2.5; rules 9, 11) |
 | `Freeze`, `CreateFence`, `FenceLand`, `Advance` | `Revoking` or `fenceReason`, the Fence, the next assignment or execution |
-| `BrokerPhase` | the broker writes the phase onto the copy (rule 12) |
+| `CellAgentPhase` | the cell agent writes the phase onto the copy (rule 12) |
 | `Send`, `PublishLand`, `Release`, `LateRelease` | the library's calls; the tombstone and the recorded end (1.2) |
 
 ### CellAnswers.tla

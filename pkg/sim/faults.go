@@ -297,7 +297,7 @@ func (c *Cell) Connect(ctx context.Context) error {
 	return c.env.ask(ctx, wire.Request{Do: wire.CellJoin, Name: c.name})
 }
 
-// Stall makes the connections of the cell's broker to central dead, as Host.Stall does.
+// Stall makes the connections of the cell's agent to central dead, as Host.Stall does.
 func (c *Cell) Stall(ctx context.Context) error {
 	return c.env.ask(ctx, wire.Request{Do: wire.CellStall, Name: c.name})
 }

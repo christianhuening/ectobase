@@ -270,7 +270,7 @@ func (p *Plugin) host(ctx context.Context, name, what string) (*runtimeapi.Host,
 // interface, unless it is one of the cell's own, being deleted, and either its provider
 // let go of it, or its delegation is Revoked (hostwatch.cutOff). Both are read here, not
 // taken from the hostwatch: old is the stored grant, and the assignment is read from etcd.
-// No host has a copy of the broker's, so none of these is held.
+// No host has a copy of the cell agent's, so none of these is held.
 //
 // The provider's finalizer is taken off by the provider alone (providerGrant), and off a
 // grant that a computelet holds only under a Complete Fence that covers it
@@ -278,7 +278,7 @@ func (p *Plugin) host(ctx context.Context, name, what string) (*runtimeapi.Host,
 // is that the interface is off the network (docs/operate/fences.md). It cannot come back on a
 // grant that is being deleted.
 //
-// Revoked is central's word, which only the broker writes here (brokerInstance). Central
+// Revoked is central's word, which only the cell agent writes here (cellAgentInstance). Central
 // writes it once every backend ended the whole range for good: under a Complete Fence that
 // names every subject on record (lifecycle, endByFence), or once the record is empty, from
 // which a subject goes when its provider released the base grant (instance.Records.Settle).

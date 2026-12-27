@@ -30,11 +30,11 @@ import (
 	. "github.com/onsi/gomega"
 )
 
-// brokerReport is what the broker's capacity reporter computes for class of
-// the cell as c reads it (internal/broker's
+// cellAgentReport is what the cell agent's capacity reporter computes for class of
+// the cell as c reads it (internal/cellagent's
 // CapacityReporter.Reconcile: the live hosts' records): allocatable and
 // allocated; -1, -1 if the class is not reported.
-func brokerReport(ctx context.Context, g Gomega, c client.Client, class string) (int64, int64) {
+func cellAgentReport(ctx context.Context, g Gomega, c client.Client, class string) (int64, int64) {
 	cfg := &runtimev1alpha1.CellConfiguration{}
 	g.Expect(c.Get(ctx, client.ObjectKey{Name: runtimev1alpha1.CellConfigurationName}, cfg)).To(Succeed())
 	hosts := &runtimev1alpha1.HostList{}
@@ -79,7 +79,7 @@ var _ = Describe("a record at its entry limit", Ordered, func() {
 	)
 	BeforeAll(func(ctx SpecContext) {
 		cc = testenv.StartCell()
-		cc.Identify(context.Background()) // no broker does it
+		cc.Identify(context.Background()) // no cell agent does it
 		cfg := cc.AdminConfig()
 		cfg.QPS = -1
 		var err error
@@ -155,7 +155,7 @@ var _ = Describe("a record at its entry limit", Ordered, func() {
 		GinkgoWriter.Printf("RECORD %d entries, %d bytes\n", len(rec.Spec.Entries), runtimeapi.AllocationBytes(rec))
 	})
 
-	It("refuses a 513th entry: the scheduler names the limit, a direct reservation is invalid, the broker reports no room, and a deletion makes room (§7 #20)", func(ctx SpecContext) {
+	It("refuses a 513th entry: the scheduler names the limit, a direct reservation is invalid, the cell agent reports no room, and a deletion makes room (§7 #20)", func(ctx SpecContext) {
 		By(fmt.Sprintf("%d instances are placed on %s", runtimeapi.MaxAllocationEntries, host))
 		for i := range runtimeapi.MaxAllocationEntries {
 			Expect(testenv.CreateExecution(ctx, c, instance(i))).To(Succeed())
@@ -193,9 +193,9 @@ var _ = Describe("a record at its entry limit", Ordered, func() {
 		Expect(apierrors.IsInvalid(err)).To(BeTrue(), "%v", err)
 		Expect(err.Error()).To(ContainSubstring(fmt.Sprint(runtimeapi.MaxAllocationEntries)))
 
-		By("the broker reports no room for the class, and its 513 Machines allocated")
+		By("the cell agent reports no room for the class, and its 513 Machines allocated")
 		Eventually(func(g Gomega) {
-			allocatable, allocated := brokerReport(ctx, g, c, "tiny")
+			allocatable, allocated := cellAgentReport(ctx, g, c, "tiny")
 			g.Expect(allocatable).To(BeZero())
 			g.Expect(allocated).To(BeEquivalentTo(runtimeapi.MaxAllocationEntries+1), "the class's Machines, bound or waiting")
 		}).Should(Succeed())

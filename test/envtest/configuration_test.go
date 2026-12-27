@@ -32,7 +32,7 @@ var _ = Describe("a cell without its CellConfiguration", func() {
 		h := newFakeHost("host-u1", c, cell)
 		testenv.CreateCell(ctx, central, name, map[string]string{"golden": name}, h.elsewhere()...)
 		cells.add(name, c)
-		b := testenv.RunBroker(cell, scheme, brokerConfig(name))
+		b := testenv.RunCellAgent(cell, scheme, cellAgentConfig(name))
 		stopControllers := testenv.StartCellControllers(cell, scheme)
 		h.start()
 		DeferCleanup(func(ctx SpecContext) {
@@ -65,7 +65,7 @@ var _ = Describe("a cell without its CellConfiguration", func() {
 			return 0
 		}
 
-		By("failing the broker's readiness check cell-configuration")
+		By("failing the cell agent's readiness check cell-configuration")
 		Eventually(b.Ready).WithArguments("cell-configuration").Should(Equal(http.StatusInternalServerError))
 
 		By("registering and heartbeating all the same, and reporting why the cell takes no placement")
@@ -98,7 +98,7 @@ var _ = Describe("a cell without its CellConfiguration", func() {
 		DeferCleanup(func() { releaseMachine(m, []*fakeHost{h}) })
 		waitRefused(m, "cell "+name+" is not SchedulingReady")
 
-		By("a cell admin creating the configuration: the broker is ready, the cell takes placement again, and the Machine runs")
+		By("a cell admin creating the configuration: the cell agent is ready, the cell takes placement again, and the Machine runs")
 		created := time.Now()
 		testenv.SetCellConfiguration(ctx, c, cellConfiguration())
 		const bound = 30 * time.Second

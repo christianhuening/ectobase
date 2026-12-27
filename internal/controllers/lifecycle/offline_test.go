@@ -53,7 +53,7 @@ var _ = Describe("a planned offline move", func() {
 		GinkgoHelper()
 		noFence(Default, "web.e1")
 		Expect(epochOf(Default, m)).To(Equal(next))
-		asBroker(nextName, onHost(next+1, 3))
+		asCellAgent(nextName, onHost(next+1, 3))
 		expectMigration(m, computev1alpha1.ReasonSucceeded, "offline")
 		gone(placeName, &runtimev1alpha1.MachineInstance{})
 	}

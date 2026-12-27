@@ -9,7 +9,7 @@ package v1alpha1
 // with apply.
 //
 // HostProviderStatusSpec says which provider and which host the report is about. The
-// broker writes it. Neither ever changes, except for the host's generation.
+// cell agent writes it. Neither ever changes, except for the host's generation.
 type HostProviderStatusSpecApplyConfiguration struct {
 	// HostRef is the host.
 	HostRef *HostReferenceApplyConfiguration `json:"hostRef,omitempty"`

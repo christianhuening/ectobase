@@ -1025,7 +1025,7 @@ func memoryMatches(inst *runtimev1alpha1.MachineInstance, vols map[string]*runti
 
 // errHandoffPending: a grant's provider has not taken the target as the
 // active holder yet (see handoffPending): nothing is promoted on the host,
-// and the pass looks again soon. The grant copy's status, which the broker
+// and the pass looks again soon. The grant copy's status, which the cell agent
 // delivers, enqueues the instance too.
 var errHandoffPending = errors.New("waiting for the providers' handoff")
 

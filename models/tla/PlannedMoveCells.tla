@@ -10,7 +10,7 @@
 (* the loan ends as any loan does, a new one goes to the cell of the       *)
 (* reservation, and its first run takes the reserved room.                 *)
 (*                                                                         *)
-(* Central and a cell know of each other only by the broker, which works   *)
+(* Central and a cell know of each other only by the agent, which works    *)
 (* while they are connected (conn): Deliver* bring central's word, Tell*   *)
 (* the cell's. A connection can break at any moment, and comes back. A     *)
 (* cell that is lost does not come back, and may run on: central cuts it   *)
@@ -146,7 +146,7 @@ RolledBack ==
     /\ UNCHANGED <<cur, at, last, power, revoke, said, tries, cells, world, ended>>
 
 -----------------------------------------------------------------------------
-(* The broker of each cell, while it is connected.                          *)
+(* The agent of each cell, while it is connected.                           *)
 DeliverLoan(c) ==
     /\ conn[c] /\ at = c /\ (loan[c].n = cur \/ (loan[c] = NoLoan /\ revoke = "no"))
     /\ loan[c] # [n |-> cur, power |-> power, revoke |-> revoke] /\ revoke # "done"

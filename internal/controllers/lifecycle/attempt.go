@@ -453,7 +453,7 @@ func (r *Reconciler) targetLost(ctx context.Context, target *runtimev1alpha1.Mac
 // handOff hands the target's endpoint to the source (migration spec §3.5),
 // with the attempt's id ([af] §4.22.1): its spec.migration.targetEndpoint and
 // attemptID, applied under MigrationFieldManager and guarded by its UID. The
-// broker delivers them with the rest of the spec.
+// cell agent delivers them with the rest of the spec.
 func (r *Reconciler) handOff(ctx context.Context, source *runtimev1alpha1.MachineInstance, endpoint, attemptID, cell string) error {
 	if handedOver(source, endpoint, attemptID) {
 		return nil

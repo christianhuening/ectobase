@@ -14,10 +14,10 @@ internal/admission/networkclass                    -
 internal/admission/namespaceending                 -
 internal/binding                                   Allocation Delegation
 internal/binding/statements.go                     AttachmentRelease WriterHandoff
-internal/broker                                    Delegation
-internal/broker/capacity.go                        -
-internal/broker/profiles.go                        -
-internal/broker/fences.go                          Delegation HostLost
+internal/cellagent                                    Delegation
+internal/cellagent/capacity.go                        -
+internal/cellagent/profiles.go                        -
+internal/cellagent/fences.go                          Delegation HostLost
 internal/cellserver                                Allocation Delegation HostLost
 internal/cellserver/allocadmission                 Allocation
 internal/cellserver/allocadmission/quarantine.go   Allocation JournalResolution

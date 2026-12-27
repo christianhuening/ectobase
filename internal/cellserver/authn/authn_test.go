@@ -43,14 +43,14 @@ func TestNew(t *testing.T) {
 	}
 	a := New(provider, nil, nil)
 
-	crt, _ := ca.ClientCert("ectobase:cell-broker", "ectobase:cell-broker")
+	crt, _ := ca.ClientCert("ectobase:cell-agent", "ectobase:cell-agent")
 	resp, ok, err := a.AuthenticateRequest(request(t, "/apis", crt))
-	if err != nil || !ok || resp.User.GetName() != "ectobase:cell-broker" ||
-		!slices.Equal(resp.User.GetGroups(), []string{"ectobase:cell-broker", user.AllAuthenticated}) {
+	if err != nil || !ok || resp.User.GetName() != "ectobase:cell-agent" ||
+		!slices.Equal(resp.User.GetGroups(), []string{"ectobase:cell-agent", user.AllAuthenticated}) {
 		t.Fatalf("this cell's certificate: %v %v %+v", ok, err, resp)
 	}
 
-	foreign, _ := other.ClientCert("ectobase:cell-broker", "ectobase:cell-broker")
+	foreign, _ := other.ClientCert("ectobase:cell-agent", "ectobase:cell-agent")
 	if _, ok, _ := a.AuthenticateRequest(request(t, "/apis", foreign)); ok {
 		t.Fatal("a certificate of another cell's CA authenticated")
 	}
@@ -58,13 +58,13 @@ func TestNew(t *testing.T) {
 		cn     string
 		groups []string
 	}{
-		{"system:hypervisor:host-1", []string{"ectobase:hypervisors", "ectobase:cell-broker"}},
+		{"system:hypervisor:host-1", []string{"ectobase:hypervisors", "ectobase:cell-agent"}},
 		// The controller identities (cell-controllers spec §5.2).
-		{"ectobase:cell-broker", []string{"ectobase:cell-broker", "ectobase:cell-scheduler"}},
-		{"ectobase:cell-broker", []string{"ectobase:cell-broker", "ectobase:cell-admins"}},
-		{"ectobase:cell-scheduler", []string{"ectobase:cell-broker"}},
-		{"ectobase:broker", []string{"ectobase:cell-controllers"}},
-		{"ectobase:cell-broker", []string{"ectobase:cell-admins"}},
+		{"ectobase:cell-agent", []string{"ectobase:cell-agent", "ectobase:cell-scheduler"}},
+		{"ectobase:cell-agent", []string{"ectobase:cell-agent", "ectobase:cell-admins"}},
+		{"ectobase:cell-scheduler", []string{"ectobase:cell-agent"}},
+		{"ectobase:cell-agent", []string{"ectobase:cell-controllers"}},
+		{"ectobase:cell-agent", []string{"ectobase:cell-admins"}},
 		{"system:hypervisor:host-1", []string{"ectobase:cell-admins"}},
 		{"host-1", []string{"ectobase:hypervisors"}},
 		{"system:hypervisor:Bad.Host", []string{"ectobase:hypervisors"}},
@@ -175,7 +175,7 @@ func TestNewCarriesIPSANs(t *testing.T) {
 	if got := resp.User.GetExtra()[policy.ExtraIPSANs]; !slices.Equal(got, []string{"10.0.0.1", "fd00:10::1"}) {
 		t.Errorf("IP SANs %v", got)
 	}
-	crt, _ = ca.ClientCert("ectobase:cell-broker", "ectobase:cell-broker")
+	crt, _ = ca.ClientCert("ectobase:cell-agent", "ectobase:cell-agent")
 	if resp, _, _ := a.AuthenticateRequest(request(t, "/apis", crt)); len(resp.User.GetExtra()[policy.ExtraIPSANs]) != 0 {
 		t.Errorf("a certificate without IP SANs: %v", resp.User.GetExtra())
 	}

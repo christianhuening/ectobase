@@ -39,20 +39,20 @@ const (
 // cell c, and the identities that write its objects. Its assignment is web.e5,
 // its volume's base epoch 7.
 type delegated struct {
-	c                                             *testenv.Cell
-	admin, broker, scheduler, manager, pool, evpn client.Client
-	ns, machineUID, central                       string // central is the assignment's central UID
-	asg                                           *runtimev1alpha1.MachineInstance
-	disk                                          *runtimev1alpha1.VolumeAttachment
-	eth0                                          *runtimev1alpha1.NetworkAttachment
+	c                                            *testenv.Cell
+	admin, agent, scheduler, manager, pool, evpn client.Client
+	ns, machineUID, central                      string // central is the assignment's central UID
+	asg                                          *runtimev1alpha1.MachineInstance
+	disk                                         *runtimev1alpha1.VolumeAttachment
+	eth0                                         *runtimev1alpha1.NetworkAttachment
 }
 
-// deliverCopies has the broker deliver web's assignment, not yet Active, as
+// deliverCopies has the cell agent deliver web's assignment, not yet Active, as
 // change leaves it, and its grants, not yet Ready. It takes nobody's tenure.
 func deliverCopies(ctx context.Context, c *testenv.Cell, change ...func(*runtimev1alpha1.MachineInstance)) *delegated {
 	GinkgoHelper()
 	d := &delegated{c: c, ns: "ecto-" + uuidShort(), machineUID: "m-" + uuidShort(), central: "c-" + uuidShort(),
-		admin: cellAdmin(c), broker: clientFor(c.BrokerConfig()), pool: clientFor(c.ProviderConfig(ssd)), evpn: clientFor(c.ProviderConfig(evpn))}
+		admin: cellAdmin(c), agent: clientFor(c.CellAgentConfig()), pool: clientFor(c.ProviderConfig(ssd)), evpn: clientFor(c.ProviderConfig(evpn))}
 	cellRef := &runtimev1alpha1.CellObjectReference{Name: "cell-a", UID: "cell-uid"}
 	d.asg = &runtimev1alpha1.MachineInstance{ObjectMeta: metav1.ObjectMeta{Namespace: d.ns, Name: "web.e5", Labels: d.labels(5, runtimev1alpha1.LabelCentralUID, d.central)},
 		Spec: runtimev1alpha1.MachineInstanceSpec{MachineRef: runtimev1alpha1.MachineReference{Name: "web", UID: types.UID(d.machineUID)}, Epoch: 5,
@@ -64,20 +64,20 @@ func deliverCopies(ctx context.Context, c *testenv.Cell, change ...func(*runtime
 	for _, c := range change {
 		c(d.asg)
 	}
-	Expect(d.broker.Create(ctx, d.asg)).To(Succeed())
+	Expect(d.agent.Create(ctx, d.asg)).To(Succeed())
 	d.disk = &runtimev1alpha1.VolumeAttachment{ObjectMeta: metav1.ObjectMeta{Namespace: d.ns, Name: "web.e5.disk", OwnerReferences: controllerRef(d.asg),
 		Labels: d.labels(5, runtimev1alpha1.LabelCentralUID, "c-disk", storagev1alpha1.LabelVolumeUID, "v1", storagev1alpha1.LabelVolumePool, "ssd")},
 		Spec: runtimev1alpha1.VolumeAttachmentSpec{VolumeRef: runtimev1alpha1.LocalObjectReference{Name: "web-disk"}, InstanceName: "web.e5",
 			InstanceUID: types.UID(d.central), Volume: "disk", CellRef: cellRef, Epoch: 7, Mode: runtimev1alpha1.GrantModeActive,
 			StorageProviderRef: &runtimev1alpha1.StorageProviderReference{Name: "ssd", UID: "pool-uid"},
 			Delegation:         &runtimev1alpha1.EpochDelegation{UpToEpoch: 7 + runtimev1alpha1.DelegatedEpochs}}}
-	Expect(d.broker.Create(ctx, d.disk)).To(Succeed())
+	Expect(d.agent.Create(ctx, d.disk)).To(Succeed())
 	d.eth0 = &runtimev1alpha1.NetworkAttachment{ObjectMeta: metav1.ObjectMeta{Namespace: d.ns, Name: "web.e5.eth0", OwnerReferences: controllerRef(d.asg),
 		Labels: d.labels(5, runtimev1alpha1.LabelCentralUID, "c-eth0", runtimev1alpha1.LabelProvider, evpn)},
 		Spec: runtimev1alpha1.NetworkAttachmentSpec{ClassName: "tenant", InstanceName: "web.e5", InstanceUID: types.UID(d.central), Interface: "eth0",
 			CellRef: cellRef, Epoch: 5, Mode: runtimev1alpha1.GrantModeActive, PluginRef: &runtimev1alpha1.NetworkPluginReference{Name: evpn, UID: "plugin-uid"}, LiveMigration: true,
 			Delegation: &runtimev1alpha1.EpochDelegation{UpToEpoch: 5 + runtimev1alpha1.DelegatedEpochs}}}
-	Expect(d.broker.Create(ctx, d.eth0)).To(Succeed())
+	Expect(d.agent.Create(ctx, d.eth0)).To(Succeed())
 	return d
 }
 
@@ -135,9 +135,9 @@ func ready[T client.Object](obj T) {
 // accepted: central says that every backend took the delegation.
 func (d *delegated) accepted(ctx context.Context) {
 	GinkgoHelper()
-	Expect(writeStatus(ctx, d, d.broker, d.disk, ready[*runtimev1alpha1.VolumeAttachment])).To(Succeed())
-	Expect(writeStatus(ctx, d, d.broker, d.eth0, ready[*runtimev1alpha1.NetworkAttachment])).To(Succeed())
-	Expect(writeStatus(ctx, d, d.broker, d.asg, func(i *runtimev1alpha1.MachineInstance) {
+	Expect(writeStatus(ctx, d, d.agent, d.disk, ready[*runtimev1alpha1.VolumeAttachment])).To(Succeed())
+	Expect(writeStatus(ctx, d, d.agent, d.eth0, ready[*runtimev1alpha1.NetworkAttachment])).To(Succeed())
+	Expect(writeStatus(ctx, d, d.agent, d.asg, func(i *runtimev1alpha1.MachineInstance) {
 		i.Status.Delegation = &runtimev1alpha1.InstanceDelegationStatus{Phase: runtimev1alpha1.DelegationPhaseActive}
 	})).To(Succeed())
 }
@@ -269,13 +269,13 @@ var _ = Describe("a delegated Machine in its cell (M5 contracts, sections 5 to 7
 		d := deliverDelegated(ctx, cell)
 
 		By("the first execution before every delegation is accepted")
-		Expect(writeStatus(ctx, d, d.broker, d.asg, func(i *runtimev1alpha1.MachineInstance) {
+		Expect(writeStatus(ctx, d, d.agent, d.asg, func(i *runtimev1alpha1.MachineInstance) {
 			i.Status.Delegation = &runtimev1alpha1.InstanceDelegationStatus{Phase: runtimev1alpha1.DelegationPhaseActive}
 		})).To(Succeed())
 		refused(d.advance(ctx, d.manager, 1), "is not Ready in the cell")
-		Expect(writeStatus(ctx, d, d.broker, d.eth0, ready[*runtimev1alpha1.NetworkAttachment])).To(Succeed())
+		Expect(writeStatus(ctx, d, d.agent, d.eth0, ready[*runtimev1alpha1.NetworkAttachment])).To(Succeed())
 		refused(d.advance(ctx, d.manager, 1), "web.e5.disk is not Ready in the cell")
-		Expect(writeStatus(ctx, d, d.broker, d.disk, ready[*runtimev1alpha1.VolumeAttachment])).To(Succeed())
+		Expect(writeStatus(ctx, d, d.agent, d.disk, ready[*runtimev1alpha1.VolumeAttachment])).To(Succeed())
 
 		By("an execution before its epoch, by the manager and by a cell admin")
 		refused(d.manager.Create(ctx, d.execution(1)), "not the current execution")
@@ -379,7 +379,7 @@ var _ = Describe("a delegated Machine in its cell (M5 contracts, sections 5 to 7
 		refused(d.manager.Create(ctx, d.fence(ctx, 1)), "not the current execution")
 
 		By("a revoked delegation: the current execution is not placed, and none follows")
-		Expect(writeStatus(ctx, d, d.broker, d.asg, func(i *runtimev1alpha1.MachineInstance) {
+		Expect(writeStatus(ctx, d, d.agent, d.asg, func(i *runtimev1alpha1.MachineInstance) {
 			i.Status.Delegation.Phase = runtimev1alpha1.DelegationPhaseRevoking
 		})).To(Succeed())
 		next := d.execution(2)
@@ -429,7 +429,7 @@ var _ = Describe("a delegated Machine in its cell (M5 contracts, sections 5 to 7
 		confirm := func(c client.Client) error {
 			return c.Patch(ctx, f.DeepCopy(), client.RawPatch(types.MergePatchType, []byte(`{"metadata":{"annotations":{"`+runtimev1alpha1.AnnotationHostExclusionConfirmed+`":"off"}}}`)))
 		}
-		for who, c := range map[string]client.Client{"the manager": d.manager, "the broker": d.broker, "the scheduler": d.scheduler, "the volume provider": d.pool, "the network provider": d.evpn} {
+		for who, c := range map[string]client.Client{"the manager": d.manager, "the cell agent": d.agent, "the scheduler": d.scheduler, "the volume provider": d.pool, "the network provider": d.evpn} {
 			notAllowed(confirm(c), who+" confirms the exclusion")
 		}
 		Expect(confirm(admin)).To(Succeed())
@@ -438,7 +438,7 @@ var _ = Describe("a delegated Machine in its cell (M5 contracts, sections 5 to 7
 		order := func(c client.Client, epoch string) error {
 			return c.Patch(ctx, f.DeepCopy(), client.RawPatch(types.MergePatchType, []byte(`{"metadata":{"annotations":{"`+runtimev1alpha1.AnnotationForceLift+`":`+epoch+`}}}`)))
 		}
-		others := map[string]client.Client{"the manager": d.manager, "the broker": d.broker, "the scheduler": d.scheduler, "the volume provider": d.pool, "the network provider": d.evpn,
+		others := map[string]client.Client{"the manager": d.manager, "the cell agent": d.agent, "the scheduler": d.scheduler, "the volume provider": d.pool, "the network provider": d.evpn,
 			"the host": clientFor(cell.HostConfig(h)), "another host": clientFor(cell.HostConfig(other))}
 		for who, c := range others {
 			notAllowed(order(c, `"6"`), who+" orders the end by force")
@@ -469,7 +469,7 @@ var _ = Describe("a delegated Machine in its cell (M5 contracts, sections 5 to 7
 		host, err := testenv.HostRef(ctx, admin, h)
 		Expect(err).NotTo(HaveOccurred())
 		computelet := clientFor(cell.HostConfig(h))
-		everyone := map[string]client.Client{"broker": d.broker, "scheduler": d.scheduler, "ssd": d.pool, "evpn": d.evpn, "computelet": computelet}
+		everyone := map[string]client.Client{"cell-agent": d.agent, "scheduler": d.scheduler, "ssd": d.pool, "evpn": d.evpn, "computelet": computelet}
 
 		By("the cell's record: the controller manager's")
 		for who, c := range everyone {
@@ -490,13 +490,13 @@ var _ = Describe("a delegated Machine in its cell (M5 contracts, sections 5 to 7
 		}
 		refused(say(d.manager, runtimev1alpha1.ConditionReady), "of an assignment")
 		Expect(say(d.manager, runtimev1alpha1.ConditionLocalRecovery)).To(Succeed())
-		By("the phase: the broker's, and nothing beside it")
+		By("the phase: the cell agent's, and nothing beside it")
 		for who, c := range map[string]client.Client{"scheduler": d.scheduler, "manager": d.manager, "ssd": d.pool} {
 			notAllowed(writeStatus(ctx, d, c, d.asg, func(i *runtimev1alpha1.MachineInstance) {
 				i.Status.Delegation.Phase = runtimev1alpha1.DelegationPhaseRevoking
 			}), who+" revokes")
 		}
-		refused(writeStatus(ctx, d, d.broker, d.asg, func(i *runtimev1alpha1.MachineInstance) {
+		refused(writeStatus(ctx, d, d.agent, d.asg, func(i *runtimev1alpha1.MachineInstance) {
 			i.Status.Delegation.Phase, i.Status.Execution.Subjects = runtimev1alpha1.DelegationPhaseRevoking, nil
 		}), "status.delegation.phase")
 
@@ -522,7 +522,7 @@ var _ = Describe("a delegated Machine in its cell (M5 contracts, sections 5 to 7
 		for _, c := range []client.Client{d.scheduler, computelet} {
 			notAllowed(c.Get(ctx, client.ObjectKeyFromObject(f), &runtimev1alpha1.Fence{}), "reads the Fence")
 		}
-		Expect(d.broker.Get(ctx, client.ObjectKeyFromObject(f), &runtimev1alpha1.Fence{})).To(Succeed(), "it tells central whether the host let go")
+		Expect(d.agent.Get(ctx, client.ObjectKeyFromObject(f), &runtimev1alpha1.Fence{})).To(Succeed(), "it tells central whether the host let go")
 
 		By("an enforcer's entry: its own, and Enforced for good")
 		refused(d.report(ctx, d.manager, f, ssd, runtimev1alpha1.FenceEnforcerEnforced), "each enforcer reports its own entry")
@@ -606,7 +606,7 @@ var _ = Describe("a provider's identity in a cell (M5 contracts, sections 5 to 7
 				"a pool that is no name":        config(policy.ProviderPrefix+"volumepool/", policy.GroupCellProviders),
 				"a provider and a controller":   config(policy.ProviderPrefix+evpn, policy.GroupCellProviders, policy.GroupCellControllerManager),
 				"a host's CN with this group":   config(policy.HypervisorPrefix+"a", policy.GroupCellProviders),
-				"a controller's CN, this group": config(policy.GroupCellBroker, policy.GroupCellProviders),
+				"a controller's CN, this group": config(policy.GroupCellAgent, policy.GroupCellProviders),
 				"a provider and a cell admin":   config(policy.ProviderPrefix+evpn, policy.GroupCellProviders, policy.GroupCellAdmins),
 				"a provider and a host at once": config(policy.ProviderPrefix+evpn, policy.GroupCellProviders, policy.GroupHypervisors),
 			} {

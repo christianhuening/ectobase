@@ -57,14 +57,14 @@ func volLabelled(host string, owner types.UID) *runtimeapi.VolumeAttachment {
 	return &runtimeapi.VolumeAttachment{ObjectMeta: *na.ObjectMeta.DeepCopy()}
 }
 
-// create is a create of obj by the broker under field manager manager.
+// create is a create of obj by the cell agent under field manager manager.
 func create(obj runtime.Object, manager string) admission.Attributes {
 	m := obj.(metav1.Object)
 	return admission.NewAttributesRecord(obj, nil, schema.GroupVersionKind{}, m.GetNamespace(), m.GetName(),
-		schema.GroupVersionResource{}, "", admission.Create, &metav1.CreateOptions{FieldManager: manager}, false, broker)
+		schema.GroupVersionResource{}, "", admission.Create, &metav1.CreateOptions{FieldManager: manager}, false, agent)
 }
 
-// TestBindingTransitions: every writer, the broker and admins included,
+// TestBindingTransitions: every writer, the cell agent and admins included,
 // keeps the transitions the hypervisor watch boundary's revocations rest on.
 func TestBindingTransitions(t *testing.T) {
 	owner := boundTo("a") // UID u1, bound to a
@@ -120,9 +120,9 @@ func TestBindingTransitions(t *testing.T) {
 			return g
 		}(), false},
 	} {
-		err := validate(testPlugin(owner), attrs(broker, admission.Update, "", tt.cur, tt.old))
+		err := validate(testPlugin(owner), attrs(agent, admission.Update, "", tt.cur, tt.old))
 		if (err == nil) != tt.ok {
-			t.Errorf("%s by the broker: %v, want admitted=%v", tt.name, err, tt.ok)
+			t.Errorf("%s by the cell agent: %v, want admitted=%v", tt.name, err, tt.ok)
 		}
 	}
 }
@@ -166,8 +166,8 @@ func TestGrantLabelOnlyForTheOwnersBinding(t *testing.T) {
 	} {
 		for kind, a := range map[string]admission.Attributes{
 			"create":             create(labelled("a", "u1"), "ectobase-host-binding"),
-			"update":             attrs(broker, admission.Update, "", labelled("a", "u1"), labelled("", "u1")),
-			"volume update":      attrs(broker, admission.Update, "", volLabelled("a", "u1"), volLabelled("", "u1")),
+			"update":             attrs(agent, admission.Update, "", labelled("a", "u1"), labelled("", "u1")),
+			"volume update":      attrs(agent, admission.Update, "", volLabelled("a", "u1"), volLabelled("", "u1")),
 			"create by an admin": create(volLabelled("a", "u1"), "kubectl"),
 		} {
 			if err := validate(tt.p, a); (err == nil) != tt.ok {
@@ -180,7 +180,7 @@ func TestGrantLabelOnlyForTheOwnersBinding(t *testing.T) {
 	unheld := volLabelled("a", "u1")
 	unheld.Finalizers = nil
 	for name, a := range map[string]admission.Attributes{
-		"update": attrs(broker, admission.Update, "", unheld, volLabelled("", "u1")),
+		"update": attrs(agent, admission.Update, "", unheld, volLabelled("", "u1")),
 		"create": create(unheld, "kubectl"),
 	} {
 		if err := validate(testPlugin(boundTo("a")), a); err == nil {
@@ -188,16 +188,16 @@ func TestGrantLabelOnlyForTheOwnersBinding(t *testing.T) {
 		}
 	}
 	// It goes, and the label stays.
-	if err := validate(failing, attrs(broker, admission.Update, "", unheld, volLabelled("a", "u1"))); err != nil {
+	if err := validate(failing, attrs(agent, admission.Update, "", unheld, volLabelled("a", "u1"))); err != nil {
 		t.Errorf("a released volume grant that keeps its label: %v", err)
 	}
-	// A label kept as it is needs no owner read: the broker's re-sync of a
+	// A label kept as it is needs no owner read: the cell agent's re-sync of a
 	// labelled copy goes on while its owner is being taken back.
-	if err := validate(failing, attrs(broker, admission.Update, "", labelled("a", "u1"), labelled("a", "u1"))); err != nil {
+	if err := validate(failing, attrs(agent, admission.Update, "", labelled("a", "u1"), labelled("a", "u1"))); err != nil {
 		t.Errorf("an update keeping the label: %v", err)
 	}
 	// An unlabelled create needs none either.
-	if err := validate(failing, create(labelled("", "u1"), "ectobase-broker")); err != nil {
+	if err := validate(failing, create(labelled("", "u1"), "ectobase-cell-agent")); err != nil {
 		t.Errorf("an unlabelled create: %v", err)
 	}
 }
@@ -217,17 +217,17 @@ func TestInstanceBinding(t *testing.T) {
 		a    admission.Attributes
 		ok   bool
 	}{
-		{"an unbound create by the broker", create(boundTo(""), "ectobase-broker"), true},
-		{"a create carrying only the label", create(labelOnly, "ectobase-broker"), false},
-		{"a create carrying only hostRef", create(hostRefOnly, "ectobase-broker"), false},
+		{"an unbound create by the cell agent", create(boundTo(""), "ectobase-cell-agent"), true},
+		{"a create carrying only the label", create(labelOnly, "ectobase-cell-agent"), false},
+		{"a create carrying only hostRef", create(hostRefOnly, "ectobase-cell-agent"), false},
 		{"a consistent bound create (allocadmission refuses it)", create(boundTo("a"), runtimev1alpha1.FieldManagerHostScheduler), true},
 		{"a mismatched create by the host scheduler", create(mismatched, runtimev1alpha1.FieldManagerHostScheduler), false},
-		{"a bind without the label", attrs(broker, admission.Update, "", hostRefOnly, boundTo("")), false},
-		{"a label without the bind", attrs(broker, admission.Update, "", labelOnly, boundTo("")), false},
-		{"a label naming another host", attrs(broker, admission.Update, "", mismatched, boundTo("a")), false},
-		{"dropping the label alone", attrs(broker, admission.Update, "", hostRefOnly, boundTo("a")), false},
-		{"a write to an instance left mismatched, keeping both", attrs(broker, admission.Update, "status", mismatched, mismatched), true},
-		{"repairing a mismatched instance", attrs(broker, admission.Update, "", boundTo("a"), mismatched), true},
+		{"a bind without the label", attrs(agent, admission.Update, "", hostRefOnly, boundTo("")), false},
+		{"a label without the bind", attrs(agent, admission.Update, "", labelOnly, boundTo("")), false},
+		{"a label naming another host", attrs(agent, admission.Update, "", mismatched, boundTo("a")), false},
+		{"dropping the label alone", attrs(agent, admission.Update, "", hostRefOnly, boundTo("a")), false},
+		{"a write to an instance left mismatched, keeping both", attrs(agent, admission.Update, "status", mismatched, mismatched), true},
+		{"repairing a mismatched instance", attrs(agent, admission.Update, "", boundTo("a"), mismatched), true},
 	} {
 		if err := validate(testPlugin(), tt.a); (err == nil) != tt.ok {
 			t.Errorf("%s: %v, want admitted=%v", tt.name, err, tt.ok)
@@ -285,7 +285,7 @@ func TestNoBindingChangeWhileHeld(t *testing.T) {
 	heldInstance := func(host string) *runtimeapi.MachineInstance { i := boundTo(host); held(i); return i }
 	heldGrant := func(host string) *runtimeapi.NetworkAttachment { g := labelled(host, "u1"); held(g); return g }
 	heldVolume := func(host string) *runtimeapi.VolumeAttachment { g := volLabelled(host, "u1"); held(g); return g }
-	for _, u := range []user.Info{scheduler, broker, admin} {
+	for _, u := range []user.Info{scheduler, agent, admin} {
 		for _, tt := range []struct {
 			name     string
 			sub      string

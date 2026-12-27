@@ -250,13 +250,13 @@ func (l *lab) waitsForTheHost(ctx context.Context, m *labMachine) {
 	Expect(m.volumes.Usable("c-disk.8")).To(BeTrue(), "nobody else gets the disk meanwhile")
 }
 
-// deliver has the broker deliver a Machine that central delegated, accepted by
+// deliver has the cell agent deliver a Machine that central delegated, accepted by
 // its backends.
 func (l *lab) deliver(ctx context.Context, change ...func(*runtimev1alpha1.MachineInstance)) *labMachine {
 	GinkgoHelper()
 	m := &labMachine{delegated: deliverCopies(ctx, l.c, change...), volumes: fake.NewVolumeRuntime(), networks: fake.NewNetworkRuntime(),
 		away: map[string]bool{}, answers: map[string]int{}, arrives: map[string]bool{}, fencedUpTo: map[string]int64{}, standing: map[types.UID]*runtimev1alpha1.Fence{}}
-	m.broker, m.pool, m.evpn = fast(l.c.BrokerConfig()), fast(l.c.ProviderConfig(ssd)), fast(l.c.ProviderConfig(evpn))
+	m.agent, m.pool, m.evpn = fast(l.c.CellAgentConfig()), fast(l.c.ProviderConfig(ssd)), fast(l.c.ProviderConfig(evpn))
 	if !l.wordless {
 		m.volumes.NeedStatements(l.cas.Roots)
 	}
@@ -265,7 +265,7 @@ func (l *lab) deliver(ctx context.Context, change ...func(*runtimev1alpha1.Machi
 	_, err := m.networks.Delegate(ctx, &networkruntimev1alpha1.DelegateRequest{Subject: m.nic("eth0"), Delegation: &corev1alpha1.Delegation{
 		AssignmentUid: m.central, CellUid: "cell-uid", BaseEpoch: 5, UpToEpoch: 5 + runtimev1alpha1.DelegatedEpochs, BaseAttachmentId: "c-eth0", Context: []byte(labContext)}})
 	Expect(err).NotTo(HaveOccurred())
-	Expect(writeStatus(ctx, m.delegated, m.broker, m.eth0, func(g *runtimev1alpha1.NetworkAttachment) { g.Status.Context = []byte(labContext) })).To(Succeed())
+	Expect(writeStatus(ctx, m.delegated, m.agent, m.eth0, func(g *runtimev1alpha1.NetworkAttachment) { g.Status.Context = []byte(labContext) })).To(Succeed())
 	m.accepted(ctx)
 	l.machines = append(l.machines, m)
 	return m
@@ -317,16 +317,16 @@ func (m *labMachine) recover(ctx context.Context) {
 		Reason: string(runtimev1alpha1.FenceReasonManual)})
 	Expect(err).NotTo(HaveOccurred())
 	m.revoke(ctx)
-	Expect(writeStatus(ctx, m.delegated, m.broker, m.assignment(ctx), func(i *runtimev1alpha1.MachineInstance) {
+	Expect(writeStatus(ctx, m.delegated, m.agent, m.assignment(ctx), func(i *runtimev1alpha1.MachineInstance) {
 		i.Status.Delegation.Phase = runtimev1alpha1.DelegationPhaseRevoked
 	})).To(Succeed())
-	Expect(m.broker.Delete(ctx, m.assignment(ctx))).To(Succeed())
+	Expect(m.agent.Delete(ctx, m.assignment(ctx))).To(Succeed())
 }
 
 // revoke has central end the delegation.
 func (m *labMachine) revoke(ctx context.Context) {
 	GinkgoHelper()
-	Expect(writeStatus(ctx, m.delegated, m.broker, m.asg, func(i *runtimev1alpha1.MachineInstance) {
+	Expect(writeStatus(ctx, m.delegated, m.agent, m.asg, func(i *runtimev1alpha1.MachineInstance) {
 		i.Status.Delegation.Phase = runtimev1alpha1.DelegationPhaseRevoking
 	})).To(Succeed())
 }
@@ -384,7 +384,7 @@ func (l *lab) elect(ctx context.Context) {
 			return testenv.DefaultCellConfiguration(), nil
 		}}
 	l.leader = &celllifecycle.Reconciler{Client: indexed(c), APIReader: base, Brake: l.watch.Brake, AdvanceBackoff: time.Millisecond, MaxAdvanceBackoff: time.Millisecond,
-		Connected: func(context.Context) (bool, error) { return true, nil }} // no broker runs here
+		Connected: func(context.Context) (bool, error) { return true, nil }} // no cell agent runs here
 	// It holds every recovery until it saw the hosts renew once (hostwatch.Brake). The
 	// hostwatch's specs show that. Here it has seen them already.
 	_, err = l.watch.Brake(ctx)
@@ -706,7 +706,7 @@ func (m *labMachine) refused(volume string, epoch int64, reason string) {
 	}
 }
 
-// reported gives host its report for the pool, which the broker makes and the pool's
+// reported gives host its report for the pool, which the cell agent makes and the pool's
 // library assesses, with the address that the host has now.
 func (m *labMachine) reported(ctx context.Context, host runtimev1alpha1.HostReference) {
 	GinkgoHelper()
@@ -1312,12 +1312,12 @@ func (l *lab) vm(m *labMachine, epoch int64) *labVM {
 	return nil
 }
 
-// wants has the broker deliver a change of the assignment's spec.
+// wants has the cell agent deliver a change of the assignment's spec.
 func (m *labMachine) wants(ctx context.Context, change func(*runtimev1alpha1.MachineInstanceSpec)) {
 	GinkgoHelper()
 	asg := m.assignment(ctx)
 	change(&asg.Spec)
-	Expect(m.broker.Update(ctx, asg)).To(Succeed())
+	Expect(m.agent.Update(ctx, asg)).To(Succeed())
 }
 
 // plug has central give the Machine the volume as its disk name, delegated
@@ -1329,7 +1329,7 @@ func (m *labMachine) plug(ctx context.Context, name, volume, uid string, base in
 		Labels: m.labels(5, runtimev1alpha1.LabelCentralUID, uid, storagev1alpha1.LabelVolumeUID, volume, storagev1alpha1.LabelVolumePool, "ssd")},
 		Spec: *m.disk.Spec.DeepCopy()}
 	g.Spec.VolumeRef.Name, g.Spec.Volume, g.Spec.Epoch, g.Spec.Delegation = "web-"+name, name, base, &runtimev1alpha1.EpochDelegation{UpToEpoch: base + runtimev1alpha1.DelegatedEpochs}
-	Expect(m.broker.Create(ctx, g)).To(Succeed())
+	Expect(m.agent.Create(ctx, g)).To(Succeed())
 	m.wants(ctx, func(s *runtimev1alpha1.MachineInstanceSpec) {
 		s.Volumes = append(s.Volumes, runtimev1alpha1.InstanceVolume{Name: name, AttachmentName: g.Name})
 	})
@@ -1340,7 +1340,7 @@ func (m *labMachine) plug(ctx context.Context, name, volume, uid string, base in
 // the delegation.
 func (m *labMachine) accept(ctx context.Context, g *runtimev1alpha1.VolumeAttachment) {
 	GinkgoHelper()
-	Expect(writeStatus(ctx, m.delegated, m.broker, g, ready[*runtimev1alpha1.VolumeAttachment])).To(Succeed())
+	Expect(writeStatus(ctx, m.delegated, m.agent, g, ready[*runtimev1alpha1.VolumeAttachment])).To(Succeed())
 }
 
 // unplug has central take the disk name from the Machine.

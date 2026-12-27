@@ -27,12 +27,12 @@ const (
 	finalizerFields = `{"f:metadata":{"f:finalizers":{"v:\"runtime.ectobase.dev/computelet\"":{}}}}`
 )
 
-// scheduled is boundInstance("a") with the managed fields of its broker and
+// scheduled is boundInstance("a") with the managed fields of its agent and
 // its host scheduler.
 func scheduled() *runtimeapi.MachineInstance {
 	i := boundInstance("a")
 	i.ManagedFields = []metav1.ManagedFieldsEntry{
-		managed("ectobase-broker", metav1.ManagedFieldsOperationApply, "", `{"f:metadata":{"f:finalizers":{"v:\"runtime.ectobase.dev/broker\"":{}}},"f:spec":{"f:epoch":{}}}`),
+		managed("ectobase-cell-agent", metav1.ManagedFieldsOperationApply, "", `{"f:metadata":{"f:finalizers":{"v:\"runtime.ectobase.dev/cell-agent\"":{}}},"f:spec":{"f:epoch":{}}}`),
 		managed("ectobase-hostscheduler", metav1.ManagedFieldsOperationApply, "", schedulerFields),
 		managed("ectobase-hostscheduler", metav1.ManagedFieldsOperationApply, "status",
 			`{"f:status":{"f:conditions":{"k:{\"type\":\"HostScheduled\"}":{".":{},"f:status":{}}}}}`),
@@ -63,8 +63,8 @@ func TestOwnershipOfAnInstance(t *testing.T) {
 		}), false},
 		{"acquire, co-owning spec.hostRef and the host label", "", acquire(plus(managed("ectobase-computelet", metav1.ManagedFieldsOperationApply, "",
 			`{"f:metadata":{"f:finalizers":{"v:\"runtime.ectobase.dev/computelet\"":{}},"f:labels":{"f:runtime.ectobase.dev/host":{}}},"f:spec":{"f:hostRef":{"f:name":{}}}}`))), false},
-		{"acquire, owning the broker's finalizer", "", acquire(plus(managed("ectobase-computelet", metav1.ManagedFieldsOperationApply, "",
-			`{"f:metadata":{"f:finalizers":{"v:\"runtime.ectobase.dev/broker\"":{}}}}`))), false},
+		{"acquire, owning the cell agent's finalizer", "", acquire(plus(managed("ectobase-computelet", metav1.ManagedFieldsOperationApply, "",
+			`{"f:metadata":{"f:finalizers":{"v:\"runtime.ectobase.dev/cell-agent\"":{}}}}`))), false},
 		{"acquire, naming a manager twice", "", acquire(plus(
 			managed("ectobase-computelet", metav1.ManagedFieldsOperationApply, "", finalizerFields),
 			managed("ectobase-computelet", metav1.ManagedFieldsOperationApply, "", `{}`))), false},

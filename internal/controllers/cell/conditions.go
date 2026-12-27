@@ -20,7 +20,7 @@ func Registered(cell *computev1alpha1.ComputeCell) metav1.Condition {
 	case cell.Spec.Revoked:
 		c.Reason, c.Message = computev1alpha1.ReasonRevoked, "the cell is revoked (spec.revoked)"
 	case reg == nil:
-		c.Reason, c.Message = computev1alpha1.ReasonNotRegistered, "no broker registered the cell yet"
+		c.Reason, c.Message = computev1alpha1.ReasonNotRegistered, "no cell agent registered the cell yet"
 	default:
 		c.Status, c.Reason = metav1.ConditionTrue, computev1alpha1.ReasonRegistered
 		c.Message = fmt.Sprintf("registered by cell identity %s", reg.CellIdentityUID)

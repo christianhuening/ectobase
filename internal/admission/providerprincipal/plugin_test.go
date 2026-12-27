@@ -29,7 +29,7 @@ import (
 )
 
 // The identities: the providers of ceph-a and ceph-b, a ServiceAccount recreated
-// under ceph-a's name, the providers of evpn and bridge, a cell's broker, an operator.
+// under ceph-a's name, the providers of evpn and bridge, a cell's agent, an operator.
 var (
 	cephA      = &user.DefaultInfo{Name: "system:serviceaccount:ectobase-providers:ceph-a", UID: "sa-ceph-a"}
 	cephAAgain = &user.DefaultInfo{Name: "system:serviceaccount:ectobase-providers:ceph-a", UID: "sa-ceph-a-2"}
@@ -37,7 +37,7 @@ var (
 	evpn       = &user.DefaultInfo{Name: "system:serviceaccount:ectobase-providers:evpn", UID: "sa-evpn"}
 	bridge     = &user.DefaultInfo{Name: "system:serviceaccount:ectobase-providers:bridge", UID: "sa-bridge"}
 	groupOnly  = &user.DefaultInfo{Name: "mallory", UID: "m", Groups: []string{providerprincipal.PrincipalGroup}}
-	broker     = &user.DefaultInfo{Name: "ectobase:cell:cell-a:c1:0"}
+	agent      = &user.DefaultInfo{Name: "ectobase:cell:cell-a:c1:0"}
 	admin      = &user.DefaultInfo{Name: "kubernetes-admin", Groups: []string{"system:masters"}}
 	// manager is central's controllers: RBAC lets them update Fences, and gives
 	// them no verb of an operator's. Every other user of these tests has them.
@@ -93,7 +93,7 @@ func plugin(l *lookup) *providerprincipal.Plugin {
 			return authorizer.DecisionAllow, "", nil
 		}
 		if a.GetVerb() == providerprincipal.VerbConfirmExclusion && a.GetResource() == "computecells" && a.GetName() == "cell-a" {
-			if slices.Contains([]string{admin.Name, broker.Name, cephA.Name}, a.GetUser().GetName()) {
+			if slices.Contains([]string{admin.Name, agent.Name, cephA.Name}, a.GetUser().GetName()) {
 				return authorizer.DecisionAllow, "", nil
 			}
 			return authorizer.DecisionNoOpinion, "", nil
@@ -210,15 +210,15 @@ func TestReportStatus(t *testing.T) {
 		up("the provider writes a report of its pool's predecessor", cephA, stale, false),
 		up("a provider of an unregistered pool", cephA, bare, false),
 		up("a provider of a deleted pool", cephA, gone, false),
-		up("the broker writes a pool's status", broker, pool, false),
+		up("the cell agent writes a pool's status", agent, pool, false),
 		up("an operator writes a pool's status", admin, pool, false),
-		up("the broker reflects a machine runtime's report", broker, rt, true),
+		up("the cell agent reflects a machine runtime's report", agent, rt, true),
 		up("an operator writes a machine runtime's report in central", admin, rt, false),
 		up("a provider writes a machine runtime's report", cephA, rt, false),
-		{"the broker creates a report", broker, admission.Create, "", pool, nil, true},
-		{"the broker creates a report with a status", broker, admission.Create, "", reported(pool, ""), nil, false},
-		{"the broker refreshes a report's spec", broker, admission.Update, "", pool, pool, true},
-		{"the broker deletes a report", broker, admission.Delete, "", nil, pool, true},
+		{"the cell agent creates a report", agent, admission.Create, "", pool, nil, true},
+		{"the cell agent creates a report with a status", agent, admission.Create, "", reported(pool, ""), nil, false},
+		{"the cell agent refreshes a report's spec", agent, admission.Update, "", pool, pool, true},
+		{"the cell agent deletes a report", agent, admission.Delete, "", nil, pool, true},
 		{"the provider creates a report", cephA, admission.Create, "", pool, nil, false},
 		{"the provider writes a report's spec", cephA, admission.Update, "", pool, pool, false},
 		{"the provider deletes a report", cephA, admission.Delete, "", nil, pool, false},
@@ -445,7 +445,7 @@ func TestExclusionConfirmation(t *testing.T) {
 		{"the controllers remove it", manager, admission.Update, "", bare, says("off"), false},
 		{"the controllers leave it", manager, admission.Update, "", held, says("off"), true},
 		{"a provider confirms", cephA, admission.Update, "", says("off"), bare, false},
-		{"a broker confirms", broker, admission.Update, "", says("off"), bare, false},
+		{"a cell agent confirms", agent, admission.Update, "", says("off"), bare, false},
 		{"it is created confirmed", admin, admission.Create, "", says("off"), nil, false},
 		{"it is created without", manager, admission.Create, "", bare, nil, true},
 	})
@@ -466,7 +466,7 @@ func TestForcedEnd(t *testing.T) {
 		{"the controllers order it", manager, admission.Update, "", forced, bare, false},
 		{"the controllers leave it", manager, admission.Update, "", held, forced, true},
 		{"a provider orders it", cephA, admission.Update, "", forced, bare, false},
-		{"a broker orders it", broker, admission.Update, "", forced, bare, false},
+		{"a cell agent orders it", agent, admission.Update, "", forced, bare, false},
 	})
 }
 
@@ -499,7 +499,7 @@ func TestCellWord(t *testing.T) {
 				{"another edits a cell with it", manager, admission.Update, "", edited, says("loss-1"), true},
 				{"one who may only recover", &user.DefaultInfo{Name: "recovers"}, admission.Update, "", says("loss-1"), bare, false},
 				{"a provider says it", cephA, admission.Update, "", says("loss-1"), bare, false},
-				{"a broker says it", broker, admission.Update, "", says("loss-1"), bare, false},
+				{"a cell agent says it", agent, admission.Update, "", says("loss-1"), bare, false},
 			})
 		})
 	}
@@ -752,7 +752,7 @@ func TestOwnGrantsAndVolumes(t *testing.T) {
 					)
 				}
 			}
-			for who, u := range map[string]user.Info{"a controller": manager, "a cell's broker": broker, "an operator": admin} {
+			for who, u := range map[string]user.Info{"a controller": manager, "a cell's agent": agent, "an operator": admin} {
 				rows = append(rows,
 					row{who + " writes the status", u, admission.Update, "status", edit(k.own, k.status), k.own, true},
 					row{who + " writes the spec", u, admission.Update, "", edit(k.own, k.spec), k.own, true},

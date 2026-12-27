@@ -20,7 +20,7 @@ so **you have to follow these steps yourself**.
 
 !!! danger "After any restore of the cell's etcd, step 1 comes before anything else of the cell runs"
 
-    That is before the broker, the cell scheduler, the cell controller manager and the computelets. A restored
+    That is before the cell agent, the cell scheduler, the cell controller manager and the computelets. A restored
     record can look right although it lacks VMs that started after the backup. If you skip the step, the cell
     places VMs against such records.
 
@@ -42,7 +42,7 @@ so **you have to follow these steps yourself**.
 
     Every host has `restorePending: true` and a quarantine now.
 
-2. **Start the other processes:** the broker, the cell scheduler, the cell controller manager and the
+2. **Start the other processes:** the cell agent, the cell scheduler, the cell controller manager and the
     computelets. Each computelet reports a fresh inventory of its host. Nothing is placed yet.
 
     If a host's journal was lost as well, run `ectobase-computelet journal init` there and restart the host
@@ -102,8 +102,8 @@ so **you have to follow these steps yourself**.
 ### Restore it
 
 1. Before the restored API can be reached, stop central's controller manager (Deployment
-    `<release>-controller-manager`) and the broker of every cell (`<release>-broker`, in the Kubernetes that the
-    cell runs in). Keep a cell whose broker you cannot stop away from central. Running guests go on. Nothing that
+    `<release>-controller-manager`) and the agent of every cell (`<release>-cell-agent`, in the Kubernetes that the
+    cell runs in). Keep a cell whose cell agent you cannot stop away from central. Running guests go on. Nothing that
     needs a new permission does, such as a start or a new binding.
 
 2. Restore the database, and start central's API server.
@@ -124,7 +124,7 @@ so **you have to follow these steps yourself**.
 4. Decide about those VMs. **There is no tool that adopts them.** To keep the data, save it now, or note the
     volumes: they stay at the backend.
 
-5. Start the controller manager and the brokers. The VMs of step 3 are shut down.
+5. Start the controller manager and the cell agents. The VMs of step 3 are shut down.
 6. Do not create Machines before every cell has caught up, if a provider's records were rolled back too: an
     address could then be given away while a VM that is not stopped yet still uses it.
 
@@ -134,7 +134,7 @@ so **you have to follow these steps yourself**.
 
 | What | What happens |
 |---|---|
-| running VM, and its instance in the cell | The broker deletes the copy, and the host stops the VM |
+| running VM, and its instance in the cell | The cell agent deletes the copy, and the host stops the VM |
 | local ephemeral disk, room on the host | Released by the cell |
 | persistent volume | **Stays** at the backend, and nothing lists it |
 | storage credential | **Stays** until an operator fences or removes it at the backend |

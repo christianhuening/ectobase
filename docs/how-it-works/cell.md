@@ -1,6 +1,6 @@
 ---
 title: "A cell and its processes"
-description: "The broker, the scheduler and the controller manager of a cell, and what they decide on their own"
+description: "The cell agent, the scheduler and the controller manager of a cell, and what they decide on their own"
 ---
 
 # A cell and its processes
@@ -18,17 +18,17 @@ gives a Machine to the cell, and an **execution** is the object of one run
 
 A cell runs three controller processes beside its API server and etcd. Each is a Deployment with a
 certificate of its own. They reach the cell-apiserver through the ConfigMap `<release>-cell-kubeconfig`,
-with their own Secret mounted at `/etc/ectobase/cell`. Only the broker also reaches central.
+with their own Secret mounted at `/etc/ectobase/cell`. Only the cell agent also reaches central.
 
 | Process | Deployment | Identity | What it does |
 |---|---|---|---|
-| broker | `<release>-broker` | `ectobase:cell-broker` | registers the cell, keeps its heartbeat, fetches assignments, and reports state, room and health to central |
+| cell agent | `<release>-cell-agent` | `ectobase:cell-agent` | registers the cell, keeps its heartbeat, fetches assignments, and reports state, room and health to central |
 | cell scheduler | `<release>-cell-scheduler` | `ectobase:cell-scheduler` | picks a host for each execution, reserves the room and binds the execution to the host |
 | cell controller manager | `<release>-cell-controller-manager` | `ectobase:cell-controller-manager` | declares hosts lost, drains hosts, makes and ends executions, their grants and the cell's Fences, and marks grants that no provider serves |
 
 The cell-apiserver lets each write only what is its own:
 
-- **The broker** delivers the copy of an assignment and of its grants, never bound to a host, and writes
+- **The cell agent** delivers the copy of an assignment and of its grants, never bound to a host, and writes
   `status.delegation.phase`.
 - **The cell scheduler** alone binds: `spec.hostRef`, the host label and `HostScheduled`. It places
   executions, never an assignment. With the binding it puts the computelet's finalizer on the
@@ -142,10 +142,10 @@ on looking on its own hosts for as long as it takes (`LocalRecovery=False/Centra
 the Machine back if there is still no room once central is reached. A Machine that was given back shortly
 before central went away waits for central.
 
-The broker knows whether central is reached: it asks central's API every 10 seconds, and after each
-answer renews the Lease `ectobase-broker-central` in `ectobase-election`, which lasts for 30 seconds. Only
+The cell agent knows whether central is reached: it asks central's API every 10 seconds, and after each
+answer renews the Lease `ectobase-cell-agent-central` in `ectobase-election`, which lasts for 30 seconds. Only
 a renewal that the cell controller manager saw itself counts. So after a power loss of the whole cell, and
-while the broker is down, central counts as not reached.
+while the cell agent is down, central counts as not reached.
 
 **If all cells give it back**, central asks them all once more, and then backs off before each further
 round: 10 seconds, doubled up to 5 minutes (`--advance-backoff`, `--max-advance-backoff` of
@@ -185,9 +185,9 @@ assignment and the Machine say `VolumesAuthorized=False` as well.
 [The whole list](lifecycle.md#what-crosses-between-central-and-a-cell) is with the delivery. If the cell is
 cut off, central shows what it knew last.
 
-When a volume or an interface is taken from a Machine, or the Machine from the cell, the broker keeps the
+When a volume or an interface is taken from a Machine, or the Machine from the cell, the cell agent keeps the
 copy of its grant until the assignment names it no more, the record of the runs has no entry of it and no
-execution's grant refers to it. As long, the finalizer `runtime.ectobase.dev/broker` holds the grant in
+execution's grant refers to it. As long, the finalizer `runtime.ectobase.dev/cell-agent` holds the grant in
 central, and with that the claim at the backend.
 
 ## The flags of the scheduler and the controller manager
@@ -224,7 +224,7 @@ them:
 
 | Process | Lease |
 |---|---|
-| broker | `ectobase-broker.ectobase.dev` |
+| cell agent | `ectobase-cell-agent.ectobase.dev` |
 | cell scheduler | `ectobase-cell-scheduler.ectobase.dev` |
 | cell controller manager | `ectobase-cell-controller-manager.ectobase.dev` |
 
@@ -254,14 +254,14 @@ still says the same, and if it saw the Lease renewed in time by its own clock.
 
 ## What a cell reports about its processes
 
-The broker writes two conditions to the cell's `ComputeCell` in central:
+The cell agent writes two conditions to the cell's `ComputeCell` in central:
 
 | Condition | True when | Otherwise |
 |---|---|---|
 | `SchedulingReady` | the scheduler's election and progress Leases are fresh, and at least one host can take a VM: it is `Ready`, its Lease is live, it is neither Lost nor draining, and its allocation record is not quarantined | `SchedulerUnavailable`, `SchedulerStalled`, `CellConfigurationMissing` or `NoEligibleHosts` |
 | `RecoveryControllerReady` | the same two Leases of the controller manager are fresh | `ControllerManagerUnavailable` or `ControllerManagerStalled` |
 
-"Fresh" means that the broker saw it renewed, a progress Lease by the holder of the election. A Lease that
+"Fresh" means that the cell agent saw it renewed, a progress Lease by the holder of the election. A Lease that
 it only found at its start, or that was handed back without a holder, is not.
 
 Central places nothing in a cell while `SchedulingReady` is not True. `RecoveryControllerReady` is for you,

@@ -3,7 +3,7 @@
 
 // Package cellprincipal is central's CellPrincipalWrites admission plugin
 // (cell-controllers spec §3.4, §5.4; plan A D-A12, D-A17): a cell's
-// principal writes only the fields its broker owns. The storage boundary
+// principal writes only the fields its agent owns. The storage boundary
 // (internal/centralcell) has already decided that the object is the
 // cell's; this plugin decides which of its fields the cell may change.
 // Every rule is an allowlist: a write is admitted iff the stored object,
@@ -21,7 +21,7 @@
 //   - MachineInstance status: the reflected fields and conditions, by whether
 //     it is an assignment or holds a place (see instanceStatus). Its main
 //     resource is read only.
-//   - Grants: the broker's finalizer, added or removed (it holds a grant
+//   - Grants: the cell agent's finalizer, added or removed (it holds a grant
 //     while the cell has its copy), and nothing of their status. Which host has
 //     what stays in the cell.
 //   - Fence status: the cell's own entry of status.cells, once the Fence is Complete, of
@@ -162,7 +162,7 @@ func (p *Plugin) update(scope centralcell.Scope, sub string, cur, old runtime.Ob
 			return errors.New("the stored object is no NetworkAttachment")
 		}
 		if sub == "" {
-			return brokerFinalizer(o, c)
+			return cellAgentFinalizer(o, c)
 		}
 	case *runtimeapi.VolumeAttachment:
 		o, ok := old.(*runtimeapi.VolumeAttachment)
@@ -170,7 +170,7 @@ func (p *Plugin) update(scope centralcell.Scope, sub string, cur, old runtime.Ob
 			return errors.New("the stored object is no VolumeAttachment")
 		}
 		if sub == "" {
-			return brokerFinalizer(o, c)
+			return cellAgentFinalizer(o, c)
 		}
 	case *runtimeapi.Fence:
 		o, ok := old.(*runtimeapi.Fence)
@@ -243,18 +243,18 @@ func same(want, cur, old object, allowed ...fieldpath.Path) error {
 	return fieldallow.Ownership(old, cur, allowed)
 }
 
-// brokerFinalizer admits a main-resource write that adds or removes the
-// broker's finalizer, and changes nothing else.
-func brokerFinalizer[T object](old, cur T) error {
+// cellAgentFinalizer admits a main-resource write that adds or removes the
+// cell agent's finalizer, and changes nothing else.
+func cellAgentFinalizer[T object](old, cur T) error {
 	if f, ok := fieldallow.Twice(cur.GetFinalizers()); ok {
 		return fmt.Errorf("finalizer %s given twice", f)
 	}
-	if _, ok := fieldallow.OnlyFinalizer(old.GetFinalizers(), cur.GetFinalizers(), runtimev1alpha1.FinalizerBroker); !ok {
-		return fmt.Errorf("changes a finalizer other than %s", runtimev1alpha1.FinalizerBroker)
+	if _, ok := fieldallow.OnlyFinalizer(old.GetFinalizers(), cur.GetFinalizers(), runtimev1alpha1.FinalizerCellAgent); !ok {
+		return fmt.Errorf("changes a finalizer other than %s", runtimev1alpha1.FinalizerCellAgent)
 	}
 	want := old.DeepCopyObject().(T)
 	want.SetFinalizers(cur.GetFinalizers())
-	return same(want, cur, old, fieldallow.FinalizerPath(runtimev1alpha1.FinalizerBroker))
+	return same(want, cur, old, fieldallow.FinalizerPath(runtimev1alpha1.FinalizerCellAgent))
 }
 
 // fenceStatus admits the word of the scope's cell on a Fence: that nothing of what the
@@ -283,7 +283,7 @@ func fenceStatus(scope centralcell.Scope, old, cur *runtimeapi.Fence) error {
 }
 
 // instanceConditions are those a cell reflects of an instance that holds a place.
-var instanceConditions = append([]string{runtimev1alpha1.ConditionDelivered}, runtimev1alpha1.BrokerReflectedConditions...)
+var instanceConditions = append([]string{runtimev1alpha1.ConditionDelivered}, runtimev1alpha1.CellAgentReflectedConditions...)
 
 // assignmentConditions are those of an assignment: of its execution the
 // reports alone, never RecoveryRequested, which asks the cell to act and which
@@ -345,7 +345,7 @@ func instanceStatus(old, cur *runtimeapi.MachineInstance) error {
 // reportedText refuses a longer endpoint or message than central can pass on. The
 // endpoint of a live move goes to the source's cell, which has to repeat it, and the
 // messages go into the Machine. An honest cell has neither: its computelet takes no longer
-// endpoint, and its broker cuts the messages (cutMessage).
+// endpoint, and its agent cuts the messages (cutMessage).
 func reportedText(old, cur *runtimeapi.MachineInstance) error {
 	var endpoints, messages []string
 	if e := cur.Status.Execution; e != nil && e.Handover != nil {

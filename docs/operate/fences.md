@@ -222,7 +222,7 @@ The cell refuses to drop the hold by hand, for a cell admin too.
 
 !!! danger "Two finalizers of a NetworkAttachment are somebody's word"
 
-    `runtime.ectobase.dev/broker` in central, and `runtime.ectobase.dev/networkprovider` in the cell, say
+    `runtime.ectobase.dev/cell-agent` in central, and `runtime.ectobase.dev/networkprovider` in the cell, say
     that the interface may still be on the network. Nothing checks that when you remove one by hand. It is
     then your word that the interface is off, and if it is not, its address may go to another VM while
     the old one still sends.

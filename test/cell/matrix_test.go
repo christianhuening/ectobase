@@ -158,7 +158,7 @@ var _ = Describe("the cell's permission matrix (cell-controllers spec §5.3)", f
 				Expect(denied(id, r, err)).To(BeTrue(), "%s: %s: %v", id, r, err)
 			}
 		},
-		Entry("the broker", policy.GroupCellBroker,
+		Entry("the cell agent", policy.GroupCellAgent,
 			[]request{
 				{verb: "list", resource: "hostallocations"},
 				{verb: "get", resource: "hostallocations", name: "x"},
@@ -176,17 +176,17 @@ var _ = Describe("the cell's permission matrix (cell-controllers spec §5.3)", f
 				{verb: "patch", resource: "volumeattachments", sub: "status", ns: ns, name: "x"},
 				{verb: "list", resource: "hosts"},
 				{verb: "get", resource: "hosts", name: "x"},
-				// What they say of their hosts is what the broker tells central.
+				// What they say of their hosts is what the cell agent tells central.
 				{verb: "get", resource: "fences", ns: ns, name: "x"},
 				{verb: "list", resource: "fences"},
 				{verb: "watch", resource: "fences"},
 				{verb: "list", resource: "leases", ns: hl},
 				{verb: "watch", resource: "leases", ns: el},
 				{verb: "get", resource: "leases", ns: el, name: policy.LeaseSchedulerProgress},
-				{verb: "create", resource: "leases", ns: el, body: leaseBody(policy.LeaseBroker)},
-				{verb: "patch", resource: "leases", ns: el, name: policy.LeaseBroker},
-				{verb: "create", resource: "leases", ns: el, body: leaseBody(policy.LeaseBrokerCentral)},
-				{verb: "patch", resource: "leases", ns: el, name: policy.LeaseBrokerCentral},
+				{verb: "create", resource: "leases", ns: el, body: leaseBody(policy.LeaseCellAgent)},
+				{verb: "patch", resource: "leases", ns: el, name: policy.LeaseCellAgent},
+				{verb: "create", resource: "leases", ns: el, body: leaseBody(policy.LeaseCellAgentCentral)},
+				{verb: "patch", resource: "leases", ns: el, name: policy.LeaseCellAgentCentral},
 				{verb: "get", resource: "cellconfigurations", name: runtimev1alpha1.CellConfigurationName},
 				{verb: "list", resource: "cellconfigurations"},
 				{verb: "watch", resource: "cellconfigurations"},
@@ -211,7 +211,7 @@ var _ = Describe("the cell's permission matrix (cell-controllers spec §5.3)", f
 				{verb: "patch", resource: "hosts", name: "x"},
 				{verb: "patch", resource: "leases", ns: el, name: policy.LeaseScheduler},
 				{verb: "create", resource: "leases", ns: el, body: leaseBody(policy.LeaseScheduler)},
-				{verb: "create", resource: "leases", ns: hl, body: leaseBody(policy.LeaseBroker)},
+				{verb: "create", resource: "leases", ns: hl, body: leaseBody(policy.LeaseCellAgent)},
 				{verb: "patch", resource: "leases", ns: hl, name: "x"},
 				{verb: "list", resource: "leases"},
 				{verb: "list", resource: "leases", ns: "default"},
@@ -263,8 +263,8 @@ var _ = Describe("the cell's permission matrix (cell-controllers spec §5.3)", f
 				{verb: "patch", resource: "volumeattachments", sub: "status", ns: ns, name: "x"},
 				{verb: "delete", resource: "networkattachments", ns: ns, name: "x"},
 				{verb: "patch", resource: "hosts", sub: "status", name: "x"},
-				{verb: "patch", resource: "leases", ns: el, name: policy.LeaseBroker},
-				{verb: "create", resource: "leases", ns: el, body: leaseBody(policy.LeaseBroker)},
+				{verb: "patch", resource: "leases", ns: el, name: policy.LeaseCellAgent},
+				{verb: "create", resource: "leases", ns: el, body: leaseBody(policy.LeaseCellAgent)},
 				{verb: "patch", resource: "leases", ns: el, name: policy.LeaseControllerManagerProgress},
 				{verb: "patch", resource: "cellconfigurations", name: runtimev1alpha1.CellConfigurationName},
 				{verb: "deletecollection", resource: "hostallocations"},
@@ -323,8 +323,8 @@ var _ = Describe("the cell's permission matrix (cell-controllers spec §5.3)", f
 				{verb: "deletecollection", resource: "fences", ns: ns},
 				{verb: "patch", resource: "leases", ns: el, name: policy.LeaseSchedulerProgress},
 				{verb: "patch", resource: "leases", ns: hl, name: "x"},
-				{verb: "create", resource: "leases", ns: el, body: leaseBody(policy.LeaseBroker)},
-				{verb: "patch", resource: "leases", ns: el, name: policy.LeaseBrokerCentral},
+				{verb: "create", resource: "leases", ns: el, body: leaseBody(policy.LeaseCellAgent)},
+				{verb: "patch", resource: "leases", ns: el, name: policy.LeaseCellAgentCentral},
 				{verb: "patch", resource: "cellconfigurations", name: runtimev1alpha1.CellConfigurationName},
 				{verb: "get", resource: "cellidentities", name: runtimev1alpha1.CellIdentityName},
 			}),
@@ -361,9 +361,9 @@ var _ = Describe("a controller's Lease name, however the Lease is created (cell-
 			own     string
 			foreign string
 		}{
-			{cell.BrokerConfig(), policy.LeaseBroker, policy.LeaseScheduler},
+			{cell.CellAgentConfig(), policy.LeaseCellAgent, policy.LeaseScheduler},
 			{cell.SchedulerConfig(), policy.LeaseSchedulerProgress, policy.LeaseControllerManagerProgress},
-			{cell.ControllerManagerConfig(), policy.LeaseControllerManagerProgress, policy.LeaseBroker},
+			{cell.ControllerManagerConfig(), policy.LeaseControllerManagerProgress, policy.LeaseCellAgent},
 		} {
 			By(tc.cfg.Username + tc.own)
 			for _, prefix := range []string{tc.foreign, tc.own} {

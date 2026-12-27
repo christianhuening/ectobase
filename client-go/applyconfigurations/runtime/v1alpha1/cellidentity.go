@@ -15,7 +15,7 @@ import (
 // with apply.
 //
 // CellIdentity says which cell this is and to which central it belongs. There is one, with
-// the name local, and only a cell has it. The broker creates it when the cell joins.
+// the name local, and only a cell has it. The cell agent creates it when the cell joins.
 // Central has its UID on record in the ComputeCell (status.registration), so a cell that
 // was set up anew is not taken for the old one.
 type CellIdentityApplyConfiguration struct {

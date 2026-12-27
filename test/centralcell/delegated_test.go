@@ -24,7 +24,7 @@ import (
 	runtimev1alpha1 "github.com/ectobase/ectobase/api/runtime/v1alpha1"
 	storagev1alpha1 "github.com/ectobase/ectobase/api/storage/v1alpha1"
 	"github.com/ectobase/ectobase/client-go/clientset/versioned"
-	"github.com/ectobase/ectobase/internal/broker"
+	"github.com/ectobase/ectobase/internal/cellagent"
 	"github.com/ectobase/ectobase/internal/controllers/cell"
 	"github.com/ectobase/ectobase/internal/controllers/cellproviders"
 	"github.com/ectobase/ectobase/internal/hosteligibility"
@@ -34,7 +34,7 @@ import (
 	. "github.com/onsi/gomega"
 )
 
-// Delegated Machines between central and one cell, with a real broker on a
+// Delegated Machines between central and one cell, with a real cell agent on a
 // real cell with its controllers (M5 contracts, sections 2.3, 2.5, 7 and 11).
 // Central's controllers are the spec's own writes. The providers are
 // testenv.Delegates in central and testenv.CellDelegates in the cell, which
@@ -52,7 +52,7 @@ var _ = Describe("a delegated Machine between central and its cell", Ordered, Co
 		d.Plugin(ctx, plugin)
 	})
 
-	// served is a cell with its broker, what runs in it, and its host h1.
+	// served is a cell with its agent, what runs in it, and its host h1.
 	type served struct {
 		// address is one of the cell's host range.
 		address string
@@ -61,10 +61,10 @@ var _ = Describe("a delegated Machine between central and its cell", Ordered, Co
 		cell    *testenv.Cell
 		local   client.Client
 		runs    *testenv.CellDelegates
-		stop    func() // the broker
+		stop    func() // the cell agent
 	}
 	start := func(s *served) {
-		s.stop = testenv.StartBroker(s.cell, central.Scheme(), broker.Config{Cell: s.name, CentralConfig: s.cfg, DisableHealthReports: true, HeartbeatDuration: 4 * time.Second})
+		s.stop = testenv.StartCellAgent(s.cell, central.Scheme(), cellagent.Config{Cell: s.name, CentralConfig: s.cfg, DisableHealthReports: true, HeartbeatDuration: 4 * time.Second})
 		DeferCleanup(s.stop)
 	}
 	room := corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("4"), corev1.ResourceMemory: resource.MustParse("8Gi")}
@@ -204,7 +204,7 @@ var _ = Describe("a delegated Machine between central and its cell", Ordered, Co
 			g.Expect(m.asg.Status.State).To(Equal(state))
 		}).WithTimeout(30 * time.Second).Should(Succeed())
 	}
-	// passes returns once the broker began and ended a pass over m's
+	// passes returns once the cell agent began and ended a pass over m's
 	// assignment after the call: it delivers one label, and then another.
 	passes := func(ctx context.Context, m *machine) {
 		GinkgoHelper()
@@ -220,7 +220,7 @@ var _ = Describe("a delegated Machine between central and its cell", Ordered, Co
 		}
 	}
 	// ends deletes obj in central, and drops the delegation's finalizer there
-	// once its broker let go of it, as the lifecycle controller does.
+	// once its agent let go of it, as the lifecycle controller does.
 	ends := func(ctx context.Context, obj client.Object) {
 		GinkgoHelper()
 		Expect(client.IgnoreNotFound(central.Delete(ctx, obj))).To(Succeed())
@@ -230,7 +230,7 @@ var _ = Describe("a delegated Machine between central and its cell", Ordered, Co
 				return
 			}
 			g.Expect(err).NotTo(HaveOccurred())
-			g.Expect(controllerutil.ContainsFinalizer(obj, runtimev1alpha1.FinalizerBroker)).To(BeFalse(), "%s is held for the cell", obj.GetName())
+			g.Expect(controllerutil.ContainsFinalizer(obj, runtimev1alpha1.FinalizerCellAgent)).To(BeFalse(), "%s is held for the cell", obj.GetName())
 			controllerutil.RemoveFinalizer(obj, runtimev1alpha1.FinalizerDelegation)
 			g.Expect(central.Update(ctx, obj)).To(Succeed())
 			g.Expect(gone(central, obj)()).To(BeTrue())
@@ -278,7 +278,7 @@ var _ = Describe("a delegated Machine between central and its cell", Ordered, Co
 			Expect(meta.FindStatusCondition(m.asg.Status.Conditions, t)).To(BeNil(), "%s is the cell's own business", t)
 		}
 
-		By("the epoch over: the next runs, and a broker that starts while it does judges neither execution a copy")
+		By("the epoch over: the next runs, and a cell agent that starts while it does judges neither execution a copy")
 		s.runs.Hold(nil)
 		shows(m, 2, runtimev1alpha1.InstanceStateRunning)
 		Eventually(func(g Gomega) *metav1.Condition { return says(g, runtimev1alpha1.ConditionLocalRecovery) }).Should(BeNil())
@@ -349,7 +349,7 @@ var _ = Describe("a delegated Machine between central and its cell", Ordered, Co
 			Expect(central.Delete(ctx, sub.base)).To(Succeed())
 			passes(ctx, m)
 			Expect(copied(Default).GetDeletionTimestamp()).To(BeNil())
-			Expect(sub.listed(copyOf(Default, m))).To(BeTrue(), "the broker delivers the spec as central has it")
+			Expect(sub.listed(copyOf(Default, m))).To(BeTrue(), "the cell agent delivers the spec as central has it")
 
 			By(sub.what + ": out of the spec, held by the cell's provider")
 			change(ctx, m, sub.remove)
@@ -362,7 +362,7 @@ var _ = Describe("a delegated Machine between central and its cell", Ordered, Co
 			Expect(copied(Default).GetDeletionTimestamp()).To(BeNil())
 			Expect(sub.entry(copyOf(Default, m).Status.Execution.Subjects)).To(BeTrue())
 			Expect(central.Get(ctx, client.ObjectKeyFromObject(sub.base), sub.base)).To(Succeed())
-			Expect(controllerutil.ContainsFinalizer(sub.base, runtimev1alpha1.FinalizerBroker)).To(BeTrue(), "and central's grant with it")
+			Expect(controllerutil.ContainsFinalizer(sub.base, runtimev1alpha1.FinalizerCellAgent)).To(BeTrue(), "and central's grant with it")
 
 			By(sub.what + ": released")
 			s.runs.Hold(nil)
@@ -393,7 +393,7 @@ var _ = Describe("a delegated Machine between central and its cell", Ordered, Co
 			}).Should(Succeed())
 		}
 
-		By("two of its Machines taken from the cell while its broker is away")
+		By("two of its Machines taken from the cell while its agent is away")
 		s.stop()
 		for _, m := range []*machine{revoked, replaced} {
 			phase(ctx, m, runtimev1alpha1.DelegationPhaseRevoking)
@@ -415,7 +415,7 @@ var _ = Describe("a delegated Machine between central and its cell", Ordered, Co
 		}
 		Expect(execution(Default, replaced, 1).UID).To(Equal(uids[replaced]), "the cell does not know")
 
-		By("its broker back, while one of them does not stop")
+		By("its agent back, while one of them does not stop")
 		s.runs.Hold(func(g client.Object) bool {
 			return g.GetName() == fmt.Sprintf("%s.e6.disk", replaced.asg.Spec.MachineRef.Name)
 		})
@@ -445,7 +445,7 @@ var _ = Describe("a delegated Machine between central and its cell", Ordered, Co
 		s := serve(ctx, testenv.WithFaults())
 		m := delegate(ctx, s)
 		Eventually(func(g Gomega) { execution(g, m, 1) }).WithTimeout(30 * time.Second).Should(Succeed())
-		successor := clientFor(s.cell.BrokerConfig())
+		successor := clientFor(s.cell.CellAgentConfig())
 		watched, err := versioned.NewForConfigOrDie(s.cell.AdminConfig()).RuntimeV1alpha1().MachineInstances(ns).
 			Watch(ctx, metav1.ListOptions{FieldSelector: "metadata.name=" + m.asg.Name})
 		Expect(err).NotTo(HaveOccurred())
@@ -458,14 +458,14 @@ var _ = Describe("a delegated Machine between central and its cell", Ordered, Co
 
 		By("its successor's, without it")
 		change(ctx, m, func(a *runtimev1alpha1.MachineInstance) { a.Spec.Volumes = nil })
-		replica, err := broker.InstanceReplica(m.asg)
+		replica, err := cellagent.InstanceReplica(m.asg)
 		Expect(err).NotTo(HaveOccurred())
-		Expect(successor.Apply(ctx, replica, client.FieldOwner(broker.FieldManager), client.ForceOwnership)).To(Succeed())
+		Expect(successor.Apply(ctx, replica, client.FieldOwner(cellagent.FieldManager), client.ForceOwnership)).To(Succeed())
 		without := copyOf(Default, m)
 		Expect(without.Spec.Volumes).To(BeEmpty())
 		pause.Release()
 
-		By("the broker after it: no version of the copy names the disk again")
+		By("the cell agent after it: no version of the copy names the disk again")
 		change(ctx, m, func(a *runtimev1alpha1.MachineInstance) { a.Labels["test.ectobase.dev/pass"] = "after" })
 		removed := false
 		Eventually(func(g Gomega) string {

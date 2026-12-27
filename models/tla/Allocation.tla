@@ -387,7 +387,7 @@ Shrink(h) ==
     /\ UNCHANGED <<leader, term, tenure, hostUID, nextUID, rec, inst, rev, reqs, inv,
                    sess, chk, call, prov, unres, running>>
 
-\* The broker delivers a spec change to an unbound copy: its rv moves (§4.16).
+\* The cell agent delivers a spec change to an unbound copy: its rv moves (§4.16).
 Touch(i) ==
     /\ budget > 0 /\ "touch" \in FaultKinds /\ Alive(i) /\ Unbound(i)
     /\ inst' = [inst EXCEPT ![i].rv = @ + 1]

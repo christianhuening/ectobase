@@ -12,7 +12,7 @@ import (
 )
 
 func TestLeaderElectionConfig(t *testing.T) {
-	base := &rest.Config{Host: "https://cell", UserAgent: "ectobase-broker"}
+	base := &rest.Config{Host: "https://cell", UserAgent: "ectobase-cell-agent"}
 	for _, tc := range []struct {
 		renewDeadline, want time.Duration
 	}{
@@ -28,7 +28,7 @@ func TestLeaderElectionConfig(t *testing.T) {
 			t.Errorf("user agent %q", got.UserAgent)
 		}
 	}
-	if base.Timeout != 0 || base.UserAgent != "ectobase-broker" {
+	if base.Timeout != 0 || base.UserAgent != "ectobase-cell-agent" {
 		t.Errorf("the caller's config changed: %+v", base)
 	}
 }

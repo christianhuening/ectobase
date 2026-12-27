@@ -467,7 +467,7 @@ CellFailureDomain is where a cell runs.
 
 ### ComputeCell status { #computecellstatus }
 
-The status is what the cell reports and what central makes of it. The cell's broker writes all but the providers and central's conditions.
+The status is what the cell reports and what central makes of it. The cell's agent writes all but the providers and central's conditions.
 
 `registration`{ #computecellstatus-registration } [CellRegistration](#cellregistration)
 :   `registration` is which cell joined under this ComputeCell.
@@ -711,25 +711,25 @@ The types in `status.conditions` of the kinds above.
 :   `LocalEpochsAvailable` is the condition of the same name on the current assignment, unchanged: whether the cell still has epochs left in its range. It is absent while the assignment does not show it.
 
 `Registered`{ #condition-registered }
-:   `Registered` reports whether a cell has joined under this ComputeCell: its broker recorded the UID of its CellIdentity in `status.registration`. Central writes it.
+:   `Registered` reports whether a cell has joined under this ComputeCell: its agent recorded the UID of its CellIdentity in `status.registration`. Central writes it.
 
 `Connected`{ #condition-connected }
-:   `Connected` reports whether the cell's broker renews the cell's heartbeat Lease. Central writes it. A cell that is not Connected gets no new Machine, and its VMs run on.
+:   `Connected` reports whether the cell's agent renews the cell's heartbeat Lease. Central writes it. A cell that is not Connected gets no new Machine, and its VMs run on.
 
 `HealthReported`{ #condition-healthreported }
-:   `HealthReported` reports whether the cell's broker still sends new health reports (`status.health`). Central writes it.
+:   `HealthReported` reports whether the cell's agent still sends new health reports (`status.health`). Central writes it.
 
 `SchedulingReady`{ #condition-schedulingready }
-:   `SchedulingReady` reports whether the cell can place a VM now: its scheduler works, and at least one host is eligible. The cell's broker writes it. Central gives a Machine only to a cell where it is True.
+:   `SchedulingReady` reports whether the cell can place a VM now: its scheduler works, and at least one host is eligible. The cell's agent writes it. Central gives a Machine only to a cell where it is True.
 
 `ExecutionHealthy`{ #condition-executionhealthy }
-:   `ExecutionHealthy` reports whether every host in service is live and Ready. A host that is lost or draining is not in service. The cell's broker writes it.
+:   `ExecutionHealthy` reports whether every host in service is live and Ready. A host that is lost or draining is not in service. The cell's agent writes it.
 
 `RecoveryControllerReady`{ #condition-recoverycontrollerready }
-:   `RecoveryControllerReady` reports whether the cell's controller manager works, which recovers and moves the VMs of the cell. The cell's broker writes it.
+:   `RecoveryControllerReady` reports whether the cell's controller manager works, which recovers and moves the VMs of the cell. The cell's agent writes it.
 
 `DeliveryHealthy`{ #condition-deliveryhealthy }
-:   `DeliveryHealthy` reports whether the cell takes everything that central delivers. It is False while the cell refuses a delivery, because that would change what is fixed once an instance has a host. The cell's broker writes it.
+:   `DeliveryHealthy` reports whether the cell takes everything that central delivers. It is False while the cell refuses a delivery, because that would change what is fixed once an instance has a host. The cell's agent writes it.
 
 `Retired`{ #condition-retired }
 :   `Retired` reports whether a cell with the lifecycle Retired is empty: no instance and no grant names it, and no Fence still needs its word. Central writes it. It is absent while the lifecycle is another one, unless the cell is being deleted.
@@ -738,9 +738,9 @@ The types in `status.conditions` of the kinds above.
 :   `Trusted` reports whether every other connected cell has the CA of this cell, and this cell has theirs. Live migrations between cells need that, and a cell gets no Machine before. Central writes it.
 
 `CredentialRenewal`{ #condition-credentialrenewal }
-:   `CredentialRenewal` reports whether the broker renews its certificate for central in time. It is for the operator and has no effect on placement.
+:   `CredentialRenewal` reports whether the cell agent renews its certificate for central in time. It is for the operator and has no effect on placement.
 
-    A broker whose certificate has expired cannot write any more. So the condition then keeps the value it had last, and Connected turns False.
+    A cell agent whose certificate has expired cannot write any more. So the condition then keeps the value it had last, and Connected turns False.
 
 `Migration`{ #condition-migration }
 :   `Migration` reports, on a Machine, the last migration that central led: a move to another cell, or one that was asked for. A move that the cell makes by itself shows on the assignment.
@@ -827,7 +827,7 @@ The reasons of these conditions, by name. The message of a condition has the det
 :   `DeliveryHealthy=False`: central changed a field of an instance that is fixed once the instance has a host, and the cell refuses that.
 
 `HeartbeatFresh`{ #reason-heartbeatfresh }
-:   `Connected=True`: the cell's broker renews the heartbeat Lease.
+:   `Connected=True`: the cell's agent renews the heartbeat Lease.
 
 `HeartbeatLost`{ #reason-heartbeatlost }
 :   `Lost=True`: the cell's heartbeat Lease stayed expired for longer than the grace period.
@@ -848,7 +848,7 @@ The reasons of these conditions, by name. The message of a condition has the det
 :   `ExecutionHealthy=False`: a host in service is not live or not Ready.
 
 `InsufficientObservation`{ #reason-insufficientobservation }
-:   `ExecutionHealthy`, `SchedulingReady`, `RecoveryControllerReady=Unknown`: the cell's broker started a moment ago, and has not watched the Leases of the hosts or processes for long enough yet.
+:   `ExecutionHealthy`, `SchedulingReady`, `RecoveryControllerReady=Unknown`: the cell's agent started a moment ago, and has not watched the Leases of the hosts or processes for long enough yet.
 
 `IntegrityIncident`{ #reason-integrityincident }
 :   A provider reports an open integrity incident: it is not sure that it can keep an old writer out.
@@ -900,7 +900,7 @@ The reasons of these conditions, by name. The message of a condition has the det
 :   `SchedulingReady`, `RecoveryControllerReady=True`: the process has a leader that makes progress. For `SchedulingReady`, at least one host is eligible too.
 
 `Recomputing`{ #reason-recomputing }
-:   `DeliveryHealthy=Unknown`: the broker started a moment ago, and does not know yet which deliveries the cell refuses.
+:   `DeliveryHealthy=Unknown`: the cell agent started a moment ago, and does not know yet which deliveries the cell refuses.
 
 `Recovered`{ #reason-recovered }
 :   `True`: the Machine runs at the epoch it moved to.
@@ -915,7 +915,7 @@ The reasons of these conditions, by name. The message of a condition has the det
 :   `False`: the last attempt at a new certificate failed.
 
 `Renewing`{ #reason-renewing }
-:   `True`: the certificate is valid, and the broker renews it in time.
+:   `True`: the certificate is valid, and the cell agent renews it in time.
 
 `ReportStale`{ #reason-reportstale }
 :   `HealthReported=False`: no new health report arrived within 100 seconds (`--cell-health-deadline`).

@@ -19,7 +19,7 @@ import (
 
 	computev1alpha1 "github.com/ectobase/ectobase/api/compute/v1alpha1"
 	runtimev1alpha1 "github.com/ectobase/ectobase/api/runtime/v1alpha1"
-	"github.com/ectobase/ectobase/internal/broker"
+	"github.com/ectobase/ectobase/internal/cellagent"
 	"github.com/ectobase/ectobase/internal/testenv"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -86,7 +86,7 @@ var _ = Describe("a registered cell", Ordered, func() {
 		id := &runtimev1alpha1.CellIdentity{}
 		Expect(golden.Get(ctx, client.ObjectKey{Name: runtimev1alpha1.CellIdentityName}, id)).To(Succeed())
 		Expect(id.Status.Registration).To(Equal(runtimev1alpha1.CellRegistrationRegistered))
-		Expect(id.Spec.Central).To(Equal(mustEndpoint()), "the identity records the central endpoint the broker verified")
+		Expect(id.Spec.Central).To(Equal(mustEndpoint()), "the identity records the central endpoint the cell agent verified")
 		Eventually(func(g Gomega) {
 			cc := goldenCell(g)
 			g.Expect(id.Spec.ComputeCellRef).To(Equal(runtimev1alpha1.CellObjectReference{Name: cc.Name, UID: cc.UID}))
@@ -99,14 +99,14 @@ var _ = Describe("a registered cell", Ordered, func() {
 		}).Should(Succeed())
 	})
 
-	It("places nothing while the broker renews its Lease but cannot report", func() {
+	It("places nothing while the cell agent renews its Lease but cannot report", func() {
 		expectPlaceable()
-		By("restarting the golden broker without its health reporter")
-		stopGoldenBroker()
-		stopGoldenBroker = startBroker(goldenEnv, goldenName, func(c *broker.Config) { c.DisableHealthReports = true })
+		By("restarting the golden cell agent without its health reporter")
+		stopGoldenCellAgent()
+		stopGoldenCellAgent = startCellAgent(goldenEnv, goldenName, func(c *cellagent.Config) { c.DisableHealthReports = true })
 		DeferCleanup(func() {
-			stopGoldenBroker()
-			startGoldenBroker()
+			stopGoldenCellAgent()
+			startGoldenCellAgent()
 			expectPlaceable()
 		})
 		Eventually(func(g Gomega) {
@@ -129,8 +129,8 @@ var _ = Describe("a registered cell", Ordered, func() {
 		}).Should(Succeed())
 
 		By("reporting again: the Machine is placed and runs")
-		stopGoldenBroker()
-		startGoldenBroker()
+		stopGoldenCellAgent()
+		startGoldenCellAgent()
 		expectPlaceable()
 		waitRunning(m, 1)
 		releaseMachine(m, hosts)
@@ -145,8 +145,8 @@ var _ = Describe("a registered cell", Ordered, func() {
 		restore := breakAPIServices(ctx, runtimev1alpha1.SchemeGroupVersion.Group, computev1alpha1.SchemeGroupVersion.Group)
 		DeferCleanup(func() {
 			restore()
-			stopGoldenBroker()
-			startGoldenBroker()
+			stopGoldenCellAgent()
+			startGoldenCellAgent()
 			expectPlaceable()
 			goldenHostsReady()
 		})
@@ -154,9 +154,9 @@ var _ = Describe("a registered cell", Ordered, func() {
 			return central.Get(ctx, client.ObjectKey{Name: goldenName}, &computev1alpha1.ComputeCell{})
 		}).Should(Satisfy(apierrors.IsServiceUnavailable))
 
-		By("restarting the golden broker while the API is down")
-		stopGoldenBroker()
-		startGoldenBrokerUnheard()
+		By("restarting the golden cell agent while the API is down")
+		stopGoldenCellAgent()
+		startGoldenCellAgentUnheard()
 
 		By("its heartbeat is renewed with the identity's UID")
 		var seen *metav1.MicroTime
@@ -168,7 +168,7 @@ var _ = Describe("a registered cell", Ordered, func() {
 		}).Should(Succeed())
 		Eventually(func(g Gomega) {
 			g.Expect(heartbeat(g).Spec.RenewTime.After(seen.Time)).To(BeTrue())
-		}).WithTimeout(cellLease).Should(Succeed(), "renewed every quarter of the Lease, by the restarted broker")
+		}).WithTimeout(cellLease).Should(Succeed(), "renewed every quarter of the Lease, by the restarted cell agent")
 		// Renewed throughout the outage: the renewTime keeps advancing, never
 		// standing still for a whole Lease duration.
 		last, advancedAt := seen.Time, time.Now()
@@ -188,7 +188,7 @@ var _ = Describe("a registered cell", Ordered, func() {
 // mustEndpoint is the central endpoint every principal config of the
 // suite reaches.
 func mustEndpoint() runtimev1alpha1.CentralEndpoint {
-	e, err := broker.CentralEndpointOf(centralCfg)
+	e, err := cellagent.CentralEndpointOf(centralCfg)
 	Expect(err).NotTo(HaveOccurred())
 	return e
 }

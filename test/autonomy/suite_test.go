@@ -7,7 +7,7 @@
 //   - central: a kube-apiserver, the ectobase-apiserver and
 //     ectobase-controller-manager, each a process of its own
 //   - the cell: an ectobase-apiserver process, and in this test process its
-//     broker, scheduler and controller manager and a computelet per host
+//     agent, scheduler and controller manager and a computelet per host
 //   - the volume and the network provider library, which serve central and the
 //     cell
 //
@@ -48,7 +48,7 @@ import (
 	"github.com/ectobase/ectobase/eri/fake"
 	networkruntimev1alpha1 "github.com/ectobase/ectobase/eri/gen/ectobase/eri/networkruntime/v1alpha1"
 	volumeruntimev1alpha1 "github.com/ectobase/ectobase/eri/gen/ectobase/eri/volumeruntime/v1alpha1"
-	"github.com/ectobase/ectobase/internal/broker"
+	"github.com/ectobase/ectobase/internal/cellagent"
 	"github.com/ectobase/ectobase/internal/testenv"
 	"github.com/ectobase/ectobase/pkg/networkprovider"
 	"github.com/ectobase/ectobase/pkg/volumeprovider"
@@ -168,9 +168,9 @@ var _ = BeforeSuite(func(ctx SpecContext) {
 		DeferCleanup(p.stop)
 	}
 
-	By("starting the cell's broker, scheduler and controller manager, and its hosts")
-	DeferCleanup(testenv.StartBroker(cell, testenv.Scheme(), broker.Config{Cell: cellName, CentralConfig: central.principal(ctx, cellName),
-		HeartbeatDuration: cellLease, Health: broker.Cadence{Interval: 2 * time.Second}}))
+	By("starting the cell's agent, scheduler and controller manager, and its hosts")
+	DeferCleanup(testenv.StartCellAgent(cell, testenv.Scheme(), cellagent.Config{Cell: cellName, CentralConfig: central.principal(ctx, cellName),
+		HeartbeatDuration: cellLease, Health: cellagent.Cadence{Interval: 2 * time.Second}}))
 	DeferCleanup(testenv.StartCellControllers(cell, testenv.CellScheme()))
 	for i := range hostCount {
 		h := newHost(fmt.Sprintf("host-%d", i+1), fmt.Sprintf("10.60.0.%d", i+1))

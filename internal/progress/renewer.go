@@ -32,7 +32,7 @@ const (
 // Renewer renews a controller process's progress Lease, Namespace/Name,
 // every Interval, but only while Synced reports its caches synced and
 // Tracker reports no reconcile in flight longer than Bound. A process that
-// stalls stops renewing; whoever reads the Lease (the broker, by local
+// stalls stops renewing; whoever reads the Lease (the cell agent, by local
 // observation) then sees it expire after Duration.
 //
 // It is a leader-elected runnable: a process that does not lead renews

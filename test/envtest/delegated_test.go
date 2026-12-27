@@ -30,7 +30,7 @@ import (
 
 // The delegated cases of recovery, cell loss and migration across cells, on
 // central as a whole (its controllers, its scheduler and its admission) and on
-// real cells with their brokers and controllers. The providers on both sides
+// real cells with their cell agents and controllers. The providers on both sides
 // and the hosts are played, by testenv.Delegates and testenv.CellDelegates. No
 // spec here shows that a VM runs or stopped.
 
@@ -40,7 +40,7 @@ const (
 	delegatedPlugin = "dnet"
 )
 
-// delegatedCell starts the cell name, of the spec's group, with its broker, its
+// delegatedCell starts the cell name, of the spec's group, with its agent, its
 // scheduler and its controller manager, and one host at address with room for
 // two Machines of delegatedClass, until the spec ends or stop is called, which
 // stops those three alone: what runs in the cell runs on.

@@ -84,7 +84,7 @@ func (r *grantReconciler) showRefusal(ctx context.Context, na *runtimev1alpha1.N
 }
 
 // contextFromBase makes na, an execution's grant, Ready with the context of
-// the assignment's grant, whose copy the broker delivered: Prepare reads
+// the assignment's grant, whose copy the cell agent delivered: Prepare reads
 // central's kinds and is never called here. It returns false while there is no
 // Ready copy; its events enqueue na. Whether the context is the right one is
 // the backend's to judge (core.Delegation), as a cell could change the copy.

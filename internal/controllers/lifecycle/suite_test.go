@@ -3,8 +3,8 @@
 
 // Package lifecycle_test runs the lifecycle controllers against central with
 // the instance controller and testenv.Delegates, the providers of the pool dpool and the
-// plugin dnet. No scheduler or broker runs: specs play the
-// broker (what the cells report, and its finalizer, under its field
+// plugin dnet. No scheduler or cell agent runs: specs play the
+// cell agent (what the cells report, and its finalizer, under its field
 // manager) and the scheduler where they need them.
 package lifecycle_test
 
@@ -36,7 +36,7 @@ import (
 	runtimeac "github.com/ectobase/ectobase/client-go/applyconfigurations/runtime/v1alpha1"
 	storageac "github.com/ectobase/ectobase/client-go/applyconfigurations/storage/v1alpha1"
 	"github.com/ectobase/ectobase/internal/applyutil"
-	"github.com/ectobase/ectobase/internal/broker"
+	"github.com/ectobase/ectobase/internal/cellagent"
 	"github.com/ectobase/ectobase/internal/controllers/cell"
 	"github.com/ectobase/ectobase/internal/controllers/instance"
 	"github.com/ectobase/ectobase/internal/controllers/lifecycle"
@@ -69,7 +69,7 @@ var (
 	// ns is the current spec's namespace.
 	ns *corev1.Namespace
 	// hostAddress is host(1)'s storage-network address in the current spec,
-	// address(1), as the broker reflects it.
+	// address(1), as the cell agent reflects it.
 	hostAddress string
 	// specs counts the specs begun, to give each its own hosts and addresses.
 	specs int
@@ -329,10 +329,10 @@ func heldBack() *metav1ac.ConditionApplyConfiguration {
 		WithReason(runtimev1alpha1.ReasonHostsLost).WithMessage("3 of the cell's 4 hosts are lost").WithLastTransitionTime(metav1.Now())
 }
 
-// asBroker applies status to the central instance name, as the broker
-// reflects its cell copy, under the broker's field manager. A copy that reports
+// asCellAgent applies status to the central instance name, as the cell agent
+// reflects its cell copy, under the cell agent's field manager. A copy that reports
 // a host is bound to it, and one with addresses of its host is in a cell.
-func asBroker(name string, status *runtimeac.MachineInstanceStatusApplyConfiguration) {
+func asCellAgent(name string, status *runtimeac.MachineInstanceStatusApplyConfiguration) {
 	GinkgoHelper()
 	if status.Host != nil && *status.Host != "" && status.HostRef == nil {
 		status.WithHostRef(runtimeac.HostReference().WithName(*status.Host).WithUID(types.UID("uid-" + *status.Host)).WithGeneration("x"))
@@ -343,7 +343,7 @@ func asBroker(name string, status *runtimeac.MachineInstanceStatusApplyConfigura
 	inst := &runtimev1alpha1.MachineInstance{}
 	Expect(k8sClient.Get(ctx, key(name), inst)).To(Succeed())
 	obj := runtimeac.MachineInstance(name, ns.Name).WithUID(inst.UID).WithStatus(status)
-	Expect(k8sClient.Status().Apply(ctx, obj, client.FieldOwner(broker.FieldManager), client.ForceOwnership)).To(Succeed())
+	Expect(k8sClient.Status().Apply(ctx, obj, client.FieldOwner(cellagent.FieldManager), client.ForceOwnership)).To(Succeed())
 }
 
 // placeLost says of the central instance name, which holds a place on host(n), that the host
@@ -352,7 +352,7 @@ func placeLost(name string, n int) {
 	GinkgoHelper()
 	inst := &runtimev1alpha1.MachineInstance{}
 	Expect(k8sClient.Get(ctx, key(name), inst)).To(Succeed())
-	asBroker(name, runtimeac.MachineInstanceStatus().WithHost(host(n)).WithConditions(metav1ac.Condition().
+	asCellAgent(name, runtimeac.MachineInstanceStatus().WithHost(host(n)).WithConditions(metav1ac.Condition().
 		WithType(runtimev1alpha1.ConditionRecoveryRequested).WithStatus(metav1.ConditionTrue).
 		WithReason(runtimev1alpha1.ReasonHostLost).WithMessage("host "+host(n)+" is lost").
 		WithObservedGeneration(inst.Generation).WithLastTransitionTime(metav1.Now())))
@@ -386,17 +386,17 @@ func stops(name string) {
 	source(name, func(r *reflection) { r.state = runtimev1alpha1.InstanceStateStopped })
 }
 
-// holdAsBroker puts the broker's finalizer on the central grant obj, as the
-// broker does before delivering it.
-func holdAsBroker(obj client.Object) {
+// holdAsCellAgent puts the cell agent's finalizer on the central grant obj, as the
+// cell agent does before delivering it.
+func holdAsCellAgent(obj client.Object) {
 	var apply runtime.ApplyConfiguration
 	switch o := obj.(type) {
 	case *runtimev1alpha1.NetworkAttachment:
-		apply = runtimeac.NetworkAttachment(o.Name, o.Namespace).WithUID(o.UID).WithFinalizers(runtimev1alpha1.FinalizerBroker)
+		apply = runtimeac.NetworkAttachment(o.Name, o.Namespace).WithUID(o.UID).WithFinalizers(runtimev1alpha1.FinalizerCellAgent)
 	case *runtimev1alpha1.VolumeAttachment:
-		apply = runtimeac.VolumeAttachment(o.Name, o.Namespace).WithUID(o.UID).WithFinalizers(runtimev1alpha1.FinalizerBroker)
+		apply = runtimeac.VolumeAttachment(o.Name, o.Namespace).WithUID(o.UID).WithFinalizers(runtimev1alpha1.FinalizerCellAgent)
 	}
-	Expect(k8sClient.Apply(ctx, apply, client.FieldOwner(broker.FieldManager), client.ForceOwnership)).To(Succeed())
+	Expect(k8sClient.Apply(ctx, apply, client.FieldOwner(cellagent.FieldManager), client.ForceOwnership)).To(Succeed())
 }
 
 // advancesLater has m wait an hour before it leaves an epoch that is fenced, unless the
@@ -454,13 +454,13 @@ func fenceOf(g Gomega, name string) *runtimev1alpha1.Fence {
 	return &l[0]
 }
 
-// holdGrant has the broker hold the central grant name, whose host therefore
+// holdGrant has the cell agent hold the central grant name, whose host therefore
 // has to let go of it: letGrantGo is that.
 func holdGrant(name string) {
 	GinkgoHelper()
 	grant := &runtimev1alpha1.NetworkAttachment{}
 	Expect(k8sClient.Get(ctx, key(name), grant)).To(Succeed())
-	holdAsBroker(grant)
+	holdAsCellAgent(grant)
 }
 
 func letGrantGo(name string) {
@@ -470,7 +470,7 @@ func letGrantGo(name string) {
 		g.Expect(k8sClient.Get(ctx, key(name), grant)).To(Succeed())
 		g.Expect(grant.DeletionTimestamp).NotTo(BeNil(), "only a deleted grant is let go")
 	}).Should(Succeed())
-	Expect(applyutil.DropFinalizer(ctx, k8sClient, k8sClient, grant, runtimev1alpha1.FinalizerBroker)).To(Succeed())
+	Expect(applyutil.DropFinalizer(ctx, k8sClient, k8sClient, grant, runtimev1alpha1.FinalizerCellAgent)).To(Succeed())
 }
 
 // gone waits until obj, named name, is gone.

@@ -32,7 +32,7 @@ import (
 	runtimev1alpha1 "github.com/ectobase/ectobase/api/runtime/v1alpha1"
 	golden "github.com/ectobase/ectobase/deploy/helm/testdata"
 	"github.com/ectobase/ectobase/eri/fake"
-	"github.com/ectobase/ectobase/internal/broker"
+	"github.com/ectobase/ectobase/internal/cellagent"
 	"github.com/ectobase/ectobase/internal/celljoin"
 	"github.com/ectobase/ectobase/internal/controllers/cell"
 	"github.com/ectobase/ectobase/internal/harness"
@@ -285,28 +285,28 @@ func (b *builder) startCell(ctx context.Context, name string, index int) *simula
 
 	link := &testenv.Link{}
 	b.env.links[name], b.env.simulated[name] = link, c
-	bc := broker.Config{Cell: name, Credential: b.join(ctx, cc, link)}
+	bc := cellagent.Config{Cell: name, Credential: b.join(ctx, cc, link)}
 	releaseTimeout := hostwatch.DefaultReleaseTimeout
 	if b.fast() {
 		spec := testenv.DefaultCellConfiguration()
 		spec.HostGracePeriod.Duration = 2 * time.Second
 		spec.MaxClockSkew.Duration = 500 * time.Millisecond
 		testenv.SetCellConfiguration(ctx, c.client, spec)
-		bc.HeartbeatDuration, bc.ContactDuration, bc.Health = 12*time.Second, 6*time.Second, broker.Cadence{Interval: 2 * time.Second}
+		bc.HeartbeatDuration, bc.ContactDuration, bc.Health = 12*time.Second, 6*time.Second, cellagent.Cadence{Interval: 2 * time.Second}
 		bc.TrustPatience = 30 * time.Second
 		releaseTimeout = wire.FastReleaseTimeout
 	} else {
-		bc.HeartbeatDuration, bc.ContactDuration = broker.DefaultHeartbeatDuration, broker.DefaultContactDuration
-		bc.Health = broker.Cadence{Interval: broker.DefaultHealthInterval, Jitter: broker.DefaultHealthJitter}
-		bc.RegistrationInterval, bc.AttachInterval = broker.DefaultRegistrationInterval, broker.DefaultAttachInterval
-		bc.TrustInterval = broker.DefaultTrustInterval
+		bc.HeartbeatDuration, bc.ContactDuration = cellagent.DefaultHeartbeatDuration, cellagent.DefaultContactDuration
+		bc.Health = cellagent.Cadence{Interval: cellagent.DefaultHealthInterval, Jitter: cellagent.DefaultHealthJitter}
+		bc.RegistrationInterval, bc.AttachInterval = cellagent.DefaultRegistrationInterval, cellagent.DefaultAttachInterval
+		bc.TrustInterval = cellagent.DefaultTrustInterval
 	}
-	harness.DeferCleanup(testenv.StartBroker(c.env, b.scheme, bc))
+	harness.DeferCleanup(testenv.StartCellAgent(c.env, b.scheme, bc))
 	harness.DeferCleanup(testenv.StartCellControllersWith(c.env, b.scheme, testenv.CellProcessOptions{ReleaseTimeout: releaseTimeout}))
 	return c
 }
 
-// join lets the cell cc join central as in a deployment: with a join token its broker
+// join lets the cell cc join central as in a deployment: with a join token its agent
 // asks for a certificate, central's controller manager approves it, and
 // kube-controller-manager signs it. The kubeconfig of the cell's own rights always has
 // the newest one.

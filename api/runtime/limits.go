@@ -15,7 +15,7 @@ const MaxHostAddresses = 16
 const MaxEndpointLength = 512
 
 // MaxReportedMessageLength is how long a message of a cell's report on itself or on an
-// instance may be, in bytes. Central repeats it on Machines and instances. The broker cuts
+// instance may be, in bytes. Central repeats it on Machines and instances. The cell agent cuts
 // longer ones.
 const MaxReportedMessageLength = 1024
 

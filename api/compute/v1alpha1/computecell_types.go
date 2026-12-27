@@ -67,7 +67,7 @@ type CellFailureDomain struct {
 }
 
 // ComputeCellStatus is what the cell reports and what central makes of it. The cell's
-// broker writes all but the providers and central's conditions.
+// agent writes all but the providers and central's conditions.
 type ComputeCellStatus struct {
 	// Registration is which cell joined under this ComputeCell.
 	// +optional

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Package cellprocess is what the cell's controller processes besides the
-// broker share (cell-controllers spec §5.1): the cell scheduler
+// cell agent share (cell-controllers spec §5.1): the cell scheduler
 // (cmd/ectobase-cell-scheduler) and the cell controller manager
 // (cmd/ectobase-cell-controller-manager) take the same flags, run one
 // manager on the cell-apiserver under their own certificate, elect on their

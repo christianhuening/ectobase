@@ -96,7 +96,7 @@ and an execution at most 16 interfaces.
 
 ## What a cell reports
 
-The cell's broker writes to the `ComputeCell` in central:
+The cell's agent writes to the `ComputeCell` in central:
 
 | What | When |
 |---|---|

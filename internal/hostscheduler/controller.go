@@ -156,7 +156,7 @@ func (r *Reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 	}
 	if m := inst.Labels[runtimev1alpha1.LabelMachineUID]; m == "" || m != string(inst.Spec.MachineRef.UID) {
 		// A reservation keys sibling exclusion on it (design §4.1): the
-		// broker sets it on every copy it delivers.
+		// cell agent sets it on every copy it delivers.
 		return ctrl.Result{}, r.setHostScheduled(ctx, inst, metav1.ConditionFalse, runtimev1alpha1.ReasonNoFit,
 			fmt.Sprintf("the copy carries no %s label equal to its spec.machineRef.uid: it is reserved on no host", runtimev1alpha1.LabelMachineUID))
 	}
@@ -716,7 +716,7 @@ func (r *Reconciler) candidates(ctx context.Context, own ...types.UID) ([]HostIn
 // Offering are the cell's healthy hosts, which alone take a placement: in service and Ready
 // (inServiceHosts), with nothing to let go of first (lettingGo), and with an allocation record
 // that takes one (FromRecords), whose capacity and usage each has. The host scheduler
-// places on them, and the broker reports their room to central. What only some placements
+// places on them, and the cell agent reports their room to central. What only some placements
 // need, a plugin or a provider, is not looked at here.
 func Offering(ctx context.Context, c client.Reader, hosts []runtimev1alpha1.Host, leases []coordinationv1.Lease, records map[string]*runtimev1alpha1.HostAllocation, renewed func(*coordinationv1.Lease) bool) ([]HostInfo, error) {
 	infos, _, err := offering(ctx, c, hosts, leases, records, renewed)
@@ -830,7 +830,7 @@ func PluginUsageOf(records map[string]*runtimev1alpha1.HostAllocation, held type
 // bound instance ends only once its host let go, also of what it never took (see
 // hostLabel), and the host sees the grants through it. One that only holds a place has
 // no grant: letGoPlace takes its hold off again.
-// The broker's spec apply never includes hostRef (InstanceReplica clears
+// The cell agent's spec apply never includes hostRef (InstanceReplica clears
 // it: central refuses one, and placement is this scheduler's alone), so the
 // two field managers never conflict over it.
 func (r *Reconciler) bind(ctx context.Context, inst *runtimev1alpha1.MachineInstance, host runtimev1alpha1.HostReference) error {

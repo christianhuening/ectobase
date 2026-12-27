@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Command cellpki issues a cell's certificates into a directory (cell-apiserver
-// spec §5): ca.crt, serving.{crt,key}, broker.{crt,key}, scheduler.{crt,key},
+// spec §5): ca.crt, serving.{crt,key}, cell-agent.{crt,key}, scheduler.{crt,key},
 // controller-manager.{crt,key} (the three controller identities, CN = O),
 // admin.{crt,key}, hypervisor-<host>.{crt,key}, volumeplugin-<host>.{crt,key} and
 // migration-<host>.{crt,key} per --host, and admin.kubeconfig for --server.
@@ -99,8 +99,8 @@ func run(args []string) error {
 	if err := add("serving", crt, key, err); err != nil {
 		return err
 	}
-	crt, key, err = ca.Broker()
-	if err := add("broker", crt, key, err); err != nil {
+	crt, key, err = ca.CellAgent()
+	if err := add("cell-agent", crt, key, err); err != nil {
 		return err
 	}
 	crt, key, err = ca.Scheduler()

@@ -19,8 +19,8 @@ import (
 // report with Ready and FenceIntegrityHealthy True. The latter does not count for a
 // provider that declares NotProvided in exclusionGuarantee.
 //
-// The storage and network providers report in central, and the broker copies the report
-// into the cell. A host reports on its own machine runtime in the cell, and the broker
+// The storage and network providers report in central, and the cell agent copies the report
+// into the cell. A host reports on its own machine runtime in the cell, and the cell agent
 // copies that to central.
 //
 // The name is <cell UID>.<host UID>.<kind of provider in lower case>.<provider UID>.

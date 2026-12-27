@@ -120,7 +120,7 @@ func (p *Plugin) Validate(ctx context.Context, a admission.Attributes, _ admissi
 }
 
 // notCentrals: what a cell makes itself never carries the central-uid label.
-// The broker takes every object that does for a copy it delivered, and
+// The cell agent takes every object that does for a copy it delivered, and
 // deletes it for want of an original.
 func notCentrals(obj metav1.Object) error {
 	if _, ok := obj.GetLabels()[runtimeapi.LabelCentralUID]; ok {
@@ -142,7 +142,7 @@ func labelled(obj metav1.Object, m runtimeapi.MachineReference, epoch int64) err
 	return nil
 }
 
-// sameMachine: the labels that labelled asked for at the create stay. The broker finds by them
+// sameMachine: the labels that labelled asked for at the create stay. The cell agent finds by them
 // what the cell has left of an epoch, before it says in central that nothing is.
 func sameMachine(old, cur metav1.Object) error {
 	for _, k := range []string{runtimev1alpha1.LabelMachine, runtimeapi.LabelMachineUID, runtimev1alpha1.LabelEpoch} {

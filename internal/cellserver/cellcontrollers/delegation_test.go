@@ -135,10 +135,10 @@ func letGo(g *runtimeapi.VolumeAttachment) *runtimeapi.VolumeAttachment {
 	return with(g, without[*runtimeapi.VolumeAttachment](runtimev1alpha1.FinalizerComputelet))
 }
 
-// TestBrokerDelegation: of a delegated Machine the broker delivers copies
-// and the phase (M5 contracts, section 7). A broker with a bug must not
+// TestCellAgentDelegation: of a delegated Machine the cell agent delivers copies
+// and the phase (M5 contracts, section 7). A cell agent with a bug must not
 // reach the cell's record, nor anything the cell made itself.
-func TestBrokerDelegation(t *testing.T) {
+func TestCellAgentDelegation(t *testing.T) {
 	p := testPlugin(nil)
 	asg := assignment()
 	phase := func(i *runtimeapi.MachineInstance) { i.Status.Delegation.Phase = runtimeapi.DelegationPhaseRevoking }
@@ -146,62 +146,62 @@ func TestBrokerDelegation(t *testing.T) {
 		i.Spec.Role, i.Spec.Delegation = asg.Spec.Role, asg.Spec.Delegation
 	})
 	rows := []row{
-		{"create an assignment's copy", create(broker, delivered), true},
-		{"create it with a phase", create(broker, with(delivered, func(i *runtimeapi.MachineInstance) { i.Status.Delegation = asg.Status.Delegation })), false},
-		{"create it with the finalizer of the record", create(broker, with(delivered, func(i *runtimeapi.MachineInstance) { i.Finalizers = asg.Finalizers })), false},
-		{"the first phase", update(broker, "status", with(delivered, func(i *runtimeapi.MachineInstance) { i.Status.Delegation = asg.Status.Delegation }), delivered), true},
-		{"the next phase", update(broker, "status", with(asg, phase), asg), true},
-		{"the phase, beside the main resource", update(broker, "", with(asg, phase), asg), false},
-		{"remove status.delegation", update(broker, "status", with(asg, func(i *runtimeapi.MachineInstance) { i.Status.Delegation = nil }), asg), false},
-		{"a reason beside the phase", update(broker, "status", with(asg, func(i *runtimeapi.MachineInstance) {
+		{"create an assignment's copy", create(agent, delivered), true},
+		{"create it with a phase", create(agent, with(delivered, func(i *runtimeapi.MachineInstance) { i.Status.Delegation = asg.Status.Delegation })), false},
+		{"create it with the finalizer of the record", create(agent, with(delivered, func(i *runtimeapi.MachineInstance) { i.Finalizers = asg.Finalizers })), false},
+		{"the first phase", update(agent, "status", with(delivered, func(i *runtimeapi.MachineInstance) { i.Status.Delegation = asg.Status.Delegation }), delivered), true},
+		{"the next phase", update(agent, "status", with(asg, phase), asg), true},
+		{"the phase, beside the main resource", update(agent, "", with(asg, phase), asg), false},
+		{"remove status.delegation", update(agent, "status", with(asg, func(i *runtimeapi.MachineInstance) { i.Status.Delegation = nil }), asg), false},
+		{"a reason beside the phase", update(agent, "status", with(asg, func(i *runtimeapi.MachineInstance) {
 			phase(i)
 			i.Status.Delegation.RevokeReason = "CellLost"
 		}), asg), false},
-		{"central's record beside the phase", update(broker, "status", with(asg, func(i *runtimeapi.MachineInstance) {
+		{"central's record beside the phase", update(agent, "status", with(asg, func(i *runtimeapi.MachineInstance) {
 			i.Status.Delegation.Subjects = &runtimeapi.DelegatedSubjects{}
 		}), asg), false},
-		{"remove the cell's record", update(broker, "status", with(asg, func(i *runtimeapi.MachineInstance) { i.Status.Execution = nil }), asg), false},
-		{"say who has the Machine", update(broker, "status", with(asg, func(i *runtimeapi.MachineInstance) { i.Status.Responsible = &runtimeapi.Responsibility{Name: "b"} }), asg), false},
-		{"raise the cell's epoch with the phase", update(broker, "status", with(asg, func(i *runtimeapi.MachineInstance) {
+		{"remove the cell's record", update(agent, "status", with(asg, func(i *runtimeapi.MachineInstance) { i.Status.Execution = nil }), asg), false},
+		{"say who has the Machine", update(agent, "status", with(asg, func(i *runtimeapi.MachineInstance) { i.Status.Responsible = &runtimeapi.Responsibility{Name: "b"} }), asg), false},
+		{"raise the cell's epoch with the phase", update(agent, "status", with(asg, func(i *runtimeapi.MachineInstance) {
 			phase(i)
 			i.Status.Execution.Epoch = 3
 		}), asg), false},
-		{"freeze the cell's epoch", update(broker, "status", with(asg, func(i *runtimeapi.MachineInstance) {
+		{"freeze the cell's epoch", update(agent, "status", with(asg, func(i *runtimeapi.MachineInstance) {
 			i.Status.Execution.FenceReason = runtimeapi.FenceReasonHostLost
 		}), asg), false},
-		{"empty the cell's record", update(broker, "status", with(asg, func(i *runtimeapi.MachineInstance) { i.Status.Execution.Subjects = nil }), asg), false},
-		{"own status.execution", update(broker, "status", with(asg, func(i *runtimeapi.MachineInstance) {
+		{"empty the cell's record", update(agent, "status", with(asg, func(i *runtimeapi.MachineInstance) { i.Status.Execution.Subjects = nil }), asg), false},
+		{"own status.execution", update(agent, "status", with(asg, func(i *runtimeapi.MachineInstance) {
 			i.ManagedFields = append(i.ManagedFields, managed("b", "status", `{"f:status":{"f:execution":{"f:epoch":{}}}}`))
 		}), asg), false},
-		{"own the phase", update(broker, "status", with(asg, func(i *runtimeapi.MachineInstance) {
+		{"own the phase", update(agent, "status", with(asg, func(i *runtimeapi.MachineInstance) {
 			i.ManagedFields = append(i.ManagedFields, managed("b", "status", `{"f:status":{"f:delegation":{"f:phase":{}}}}`))
 		}), asg), true},
-		{"the phase of an undelegated copy", update(broker, "status", with(instance(), func(i *runtimeapi.MachineInstance) {
+		{"the phase of an undelegated copy", update(agent, "status", with(instance(), func(i *runtimeapi.MachineInstance) {
 			i.Status.Delegation = &runtimeapi.InstanceDelegationStatus{Phase: runtimeapi.DelegationPhaseActive}
 		}), instance()), false},
-		{"release the record", update(broker, "", with(asg, without[*runtimeapi.MachineInstance](runtimeapi.FinalizerDelegation)), asg), false},
-		{"delete the assignment's copy", del(broker, asg), true},
-		{"delete its grant's copy", del(broker, volBase()), true},
+		{"release the record", update(agent, "", with(asg, without[*runtimeapi.MachineInstance](runtimeapi.FinalizerDelegation)), asg), false},
+		{"delete the assignment's copy", del(agent, asg), true},
+		{"delete its grant's copy", del(agent, volBase()), true},
 
-		{"create an execution", create(broker, execution()), false},
-		{"delete an execution", del(broker, execution()), false},
-		{"stop an execution", update(broker, "", with(execution(), func(i *runtimeapi.MachineInstance) { i.Spec.Power = "Off" }), execution()), false},
-		{"label an execution", update(broker, "", with(execution(), func(i *runtimeapi.MachineInstance) {
+		{"create an execution", create(agent, execution()), false},
+		{"delete an execution", del(agent, execution()), false},
+		{"stop an execution", update(agent, "", with(execution(), func(i *runtimeapi.MachineInstance) { i.Spec.Power = "Off" }), execution()), false},
+		{"label an execution", update(agent, "", with(execution(), func(i *runtimeapi.MachineInstance) {
 			i.Labels[runtimev1alpha1.LabelCentralUID] = "c9"
 		}), execution()), false},
-		{"an execution's status", update(broker, "status", with(execution(), func(i *runtimeapi.MachineInstance) { i.Status.State = "Running" }), execution()), false},
-		{"make a copy of an execution", update(broker, "", with(execution(), func(i *runtimeapi.MachineInstance) { i.Spec.Role = runtimeapi.RoleReservation }), execution()), false},
+		{"an execution's status", update(agent, "status", with(execution(), func(i *runtimeapi.MachineInstance) { i.Status.State = "Running" }), execution()), false},
+		{"make a copy of an execution", update(agent, "", with(execution(), func(i *runtimeapi.MachineInstance) { i.Spec.Role = runtimeapi.RoleReservation }), execution()), false},
 	}
 	for _, g := range []runtime.Object{volExecution(), netExecution()} {
 		labelled := g.DeepCopyObject()
 		labelled.(metav1.Object).GetLabels()["x"] = "y"
 		name := fmt.Sprintf("%T of an execution", g)
-		rows = append(rows, row{"create a " + name, create(broker, g), false}, row{"delete a " + name, del(broker, g), false},
-			row{"label a " + name, update(broker, "", labelled, g), false}, row{"the status of a " + name, update(broker, "status", labelled, g), false})
+		rows = append(rows, row{"create a " + name, create(agent, g), false}, row{"delete a " + name, del(agent, g), false},
+			row{"label a " + name, update(agent, "", labelled, g), false}, row{"the status of a " + name, update(agent, "status", labelled, g), false})
 	}
 	f := cellFence()
-	rows = append(rows, row{"create a Fence", create(broker, f), false}, row{"complete a Fence", update(broker, "status", with(f, completed), f), false},
-		row{"change a Fence", update(broker, "", with(f, func(f *runtimeapi.Fence) { f.Finalizers = []string{"x/y"} }), f), false}, row{"delete a Fence", del(broker, f), false})
+	rows = append(rows, row{"create a Fence", create(agent, f), false}, row{"complete a Fence", update(agent, "status", with(f, completed), f), false},
+		row{"change a Fence", update(agent, "", with(f, func(f *runtimeapi.Fence) { f.Finalizers = []string{"x/y"} }), f), false}, row{"delete a Fence", del(agent, f), false})
 	check(t, p, rows)
 }
 

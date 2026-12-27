@@ -51,6 +51,6 @@
 // binding (AuthorizeHost). It is persisted in etcd by design, in central and
 // in the cell's copy, as that is how the computelet gets it, so read access
 // to VolumeAttachments must be granted only to the managers that need it
-// (the volumeprovider, the broker and the computelet), never to a generic
+// (the volumeprovider, the cell agent and the computelet), never to a generic
 // read-only role.
 package volumeprovider

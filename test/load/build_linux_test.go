@@ -30,7 +30,7 @@ var edits = []edit{
 	// it. Every 200 ms, for each of four providers, was most of what central had to do at rest.
 	{"internal/testenv/providercells.go", "time.After(200 * time.Millisecond)", "time.After(time.Minute)"},
 	// The cells' question whether central answers is counted apart.
-	{"internal/broker/contact.go", "c.Central.Get(ctx, client.ObjectKey{Name: c.CellName}, cc)", "countContact(c.Central.Get(ctx, client.ObjectKey{Name: c.CellName}, cc))"},
+	{"internal/cellagent/contact.go", "c.Central.Get(ctx, client.ObjectKey{Name: c.CellName}, cc)", "countContact(c.Central.Get(ctx, client.ObjectKey{Name: c.CellName}, cc))"},
 }
 
 // callerEdits have central's controllers count who makes their requests (-load.callers).
@@ -42,9 +42,9 @@ var callerEdits = []edit{
 // returns that list. It fails if a source is no longer what the edits expect.
 func writeOverlay(root, dir string, withCallers bool) (string, error) {
 	changes, added := slices.Clone(edits), map[string]string{
-		"internal/sim/load_manager.go":    "testdata/sim_manager.go",
-		"internal/sim/load_limits.go":     "testdata/sim_limits.go",
-		"internal/broker/load_contact.go": "testdata/broker_contact.go",
+		"internal/sim/load_manager.go":       "testdata/sim_manager.go",
+		"internal/sim/load_limits.go":        "testdata/sim_limits.go",
+		"internal/cellagent/load_contact.go": "testdata/cellagent_contact.go",
 	}
 	if withCallers {
 		changes = append(changes, callerEdits...)

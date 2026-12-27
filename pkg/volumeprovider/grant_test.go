@@ -191,27 +191,27 @@ var _ = Describe("grant reconciler", func() {
 			g.Expect(va.Status.Phase).To(Equal(runtimev1alpha1.GrantPhaseReady))
 		}).Should(Succeed())
 
-		By("holding the grant with the broker's finalizer, as a broker does while its pool copy exists")
+		By("holding the grant with the cell agent's finalizer, as a cell agent does while its pool copy exists")
 		Eventually(func(g Gomega) {
 			g.Expect(central.Get(ctx, client.ObjectKeyFromObject(va), va)).To(Succeed())
-			va.Finalizers = append(va.Finalizers, runtimev1alpha1.FinalizerBroker)
+			va.Finalizers = append(va.Finalizers, runtimev1alpha1.FinalizerCellAgent)
 			g.Expect(central.Update(ctx, va)).To(Succeed())
 		}).Should(Succeed())
 
 		Expect(central.Delete(ctx, va)).To(Succeed())
 		unpublished := b.calls.count(unpublish)
 		Consistently(func(g Gomega) {
-			g.Expect(b.calls.count(unpublish)).To(Equal(unpublished), "no ERI call while the broker holds the grant")
+			g.Expect(b.calls.count(unpublish)).To(Equal(unpublished), "no ERI call while the cell agent holds the grant")
 			g.Expect(b.volumes.Delegation(string(vol.UID)).Ended).To(BeFalse())
 			held := &runtimev1alpha1.VolumeAttachment{}
 			g.Expect(central.Get(ctx, client.ObjectKeyFromObject(va), held)).To(Succeed())
 			g.Expect(held.Finalizers).To(ContainElement(storagev1alpha1.FinalizerVolumeProvider))
 		}).WithTimeout(3 * time.Second).Should(Succeed())
 
-		By("the broker letting go of the grant")
+		By("the cell agent letting go of the grant")
 		Eventually(func(g Gomega) {
 			g.Expect(central.Get(ctx, client.ObjectKeyFromObject(va), va)).To(Succeed())
-			va.Finalizers = slices.DeleteFunc(va.Finalizers, func(f string) bool { return f == runtimev1alpha1.FinalizerBroker })
+			va.Finalizers = slices.DeleteFunc(va.Finalizers, func(f string) bool { return f == runtimev1alpha1.FinalizerCellAgent })
 			g.Expect(central.Update(ctx, va)).To(Succeed())
 		}).Should(Succeed())
 		Eventually(central.Get).WithArguments(ctx, client.ObjectKeyFromObject(va), &runtimev1alpha1.VolumeAttachment{}).

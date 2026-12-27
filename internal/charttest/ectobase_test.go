@@ -73,14 +73,14 @@ func grants(rule map[string]any, resource, verb string) bool {
 		(slices.Contains(verbs, verb) || slices.Contains(verbs, "*"))
 }
 
-// No core component reads Secrets, but a cell's broker the one of its join
-// (TestCellBroker), and central's controller manager the providers' CAs, by
+// No core component reads Secrets, but a cell's agent the one of its join
+// (TestCellAgent), and central's controller manager the providers' CAs, by
 // name: no other role of the chart grants any access to them.
 func TestNoRoleGrantsSecrets(t *testing.T) {
 	for render, objs := range renders(t) {
 		for role, rs := range rules(t, objs) {
 			for _, r := range rs {
-				if role == "Role "+charttest.Release+"-broker" && r["resourceNames"] != nil {
+				if role == "Role "+charttest.Release+"-cell-agent" && r["resourceNames"] != nil {
 					continue
 				}
 				if role == "Role "+charttest.Release+"-provider-ca" && slices.Equal(strs(r["verbs"]), []string{"get"}) &&
@@ -169,7 +169,7 @@ func automount(obj map[string]any, path ...string) bool {
 // TestCellMode: a cell (cell-apiserver spec §5, §7) is a standalone
 // cell-apiserver on a NodePort with certificates of the cell's own CA, a
 // computelet Deployment per host with that host's certificate alone. Only its
-// broker has an identity in the Kubernetes the cell runs in (TestCellBroker).
+// agent has an identity in the Kubernetes the cell runs in (TestCellAgent).
 func TestCellMode(t *testing.T) {
 	objs := charttest.Render(t, chart, "-f", cellValues)
 
@@ -198,11 +198,11 @@ func TestCellMode(t *testing.T) {
 		case "APIService", "DaemonSet":
 			t.Errorf("a cell renders %s %s", o.GetKind(), o.GetName())
 		case "ServiceAccount":
-			if automount(o.Object) != (o.GetName() == charttest.Release+"-broker") {
+			if automount(o.Object) != (o.GetName() == charttest.Release+"-cell-agent") {
 				t.Errorf("automountServiceAccountToken of ServiceAccount %s", o.GetName())
 			}
 		case "Deployment", "StatefulSet":
-			if automount(o.Object, "spec", "template", "spec") != (o.GetName() == charttest.Release+"-broker") {
+			if automount(o.Object, "spec", "template", "spec") != (o.GetName() == charttest.Release+"-cell-agent") {
 				t.Errorf("automountServiceAccountToken of %s %s", o.GetKind(), o.GetName())
 			}
 		}
@@ -233,18 +233,18 @@ func TestCellMode(t *testing.T) {
 		}
 	}
 
-	broker := charttest.Find(t, objs, "Deployment", charttest.Release+"-broker")
-	bargs := charttest.ContainerArgs(t, broker, "broker")
+	agent := charttest.Find(t, objs, "Deployment", charttest.Release+"-cell-agent")
+	bargs := charttest.ContainerArgs(t, agent, "cell-agent")
 	if !slices.Contains(bargs, "--cell-kubeconfig=/etc/ectobase/cell-kubeconfig/kubeconfig") {
-		t.Errorf("broker args %q lack --cell-kubeconfig", bargs)
+		t.Errorf("cell agent args %q lack --cell-kubeconfig", bargs)
 	}
 	for _, a := range bargs {
 		if strings.HasPrefix(a, "--leader-election-namespace=") && a != "--leader-election-namespace=ectobase-election" {
-			t.Errorf("the broker elects elsewhere than in the cell's ectobase-election: %s", a)
+			t.Errorf("the cell agent elects elsewhere than in the cell's ectobase-election: %s", a)
 		}
 	}
-	if got := secretVolumes(broker); !slices.Contains(got, "ectobase-cell-broker") {
-		t.Errorf("the broker mounts %v, not ectobase-cell-broker", got)
+	if got := secretVolumes(agent); !slices.Contains(got, "ectobase-cell-agent") {
+		t.Errorf("the cell agent mounts %v, not ectobase-cell-agent", got)
 	}
 	charttest.Find(t, objs, "ConfigMap", charttest.Release+"-cell-kubeconfig")
 }
@@ -263,7 +263,7 @@ func TestCellGrantsNothing(t *testing.T) {
 	}
 }
 
-// What a cell, or a broker of one, refuses to render.
+// What a cell, or an agent of one, refuses to render.
 func TestCellRejects(t *testing.T) {
 	cell := func(set ...string) []string { return append([]string{"-f", cellValues}, set...) }
 	for name, tt := range map[string]struct {
@@ -277,7 +277,7 @@ func TestCellRejects(t *testing.T) {
 		"a host without storage":       {cell("--set-json", `cell.hosts=[{"name":"host-1","node":"n"}]`), "cell.hosts[].storageAddresses is required"},
 		"a host twice":                 {cell("--set-json", `cell.hosts=[{"name":"h","node":"n","storageAddresses":["10.0.0.1"]},{"name":"h","node":"m","storageAddresses":["10.0.0.2"]}]`), `cell.hosts: "h" twice`},
 		"the controller manager":       {cell("--set", "controllerManager.enabled=true"), "controllerManager.enabled needs apiserver.mode central"},
-		"brokers in a cell":            {cell("--set-json", `brokers=[{"name":"pool-a","pool":"pool-a"}]`), "one broker per cell: set cell.name"},
+		"cell agents in a cell":        {cell("--set-json", `brokers=[{"name":"pool-a","pool":"pool-a"}]`), "one cell agent per cell: set cell.name"},
 		"no cell name":                 {cell("--set", "cell.name="), "cell.name is required in cell mode"},
 		"a computelet in central":      {[]string{"--set", "computelet.enabled=true"}, "computelet.enabled needs apiserver.mode cell"},
 	} {

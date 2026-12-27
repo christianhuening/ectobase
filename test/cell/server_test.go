@@ -81,10 +81,10 @@ var _ = Describe("a cell-apiserver", func() {
 	})
 
 	It("lets cell controllers at runtime objects and Leases, and nobody else", func(ctx SpecContext) {
-		broker, err := client.New(cell.BrokerConfig(), client.Options{Scheme: testenv.CellScheme()})
+		agent, err := client.New(cell.CellAgentConfig(), client.Options{Scheme: testenv.CellScheme()})
 		Expect(err).NotTo(HaveOccurred())
-		Expect(broker.List(ctx, &runtimev1alpha1.MachineInstanceList{})).To(Succeed())
-		Expect(broker.List(ctx, &coordinationv1.LeaseList{}, client.InNamespace("ectobase-election"))).To(Succeed())
+		Expect(agent.List(ctx, &runtimev1alpha1.MachineInstanceList{})).To(Succeed())
+		Expect(agent.List(ctx, &coordinationv1.LeaseList{}, client.InNamespace("ectobase-election"))).To(Succeed())
 
 		nobody, err := client.New(cell.Config("nobody", "nowhere"), client.Options{Scheme: testenv.CellScheme()})
 		Expect(err).NotTo(HaveOccurred())
@@ -105,15 +105,15 @@ var _ = Describe("a cell-apiserver's identities", func() {
 		func(cn string, o ...string) {
 			Expect(testenv.HTTPStatus(cell.Config(cn, o...), http.MethodGet, "/apis")).To(Equal(http.StatusUnauthorized))
 		},
-		Entry("two controller groups", "ectobase:cell-broker", "ectobase:cell-broker", "ectobase:cell-scheduler"),
-		Entry("a controller and the admin group", "ectobase:cell-broker", "ectobase:cell-broker", "ectobase:cell-admins"),
-		Entry("the retired group", "ectobase:broker", "ectobase:cell-controllers"),
+		Entry("two controller groups", "ectobase:cell-agent", "ectobase:cell-agent", "ectobase:cell-scheduler"),
+		Entry("a controller and the admin group", "ectobase:cell-agent", "ectobase:cell-agent", "ectobase:cell-admins"),
+		Entry("the retired group", "ectobase:cell-agent", "ectobase:cell-controllers"),
 		Entry("a CN other than its controller group", "ectobase:cell-scheduler", "ectobase:cell-controller-manager"),
-		Entry("a controller CN in the admin group alone", "ectobase:cell-broker", "ectobase:cell-admins"),
+		Entry("a controller CN in the admin group alone", "ectobase:cell-agent", "ectobase:cell-admins"),
 	)
 
 	It("authenticates the three controller identities", func() {
-		for _, cfg := range []*rest.Config{cell.BrokerConfig(), cell.SchedulerConfig(), cell.ControllerManagerConfig()} {
+		for _, cfg := range []*rest.Config{cell.CellAgentConfig(), cell.SchedulerConfig(), cell.ControllerManagerConfig()} {
 			Expect(testenv.HTTPStatus(cfg, http.MethodGet, "/apis")).To(Equal(http.StatusOK))
 		}
 	})
@@ -148,7 +148,7 @@ var _ = Describe("a cell-apiserver's identities", func() {
 		for _, imp := range []rest.ImpersonationConfig{
 			{UserName: "op", Groups: []string{"system:masters"}},
 			{UserName: "system:apiserver"},
-			{UserName: "ectobase:cell-broker", Groups: []string{"ectobase:cell-broker"}},
+			{UserName: "ectobase:cell-agent", Groups: []string{"ectobase:cell-agent"}},
 		} {
 			cfg := cell.AdminConfig()
 			cfg.Impersonate = imp

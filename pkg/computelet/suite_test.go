@@ -60,7 +60,7 @@ var _ = AfterSuite(testenv.CleanupCellBinaries)
 var _ = BeforeSuite(func() {
 	logf.SetLogger(zap.New(zap.WriteTo(GinkgoWriter), zap.UseDevMode(true)))
 	pool, cell = testenv.StartCellClient(testenv.Scheme())
-	// The suite runs no broker, which would name the cell.
+	// The suite runs no cell agent, which would name the cell.
 	cell.Identify(context.Background())
 })
 

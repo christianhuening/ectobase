@@ -172,7 +172,7 @@ var _ = Describe("Machine", func() {
 
 		status := computeac.ComputeCell(pool.Name).WithStatus(computeac.ComputeCellStatus().WithClasses(
 			computeac.CellClassStatus().WithName("small").WithAllocatable(3).WithAllocated(1)))
-		Expect(k8sClient.Status().Apply(ctx, status, client.FieldOwner("test-broker"))).To(Succeed())
+		Expect(k8sClient.Status().Apply(ctx, status, client.FieldOwner("test-cell-agent"))).To(Succeed())
 
 		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(pool), pool)).To(Succeed())
 		Expect(pool.Status.Classes).To(ConsistOf(computev1alpha1.CellClassStatus{Name: "small", Allocatable: 3, Allocated: 1}))

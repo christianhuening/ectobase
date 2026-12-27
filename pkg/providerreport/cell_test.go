@@ -141,7 +141,7 @@ func TestTwoReportsTooManyAddresses(t *testing.T) {
 	}
 }
 
-// TestNoReportWithoutTheLease: the reports are the broker's then, also when the
+// TestNoReportWithoutTheLease: the reports are the cell agent's then, also when the
 // Lease goes while the backend answers.
 func TestNoReportWithoutTheLease(t *testing.T) {
 	r, assessed, written := cellReporter(t, func() bool { return false }, copyOf("ceph-a", "h1", "p1"))

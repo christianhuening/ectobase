@@ -52,7 +52,7 @@ import (
 
 // FieldManager is the reporter's field manager: the whole status of its
 // provider's reports, which no one else writes in central, and in a cell only the
-// broker while the provider does not hold its Lease there.
+// cell agent while the provider does not hold its Lease there.
 const FieldManager = "ectobase-provider-report"
 
 // Reporter keeps the status of one provider's reports.
@@ -235,11 +235,11 @@ func (r *Reporter) round(ctx context.Context) (complete bool, err error) {
 		asked[rep.UID] = want
 		var werr error
 		if r.Held != nil {
-			// In a cell the broker writes the status too, while the Lease is not
+			// In a cell the cell agent writes the status too, while the Lease is not
 			// held. So it is replaced as a whole: an apply would leave an incident
-			// that the broker wrote. And it is conditional on the report as read: a
+			// that the cell agent wrote. And it is conditional on the report as read: a
 			// write under way when the Lease is lost must not replace what the
-			// broker wrote since.
+			// cell agent wrote since.
 			rep.Status = want
 			werr = r.Status().Update(ctx, rep, client.FieldOwner(FieldManager))
 		} else {

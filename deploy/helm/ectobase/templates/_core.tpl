@@ -14,14 +14,14 @@
 {{- end -}}
 
 {{/* The API groups central serves and core's controllers (the controller
-manager, the brokers) are granted in central, space-separated. */}}
+manager, the cell agents) are granted in central, space-separated. */}}
 {{- define "ectobase.apiGroups" -}}
 compute storage networking runtime
 {{- end -}}
 
 {{/* The rules of core's controllers in central: its API groups (see
 ectobase.apiGroups), leases, events and reading namespaces. No core binary
-reads Secrets, but a cell's broker the one of its join. */}}
+reads Secrets, but a cell's agent the one of its join. */}}
 {{- define "ectobase.controllerRules" -}}
 - apiGroups: [{{ range $i, $g := include "ectobase.apiGroups" . | splitList " " }}{{ if $i }}, {{ end }}"{{ $g }}.ectobase.dev"{{ end }}]
   resources: ["*"]

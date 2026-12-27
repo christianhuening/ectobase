@@ -115,7 +115,7 @@ host does not let go, or does not know whether every write arrived, the cell cut
 
 ## What happens when a cell is lost
 
-Central declares a cell lost when its broker has not renewed the heartbeat for 40 seconds and then 5 minutes. Its VMs
+Central declares a cell lost when its agent has not renewed the heartbeat for 40 seconds and then 5 minutes. Its VMs
 may well run on, and the cell may recover them itself. So central starts none of them elsewhere on its own.
 
 1. An operator finds out what happened to the cell.

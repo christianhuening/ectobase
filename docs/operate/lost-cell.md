@@ -132,7 +132,7 @@ on by itself** once the Fence is over and the Machine is at its next epoch. If t
 
     A Machine is well again when `Recovery` is `True/Recovered`.
 
-4. When the cell comes back, its broker reconnects and deletes the copies that central retired, and the
+4. When the cell comes back, its agent reconnects and deletes the copies that central retired, and the
     cell stops what still runs of them. Until then it runs without its disks and its network. Check in the
     cell that none of the recovered epochs remains:
 

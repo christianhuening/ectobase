@@ -148,7 +148,7 @@ func TestRecoveryRequest(t *testing.T) {
 		Type: runtimev1alpha1.ConditionRecoveryRequested, Status: metav1.ConditionTrue, Reason: runtimev1alpha1.ReasonTerminated, ObservedGeneration: 2,
 	})
 	if RecoveryRequest(stale, testHost, 30*time.Second, now) == nil {
-		t.Error("a request stamped with an older generation is not asked again, so the broker never reflects it")
+		t.Error("a request stamped with an older generation is not asked again, so the cell agent never reflects it")
 	}
 }
 

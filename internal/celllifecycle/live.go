@@ -16,7 +16,7 @@ import (
 
 	computev1alpha1 "github.com/ectobase/ectobase/api/compute/v1alpha1"
 	runtimev1alpha1 "github.com/ectobase/ectobase/api/runtime/v1alpha1"
-	"github.com/ectobase/ectobase/internal/broker"
+	"github.com/ectobase/ectobase/internal/cellagent"
 	"github.com/ectobase/ectobase/internal/controllers/lifecycle"
 )
 
@@ -89,13 +89,13 @@ func (r *Reconciler) goesLive(ctx context.Context, s *state, x *runtimev1alpha1.
 	if host == nil {
 		return "", "", fmt.Errorf("the host %s is gone", x.Spec.HostRef.Name)
 	}
-	// What central's broker says of an instance's host, the cell reads off the host.
-	inst, facts := x.DeepCopy(), broker.FactsOf(host)
+	// What central's agent says of an instance's host, the cell reads off the host.
+	inst, facts := x.DeepCopy(), cellagent.FactsOf(host)
 	inst.Status.Host, inst.Status.HostCapabilities, inst.Status.HostMigrationGroup = host.Name, facts.Capabilities, facts.MigrationGroup
 	var nets []runtimev1alpha1.NetworkAttachment
 	var vols []runtimev1alpha1.VolumeAttachment
 	for _, e := range entries(s.record()) {
-		// The providers in central know the classes, and the broker brings their word.
+		// The providers in central know the classes, and the cell agent brings their word.
 		switch b := s.baseOf(e); {
 		case b == nil:
 			return "", "", fmt.Errorf("the copy of the assignment's grant of the recorded %s is missing", e.subject)

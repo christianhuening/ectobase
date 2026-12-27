@@ -61,7 +61,7 @@ func newCell(ctx context.Context, name string) *computev1alpha1.ComputeCell {
 	return testenv.CreateCell(ctx, central, name, nil)
 }
 
-// register records the cell's registration as its broker would, naming
+// register records the cell's registration as its agent would, naming
 // identity, once the reconciler has made the cell's objects.
 func register(ctx context.Context, cc *computev1alpha1.ComputeCell, identity string) {
 	testenv.ReconciledCellUser(ctx, central, cc.Name)

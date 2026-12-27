@@ -33,7 +33,7 @@ import (
 
 // The cell lifecycle controller on a real cell-apiserver, with everything
 // around it played (lifecycle_standins_test.go). Central is away throughout:
-// nobody but the broker's stand-in writes a copy, and only where a spec says
+// nobody but the cell agent's stand-in writes a copy, and only where a spec says
 // so. Every round checks storage exclusion (lab.check).
 var _ = Describe("the cell lifecycle controller (M5 contracts, sections 2 to 6)", Ordered, ContinueOnFailure, func() {
 	var cc *testenv.Cell
@@ -53,7 +53,7 @@ var _ = Describe("the cell lifecycle controller (M5 contracts, sections 2 to 6)"
 		}
 		phase := func(p runtimev1alpha1.GrantPhase) {
 			GinkgoHelper()
-			Expect(writeStatus(ctx, m.delegated, m.broker, m.disk, func(g *runtimev1alpha1.VolumeAttachment) { g.Status.Phase = p })).To(Succeed())
+			Expect(writeStatus(ctx, m.delegated, m.agent, m.disk, func(g *runtimev1alpha1.VolumeAttachment) { g.Status.Phase = p })).To(Succeed())
 		}
 		phase(runtimev1alpha1.GrantPhasePending)
 		notYet("the disk's grant is not Ready")
@@ -308,7 +308,7 @@ var _ = Describe("the cell lifecycle controller (M5 contracts, sections 2 to 6)"
 		It("is cut off when the Machine is deleted, and goes", func(ctx SpecContext) {
 			l, m := released(ctx)
 			m.revoke(ctx)
-			Expect(m.broker.Delete(ctx, m.assignment(ctx))).To(Succeed())
+			Expect(m.agent.Delete(ctx, m.assignment(ctx))).To(Succeed())
 			cut := false
 			l.until(ctx, "the copy is gone", func() bool {
 				cut = cut || slices.ContainsFunc(m.fences(ctx), lifecycle.Complete)
@@ -464,7 +464,7 @@ var _ = Describe("the cell lifecycle controller (M5 contracts, sections 2 to 6)"
 		ends := func(ctx context.Context, l *lab, m *labMachine) {
 			GinkgoHelper()
 			m.revoke(ctx)
-			Expect(m.broker.Delete(ctx, m.assignment(ctx))).To(Succeed())
+			Expect(m.agent.Delete(ctx, m.assignment(ctx))).To(Succeed())
 			l.until(ctx, "the copy is gone", func() bool { return m.assignment(ctx) == nil })
 			Expect(m.volumeGrants(ctx)).To(BeEmpty())
 			Expect(m.networkGrants(ctx)).To(BeEmpty())
@@ -574,7 +574,7 @@ var _ = Describe("the cell lifecycle controller (M5 contracts, sections 2 to 6)"
 		old := l.starts(ctx, m, 6)
 		phase := func(p runtimev1alpha1.GrantPhase) {
 			GinkgoHelper()
-			Expect(writeStatus(ctx, m.delegated, m.broker, m.disk, func(g *runtimev1alpha1.VolumeAttachment) { g.Status.Phase = p })).To(Succeed())
+			Expect(writeStatus(ctx, m.delegated, m.agent, m.disk, func(g *runtimev1alpha1.VolumeAttachment) { g.Status.Phase = p })).To(Succeed())
 		}
 		phase(runtimev1alpha1.GrantPhasePending)
 		l.lose(ctx, old)
@@ -599,7 +599,7 @@ var _ = Describe("the cell lifecycle controller (M5 contracts, sections 2 to 6)"
 		Expect(m.volumes.AttachmentIDs()).To(ConsistOf("c-disk.10"))
 		Expect(m.standing).To(BeEmpty())
 		m.revoke(ctx)
-		Expect(m.broker.Delete(ctx, m.assignment(ctx))).To(Succeed())
+		Expect(m.agent.Delete(ctx, m.assignment(ctx))).To(Succeed())
 		l.until(ctx, "the copy is gone", func() bool { return m.assignment(ctx) == nil })
 		l.settle(ctx)
 		Expect(m.executions(ctx)).To(BeEmpty())
@@ -754,7 +754,7 @@ var _ = Describe("the cell lifecycle controller (M5 contracts, sections 2 to 6)"
 
 		By("the assignment ending")
 		m.revoke(ctx)
-		Expect(m.broker.Delete(ctx, m.assignment(ctx))).To(Succeed())
+		Expect(m.agent.Delete(ctx, m.assignment(ctx))).To(Succeed())
 		comesTo("the copy is gone", func() bool { return m.assignment(ctx) == nil })
 		Expect(now.machines(ctx)).To(BeEmpty())
 		Expect(m.volumes.AttachmentIDs()).To(BeEmpty())
@@ -1032,7 +1032,7 @@ var _ = Describe("the cell lifecycle controller (M5 contracts, sections 2 to 6)"
 		m.accept(ctx, m.plug(ctx, "data", "v2", "c-data", 2))
 		l.until(ctx, "the host has the added volume", func() bool { return m.volumes.Authorization("c-data.3") != nil && len(l.vm(m, 6).has) == 3 })
 
-		By("the restore, and the loss of the host before the broker delivers the volume again")
+		By("the restore, and the loss of the host before the cell agent delivers the volume again")
 		cc.RestoreEtcd(ctx, snapshot)
 		l.leader = nil
 		l.full = true // no host takes anything behind the restore barrier
@@ -1087,7 +1087,7 @@ var _ = Describe("the cell lifecycle controller (M5 contracts, sections 2 to 6)"
 			Expect(asg.Status.Execution.Epoch).To(Equal(int64(6)))
 			Expect(asg.Status.Execution.Subjects).To(BeNil())
 			Expect(asg.Finalizers).To(BeEmpty())
-			Expect(m.broker.Delete(ctx, asg)).To(Succeed())
+			Expect(m.agent.Delete(ctx, asg)).To(Succeed())
 			gone(ctx, l, m)
 		})
 
@@ -1118,7 +1118,7 @@ var _ = Describe("the cell lifecycle controller (M5 contracts, sections 2 to 6)"
 					l.lose(ctx, h)
 				}
 				m.revoke(ctx)
-				Expect(m.broker.Delete(ctx, m.assignment(ctx))).To(Succeed())
+				Expect(m.agent.Delete(ctx, m.assignment(ctx))).To(Succeed())
 				l.waitsForTheHost(ctx, m)
 				Expect(m.assignment(ctx).Finalizers).To(ContainElement(runtimev1alpha1.FinalizerDelegation))
 				Expect(m.executions(ctx)[0].DeletionTimestamp.IsZero()).To(BeFalse(), "its end waits for no brake")
@@ -1135,7 +1135,7 @@ var _ = Describe("the cell lifecycle controller (M5 contracts, sections 2 to 6)"
 			old := l.starts(ctx, m, 6)
 			l.lose(ctx, old)
 			m.revoke(ctx)
-			Expect(m.broker.Delete(ctx, m.assignment(ctx))).To(Succeed())
+			Expect(m.agent.Delete(ctx, m.assignment(ctx))).To(Succeed())
 			l.settle(ctx)
 			asg := m.assignment(ctx)
 			Expect(asg.Status.Execution.Epoch).To(Equal(int64(6)))
@@ -1163,7 +1163,7 @@ var _ = Describe("the cell lifecycle controller (M5 contracts, sections 2 to 6)"
 				l.settle(ctx)
 				Expect(m.why(ctx)).To(Equal(why))
 				m.revoke(ctx)
-				Expect(m.broker.Delete(ctx, m.assignment(ctx))).To(Succeed())
+				Expect(m.agent.Delete(ctx, m.assignment(ctx))).To(Succeed())
 				hostsReturn(ctx, l)
 				l.settle(ctx)
 				Expect(l.vm(m, 6)).To(BeNil(), "the VM ends, whoever is away")
@@ -1181,7 +1181,7 @@ var _ = Describe("the cell lifecycle controller (M5 contracts, sections 2 to 6)"
 			h := l.starts(ctx, m, 6)
 			h.stubborn = true
 			m.revoke(ctx)
-			Expect(m.broker.Delete(ctx, m.assignment(ctx))).To(Succeed())
+			Expect(m.agent.Delete(ctx, m.assignment(ctx))).To(Succeed())
 			l.settle(ctx)
 			x := m.current(ctx)
 			Expect(x.Spec.Power).To(Equal(runtimev1alpha1.PowerOff))
@@ -1206,7 +1206,7 @@ var _ = Describe("the cell lifecycle controller (M5 contracts, sections 2 to 6)"
 				l.late, l.dies = nil, nil
 				Expect(m.volumeGrants(ctx)).To(BeEmpty())
 				m.revoke(ctx)
-				Expect(m.broker.Delete(ctx, m.assignment(ctx))).To(Succeed())
+				Expect(m.agent.Delete(ctx, m.assignment(ctx))).To(Succeed())
 				gone(ctx, l, m)
 				Expect(m.volumes.Unpublished("c-disk.8")).To(BeTrue(), "its backend heard of the release")
 			},
@@ -1263,7 +1263,7 @@ func terminates(ctx context.Context, l *lab, m *labMachine) {
 func ends(ctx context.Context, l *lab, m *labMachine) {
 	GinkgoHelper()
 	m.revoke(ctx)
-	Expect(m.broker.Delete(ctx, m.assignment(ctx))).To(Succeed())
+	Expect(m.agent.Delete(ctx, m.assignment(ctx))).To(Succeed())
 	l.until(ctx, "the copy is gone", func() bool { return m.assignment(ctx) == nil })
 }
 

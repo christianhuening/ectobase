@@ -213,9 +213,9 @@ var _ = Describe("instance controller and a move", func() {
 		migrate(m, attempt{mode: offline, phase: computev1alpha1.MigrationPhasePreparing})
 		h := holdsAPlace()
 		f.inCell(held, other)
-		Eventually(func(g Gomega) { // its broker holds it
+		Eventually(func(g Gomega) { // its agent holds it
 			h = f.instanceAt(g, held)
-			h.Finalizers = append(h.Finalizers, runtimev1alpha1.FinalizerBroker)
+			h.Finalizers = append(h.Finalizers, runtimev1alpha1.FinalizerCellAgent)
 			g.Expect(k8sClient.Update(ctx, h)).To(Succeed())
 		}).Should(Succeed())
 		migrate(m, attempt{mode: offline, phase: computev1alpha1.MigrationPhaseRollingBack})

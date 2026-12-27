@@ -13,7 +13,7 @@ import (
 // with apply.
 //
 // ComputeCellStatus is what the cell reports and what central makes of it. The cell's
-// broker writes all but the providers and central's conditions.
+// agent writes all but the providers and central's conditions.
 type ComputeCellStatusApplyConfiguration struct {
 	// Registration is which cell joined under this ComputeCell.
 	Registration *CellRegistrationApplyConfiguration `json:"registration,omitempty"`

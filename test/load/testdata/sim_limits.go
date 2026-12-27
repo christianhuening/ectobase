@@ -20,7 +20,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	clientmetrics "k8s.io/client-go/tools/metrics"
 
-	"github.com/ectobase/ectobase/internal/broker"
+	"github.com/ectobase/ectobase/internal/cellagent"
 	"github.com/ectobase/ectobase/internal/clientrate"
 )
 
@@ -39,7 +39,7 @@ var (
 )
 
 func init() {
-	limitMetrics.MustRegister(limitRequests, limitWaited, limitReached, broker.LoadContact)
+	limitMetrics.MustRegister(limitRequests, limitWaited, limitReached, cellagent.LoadContact)
 	clientmetrics.RateLimiterLatency = &limitWaits{ends: map[string]time.Time{}}
 	if v := os.Getenv("ECTOBASE_LOAD_QPS"); v != "" {
 		n, err := strconv.Atoi(v)
@@ -91,8 +91,8 @@ func (w *limitWaits) Observe(_ context.Context, _ string, u url.URL, d time.Dura
 
 // limitClients are the clients by the package that asks.
 var limitClients = map[string]string{
-	"internal/broker":        "broker",
-	"internal/celljoin":      "broker",
+	"internal/cellagent":     "cell-agent",
+	"internal/celljoin":      "cell-agent",
 	"internal/celllifecycle": "cell controller manager",
 	"internal/hostwatch":     "cell controller manager",
 	"internal/hostscheduler": "cell scheduler",

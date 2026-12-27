@@ -114,7 +114,7 @@ func TestHostAuthorizer(t *testing.T) {
 		{"create a Lease (admission checks the name)", req{group: co, resource: "leases", verb: "create", ns: "ectobase-system"}, authorizer.DecisionAllow},
 		{"another host's Lease", req{group: co, resource: "leases", verb: "update", ns: "ectobase-system", name: "b"}, authorizer.DecisionDeny},
 		{"own name in the election namespace", req{group: co, resource: "leases", verb: "patch", ns: "ectobase-election", name: "a"}, authorizer.DecisionDeny},
-		{"the broker's election Lease", req{group: co, resource: "leases", verb: "update", ns: "ectobase-election", name: "ectobase-broker"}, authorizer.DecisionDeny},
+		{"the cell agent's election Lease", req{group: co, resource: "leases", verb: "update", ns: "ectobase-election", name: "ectobase-cell-agent"}, authorizer.DecisionDeny},
 		{"list Leases", req{group: co, resource: "leases", verb: "list", ns: "ectobase-system", fieldSel: "metadata.name=a"}, authorizer.DecisionDeny},
 		{"watch Leases", req{group: co, resource: "leases", verb: "watch", ns: "ectobase-system"}, authorizer.DecisionDeny},
 		{"delete own Lease", req{group: co, resource: "leases", verb: "delete", ns: "ectobase-system", name: "a"}, authorizer.DecisionDeny},

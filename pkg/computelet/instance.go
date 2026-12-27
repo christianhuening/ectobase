@@ -1267,7 +1267,7 @@ func (r *instanceReconciler) deleteMachine(ctx context.Context, inst *runtimev1a
 // The machine's DetachVolume runs first, then the Unstage of the plugin that
 // staged it (see releaseVolume), and only once both succeeded (NotFound counts
 // as done) is the copy's finalizer dropped: until then the copy, and through
-// the broker the central grant and the Volume, stay held, so no other machine
+// the cell agent the central grant and the Volume, stay held, so no other machine
 // can take the Volume while this one may still have the disk plugged.
 //
 // A volume that the machine does not list is unplugged as well, while an AttachVolume of
@@ -1448,7 +1448,7 @@ func heldVolume(inst *runtimev1alpha1.MachineInstance, va *runtimev1alpha1.Volum
 
 // removedVolume reports whether va is a volume grant copy of inst that the
 // computelet holds and is to release once it may: inst no longer names it, or
-// it is being deleted. The broker deletes such a copy once its central grant is
+// it is being deleted. The cell agent deletes such a copy once its central grant is
 // being deleted, and only the computelet can release it.
 func removedVolume(inst *runtimev1alpha1.MachineInstance, va *runtimev1alpha1.VolumeAttachment) bool {
 	return heldVolume(inst, va) && (!va.DeletionTimestamp.IsZero() || !namesVolume(inst, va))
@@ -1506,7 +1506,7 @@ func (r *instanceReconciler) releaseRemoved(ctx context.Context, inst *runtimev1
 
 // removed reports whether na is a grant copy of inst that the computelet holds
 // but inst no longer names: an interface removed after it was attached. The
-// broker deletes such a copy, and only the computelet can release it.
+// cell agent deletes such a copy, and only the computelet can release it.
 func removed(inst *runtimev1alpha1.MachineInstance, na *runtimev1alpha1.NetworkAttachment) bool {
 	if na.Spec.InstanceName != inst.Name || !controllerutil.ContainsFinalizer(na, runtimev1alpha1.FinalizerComputelet) {
 		return false
@@ -1641,7 +1641,7 @@ func releasedAt(va *runtimev1alpha1.VolumeAttachment) bool {
 }
 
 // grantOf reports whether the grant copy belongs to inst: an owner reference
-// carries inst's UID. The broker owns every grant copy it delivers by its
+// carries inst's UID. The cell agent owns every grant copy it delivers by its
 // instance copy, and a Machine re-created under its name gets a new instance
 // copy, so a lingering copy of the earlier incarnation never matches.
 func grantOf(grant metav1.Object, inst *runtimev1alpha1.MachineInstance) bool {

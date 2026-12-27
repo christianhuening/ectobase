@@ -360,7 +360,7 @@ func TestASourceCutOffAtTheHandoverIsNotWaitedFor(t *testing.T) {
 }
 
 // What the copy of a deleted assignment says of writes that may be missing is nowhere else,
-// so it waits until the broker has told central.
+// so it waits until the cell agent has told central.
 func TestTheCopyStaysUntilCentralKnowsOfMissingWrites(t *testing.T) {
 	for name, tt := range map[string]struct {
 		missing        []runtimev1alpha1.MissingWrites

@@ -42,7 +42,7 @@ func Bound(na *runtimev1alpha1.NetworkAttachment) bool {
 
 // CommitRequest commits na where its host plumbed it: its id, subject, epoch
 // and mode, its context, its binding's data, unchanged, and its host: the
-// one central recorded from the cell's broker (status.hostBinding), never
+// one central recorded from the cell's agent (status.hostBinding), never
 // one the host states.
 func CommitRequest(na *runtimev1alpha1.NetworkAttachment) (*networkruntimev1alpha1.CommitRequest, error) {
 	if !Bound(na) {

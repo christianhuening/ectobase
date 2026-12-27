@@ -25,7 +25,7 @@ every cell serve this group. Some of its kinds only a cell has, which each kind 
 
 MachineInstance is what becomes of a Machine at one epoch.
 
-Central makes an assignment for each cell that a Machine is given to, and the broker copies it into that cell. There the cell makes an execution for each run of the VM. `spec.role` says which of them an instance is.
+Central makes an assignment for each cell that a Machine is given to, and the cell agent copies it into that cell. There the cell makes an execution for each run of the VM. `spec.role` says which of them an instance is.
 
 ### MachineInstance spec { #machineinstancespec }
 
@@ -414,7 +414,7 @@ CELSelector is an expression in the Common Expression Language (CEL) that is tru
 
 ### MachineInstance status { #machineinstancestatus }
 
-The status is how far the instance is. In the cell the computelet, the host scheduler and the cell controller manager write it. In central most of it is what the broker of the cell reports.
+The status is how far the instance is. In the cell the computelet, the host scheduler and the cell controller manager write it. In central most of it is what the agent of the cell reports.
 
 `host`{ #machineinstancestatus-host } string
 :   `host` is the name of the host that the VM runs on. The computelet of that host writes it.
@@ -512,7 +512,7 @@ InstanceMigrationStatus is what a host reports of a live migration.
 InstanceDelegationStatus is the state of an assignment's delegation at all of its backends.
 
 `phase`{ #instancedelegationstatus-phase } [DelegationPhase](#delegationphase) · **required**
-:   `phase` is how far the delegation is. Central writes it, and the broker copies it to the cell. The other fields are in central only.
+:   `phase` is how far the delegation is. Central writes it, and the cell agent copies it to the cell. The other fields are in central only.
 
 `revokeReason`{ #instancedelegationstatus-revokereason } [FenceReason](#fencereason)
 :   `revokeReason` is the reason of the Fence that ends the delegation: `CellLost` or Manual. It is set in the phase Revoking and never changes.
@@ -539,7 +539,7 @@ Central only gets a report of some of it, to show: epoch, `hostRef`, handover, `
 `release`{ #instanceexecution-release } [ExecutionRelease](#executionrelease)
 :   `release`, once set, ends the epoch for good. Its execution and grants are deleted, its host lets go of them, and the next epoch begins once nothing is left.
 
-    After the reason `NoRoom` no further epoch begins. The broker reports it to central, which ends the range and places the Machine anew.
+    After the reason `NoRoom` no further epoch begins. The cell agent reports it to central, which ends the range and places the Machine anew.
 
 `previous`{ #instanceexecution-previous } [ExecutionEnd](#executionend)
 :   `previous` is how the epoch before this one ended. It is not set for the first one.
@@ -1219,7 +1219,7 @@ The status is how far the Fence is.
 :   `conditions` are Complete, `HostHealthy` and Lifted. The controller that made the Fence writes them, in central or in the cell.
 
 `cells`{ #fencestatus-cells } list of [FenceCellStatus](#fencecellstatus) · one per `name`
-:   `cells` has, on a Fence of central, one entry for each cell that has nothing left of what is cut off. The broker of that cell writes it. A cell in which the Host was deleted writes none, since nobody can say then that the host let go.
+:   `cells` has, on a Fence of central, one entry for each cell that has nothing left of what is cut off. The agent of that cell writes it. A cell in which the Host was deleted writes none, since nobody can say then that the host let go.
 
 ### FenceEnforcerStatus { #fenceenforcerstatus }
 
@@ -1255,7 +1255,7 @@ FenceCellStatus is a cell's word that nothing is left there.
 :   `uid` of the ComputeCell.
 
 `observedGeneration`{ #fencecellstatus-observedgeneration } integer · **required**
-:   `observedGeneration` is the `metadata.generation` of the Fence that the broker has read.
+:   `observedGeneration` is the `metadata.generation` of the Fence that the cell agent has read.
 
 ### FenceEnforcerPhase { #fenceenforcerphase }
 
@@ -1802,13 +1802,13 @@ AllocationResources is an amount of cpu, memory and interfaces.
 
 HostProviderStatus is the report of one provider on one host: whether it can serve that host. An instance is placed on a host only if each provider that it needs has a current report with Ready and `FenceIntegrityHealthy` True. The latter does not count for a provider that declares NotProvided in `exclusionGuarantee`.
 
-The storage and network providers report in central, and the broker copies the report into the cell. A host reports on its own machine runtime in the cell, and the broker copies that to central.
+The storage and network providers report in central, and the cell agent copies the report into the cell. A host reports on its own machine runtime in the cell, and the cell agent copies that to central.
 
 The name is `<cell UID>.<host UID>.<kind of provider in lower case>.<provider UID>`.
 
 ### HostProviderStatus spec { #hostproviderstatusspec }
 
-The spec says which provider and which host the report is about. The broker writes it. Neither ever changes, except for the host's generation.
+The spec says which provider and which host the report is about. The cell agent writes it. Neither ever changes, except for the host's generation.
 
 `hostRef`{ #hostproviderstatusspec-hostref } [HostReference](#hostreference) · **required**
 :   `hostRef` is the host.
@@ -1909,16 +1909,16 @@ CellRestore says that a restore is under way.
 CellRestorePhase is how far a restore is.
 
 `Establishing`{ #cellrestorephase-establishing }
-:   The restore is still marking the allocation records of all hosts. The broker copies nothing in either direction.
+:   The restore is still marking the allocation records of all hosts. The cell agent copies nothing in either direction.
 
 `Established`{ #cellrestorephase-established }
-:   The allocation record of every host has `restorePending`. The broker works again, and each host stays closed until its record was checked.
+:   The allocation record of every host has `restorePending`. The cell agent works again, and each host stays closed until its record was checked.
 
 ## CellIdentity { #cellidentity }
 
 *Cluster-scoped. Only a cell serves it.*
 
-CellIdentity says which cell this is and to which central it belongs. There is one, with the name local, and only a cell has it. The broker creates it when the cell joins. Central has its UID on record in the ComputeCell (`status.registration`), so a cell that was set up anew is not taken for the old one.
+CellIdentity says which cell this is and to which central it belongs. There is one, with the name local, and only a cell has it. The cell agent creates it when the cell joins. Central has its UID on record in the ComputeCell (`status.registration`), so a cell that was set up anew is not taken for the old one.
 
 ### CellIdentity spec { #cellidentityspec }
 
@@ -1934,7 +1934,7 @@ The spec is set at creation and never changes.
 
 *In [`CellIdentity.spec.central`](#cellidentityspec-central)*
 
-CentralEndpoint is the API server of central, and how the broker recognizes it.
+CentralEndpoint is the API server of central, and how the cell agent recognizes it.
 
 `server`{ #centralendpoint-server } string · **required**
 :   `server` is its URL: https, the host in lower case, always with a port, and without a slash at the end.
@@ -1944,7 +1944,7 @@ CentralEndpoint is the API server of central, and how the broker recognizes it.
 
 ### CellIdentity status { #cellidentitystatus }
 
-The status is written by the broker.
+The status is written by the cell agent.
 
 `registration`{ #cellidentitystatus-registration } [CellRegistrationState](#cellregistrationstate)
 :   `registration` is Pending or Registered.
@@ -1953,13 +1953,13 @@ The status is written by the broker.
 :   `confirmedAt` is when central confirmed it.
 
 `trustAnchors`{ #cellidentitystatus-trustanchors } list of string
-:   `trustAnchors` are the fingerprints that the broker accepts for central now. It begins with those of the spec. When the CA bundle of the broker changes, the broker takes over the new ones after it has reached the same central with one of the old ones. If the new bundle has none of the old ones, the broker stops with `IdentityConflict`.
+:   `trustAnchors` are the fingerprints that the cell agent accepts for central now. It begins with those of the spec. When the CA bundle of the cell agent changes, the cell agent takes over the new ones after it has reached the same central with one of the old ones. If the new bundle has none of the old ones, the cell agent stops with `IdentityConflict`.
 
 `trustConfirmed`{ #cellidentitystatus-trustconfirmed } integer
 :   `trustConfirmed` is the number of the newest set of CAs that every host of the cell that can migrate live has. A host that is behind it is not Ready. It never decreases, and 0 means none yet. The ComputeCell in central shows it too.
 
 `conditions`{ #cellidentitystatus-conditions } list of [Condition](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.33/#condition-v1-meta) · one per `type`
-:   `conditions` has `IdentityConflict`: whether the broker has stopped.
+:   `conditions` has `IdentityConflict`: whether the cell agent has stopped.
 
 ### CellRegistrationState { #cellregistrationstate }
 
@@ -2010,7 +2010,7 @@ The types in `status.conditions` of the kinds above.
 :   `Scheduled` reports whether central's scheduler placed the instance on a cell.
 
 `Delivered`{ #condition-delivered }
-:   `Delivered` reports whether the broker of the cell copied the instance into its cell.
+:   `Delivered` reports whether the agent of the cell copied the instance into its cell.
 
 `HostScheduled`{ #condition-hostscheduled }
 :   `HostScheduled` reports whether the cell's host scheduler bound the instance to a host.
@@ -2031,7 +2031,7 @@ The types in `status.conditions` of the kinds above.
 `RecoveryRequested`{ #condition-recoveryrequested }
 :   `RecoveryRequested` reports, on an instance in a cell, that it cannot go on at its epoch: its host is lost, or its VM ended.
 
-    The cell recovers an execution by itself. For an instance that only holds a place, the broker reports the condition to central, which gives the place up.
+    The cell recovers an execution by itself. For an instance that only holds a place, the cell agent reports the condition to central, which gives the place up.
 
     It is False with `HostsLost` while too many hosts of the cell are lost at once: then no recovery is asked for.
 
@@ -2108,7 +2108,7 @@ The types in `status.conditions` of the kinds above.
     -   `DelegationEnded`: a backend has ended the delegation, and central has not. An operator has to reschedule the Machine, which gives it a new range.
 
 `IdentityConflict`{ #condition-identityconflict }
-:   `IdentityConflict` reports, on a CellIdentity, that central's record of the cell, or central itself, is not the one that this cell joined. The broker has then stopped.
+:   `IdentityConflict` reports, on a CellIdentity, that central's record of the cell, or central itself, is not the one that this cell joined. The cell agent has then stopped.
 
 `InventoryComplete`{ #condition-inventorycomplete }
 :   `InventoryComplete` reports whether the inventory is current and complete.
@@ -2403,7 +2403,7 @@ The reasons of these conditions, by name. The message of a condition has the det
 :   The condition holds, and there is nothing more to say.
 
 `ReflectionLost`{ #reason-reflectionlost }
-:   `Ready=Unknown`, only in a cell: the broker cannot reach central, so the report may be out of date.
+:   `Ready=Unknown`, only in a cell: the cell agent cannot reach central, so the report may be out of date.
 
 `Registered`{ #reason-registered }
 :   `False`: central has this cell on record.
@@ -2501,7 +2501,7 @@ The reasons of these conditions, by name. The message of a condition has the det
 :   `runtime.ectobase.dev/provider` has the network plugin of a NetworkAttachment. The network provider selects its grants by it.
 
 `runtime.ectobase.dev/cell`{ #label-runtime-ectobase-dev-cell }
-:   `runtime.ectobase.dev/cell` has the name of the cell that an instance or grant is placed on. The broker of the cell selects by it.
+:   `runtime.ectobase.dev/cell` has the name of the cell that an instance or grant is placed on. The agent of the cell selects by it.
 
 `runtime.ectobase.dev/central-uid`{ #label-runtime-ectobase-dev-central-uid }
 :   `runtime.ectobase.dev/central-uid`, on a copy in a cell, has the UID of its original in central.
@@ -2578,8 +2578,8 @@ The reasons of these conditions, by name. The message of a condition has the det
 `runtime.ectobase.dev/grants`{ #finalizer-runtime-ectobase-dev-grants }
 :   `runtime.ectobase.dev/grants` keeps a MachineInstance in central, once it is deleted, until none of its grants is left. Until then it shows which host still has to let go, and whether that host is lost. An assignment has `runtime.ectobase.dev/delegation` instead.
 
-`runtime.ectobase.dev/broker`{ #finalizer-runtime-ectobase-dev-broker }
-:   `runtime.ectobase.dev/broker` keeps a grant in central until its copy is gone from the cell. So central never gives the volume or interface to another holder while the cell may still use it.
+`runtime.ectobase.dev/cell-agent`{ #finalizer-runtime-ectobase-dev-cell-agent }
+:   `runtime.ectobase.dev/cell-agent` keeps a grant in central until its copy is gone from the cell. So central never gives the volume or interface to another holder while the cell may still use it.
 
     It also keeps the copy of a VolumeAttachment in the cell until the cell has let go of the volume.
 

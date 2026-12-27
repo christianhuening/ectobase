@@ -91,7 +91,7 @@ func (g *grant) serves(inst, asg *runtimeapi.MachineInstance) error {
 }
 
 // grant judges a write of a grant copy, cur over old (nil: a create), by
-// what it is: the copy of an assignment's grant, which the broker delivers;
+// what it is: the copy of an assignment's grant, which the cell agent delivers;
 // the grant of an execution, which is the cell's; or neither.
 func (p *Plugin) grant(ctx context.Context, old, cur *grant) error {
 	switch {

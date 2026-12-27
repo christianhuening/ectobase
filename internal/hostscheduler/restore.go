@@ -50,10 +50,10 @@ const restorePasses = 20
 // EstablishRestore is step 1 of the mandatory restore procedure (cell
 // allocation and fencing design §4.17), run through c as a cell admin,
 // after a restore of the cell's etcd and before the cell scheduler, the
-// controller manager, the broker and the computelets run again
+// controller manager, the cell agent and the computelets run again
 // (hack/cell-restore-quarantine.sh):
 //
-//  1. CellConfiguration spec.restore is set Establishing (the broker then
+//  1. CellConfiguration spec.restore is set Establishing (the cell agent then
 //     delivers and reflects nothing);
 //  2. every record is set restorePending, in the same write as an
 //     InventoryPending quarantine under a fresh nonce where it is not

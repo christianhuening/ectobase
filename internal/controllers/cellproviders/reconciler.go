@@ -4,7 +4,7 @@
 // Package cellproviders projects, onto each ComputeCell's
 // status.providers, the central providers that apply to the cell (cell
 // allocation and fencing design §4.26; user decision 2026-12-20): the
-// broker discovers them from its own ComputeCell and reads no provider
+// cell agent discovers them from its own ComputeCell and reads no provider
 // object, so a cell learns of no other cell's provider.
 package cellproviders
 

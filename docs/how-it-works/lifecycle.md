@@ -16,11 +16,11 @@ All API groups are at `v1alpha1`.
 
 | API group | Objects, and who writes them |
 |---|---|
-| [compute.ectobase.dev](https://github.com/ectobase/ectobase/blob/main/api/compute/v1alpha1), in central | **`Machine`**: yours. It names a class, volumes and interfaces, and can restrict the cells (`cellSelector`). With `evictionStrategy: External` no drain moves it.<br>**`MachineClass`**: size, and how its VMs may move.<br>**`ComputeCell`**: an operator registers it, with its lifecycle, revocation and labels. The cell's broker writes its registration, health, hosts, room and network profiles, and renews its heartbeat Lease. Central writes `Lost`, other conditions and `status.providers` |
+| [compute.ectobase.dev](https://github.com/ectobase/ectobase/blob/main/api/compute/v1alpha1), in central | **`Machine`**: yours. It names a class, volumes and interfaces, and can restrict the cells (`cellSelector`). With `evictionStrategy: External` no drain moves it.<br>**`MachineClass`**: size, and how its VMs may move.<br>**`ComputeCell`**: an operator registers it, with its lifecycle, revocation and labels. The cell's agent writes its registration, health, hosts, room and network profiles, and renews its heartbeat Lease. Central writes `Lost`, other conditions and `status.providers` |
 | [storage.ectobase.dev](https://github.com/ectobase/ectobase/blob/main/api/storage/v1alpha1), in central | **`Volume`**: yours, of a **`VolumeClass`**. The volume scheduler places it in a **`VolumePool`**. The provider reports the pool's reach and capacity, and the Volume's progress and handle. The instance controller writes which Machine has it (`status.holder`), one at a time, and counts its epochs. The lifecycle controller says if its last writes may be missing (`LastWritesMissing`) |
 | [networking.ectobase.dev](https://github.com/ectobase/ectobase/blob/main/api/networking/v1alpha1), in central | **`NetworkPlugin`**: an operator registers a network provider with it. The provider writes its capabilities and `Ready`.<br>**`NetworkAttachmentClass`**: offers the plugin to Machines ([how networks stay independent](computelet.md#how-networks-stay-independent)) |
 | [runtime.ectobase.dev](https://github.com/ectobase/ectobase/blob/main/api/runtime/v1alpha1), in central | **`MachineInstance`**, **`VolumeAttachment`**, **`NetworkAttachment`**: the instance controller makes them for a Machine at its epoch. The central scheduler sets the cell, and the grants follow. Providers write the status of the grants.<br>**`Fence`**: the lifecycle controller's order to cut off |
-| the same group, in a cell | The broker delivers copies of the cell's assignments and their grants, and of places that are held for a move. The cell makes everything that runs itself: executions, their grants and Fences. Here are also **`Host`**, **`HostAllocation`**, **`CellIdentity`** and **`CellConfiguration`**, which central does not have. A cell has no Machine |
+| the same group, in a cell | The cell agent delivers copies of the cell's assignments and their grants, and of places that are held for a move. The cell makes everything that runs itself: executions, their grants and Fences. Here are also **`Host`**, **`HostAllocation`**, **`CellIdentity`** and **`CellConfiguration`**, which central does not have. A cell has no Machine |
 | the groups of the providers | their own objects, such as evpn's `Network`. Only the provider reads them |
 
 ## Which record says what
@@ -78,7 +78,7 @@ position.
 sequenceDiagram
   participant R as Central's controllers
   participant P as Providers
-  participant B as Broker
+  participant B as Cell agent
   participant L as Cell's controllers
   participant H as Computelet
   R->>P: Assignment, with a grant for each volume and interface
@@ -111,7 +111,7 @@ sequenceDiagram
    and the room for the class have to agree on one cell ([how it chooses](placement.md#how-central-picks-a-cell)).
 4. **The providers lend** each volume and interface to that cell for the range of epochs, and set the grants
    `Ready`.
-5. **The broker copies** the assignment and its grants to the cell, once all of them are Ready, on that cell and
+5. **The cell agent copies** the assignment and its grants to the cell, once all of them are Ready, on that cell and
    not being deleted. The copies have UIDs of their own, and carry the central one in a label.
 6. **The cell makes the execution** at the first epoch of the range, with grants of its own. The providers prepare
    these in the cell. The storage publishes the volume, without a credential.
@@ -140,8 +140,8 @@ failed. `Terminated` is a VM that ended by itself, and leads to its recovery.
 
 ## What crosses between central and a cell
 
-The broker is the only path between the two. It fetches and reports, and central never calls a cell. It uses the
-cell's certificate for central (`ectobase:cell:<cell>:<UID>:<number>`), which it renews itself. Whatever a broker
+The cell agent is the only path between the two. It fetches and reports, and central never calls a cell. It uses the
+cell's certificate for central (`ectobase:cell:<cell>:<UID>:<number>`), which it renews itself. Whatever a cell agent
 sends, central's API server lets a cell read and write only what is in this table.
 
 | Object | From central to the cell | From the cell to central |
@@ -149,22 +149,22 @@ sends, central's API server lets a cell read and write only what is in this tabl
 | Machine | nothing. The instance carries its identity (`spec.machineRef` and a label) | nothing |
 | MachineInstance, an assignment | its spec and the phase of its delegation, with its central UID as a label. The cell only reads it | the epoch and host that run, the state, `status.responsible`, its part in a live move to another cell, which volumes may miss their last writes, that it gave the Machine back, facts about the host (capabilities, migration group, drain, storage addresses), and the conditions `Delivered`, `HostScheduled`, `Ready`, `LocalEpochsAvailable`, `LocalRecovery`, `StopOverdue`, `VolumesAuthorized`, `EvictionRequested` and `MigrationRequested` |
 | MachineInstance, a place for a move | its spec, without `hostRef` | the host that holds the place, facts about it, and the conditions `Delivered`, `HostScheduled`, `Ready` and `RecoveryRequested`, which says that this host is lost |
-| VolumeAttachment | its spec, phase and connection, which has no credential | the broker's finalizer, which holds the grant while the cell has a copy. Which host has the volume, the credential, and what hosts said when they let go stay in the cell. A failure shows in the `Ready` of the instance |
-| NetworkAttachment | its spec without `backendRef` and `parameters`, its phase and context | the broker's finalizer |
+| VolumeAttachment | its spec, phase and connection, which has no credential | the cell agent's finalizer, which holds the grant while the cell has a copy. Which host has the volume, the credential, and what hosts said when they let go stay in the cell. A failure shows in the `Ready` of the instance |
+| NetworkAttachment | its spec without `backendRef` and `parameters`, its phase and context | the cell agent's finalizer |
 | ComputeCell | its own one only: UID and registration. The cell learns of its lifecycle, revocation and loss by refusals and by marks on its heartbeat Lease | the registration, once. Health, with counts of hosts. The hosts' identities and addresses. Room for each class, network profiles, the providers that serve the cell, and conditions of its own |
 | MachineClass | it can read them | nothing |
 | Host, HostAllocation, the hosts' journals | central has none | only sums. A quarantined host counts as such, and not as room |
 | HostProviderStatus | what central has for the cell's hosts, to read | nothing. Providers report to central themselves, and what the machine runtimes say stays in the cell |
 | the heartbeat Lease `ectobase-cells/cell-<cell>` | the mark of a loss | renewals: holder, time and duration |
 
-Two of these reports have an order. The broker says that a VM runs on another host only once the list of hosts in the
+Two of these reports have an order. The cell agent says that a VM runs on another host only once the list of hosts in the
 `ComputeCell` is as new as that host is, and writes the list first if it is not. Central decides by the list whether the
 host of a VM is lost, so it does not take one that has just come back for lost.
 
-What the broker cannot write, it tries again after a minute at the latest. So central is up to date within about a minute
+What the cell agent cannot write, it tries again after a minute at the latest. So central is up to date within about a minute
 of an outage, also if no watch brings an event.
 
-The code is in [`internal/broker`](https://github.com/ectobase/ectobase/tree/main/internal/broker): `replicate.go`
+The code is in [`internal/cellagent`](https://github.com/ectobase/ectobase/tree/main/internal/cellagent): `replicate.go`
 for the way down, and `reflect.go`, `health.go` and `capacity.go` for the way up.
 
 ## What each later change does

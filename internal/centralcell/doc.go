@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Package centralcell is central's isolation of cell principals
-// (cell-controllers spec §3.4, §12): a cell's broker authenticates to
+// (cell-controllers spec §3.4, §12): a cell's agent authenticates to
 // central with a certificate for the name computev1alpha1.CellUserName and may
 // read and write only its own ComputeCell, the instances and grants assigned
 // to it, and the Fences that name it (by name and UID).

@@ -47,7 +47,7 @@ const (
 	// ReasonAssessmentUnimplemented (Ready False): the provider does not implement the
 	// call by which it would report on hosts, so nothing says that it serves this one.
 	ReasonAssessmentUnimplemented = "AssessmentUnimplemented"
-	// ReasonReflectionLost (Ready Unknown, only in a cell): the broker cannot reach
+	// ReasonReflectionLost (Ready Unknown, only in a cell): the cell agent cannot reach
 	// central, so the report may be out of date.
 	ReasonReflectionLost = "ReflectionLost"
 	// ReasonFenceIncident (FenceIntegrityHealthy False): an open integrity incident covers
@@ -76,8 +76,8 @@ const (
 // report with Ready and FenceIntegrityHealthy True. The latter does not count for a
 // provider that declares NotProvided in exclusionGuarantee.
 //
-// The storage and network providers report in central, and the broker copies the report
-// into the cell. A host reports on its own machine runtime in the cell, and the broker
+// The storage and network providers report in central, and the cell agent copies the report
+// into the cell. A host reports on its own machine runtime in the cell, and the cell agent
 // copies that to central.
 //
 // The name is <cell UID>.<host UID>.<kind of provider in lower case>.<provider UID>.
@@ -90,7 +90,7 @@ type HostProviderStatus struct {
 }
 
 // HostProviderStatusSpec says which provider and which host the report is about. The
-// broker writes it. Neither ever changes, except for the host's generation.
+// cell agent writes it. Neither ever changes, except for the host's generation.
 type HostProviderStatusSpec struct {
 	HostRef     HostReference
 	ProviderRef ProviderReference

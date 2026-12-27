@@ -42,13 +42,13 @@ each volume, one NetworkAttachment for each interface. A *copy* is the object th
 | State | It goes when | If it stays |
 |---|---|---|
 | **MachineInstance** of an epoch | the epoch has ended and its grants are gone. After a move or a recovery, the next epoch's must exist too | look at its grants |
-| **Grant** (VolumeAttachment, NetworkAttachment) | its epoch has ended, and the host, the cell's broker and the provider let go of it, in that order | see [below](#a-grant-that-stays) |
+| **Grant** (VolumeAttachment, NetworkAttachment) | its epoch has ended, and the host, the cell's agent and the provider let go of it, in that order | see [below](#a-grant-that-stays) |
 | **Fence** | nothing of it stands at a backend, and no grant that it covers is left | [A Fence that stays](fences.md#a-fence-that-stays) |
 | **Assignment** of a Machine to a cell | the cell reported that nothing of the Machine is left there. After a live move: once the Machine runs in the other cell | [A Machine that waits in its cell](machines.md#a-delegated-machine-that-waits-in-its-cell). If the cell is lost, [confirm its exclusion](lost-cell.md#the-cell-failed-confirm-its-exclusion-recover-then-readmit) |
 | **Volume** | the user deletes it and no Machine has it any more. The provider deletes the data first. A Volume outlives its Machines | [A Volume that cannot be deleted](volumes.md#a-volume-that-cannot-be-deleted) |
 | **Holder of a Volume** (`status.holder`) | the Machine is gone, is being deleted or does not name the Volume any more, and no grant of it is left | [A volume that another Machine has](volumes.md#a-volume-that-another-machine-has) |
 | **`LastWritesMissing`** on a Volume | somebody acknowledges the epoch that it names, or the Volume goes | [A host that is not sure of the last writes](machines.md#a-host-that-is-not-sure-of-the-last-writes) |
-| **Provider's report on a host** (HostProviderStatus) | the cell no longer lists the host or the provider | it goes when central or the broker is back |
+| **Provider's report on a host** (HostProviderStatus) | the cell no longer lists the host or the provider | it goes when central or the cell agent is back |
 | **A cell's Lease, accounts and roles** | the [ComputeCell is deleted](central.md#cells), which waits until the cell is `Retired` and empty | the ComputeCell's `Retired` condition says what is left |
 
 Some details:
@@ -72,7 +72,7 @@ Some details:
 - **It waits for the provider.** Nothing replaces a provider's word. Bring it back. If it is gone for good, see
   [Change or remove a provider](change-providers.md).
 - **It was prepared for a live move to another cell.** It goes once that move is given up. If that cell is `Lost`,
-  central lets go in the broker's place, without an operator, as nothing there could write yet. There is one
+  central lets go in the cell agent's place, without an operator, as nothing there could write yet. There is one
   exception: the Machine's own cell is lost as well, and the Machine was recovered before the backends released
   these grants. Its next start then waits until an operator confirms the other cell's exclusion too.
   `Recovery=False/AwaitingExclusion` names that cell.
@@ -96,14 +96,14 @@ A cell has no garbage collector: a deletion there removes the object alone, and 
 
 | State | It goes when | If it stays |
 |---|---|---|
-| **Copies of assignments and grants**, made by the broker | central's object is gone or being deleted, and the host has let go. Without central they stay, and the VMs run on | bring central or the broker back |
+| **Copies of assignments and grants**, made by the cell agent | central's object is gone or being deleted, and the host has let go. Without central they stay, and the VMs run on | bring central or the cell agent back |
 | **Executions, grants and Fences**, made by the cell for the runs of a Machine | the run is over. The cell needs no central for it, but the provider and the host | [A Machine that waits in its cell](machines.md#a-delegated-machine-that-waits-in-its-cell), [A deleted host that never let go](fences.md#a-deleted-host-that-never-let-go-of-an-interface) |
 | **Allocation record of a host** (HostAllocation) | its Host was deleted and it is empty. Entries go with their instances | [Repair a host's records](repair-host.md) |
 | **Host** | a cell admin deletes it. **It stays until then**, also if the machine is gone for good | [Removing a host](remove-host.md#removing-a-host) |
 | **Lease of a host** | **a cell admin deletes it**, also after the Host was deleted | [After a host is gone for good](#after-a-host-is-gone-for-good) |
 | **The machine runtime's report on a host** (HostProviderStatus of the kind `MachineRuntime`) | **a cell admin deletes it.** Each new registration of a host makes another | the same |
 | **Mark that a host was lost**, on its Lease | the host has returned. The mark of a deleted Host has no effect | – |
-| **Reports of volume and network providers**, copied by the broker | central's are gone. Without central they stay, and say that they are out of date | – |
+| **Reports of volume and network providers**, copied by the cell agent | central's are gone. Without central they stay, and say that they are out of date | – |
 | **Retired certificate of a host or a provider** (RevokedHostCredential) | **a cell admin deletes it.** The cell refuses that until the certificate has expired | [Retiring a host's credential](hosts.md#host-incarnations-and-retiring-a-hosts-credential), [a provider's](certificates.md#taking-back-a-providers-certificate) |
 
 When the cell removes what it made for a run:
@@ -165,7 +165,7 @@ order, as a cell admin, and before the new machine starts.
         unnoticed, and with it a VM or a disk that nobody knows of.
 
 4. **Delete the runtime's reports** of Hosts that no longer exist. The `HOST-UID` of such a report is the UID of no
-    Host. Only delete those of the kind `MachineRuntime`: the broker removes the others itself.
+    Host. Only delete those of the kind `MachineRuntime`: the cell agent removes the others itself.
 
     ```sh
     kubectl get hosts -o custom-columns=NAME:.metadata.name,UID:.metadata.uid

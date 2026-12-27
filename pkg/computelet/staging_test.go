@@ -15,7 +15,7 @@ import (
 	machinev1alpha1 "github.com/ectobase/ectobase/eri/gen/ectobase/eri/machine/v1alpha1"
 )
 
-// withoutVolumeUID takes the Volume UID label, which the broker copies from the
+// withoutVolumeUID takes the Volume UID label, which the cell agent copies from the
 // central grant, off a volume grant copy.
 func withoutVolumeUID(va *runtimev1alpha1.VolumeAttachment) {
 	delete(va.Labels, storagev1alpha1.LabelVolumeUID)

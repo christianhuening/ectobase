@@ -52,9 +52,9 @@ namespaces that you list for it. Kubeconfigs and certificates are mounted.
 
 ## What the parts of a cell have
 
-In the Kubernetes that the cell runs in, only the broker has rights: it reads and updates the Secret
+In the Kubernetes that the cell runs in, only the cell agent has rights: it reads and updates the Secret
 `ectobase-cell-central` and the ConfigMap `ectobase-central-trust`. The other components mount no token.
 
 In the cell's own API each client is what its certificate says ([Certificates](cell.md#certificates)). The
-broker, the scheduler and the controller manager each write only their part, and a computelet sees only
+cell agent, the scheduler and the controller manager each write only their part, and a computelet sees only
 what is bound to its host. An administrator of the cell can do everything there, and nothing limits that.

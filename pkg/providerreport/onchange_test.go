@@ -183,7 +183,7 @@ func TestAForeignChangeIsPutRight(t *testing.T) {
 			s.Incidents = append(s.Incidents, runtimev1alpha1.ProviderIncident{ID: "i-3", Scope: "Host"})
 		},
 		"nothing is left of it": func(s *status) { *s = status{} },
-		"the broker marked it": func(s *status) {
+		"the cell agent marked it": func(s *status) {
 			s.Conditions[0].Status, s.Conditions[0].Reason = metav1.ConditionUnknown, runtimev1alpha1.ReasonReflectionLost
 		},
 		"the generation of later": func(s *status) { s.ObservedGeneration += 7 },

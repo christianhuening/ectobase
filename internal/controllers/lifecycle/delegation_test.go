@@ -20,7 +20,7 @@ import (
 	runtimev1alpha1 "github.com/ectobase/ectobase/api/runtime/v1alpha1"
 	storagev1alpha1 "github.com/ectobase/ectobase/api/storage/v1alpha1"
 	runtimeac "github.com/ectobase/ectobase/client-go/applyconfigurations/runtime/v1alpha1"
-	"github.com/ectobase/ectobase/internal/broker"
+	"github.com/ectobase/ectobase/internal/cellagent"
 	"github.com/ectobase/ectobase/internal/controllers/instance"
 	"github.com/ectobase/ectobase/internal/controllers/lifecycle"
 	"github.com/ectobase/ectobase/internal/testenv"
@@ -121,7 +121,7 @@ var _ = Describe("a delegated Machine", func() {
 			release()
 			movedOn(m, vol, 1)
 			Expect(recoveryOf(Default, m).Reason).To(Equal(computev1alpha1.ReasonAdvancing))
-			asBroker("web.e1002", runtimeac.MachineInstanceStatus().WithState(runtimev1alpha1.InstanceStateRunning))
+			asCellAgent("web.e1002", runtimeac.MachineInstanceStatus().WithState(runtimev1alpha1.InstanceStateRunning))
 			Eventually(func(g Gomega) { g.Expect(recoveryOf(g, m).Reason).To(Equal(computev1alpha1.ReasonRecovered)) }).Should(Succeed())
 		})
 
@@ -132,7 +132,7 @@ var _ = Describe("a delegated Machine", func() {
 			cc := testenv.CreateCell(ctx, k8sClient, "hosts-"+ns.Name, nil, hostRange())
 			place(cc)
 			lists(cc, 1, lost)
-			asBroker("web.e1", onHost(2, 1))
+			asCellAgent("web.e1", onHost(2, 1))
 			return cc
 		}
 		It("asks its cell for nothing, and requires the exclusion of its lost host", func() {
@@ -243,7 +243,7 @@ var _ = Describe("a delegated Machine", func() {
 			hosts(cc, address(1), address(2), address(9), otherAddress(1))
 			hosts(healthy, address(9))
 			place(cc)
-			asBroker("web.e1", runtimeac.MachineInstanceStatus().WithHost(host(1)).WithHostAddresses(address(1), address(3), otherAddress(2)).WithState(runtimev1alpha1.InstanceStateRunning))
+			asCellAgent("web.e1", runtimeac.MachineInstanceStatus().WithHost(host(1)).WithHostAddresses(address(1), address(3), otherAddress(2)).WithState(runtimev1alpha1.InstanceStateRunning))
 			loss := "loss-" + ns.Name
 			testenv.DeclareCellLost(ctx, k8sClient, cc, loss, time.Now().Add(time.Second))
 			Eventually(func(g Gomega) {
@@ -293,7 +293,7 @@ var _ = Describe("a delegated Machine", func() {
 			active(1)
 			cc := testenv.CreateCell(ctx, k8sClient, "back-"+ns.Name, nil)
 			place(cc)
-			asBroker("web.e1", runtimeac.MachineInstanceStatus().WithHost(host(1)).WithHostAddresses(address(1)))
+			asCellAgent("web.e1", runtimeac.MachineInstanceStatus().WithHost(host(1)).WithHostAddresses(address(1)))
 			writes(func(d *runtimev1alpha1.InstanceDelegationStatus) {
 				d.Phase, d.RevokeReason = runtimev1alpha1.DelegationPhaseRevoking, runtimev1alpha1.FenceReasonCellLost
 			})
@@ -401,7 +401,7 @@ var _ = Describe("a delegated Machine", func() {
 		runsOn := func(cc *computev1alpha1.ComputeCell, epoch int64, n int, lost bool, conditions ...*metav1ac.ConditionApplyConfiguration) {
 			GinkgoHelper()
 			lists(cc, n, lost)
-			asBroker("web.e1", onHost(epoch, n, conditions...))
+			asCellAgent("web.e1", onHost(epoch, n, conditions...))
 		}
 		recorded := func(g Gomega, m *computev1alpha1.Machine) *computev1alpha1.MachineReschedule {
 			got := &computev1alpha1.Machine{}
@@ -601,7 +601,7 @@ var _ = Describe("a delegated Machine", func() {
 				status.WithConditions(metav1ac.Condition().WithType(runtimev1alpha1.ConditionMigrationRequested).WithStatus(metav1.ConditionTrue).
 					WithReason(runtimev1alpha1.ReasonNoPlaceInCell).WithMessage("0/2 hosts fit").WithLastTransitionTime(metav1.Now()))
 			}
-			asBroker("web.e1", status)
+			asCellAgent("web.e1", status)
 		}
 
 		It("holds the next place first, stops it, then releases it, and goes on at the next range there", func() {
@@ -610,7 +610,7 @@ var _ = Describe("a delegated Machine", func() {
 			from := testenv.CreateCell(ctx, k8sClient, "from-"+ns.Name, nil)
 			place(from)
 			connectedCell("to-" + ns.Name)
-			asBroker("web.e1", runtimeac.MachineInstanceStatus().WithHost(host(1)).WithState(runtimev1alpha1.InstanceStateRunning))
+			asCellAgent("web.e1", runtimeac.MachineInstanceStatus().WithHost(host(1)).WithState(runtimev1alpha1.InstanceStateRunning))
 			annotateMigrate(m, "1", nil)
 			Expect(holds().Spec.PreviousCellRef).To(Equal(&runtimev1alpha1.CellObjectReference{Name: from.Name, UID: from.UID}), "its own cell comes first")
 			expectMigration(m, string(computev1alpha1.MigrationPhasePreparing), "live refused")
@@ -626,7 +626,7 @@ var _ = Describe("a delegated Machine", func() {
 			Expect(st.TargetEpoch).To(Equal(held))
 
 			holdGrant("web.e1.eth0")
-			asBroker("web.e1", runtimeac.MachineInstanceStatus().WithHost(host(1)).WithState(runtimev1alpha1.InstanceStateStopped).WithConditions(readyNow("web.e1")))
+			asCellAgent("web.e1", runtimeac.MachineInstanceStatus().WithHost(host(1)).WithState(runtimev1alpha1.InstanceStateStopped).WithConditions(readyNow("web.e1")))
 			Expect(inPhase(1, runtimev1alpha1.DelegationPhaseRevoking).Status.Delegation.RevokeReason).To(BeEmpty(), "its cell and the backends let go of it")
 			expectMigration(m, string(computev1alpha1.MigrationPhaseStopping), "waiting for")
 			Consistently(func(g Gomega) { g.Expect(epochOf(g, m)).To(Equal(int64(1))) }).WithTimeout(time.Second).Should(Succeed())
@@ -646,9 +646,9 @@ var _ = Describe("a delegated Machine", func() {
 			expectMigration(m, string(computev1alpha1.MigrationPhaseSwitchingOver), "")
 			runs := runtimeac.MachineInstanceStatus().WithExecution(runtimeac.InstanceExecution().WithEpoch(next + 1).
 				WithHostRef(runtimeac.HostReference().WithName(host(2)).WithUID("uid-2").WithGeneration("x")))
-			asBroker(a.Name, runs.WithHost(host(2)).WithState(runtimev1alpha1.InstanceStatePending))
+			asCellAgent(a.Name, runs.WithHost(host(2)).WithState(runtimev1alpha1.InstanceStatePending))
 			placeIsGone()
-			asBroker(a.Name, runs.WithState(runtimev1alpha1.InstanceStateRunning))
+			asCellAgent(a.Name, runs.WithState(runtimev1alpha1.InstanceStateRunning))
 			expectMigration(m, computev1alpha1.ReasonSucceeded, "")
 		})
 
@@ -657,14 +657,14 @@ var _ = Describe("a delegated Machine", func() {
 			active(1)
 			place(testenv.CreateCell(ctx, k8sClient, "from-"+ns.Name, nil))
 			connectedCell("to-" + ns.Name)
-			asBroker("web.e1", runtimeac.MachineInstanceStatus().WithHost(host(1)).WithState(runtimev1alpha1.InstanceStateRunning))
+			asCellAgent("web.e1", runtimeac.MachineInstanceStatus().WithHost(host(1)).WithState(runtimev1alpha1.InstanceStateRunning))
 			annotateMigrate(m, "1", nil)
 			holds()
 			gives("web.e1002")
 			toldToStop("web.e1")
 			holdGrant("web.e1.eth0")
 			says := lifecycle.CutOffMessage(host(1))
-			asBroker("web.e1", runtimeac.MachineInstanceStatus().WithHost(host(1)).WithState(runtimev1alpha1.InstanceStateStopped).WithConditions(readyNow("web.e1"),
+			asCellAgent("web.e1", runtimeac.MachineInstanceStatus().WithHost(host(1)).WithState(runtimev1alpha1.InstanceStateStopped).WithConditions(readyNow("web.e1"),
 				metav1ac.Condition().WithType(runtimev1alpha1.ConditionLocalRecovery).WithStatus(metav1.ConditionTrue).
 					WithReason(runtimev1alpha1.ReasonReleaseUnsure).WithMessage(says).WithLastTransitionTime(metav1.Now())))
 			inPhase(1, runtimev1alpha1.DelegationPhaseRevoking)
@@ -674,7 +674,7 @@ var _ = Describe("a delegated Machine", func() {
 			expectMigration(m, string(computev1alpha1.MigrationPhaseSwitchingOver), says)
 			runs := runtimeac.MachineInstanceStatus().WithHost(host(2)).WithState(runtimev1alpha1.InstanceStateRunning).WithExecution(runtimeac.InstanceExecution().WithEpoch(next + 1).
 				WithHostRef(runtimeac.HostReference().WithName(host(2)).WithUID("uid-2").WithGeneration("x")))
-			asBroker(assignment(Default, next).Name, runs)
+			asCellAgent(assignment(Default, next).Name, runs)
 			expectMigration(m, computev1alpha1.ReasonSucceeded, says)
 		})
 
@@ -689,7 +689,7 @@ var _ = Describe("a delegated Machine", func() {
 			Expect(expectMigration(m, string(computev1alpha1.MigrationPhasePreparing), "live refused").Trigger).To(Equal(computev1alpha1.MigrationTriggerDrain))
 			gives("web.e1002")
 			toldToStop("web.e1")
-			asBroker("web.e1", runtimeac.MachineInstanceStatus().WithHost(host(1)).WithState(runtimev1alpha1.InstanceStateStopped).WithConditions(readyNow("web.e1"),
+			asCellAgent("web.e1", runtimeac.MachineInstanceStatus().WithHost(host(1)).WithState(runtimev1alpha1.InstanceStateStopped).WithConditions(readyNow("web.e1"),
 				metav1ac.Condition().WithType(runtimev1alpha1.ConditionMigrationRequested).WithStatus(metav1.ConditionTrue).
 					WithReason(runtimev1alpha1.ReasonNoPlaceInCell).WithMessage("0/2 hosts fit").WithLastTransitionTime(metav1.Now())))
 			movedTo(m, vol, 1, next)
@@ -751,7 +751,7 @@ var _ = Describe("a delegated Machine", func() {
 			before := readyNow("web.e1")
 			stopped := func(ready *metav1ac.ConditionApplyConfiguration) {
 				GinkgoHelper()
-				asBroker("web.e1", runtimeac.MachineInstanceStatus().WithHost(host(1)).WithState(runtimev1alpha1.InstanceStateStopped).WithConditions(ready))
+				asCellAgent("web.e1", runtimeac.MachineInstanceStatus().WithHost(host(1)).WithState(runtimev1alpha1.InstanceStateStopped).WithConditions(ready))
 			}
 			stopped(before)
 			annotateMigrate(m, "1", nil)
@@ -792,7 +792,7 @@ var _ = Describe("a delegated Machine", func() {
 	Describe("that its cell gives back for want of room", func() {
 		gaveBack := func(name string, run int64) {
 			GinkgoHelper()
-			asBroker(name, runtimeac.MachineInstanceStatus().WithExecution(runtimeac.InstanceExecution().WithEpoch(run).
+			asCellAgent(name, runtimeac.MachineInstanceStatus().WithExecution(runtimeac.InstanceExecution().WithEpoch(run).
 				WithRelease(runtimeac.ExecutionRelease().WithReason(runtimev1alpha1.ExecutionNoRoom).WithSince(metav1.Now().Rfc3339Copy()))))
 		}
 		placeAt := func(epoch int64, cc *computev1alpha1.ComputeCell) {
@@ -854,7 +854,7 @@ var _ = Describe("a delegated Machine", func() {
 			active(1)
 			place(testenv.CreateCell(ctx, k8sClient, "from-"+ns.Name, nil))
 			connectedCell("to-" + ns.Name)
-			asBroker("web.e1", runtimeac.MachineInstanceStatus().WithHost(host(1)).WithState(runtimev1alpha1.InstanceStateRunning))
+			asCellAgent("web.e1", runtimeac.MachineInstanceStatus().WithHost(host(1)).WithState(runtimev1alpha1.InstanceStateRunning))
 			annotateMigrate(m, "1", nil)
 			gives("web.e1002")
 			toldToStop("web.e1")
@@ -868,11 +868,11 @@ var _ = Describe("a delegated Machine", func() {
 			active(1)
 			place(testenv.CreateCell(ctx, k8sClient, "from-"+ns.Name, nil))
 			to, _ := connectedCell("to-" + ns.Name)
-			asBroker("web.e1", runtimeac.MachineInstanceStatus().WithHost(host(1)).WithState(runtimev1alpha1.InstanceStateRunning))
+			asCellAgent("web.e1", runtimeac.MachineInstanceStatus().WithHost(host(1)).WithState(runtimev1alpha1.InstanceStateRunning))
 			annotateMigrate(m, "1", nil)
 			gives("web.e1002")
 			toldToStop("web.e1")
-			asBroker("web.e1", runtimeac.MachineInstanceStatus().WithHost(host(1)).WithState(runtimev1alpha1.InstanceStateStopped).WithConditions(readyNow("web.e1")))
+			asCellAgent("web.e1", runtimeac.MachineInstanceStatus().WithHost(host(1)).WithState(runtimev1alpha1.InstanceStateStopped).WithConditions(readyNow("web.e1")))
 			const next = 1 + w + 2
 			placeAt(next, to)
 			gaveBack(fmt.Sprintf("web.e%d", next), next+1)
@@ -917,24 +917,24 @@ var _ = Describe("a delegated Machine", func() {
 	It("says on the Volume that its last writes may be missing, until somebody acknowledges that epoch", func() {
 		_, vol := machine()
 		active(1)
-		asBroker("web.e1", onHost(2, 1))
+		asCellAgent("web.e1", onHost(2, 1))
 		Consistently(missing).WithArguments(vol).WithTimeout(time.Second).Should(BeNil(), "all writes arrived")
 
-		asBroker("web.e1", lacks(3, vol, 3, 1))
+		asCellAgent("web.e1", lacks(3, vol, 3, 1))
 		Eventually(missing).WithArguments(vol).Should(HaveValue(And(HaveField("Status", metav1.ConditionTrue),
 			HaveField("Message", And(HavePrefix("epoch 3: "), ContainSubstring("host "+host(1)+" of Machine web"))))))
 		Eventually(warnings).Should(ConsistOf(ContainSubstring("may be missing in: " + vol.Name)))
 
 		By("an epoch after it, of which nothing is missing")
-		asBroker("web.e1", lacks(4, vol, 3, 1))
+		asCellAgent("web.e1", lacks(4, vol, 3, 1))
 		acknowledge(vol, "2")
 		Consistently(missing).WithArguments(vol).WithTimeout(time.Second).ShouldNot(BeNil(), "an earlier epoch was acknowledged")
 		acknowledge(vol, "3")
 		Eventually(missing).WithArguments(vol).Should(BeNil())
-		asBroker("web.e1", lacks(5, vol, 3, 1))
+		asCellAgent("web.e1", lacks(5, vol, 3, 1))
 		Consistently(missing).WithArguments(vol).WithTimeout(time.Second).Should(BeNil(), "it is known already")
 
-		asBroker("web.e1", lacks(6, vol, 5, 2))
+		asCellAgent("web.e1", lacks(6, vol, 5, 2))
 		Eventually(missing).WithArguments(vol).Should(HaveValue(HaveField("Message", HavePrefix("epoch 5: "))))
 		Eventually(warnings).Should(HaveLen(2))
 	})
@@ -942,17 +942,17 @@ var _ = Describe("a delegated Machine", func() {
 	It("says it on a Volume that is kept, before that is free for another Machine", func() {
 		m, vol := machine()
 		active(1)
-		asBroker("web.e1", onHost(2, 1))
+		asCellAgent("web.e1", onHost(2, 1))
 		volume := &runtimev1alpha1.VolumeAttachment{}
 		Expect(k8sClient.Get(ctx, key("web.e1.root"), volume)).To(Succeed())
-		holdAsBroker(volume)
+		holdAsCellAgent(volume)
 		Expect(k8sClient.Delete(ctx, m)).To(Succeed())
 		inPhase(1, runtimev1alpha1.DelegationPhaseRevoking)
-		asBroker("web.e1", lacks(2, vol, 2, 1)) // the cell's word comes, then it lets go
+		asCellAgent("web.e1", lacks(2, vol, 2, 1)) // the cell's word comes, then it lets go
 		Eventually(func(g Gomega) {
 			g.Expect(k8sClient.Get(ctx, key("web.e1.root"), volume)).To(Succeed())
-			controllerutil.RemoveFinalizer(volume, runtimev1alpha1.FinalizerBroker)
-			g.Expect(k8sClient.Update(ctx, volume, client.FieldOwner(broker.FieldManager))).To(Succeed())
+			controllerutil.RemoveFinalizer(volume, runtimev1alpha1.FinalizerCellAgent)
+			g.Expect(k8sClient.Update(ctx, volume, client.FieldOwner(cellagent.FieldManager))).To(Succeed())
 		}).Should(Succeed())
 		Eventually(func(g Gomega) {
 			g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(vol), vol)).To(Succeed())
@@ -980,7 +980,7 @@ var _ = Describe("a delegated Machine", func() {
 					name = "web.e1.eth0"
 				}
 				Expect(k8sClient.Get(ctx, key(name), g)).To(Succeed())
-				holdAsBroker(g)
+				holdAsCellAgent(g)
 			}
 			Expect(k8sClient.Delete(ctx, m)).To(Succeed())
 			a := inPhase(1, runtimev1alpha1.DelegationPhaseRevoking)
@@ -997,8 +997,8 @@ var _ = Describe("a delegated Machine", func() {
 				Eventually(func(g2 Gomega) {
 					g2.Expect(k8sClient.Get(ctx, key(name), g)).To(Succeed())
 					g2.Expect(g.GetDeletionTimestamp()).NotTo(BeNil())
-					controllerutil.RemoveFinalizer(g, runtimev1alpha1.FinalizerBroker)
-					g2.Expect(k8sClient.Update(ctx, g, client.FieldOwner(broker.FieldManager))).To(Succeed())
+					controllerutil.RemoveFinalizer(g, runtimev1alpha1.FinalizerCellAgent)
+					g2.Expect(k8sClient.Update(ctx, g, client.FieldOwner(cellagent.FieldManager))).To(Succeed())
 				}).Should(Succeed())
 			}
 			spec := ns.Name
@@ -1026,7 +1026,7 @@ var _ = Describe("a delegated Machine", func() {
 				a := assignment(g, 1)
 				meta.SetStatusCondition(&a.Status.Conditions, metav1.Condition{Type: runtimev1alpha1.ConditionLocalRecovery,
 					Status: metav1.ConditionFalse, Reason: runtimev1alpha1.ReasonStopping, Message: word})
-				g.Expect(k8sClient.Status().Update(ctx, a, client.FieldOwner(broker.FieldManager))).To(Succeed())
+				g.Expect(k8sClient.Status().Update(ctx, a, client.FieldOwner(cellagent.FieldManager))).To(Succeed())
 			}).Should(Succeed())
 			Eventually(func(g Gomega) {
 				c := recoveryOf(g, m)
@@ -1108,7 +1108,7 @@ var _ = Describe("a delegated Machine", func() {
 			place(cc)
 			va := &runtimev1alpha1.VolumeAttachment{}
 			Expect(k8sClient.Get(ctx, key("web.e1.root"), va)).To(Succeed())
-			holdAsBroker(va)
+			holdAsCellAgent(va)
 			Expect(k8sClient.Delete(ctx, m)).To(Succeed())
 			Eventually(func(g Gomega) {
 				g.Expect(instance.RecordOf(assignment(g, 1))).To(Equal([]instance.Subject{{VolumeUID: vol.UID, Pool: "dpool", UpToEpoch: 1 + w}}))
@@ -1170,7 +1170,7 @@ var _ = Describe("a delegated Machine", func() {
 			return metav1ac.Condition().WithType(t).WithStatus(metav1.ConditionTrue).WithReason(reason).WithMessage("host " + host(1)).
 				WithObservedGeneration(a.Generation).WithLastTransitionTime(metav1.Now())
 		}
-		asBroker("web.e1", runtimeac.MachineInstanceStatus().WithHost(host(1)).WithHostAddresses(address(1)).
+		asCellAgent("web.e1", runtimeac.MachineInstanceStatus().WithHost(host(1)).WithHostAddresses(address(1)).
 			WithState(runtimev1alpha1.InstanceStateRunning).
 			WithExecution(runtimeac.InstanceExecution().WithEpoch(3)).
 			WithConditions(reports(runtimev1alpha1.ConditionRecoveryRequested, runtimev1alpha1.ReasonHostLost),

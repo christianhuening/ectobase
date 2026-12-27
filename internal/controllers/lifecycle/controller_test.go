@@ -41,12 +41,12 @@ var _ = Describe("lifecycle controller", func() {
 		cc := atHome()
 		newMachineNamed("db", "small")
 		placeOn("db.e1", cc)
-		asBroker("db.e1", onHost(2, 2).WithHostAddresses(docker0))
+		asCellAgent("db.e1", onHost(2, 2).WithHostAddresses(docker0))
 
 		m := newMachine()
 		placeOn("web.e1", cc)
 		lists(cc, 1, true)
-		asBroker("web.e1", onHost(2, 1).WithHostAddresses(docker0))
+		asCellAgent("web.e1", onHost(2, 1).WithHostAddresses(docker0))
 		annotate(m, "1")
 		Eventually(func(g Gomega) {
 			f := fenceOf(g, "web.e1")
@@ -135,21 +135,21 @@ var _ = Describe("lifecycle controller", func() {
 		active(1 + w + 1)
 	})
 
-	It("drops the broker's hold on a fenced grant only once the Fence is Complete", func() {
+	It("drops the cell agent's hold on a fenced grant only once the Fence is Complete", func() {
 		hold(testenv.StepFence("dnet"))
 		m := newMachine()
 		grant := &runtimev1alpha1.NetworkAttachment{}
 		Expect(k8sClient.Get(ctx, key("web.e1.eth0"), grant)).To(Succeed())
-		holdAsBroker(grant)
+		holdAsCellAgent(grant)
 		annotate(m, "1")
 		Eventually(func(g Gomega) { fenceOf(g, "web.e1") }).Should(Succeed())
 
-		By("deleting the grant while the Fence is held: the broker's finalizer keeps it")
+		By("deleting the grant while the Fence is held: the cell agent's finalizer keeps it")
 		Expect(k8sClient.Delete(ctx, grant)).To(Succeed())
 		Consistently(func(g Gomega) {
 			held := &runtimev1alpha1.NetworkAttachment{}
 			g.Expect(k8sClient.Get(ctx, key("web.e1.eth0"), held)).To(Succeed())
-			g.Expect(controllerutil.ContainsFinalizer(held, runtimev1alpha1.FinalizerBroker)).To(BeTrue())
+			g.Expect(controllerutil.ContainsFinalizer(held, runtimev1alpha1.FinalizerCellAgent)).To(BeTrue())
 		}).WithTimeout(2 * time.Second).Should(Succeed())
 
 		release()
@@ -183,7 +183,7 @@ var _ = Describe("lifecycle controller", func() {
 	})
 
 	// fencedAndWaiting is web once its first range is fenced, as its cell is Lost. It stays at
-	// that until annotate(m, "1"). With held, the broker holds its interface.
+	// that until annotate(m, "1"). With held, the cell agent holds its interface.
 	fencedAndWaiting := func(held bool) (*computev1alpha1.Machine, *runtimev1alpha1.NetworkAttachment) {
 		GinkgoHelper()
 		m := newMachine()
@@ -191,7 +191,7 @@ var _ = Describe("lifecycle controller", func() {
 		grant := &runtimev1alpha1.NetworkAttachment{}
 		Expect(k8sClient.Get(ctx, key("web.e1.eth0"), grant)).To(Succeed())
 		if held {
-			holdAsBroker(grant)
+			holdAsCellAgent(grant)
 		}
 		loseCellOf("web.e1")
 		Eventually(func(g Gomega) {
@@ -237,7 +237,7 @@ var _ = Describe("lifecycle controller", func() {
 		Expect(k8sClient.Delete(ctx, fenceOf(Default, "web.e1"))).To(Succeed())
 		Consistently(func(g Gomega) {
 			g.Expect(fenceOf(g, "web.e1").Finalizers).To(ContainElement(lifecycle.FinalizerRelease))
-		}).WithTimeout(time.Second).Should(Succeed(), "held while it covers a grant the broker holds")
+		}).WithTimeout(time.Second).Should(Succeed(), "held while it covers a grant the cell agent holds")
 		Expect(k8sClient.Delete(ctx, grant)).To(Succeed())
 		Eventually(func(g Gomega) { // the deleted Fence still stands in for the dead cell's release
 			g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(grant), grant)).To(Succeed())

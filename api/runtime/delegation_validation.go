@@ -187,7 +187,7 @@ func validateDelegationStatus(inst *MachineInstance, p *field.Path) field.ErrorL
 		errs = append(errs, field.NotSupported(p.Child("phase"), s.Phase, delegationPhases))
 	}
 	if isCopy(inst) {
-		f := forbidden{errs: errs, why: "only on central's assignment: the broker delivers the phase alone"}
+		f := forbidden{errs: errs, why: "only on central's assignment: the cell agent delivers the phase alone"}
 		f.when(s.RevokeReason != "", p.Child("revokeReason"))
 		f.when(s.Subjects != nil, p.Child("subjects"))
 		return f.errs
@@ -213,7 +213,7 @@ func validateDelegationStatus(inst *MachineInstance, p *field.Path) field.ErrorL
 
 // validateDelegationStatusUpdate: a delegation's phase never goes back, and
 // central takes every step of it: Revoked only after Revoking, which is
-// written before anything is fenced. A cell copy may skip a phase its broker
+// written before anything is fenced. A cell copy may skip a phase its agent
 // did not see.
 func validateDelegationStatusUpdate(cur, old *MachineInstance, p *field.Path) field.ErrorList {
 	was, now := old.Status.Delegation, cur.Status.Delegation

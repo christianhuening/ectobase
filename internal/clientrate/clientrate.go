@@ -30,7 +30,7 @@ var (
 	// Scheduler is the default of the cell scheduler.
 	Scheduler = Limit{QPS: 100, Burst: 200}
 	// Controllers is the default of the cell controller manager, of the
-	// broker (both of its clients), and of a provider in each cell that it serves.
+	// cell agent (both of its clients), and of a provider in each cell that it serves.
 	Controllers = Limit{QPS: 50, Burst: 100}
 	// Host is the default of a computelet.
 	Host = Limit{QPS: 20, Burst: 40}

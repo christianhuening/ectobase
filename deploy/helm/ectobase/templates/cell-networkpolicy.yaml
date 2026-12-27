@@ -19,7 +19,7 @@ spec:
   policyTypes: [Ingress]
   ingress:
     - from:
-        {{- range list "broker" "cell-scheduler" "cell-controller-manager" }}
+        {{- range list "cell-agent" "cell-scheduler" "cell-controller-manager" }}
         - podSelector:
             matchLabels:
               {{- include "ectobase.selectorLabels" (list $ .) | nindent 14 }}

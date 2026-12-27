@@ -158,7 +158,7 @@ func TestChainOrder(t *testing.T) {
 		return chain.(admission.ValidationInterface).Validate(fencingtoken.WithPresented(context.Background(), []string{tok.String()}), a, nil)
 	}
 	upd := &metav1.UpdateOptions{}
-	sched, brk, mgr := id(policy.GroupCellScheduler), id(policy.GroupCellBroker), id(policy.GroupCellControllerManager)
+	sched, brk, mgr := id(policy.GroupCellScheduler), id(policy.GroupCellAgent), id(policy.GroupCellControllerManager)
 
 	for _, tt := range []struct {
 		name     string
@@ -172,8 +172,8 @@ func TestChainOrder(t *testing.T) {
 		{"a rebind by the scheduler", sched, admission.Update, upd, bound("b"), bound("a"), "unbind first"},
 		// A bound create, under any field manager, which the binding
 		// transitions allow: the allocation admission (B-create) refuses it,
-		// before the broker's ownership would.
-		{"a bound create by the broker", brk, admission.Create, &metav1.CreateOptions{FieldManager: runtimev1alpha1.FieldManagerHostScheduler},
+		// before the cell agent's ownership would.
+		{"a bound create by the cell agent", brk, admission.Create, &metav1.CreateOptions{FieldManager: runtimev1alpha1.FieldManagerHostScheduler},
 			bound("a"), nil, "never created bound"},
 		{"a bound create by the scheduler", sched, admission.Create, &metav1.CreateOptions{FieldManager: runtimev1alpha1.FieldManagerHostScheduler},
 			bound("a"), nil, "never created bound"},
@@ -194,11 +194,11 @@ func TestChainOrder(t *testing.T) {
 		{"the scheduler unlabels a grant", sched, admission.Update, upd, grant(""), grant("a"), ""},
 		{"the scheduler unlabels a held grant", sched, admission.Update, upd, with(grant(""), held), with(grant("a"), held), "releases it first"},
 		// A labelled create I1 and G-label's slot admit (its owner is bound
-		// to a, and holds the slot): the broker's ownership refuses it.
-		{"the broker delivers a labelled grant", brk, admission.Create, &metav1.CreateOptions{}, grant("a"), nil, "host label"},
-		// A broker's unlabel: refused by both, hvadmission first while held.
-		{"the broker unlabels a held grant", brk, admission.Update, upd, with(grant(""), held), with(grant("a"), held), "releases it first"},
-		{"the broker unlabels a grant", brk, admission.Update, upd, grant(""), grant("a"), "host label"},
+		// to a, and holds the slot): the cell agent's ownership refuses it.
+		{"the cell agent delivers a labelled grant", brk, admission.Create, &metav1.CreateOptions{}, grant("a"), nil, "host label"},
+		// A cell agent's unlabel: refused by both, hvadmission first while held.
+		{"the cell agent unlabels a held grant", brk, admission.Update, upd, with(grant(""), held), with(grant("a"), held), "releases it first"},
+		{"the cell agent unlabels a grant", brk, admission.Update, upd, grant(""), grant("a"), "host label"},
 		// The controller manager's forced release passes I1–I4 (nothing of
 		// the binding changes); its ownership needs the Host gone.
 		{"the controller manager releases a grant of a live Host", mgr, admission.Update, upd, own(grant("a")), with(own(grant("a")), held), "is still"},
@@ -206,9 +206,9 @@ func TestChainOrder(t *testing.T) {
 		{"the controller manager releases the copy of a grant", mgr, admission.Update, upd, grant("b"), with(grant("b"), held), "stays held for its host"},
 
 		// The rules of delegated Machines (package delegation), for every
-		// writer: a copy without its original's UID, which the broker's
+		// writer: a copy without its original's UID, which the cell agent's
 		// ownership allows, and a host for an assignment.
-		{"the broker delivers an assignment without its central UID", brk, admission.Create, &metav1.CreateOptions{}, with(bound(""), assignment), nil, "copy of a central assignment"},
+		{"the cell agent delivers an assignment without its central UID", brk, admission.Create, &metav1.CreateOptions{}, with(bound(""), assignment), nil, "copy of a central assignment"},
 		{"an admin binds an assignment", id(policy.GroupCellAdmins), admission.Update, upd, with(bound("a"), assignment), with(bound(""), assignment), "never placed on a host"},
 	} {
 		err := validate(tt.u, tt.op, tt.opts, tt.cur, tt.old)
@@ -273,8 +273,8 @@ func TestFencingTokenFilter(t *testing.T) {
 	}{
 		{&user.DefaultInfo{Name: policy.GroupCellScheduler, Groups: []string{policy.GroupCellScheduler, user.AllAuthenticated}}, true},
 		{&user.DefaultInfo{Name: policy.GroupCellControllerManager, Groups: []string{policy.GroupCellControllerManager}}, true},
-		// The broker is not fenced (plan C): its header is dropped too.
-		{&user.DefaultInfo{Name: policy.GroupCellBroker, Groups: []string{policy.GroupCellBroker}}, false},
+		// The cell agent is not fenced (plan C): its header is dropped too.
+		{&user.DefaultInfo{Name: policy.GroupCellAgent, Groups: []string{policy.GroupCellAgent}}, false},
 		{&user.DefaultInfo{Name: "op", Groups: []string{policy.GroupCellAdmins}}, false},
 		{&user.DefaultInfo{Name: policy.HypervisorPrefix + "a", Groups: []string{policy.GroupHypervisors}}, false},
 		{&user.DefaultInfo{Name: policy.GroupCellScheduler, Groups: []string{policy.GroupCellScheduler, policy.GroupCellAdmins}}, false},

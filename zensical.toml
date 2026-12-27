@@ -94,7 +94,7 @@ nav = [
       "reference/cli/index.md",
       { "ectobase-apiserver" = "reference/cli/ectobase-apiserver.md" },
       { "ectobase-controller-manager" = "reference/cli/ectobase-controller-manager.md" },
-      { "ectobase-broker" = "reference/cli/ectobase-broker.md" },
+      { "ectobase-cell-agent" = "reference/cli/ectobase-cell-agent.md" },
       { "ectobase-cell-scheduler" = "reference/cli/ectobase-cell-scheduler.md" },
       { "ectobase-cell-controller-manager" = "reference/cli/ectobase-cell-controller-manager.md" },
       { "ectobase-computelet" = "reference/cli/ectobase-computelet.md" },

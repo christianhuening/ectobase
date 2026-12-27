@@ -1,5 +1,5 @@
 {{- /*
-The kubeconfig every cell client of this release (the broker, the cell
+The kubeconfig every cell client of this release (the cell agent, the cell
 scheduler, the cell controller manager, the computelets) reaches the
 cell-apiserver with, its certificate mounted at /etc/ectobase/cell from its
 own Secret.

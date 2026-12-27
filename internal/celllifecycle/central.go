@@ -18,20 +18,20 @@ import (
 	"github.com/ectobase/ectobase/internal/cellserver/policy"
 )
 
-// A cell gives a Machine back only while its broker reaches central, as nobody else could
-// start it before central is back. The broker says so with a Lease (broker.Contact), and
+// A cell gives a Machine back only while its agent reaches central, as nobody else could
+// start it before central is back. The cell agent says so with a Lease (agent.Contact), and
 // only a renewal that this process saw happen counts: after a loss of power, the Lease that
 // the cell still has says nothing.
 
 // contact passes that Lease only.
 var contact = predicate.NewPredicateFuncs(func(obj client.Object) bool {
-	return obj.GetNamespace() == runtimev1alpha1.DefaultElectionNamespace && obj.GetName() == policy.LeaseBrokerCentral
+	return obj.GetNamespace() == runtimev1alpha1.DefaultElectionNamespace && obj.GetName() == policy.LeaseCellAgentCentral
 })
 
 // reachesCentral is Connected by that Lease.
 func (r *Reconciler) reachesCentral(ctx context.Context) (bool, error) {
 	l := &coordinationv1.Lease{}
-	err := r.Get(ctx, client.ObjectKey{Namespace: runtimev1alpha1.DefaultElectionNamespace, Name: policy.LeaseBrokerCentral}, l)
+	err := r.Get(ctx, client.ObjectKey{Namespace: runtimev1alpha1.DefaultElectionNamespace, Name: policy.LeaseCellAgentCentral}, l)
 	if err != nil {
 		return false, client.IgnoreNotFound(err)
 	}

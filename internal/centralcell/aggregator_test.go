@@ -111,7 +111,7 @@ func TestNotReadyWithoutTheAggregatorsCA(t *testing.T) {
 		t.Helper()
 		r := httptest.NewRequest(http.MethodGet, "/", nil)
 		r.TLS = &tls.ConnectionState{PeerCertificates: []*x509.Certificate{cert}}
-		r.Header.Set("X-Remote-User", "a-broker")
+		r.Header.Set("X-Remote-User", "a-cell-agent")
 		resp, ok, err := authn.Authenticator.AuthenticateRequest(r)
 		if err != nil || !ok {
 			t.Fatalf("authenticating: %v, %v", ok, err)
@@ -134,7 +134,7 @@ func TestNotReadyWithoutTheAggregatorsCA(t *testing.T) {
 			t.Fatal("never ready")
 		}
 	}
-	if got := user(); got != "a-broker" {
+	if got := user(); got != "a-cell-agent" {
 		t.Fatalf("ready, and the caller is %s", got)
 	}
 }

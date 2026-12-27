@@ -411,7 +411,7 @@ places it in another one.
 | What you see | Meaning | What to do |
 |---|---|---|
 | `HostScheduled=False/Unschedulable` | No cell has room. The message says what ruled each cell out | Make room in any of them, or let the Machine's `spec.cellSelector` allow more cells |
-| `LocalRecovery=False/CentralUnavailable` on the assignment in the cell | The cell has no room, and cannot give the Machine back, as it does not reach central's ectobase API or its broker is down | Bring central or the broker back, or make room on a host of the cell |
+| `LocalRecovery=False/CentralUnavailable` on the assignment in the cell | The cell has no room, and cannot give the Machine back, as it does not reach central's ectobase API or its agent is down | Bring central or the cell agent back, or make room on a host of the cell |
 | `Recovery=False/BackingOff` with `NoRoom` in the message | Central counts room in cells that do not take the Machine | See below |
 
 For `BackingOff` with `NoRoom`, look at the hosts of the cells: the plugin of the Machine's volume may

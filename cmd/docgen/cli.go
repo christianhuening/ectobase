@@ -42,7 +42,7 @@ var binaries = []binary{
 		commands: []command{{usage: "ectobase-apiserver --mode=central|cell [flags]"}}, own: []string{"mode"}},
 	{name: "ectobase-controller-manager", description: "Places Machines on cells, and moves and recovers them between cells",
 		about: "It runs in central.", commands: []command{{}}},
-	{name: "ectobase-broker", description: "Connects one cell to central",
+	{name: "ectobase-cell-agent", description: "Connects one cell to central",
 		about:    "It runs in the cell: it delivers what central assigned to the cell, and reports back.",
 		commands: []command{{}}},
 	{name: "ectobase-cell-scheduler", description: "Binds the instances of a cell to its hosts",

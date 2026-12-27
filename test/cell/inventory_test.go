@@ -53,7 +53,7 @@ var _ = Describe("inventory and journal", Ordered, func() {
 	)
 	BeforeAll(func() {
 		cc = testenv.StartCell()
-		cc.Identify(context.Background()) // no broker does it
+		cc.Identify(context.Background()) // no cell agent does it
 		cfg := cc.AdminConfig()
 		cfg.QPS = -1
 		var err error
@@ -165,11 +165,11 @@ var _ = Describe("inventory and journal", Ordered, func() {
 			g.Expect(cond.Reason).To(BeEquivalentTo(runtimev1alpha1.QuarantineInventoryPending))
 		}).Should(Succeed())
 
-		By("a pending instance is not placed on it, and the broker reports no room")
+		By("a pending instance is not placed on it, and the cell agent reports no room")
 		a := newInstance(ctx, "a21", "c21")
 		Consistently(func(g Gomega) {
 			g.Expect(boundTo(ctx, a)(g)).To(BeEmpty())
-			allocatable, allocated := brokerReport(ctx, g, c, "c21")
+			allocatable, allocated := cellAgentReport(ctx, g, c, "c21")
 			g.Expect(allocatable).To(BeZero())
 			g.Expect(allocated).To(BeEquivalentTo(1))
 		}).WithTimeout(3 * time.Second).Should(Succeed())

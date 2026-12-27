@@ -9,7 +9,7 @@
 //	go test ./test/load -run '^TestGrowth$' -count=1 -v -timeout 2h -load.out growth.jsonl
 //
 // The environments have the timings of the deployed binaries. The API servers, etcd,
-// central's controllers, the brokers and the cells' controllers are the real ones. Hosts,
+// central's controllers, the cell agents and the cells' controllers are the real ones. Hosts,
 // guests, disks and networks are simulated: a guest starts at once, and a provider's backend
 // answers at once. etcd does not sync to disk. Everything shares this machine. So the numbers
 // of requests hold elsewhere, and times and CPU only against each other.
@@ -20,7 +20,7 @@
 // whether central answers.
 //
 // The limits are those of the deployed binaries (internal/clientrate): 50 requests a second
-// for the broker, at central and in its cell, for the cell's controller manager and for each
+// for the cell agent, at central and in its cell, for the cell's controller manager and for each
 // provider in a cell, 100 for the cell's scheduler and 20 for a host. They hold for each kind
 // that a client asks for, not for all of them together. Central's controllers and the
 // providers' clients of central have none. A row says "LIMIT REACHED" for each client that
@@ -548,7 +548,7 @@ type result struct {
 	Central, Cell rates
 	Peak          float64
 	// Contact are those of Central with which the cells asked whether central answers
-	// (broker.Contact), by second.
+	// (agent.Contact), by second.
 	Contact float64
 	// Errors are the answers of central and the cells by status code, from 400.
 	Errors map[string]float64 `json:",omitempty"`

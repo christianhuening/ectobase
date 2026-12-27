@@ -6,7 +6,7 @@ description: "A whole ectobase without virtual machines, to test a provider and 
 # The simulator
 
 `ectoctl-sim` runs a whole ectobase on one computer, as an ordinary user, without KVM, root or a
-Kubernetes cluster. Central, the cells, the brokers and the computelets are the real ones. The machine
+Kubernetes cluster. Central, the cells, the cell agents and the computelets are the real ones. The machine
 runtimes, networks and storage behind them are
 [simulated](https://github.com/ectobase/ectobase/blob/main/eri/fake), so no VM really boots. Use it to test a
 provider of yours in the whole system, and to see what ectobase does when a host, a cell or central fails.
@@ -71,7 +71,7 @@ A Machine with a `standard` disk can move live, inside its cell and between cell
 
 ??? note "Act as a part of ectobase, with its rights only"
     The environment's directory also has the kubeconfigs of the parts themselves.
-    `cell-1-principal.kubeconfig` reaches central as the broker of `cell-1` does. The file gets each new
+    `cell-1-principal.kubeconfig` reaches central as the agent of `cell-1` does. The file gets each new
     certificate. `cell-1-host-1.kubeconfig` reaches the cell as the computelet of that host does.
 
 ### The Kubernetes binaries
@@ -95,7 +95,7 @@ $ ectoctl-sim ctl --help
   `cell join`: an operator [readmits it](../operate/lost-cell.md#the-cell-is-healthy-again-readmit-it).
 - **Allow for up to two minutes** when central or a cell's connection comes back, above all after a second
   interruption within two minutes. Kubernetes clients wait longer after each failed attempt, up to a minute.
-  The brokers are back within about 10 seconds.
+  The cell agents are back within about 10 seconds.
 
 A Go program does the same with the methods of
 [`pkg/sim`](https://github.com/ectobase/ectobase/blob/main/pkg/sim/faults.go): `Host.Kill`,

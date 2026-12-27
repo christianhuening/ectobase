@@ -28,7 +28,7 @@ import (
 	runtimeac "github.com/ectobase/ectobase/client-go/applyconfigurations/runtime/v1alpha1"
 	storageac "github.com/ectobase/ectobase/client-go/applyconfigurations/storage/v1alpha1"
 	"github.com/ectobase/ectobase/internal/applyutil"
-	"github.com/ectobase/ectobase/internal/broker"
+	"github.com/ectobase/ectobase/internal/cellagent"
 	"github.com/ectobase/ectobase/internal/controllers/instance"
 	"github.com/ectobase/ectobase/internal/controllers/lifecycle"
 	"github.com/ectobase/ectobase/internal/testenv"
@@ -199,7 +199,7 @@ func (w *world) fence(ctx context.Context) *runtimev1alpha1.Fence {
 	return nil
 }
 
-// report writes the status of inst as the broker does: an assignment's first execution, or
+// report writes the status of inst as the cell agent does: an assignment's first execution, or
 // the place that inst holds.
 func (w *world) report(ctx context.Context, inst *runtimev1alpha1.MachineInstance, state runtimev1alpha1.InstanceState,
 	change ...func(*runtimeac.MachineInstanceStatusApplyConfiguration)) {
@@ -217,7 +217,7 @@ func (w *world) report(ctx context.Context, inst *runtimev1alpha1.MachineInstanc
 		f(status)
 	}
 	obj := runtimeac.MachineInstance(inst.Name, w.ns).WithUID(inst.UID).WithStatus(status)
-	Expect(applyutil.IgnoreGone(unlimited.Status().Apply(ctx, obj, client.FieldOwner(broker.FieldManager), client.ForceOwnership))).To(Succeed())
+	Expect(applyutil.IgnoreGone(unlimited.Status().Apply(ctx, obj, client.FieldOwner(cellagent.FieldManager), client.ForceOwnership))).To(Succeed())
 }
 
 // listsHost has web's cell list its host, as lost or not.
@@ -249,7 +249,7 @@ func (w *world) annotate(ctx context.Context, key string) {
 	w.change(ctx, func(m *computev1alpha1.Machine) { metav1.SetMetaDataAnnotation(&m.ObjectMeta, key, "1") })
 }
 
-// play is one step of everybody but the controllers: the scheduler places, the broker holds
+// play is one step of everybody but the controllers: the scheduler places, the cell agent holds
 // what it delivers, a host stops a guest that is to stop, has a place, boots the next range's
 // and lets go of deleted grants, and the providers delegate, release and enforce a Fence.
 func (w *world) play(ctx context.Context) {
@@ -274,12 +274,12 @@ func (w *world) play(ctx context.Context) {
 		}
 	}
 	for _, g := range w.grants(ctx, true) {
-		held := controllerutil.ContainsFinalizer(g, runtimev1alpha1.FinalizerBroker)
+		held := controllerutil.ContainsFinalizer(g, runtimev1alpha1.FinalizerCellAgent)
 		switch {
 		case g.GetDeletionTimestamp().IsZero() && !held:
 			w.deliver(ctx, g)
 		case !g.GetDeletionTimestamp().IsZero() && held && !w.e.stuck:
-			Expect(applyutil.DropFinalizer(ctx, unlimited, unlimited, g, runtimev1alpha1.FinalizerBroker)).To(Succeed())
+			Expect(applyutil.DropFinalizer(ctx, unlimited, unlimited, g, runtimev1alpha1.FinalizerCellAgent)).To(Succeed())
 		}
 	}
 	for _, g := range append(w.grants(ctx, true), w.grants(ctx, false)...) {
@@ -299,7 +299,7 @@ func (w *world) serve(ctx context.Context, g client.Object) {
 	GinkgoHelper()
 	finalizer := instance.ProviderFinalizer(g)
 	if !g.GetDeletionTimestamp().IsZero() {
-		if !controllerutil.ContainsFinalizer(g, runtimev1alpha1.FinalizerBroker) && controllerutil.ContainsFinalizer(g, finalizer) {
+		if !controllerutil.ContainsFinalizer(g, runtimev1alpha1.FinalizerCellAgent) && controllerutil.ContainsFinalizer(g, finalizer) {
 			Expect(applyutil.DropFinalizer(ctx, unlimited, unlimited, g, finalizer)).To(Succeed())
 		}
 		return
@@ -346,11 +346,11 @@ func (w *world) deliver(ctx context.Context, g client.Object) {
 	var obj runtime.ApplyConfiguration
 	switch g.(type) {
 	case *runtimev1alpha1.NetworkAttachment:
-		obj = runtimeac.NetworkAttachment(g.GetName(), w.ns).WithUID(g.GetUID()).WithFinalizers(runtimev1alpha1.FinalizerBroker)
+		obj = runtimeac.NetworkAttachment(g.GetName(), w.ns).WithUID(g.GetUID()).WithFinalizers(runtimev1alpha1.FinalizerCellAgent)
 	default:
-		obj = runtimeac.VolumeAttachment(g.GetName(), w.ns).WithUID(g.GetUID()).WithFinalizers(runtimev1alpha1.FinalizerBroker)
+		obj = runtimeac.VolumeAttachment(g.GetName(), w.ns).WithUID(g.GetUID()).WithFinalizers(runtimev1alpha1.FinalizerCellAgent)
 	}
-	Expect(applyutil.IgnoreGone(unlimited.Apply(ctx, obj, client.FieldOwner(broker.FieldManager), client.ForceOwnership))).To(Succeed())
+	Expect(applyutil.IgnoreGone(unlimited.Apply(ctx, obj, client.FieldOwner(cellagent.FieldManager), client.ForceOwnership))).To(Succeed())
 }
 
 // check is what holds after every pass of a controller, whatever crashed.
@@ -390,7 +390,7 @@ func (w *world) check(ctx context.Context) {
 		Expect(m == nil || m.Status.Epoch == 1 || over).To(BeTrue(), "the next range begins, and the first is not over")
 		if f == nil || !lifecycle.Complete(f) {
 			for _, g := range left {
-				Expect(g.GetFinalizers()).NotTo(Or(ContainElement(runtimev1alpha1.FinalizerBroker), ContainElement(instance.ProviderFinalizer(g))),
+				Expect(g.GetFinalizers()).NotTo(Or(ContainElement(runtimev1alpha1.FinalizerCellAgent), ContainElement(instance.ProviderFinalizer(g))),
 					"the first range is over while a host may use %s, and no Fence cut it off", g.GetName())
 			}
 		}

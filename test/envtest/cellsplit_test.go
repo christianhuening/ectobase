@@ -178,7 +178,7 @@ func writeToStatus(name string) func(*http.Request) bool {
 func startSplitCell(ctx context.Context, failoverCell string, hostNames []string, opts ...testenv.CellOption) (*testenv.Cell, client.WithWatch) {
 	GinkgoHelper()
 	c, cellEnv := testenv.StartCellClient(scheme, append([]testenv.CellOption{testenv.WithFaults()}, opts...)...)
-	cellEnv.Identify(ctx) // no broker does it
+	cellEnv.Identify(ctx) // no cell agent does it
 	testenv.SetCellConfiguration(ctx, c, cellConfiguration())
 	admin, err := client.NewWithWatch(cellEnv.AdminConfig(), client.Options{Scheme: scheme})
 	Expect(err).NotTo(HaveOccurred())
@@ -651,13 +651,13 @@ var _ = Describe("the golden cell's processes", Ordered, func() {
 	}
 	// stopWithin is how soon a stopped process's condition turns False: its
 	// election Lease is handed back at once (or expires within its 15 s),
-	// the broker looks every second and reports within its health interval.
+	// the cell agent looks every second and reports within its health interval.
 	const stopWithin = 15*time.Second + healthInterval + 10*time.Second
 
 	// processesReported waits for a health report written after it was
 	// called that shows both cell processes operational. A report found at
-	// once may be the last one of a broker an earlier spec restarted: the
-	// new broker's first reports call both processes Unknown
+	// once may be the last one of a cell agent an earlier spec restarted: the
+	// new cell agent's first reports call both processes Unknown
 	// (InsufficientObservation) until it has seen their Leases renewed
 	// (liveness.Observer.Renewed), so a condition read then is no effect of
 	// what a spec stops.
@@ -758,8 +758,8 @@ var _ = Describe("the golden cell's processes", Ordered, func() {
 		DeferCleanup(func() {
 			if !restored {
 				restore()
-				stopGoldenBroker()
-				startGoldenBroker()
+				stopGoldenCellAgent()
+				startGoldenCellAgent()
 				goldenHostsReady()
 			}
 		})
@@ -783,8 +783,8 @@ var _ = Describe("the golden cell's processes", Ordered, func() {
 		By("central comes back and shows where the guest runs")
 		restore()
 		restored = true
-		stopGoldenBroker()
-		startGoldenBroker()
+		stopGoldenCellAgent()
+		startGoldenCellAgent()
 		expectPlaceable()
 		Expect(waitRunning(m, 2).Status.Host).To(Equal(otherHost(drained).name))
 		releaseMachine(m, hosts)

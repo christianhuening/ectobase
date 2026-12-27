@@ -47,11 +47,11 @@ feat(eri)!: a volume names its holder
 | `feat`, `fix`, `perf`, `revert`, `deps` | what a user of a release notices | yes |
 | `docs`, `test`, `refactor`, `build`, `ci`, `style`, `chore` | everything else | no |
 
-The scope is the component, such as `computelet`, `broker`, `eri` or `chart`. `!` marks a breaking change. For more than one entry in the changelog, add this to the description of the pull request:
+The scope is the component, such as `computelet`, `cell-agent`, `eri` or `chart`. `!` marks a breaking change. For more than one entry in the changelog, add this to the description of the pull request:
 
 ```text
 BEGIN_COMMIT_OVERRIDE
-fix(broker): retry a refused report
+fix(cell-agent): retry a refused report
 feat(chart): set the resources of etcd
 END_COMMIT_OVERRIDE
 ```

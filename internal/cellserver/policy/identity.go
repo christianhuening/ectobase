@@ -24,7 +24,7 @@ const (
 	GroupCellViewers = "ectobase:cell-viewers"
 	// The cell's controller identities: each certificate's CN is its one
 	// group.
-	GroupCellBroker            = "ectobase:cell-broker"
+	GroupCellAgent             = "ectobase:cell-agent"
 	GroupCellScheduler         = "ectobase:cell-scheduler"
 	GroupCellControllerManager = "ectobase:cell-controller-manager"
 	// GroupRetiredCellControllers was 2b's shared controller identity;
@@ -38,16 +38,16 @@ const (
 )
 
 // controllerGroups are the cell's controller identities.
-var controllerGroups = []string{GroupCellBroker, GroupCellScheduler, GroupCellControllerManager}
+var controllerGroups = []string{GroupCellAgent, GroupCellScheduler, GroupCellControllerManager}
 
 // The controllers' Leases in runtimev1alpha1.DefaultElectionNamespace
 // (cell-controllers spec §5.1, §5.3): each identity's election Lease and,
 // for the cell scheduler and the cell controller manager, its progress
-// Lease, and for the broker the one that it renews after each answer of central's
-// ectobase API (broker.Contact). An identity writes no other Lease.
+// Lease, and for the cell agent the one that it renews after each answer of central's
+// ectobase API (agent.Contact). An identity writes no other Lease.
 const (
-	LeaseBroker                    = "ectobase-broker.ectobase.dev"
-	LeaseBrokerCentral             = "ectobase-broker-central"
+	LeaseCellAgent                 = "ectobase-cell-agent.ectobase.dev"
+	LeaseCellAgentCentral          = "ectobase-cell-agent-central"
 	LeaseScheduler                 = "ectobase-cell-scheduler.ectobase.dev"
 	LeaseSchedulerProgress         = "ectobase-cell-scheduler-progress"
 	LeaseControllerManager         = "ectobase-cell-controller-manager.ectobase.dev"
@@ -63,8 +63,8 @@ func ElectionLease(identity string) string {
 		return LeaseScheduler
 	case GroupCellControllerManager:
 		return LeaseControllerManager
-	case GroupCellBroker:
-		return LeaseBroker
+	case GroupCellAgent:
+		return LeaseCellAgent
 	}
 	return ""
 }
@@ -72,8 +72,8 @@ func ElectionLease(identity string) string {
 // ControllerLeases returns the Leases the controller identity writes.
 func ControllerLeases(identity string) []string {
 	switch identity {
-	case GroupCellBroker:
-		return []string{LeaseBroker, LeaseBrokerCentral}
+	case GroupCellAgent:
+		return []string{LeaseCellAgent, LeaseCellAgentCentral}
 	case GroupCellScheduler:
 		return []string{LeaseScheduler, LeaseSchedulerProgress}
 	case GroupCellControllerManager:
@@ -82,7 +82,7 @@ func ControllerLeases(identity string) []string {
 	return nil
 }
 
-// Controller returns the controller identity u is (GroupCellBroker,
+// Controller returns the controller identity u is (GroupCellAgent,
 // GroupCellScheduler or GroupCellControllerManager: user name and group
 // alike), or "".
 func Controller(u user.Info) string {

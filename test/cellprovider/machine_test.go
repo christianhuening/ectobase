@@ -46,10 +46,10 @@ func short() string { return string(uuid.NewUUID())[:8] }
 
 // site is a cell, and the identities that write its objects.
 type site struct {
-	name, uid, prefix                 string
-	ranges                            []netip.Prefix
-	env                               *testenv.Cell
-	admin, broker, scheduler, manager client.Client
+	name, uid, prefix                string
+	ranges                           []netip.Prefix
+	env                              *testenv.Cell
+	admin, agent, scheduler, manager client.Client
 }
 
 func newSite(name, prefix string) *site {
@@ -63,8 +63,8 @@ func newSite(name, prefix string) *site {
 	}
 	s.uid = string(testenv.CreateCell(ctx, central, name, nil, prefix+"0.0/16").UID)
 	s.publish(s)
-	s.admin, s.broker = as(s.env.AdminConfig()), as(s.env.BrokerConfig())
-	testenv.IdentifyCell(ctx, s.broker, runtimev1alpha1.CellObjectReference{Name: name, UID: types.UID(s.uid)})
+	s.admin, s.agent = as(s.env.AdminConfig()), as(s.env.CellAgentConfig())
+	testenv.IdentifyCell(ctx, s.agent, runtimev1alpha1.CellObjectReference{Name: name, UID: types.UID(s.uid)})
 	s.scheduler = as(s.env.Fenced(ctx, s.env.SchedulerConfig(), policy.GroupCellScheduler))
 	s.manager = as(s.env.Fenced(ctx, s.env.ControllerManagerConfig(), policy.GroupCellControllerManager))
 	return s
@@ -114,17 +114,17 @@ func (s *site) lose(h *runtimev1alpha1.Host) {
 	})
 }
 
-// report has the broker deliver kind name's report on h.
+// report has the cell agent deliver kind name's report on h.
 func (s *site) report(h *runtimev1alpha1.Host, kind runtimev1alpha1.ProviderKind, name string, uid types.UID, addresses ...string) *runtimev1alpha1.HostProviderStatus {
 	GinkgoHelper()
 	r := &runtimev1alpha1.HostProviderStatus{ObjectMeta: metav1.ObjectMeta{Name: runtimev1alpha1.HostProviderStatusName(types.UID(s.uid), h.UID, kind, uid)},
 		Spec: runtimev1alpha1.HostProviderStatusSpec{HostRef: runtimev1alpha1.HostReference{Name: h.Name, UID: h.UID, Generation: testenv.GenerationOf(h.UID)},
 			ProviderRef: runtimev1alpha1.ProviderReference{Kind: kind, Name: name, UID: uid}, Addresses: addresses}}
-	Expect(s.broker.Create(ctx, r)).To(Succeed())
+	Expect(s.agent.Create(ctx, r)).To(Succeed())
 	return r
 }
 
-// reports has the broker deliver both of b's providers' reports on h, at its
+// reports has the cell agent deliver both of b's providers' reports on h, at its
 // address: the network backend takes no Commit on a host it was not asked about.
 func (b *backends) reports(s *site, h *runtimev1alpha1.Host) {
 	GinkgoHelper()
@@ -191,7 +191,7 @@ type machine struct {
 	eth0 *runtimev1alpha1.NetworkAttachment
 }
 
-// deliver has s's broker deliver the Machine of i, Active and with Ready base
+// deliver has s's agent deliver the Machine of i, Active and with Ready base
 // grants. Whether a backend took such a delegation is another question: what a
 // compromised cell writes looks the same.
 func (b *backends) deliver(s *site, i ids) *machine {
@@ -205,27 +205,27 @@ func (b *backends) deliver(s *site, i ids) *machine {
 				corev1.ResourceCPU: resource.MustParse("10m"), corev1.ResourceMemory: resource.MustParse("16Mi")}},
 			Interfaces: []runtimev1alpha1.InstanceInterface{{Name: "eth0", AttachmentName: "web.e5.eth0"}},
 			Volumes:    []runtimev1alpha1.InstanceVolume{{Name: "disk", AttachmentName: "web.e5.disk"}}}}
-	Expect(s.broker.Create(ctx, m.asg)).To(Succeed())
+	Expect(s.agent.Create(ctx, m.asg)).To(Succeed())
 	m.disk = &runtimev1alpha1.VolumeAttachment{ObjectMeta: metav1.ObjectMeta{Namespace: m.ns, Name: "web.e5.disk", OwnerReferences: ownedBy(m.asg),
 		Labels: m.labels(machGen, runtimev1alpha1.LabelCentralUID, i.disk, storagev1alpha1.LabelVolumeUID, i.volume, storagev1alpha1.LabelVolumePool, b.pool)},
 		Spec: runtimev1alpha1.VolumeAttachmentSpec{VolumeRef: runtimev1alpha1.LocalObjectReference{Name: "web-disk"}, InstanceName: "web.e5",
 			InstanceUID: types.UID(i.assignment), Volume: "disk", CellRef: cellRef, Epoch: diskGen, Mode: runtimev1alpha1.GrantModeActive,
 			StorageProviderRef: &runtimev1alpha1.StorageProviderReference{Name: b.pool, UID: poolUID},
 			Delegation:         &runtimev1alpha1.EpochDelegation{UpToEpoch: diskGen + runtimev1alpha1.DelegatedEpochs}}}
-	Expect(s.broker.Create(ctx, m.disk)).To(Succeed())
+	Expect(s.agent.Create(ctx, m.disk)).To(Succeed())
 	m.eth0 = &runtimev1alpha1.NetworkAttachment{ObjectMeta: metav1.ObjectMeta{Namespace: m.ns, Name: "web.e5.eth0", OwnerReferences: ownedBy(m.asg),
 		Labels: m.labels(machGen, runtimev1alpha1.LabelCentralUID, i.nic, runtimev1alpha1.LabelProvider, b.plugin)},
 		Spec: runtimev1alpha1.NetworkAttachmentSpec{ClassName: "tenant", InstanceName: "web.e5", InstanceUID: types.UID(i.assignment), Interface: "eth0",
 			CellRef: cellRef, Epoch: machGen, Mode: runtimev1alpha1.GrantModeActive, PluginRef: &runtimev1alpha1.NetworkPluginReference{Name: b.plugin, UID: testenv.PluginUID},
 			Delegation: &runtimev1alpha1.EpochDelegation{UpToEpoch: machGen + runtimev1alpha1.DelegatedEpochs}}}
-	Expect(s.broker.Create(ctx, m.eth0)).To(Succeed())
+	Expect(s.agent.Create(ctx, m.eth0)).To(Succeed())
 	controllerutil.AddFinalizer(m.asg, runtimev1alpha1.FinalizerDelegation)
 	Expect(s.manager.Update(ctx, m.asg)).To(Succeed())
-	writeStatus(s, s.broker, m.disk, func(g *runtimev1alpha1.VolumeAttachment) { g.Status.Phase = runtimev1alpha1.GrantPhaseReady })
-	writeStatus(s, s.broker, m.eth0, func(g *runtimev1alpha1.NetworkAttachment) {
+	writeStatus(s, s.agent, m.disk, func(g *runtimev1alpha1.VolumeAttachment) { g.Status.Phase = runtimev1alpha1.GrantPhaseReady })
+	writeStatus(s, s.agent, m.eth0, func(g *runtimev1alpha1.NetworkAttachment) {
 		g.Status.Phase, g.Status.Context = runtimev1alpha1.GrantPhaseReady, []byte(i.context)
 	})
-	writeStatus(s, s.broker, m.asg, func(a *runtimev1alpha1.MachineInstance) {
+	writeStatus(s, s.agent, m.asg, func(a *runtimev1alpha1.MachineInstance) {
 		a.Status.Delegation = &runtimev1alpha1.InstanceDelegationStatus{Phase: runtimev1alpha1.DelegationPhaseActive}
 	})
 	return m

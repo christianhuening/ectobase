@@ -16,7 +16,7 @@ import (
 // denied neighbour each.
 func TestControllersMatrix(t *testing.T) {
 	o := Options{HostLeaseNamespace: "ectobase-system"}
-	b := &user.DefaultInfo{Name: GroupCellBroker, Groups: []string{GroupCellBroker, user.AllAuthenticated}}
+	b := &user.DefaultInfo{Name: GroupCellAgent, Groups: []string{GroupCellAgent, user.AllAuthenticated}}
 	s := &user.DefaultInfo{Name: GroupCellScheduler, Groups: []string{GroupCellScheduler, user.AllAuthenticated}}
 	m := &user.DefaultInfo{Name: GroupCellControllerManager, Groups: []string{GroupCellControllerManager, user.AllAuthenticated}}
 	r := func(u user.Info, verb, group, resource, sub, ns, name string) authorizer.AttributesRecord {
@@ -30,7 +30,7 @@ func TestControllersMatrix(t *testing.T) {
 	}{
 		// HostAllocations (cell allocation and fencing design §8): the
 		// scheduler writes them, the others read them.
-		// Provider reports (design §4.26, plan B PR.2): the broker reflects
+		// Provider reports (design §4.26, plan B PR.2): the cell agent reflects
 		// them, the scheduler and the controller manager read them.
 		{r(b, "get", rt, "hostproviderstatuses", "", "", "u.volumepool.a"), allow},
 		{r(b, "list", rt, "hostproviderstatuses", "", "", ""), allow},
@@ -63,7 +63,7 @@ func TestControllersMatrix(t *testing.T) {
 		{r(b, "watch", rt, "hostallocations", "", "", ""), allow},
 		{r(b, "patch", rt, "hostallocations", "", "", "h"), deny},
 		{r(b, "delete", rt, "hostallocations", "", "", "h"), deny},
-		// The broker: copies.
+		// The cell agent: copies.
 		{r(b, "get", rt, "machineinstances", "", "t", "i"), allow},
 		{r(b, "list", rt, "machineinstances", "", "", ""), allow},
 		{r(b, "watch", rt, "networkattachments", "", "", ""), allow},
@@ -76,50 +76,50 @@ func TestControllersMatrix(t *testing.T) {
 		{r(b, "update", rt, "volumeattachments", "status", "t", "g"), allow},
 		{r(b, "deletecollection", rt, "machineinstances", "", "t", ""), deny},
 		{r(b, "create", rt, "volumeattachments", "status", "t", "g"), deny},
-		// The broker: Hosts, read only.
+		// The cell agent: Hosts, read only.
 		{r(b, "list", rt, "hosts", "", "", ""), allow},
 		{r(b, "get", rt, "hosts", "", "", "h"), allow},
 		{r(b, "patch", rt, "hosts", "status", "", "h"), deny},
 		{r(b, "update", rt, "hosts", "", "", "h"), deny},
 		{r(b, "create", rt, "hosts", "", "", ""), deny},
-		// The broker: its own election Lease, and the one that says that central answers;
+		// The cell agent: its own election Lease, and the one that says that central answers;
 		// reads in both namespaces.
 		{r(b, "watch", co, "leases", "", "ectobase-election", ""), allow},
 		{r(b, "list", co, "leases", "", "ectobase-system", ""), allow},
 		{r(b, "get", co, "leases", "", "ectobase-election", "ectobase-cell-scheduler-progress"), allow},
 		{r(b, "create", co, "leases", "", "ectobase-election", ""), allow},
-		{r(b, "create", co, "leases", "", "ectobase-election", "ectobase-broker.ectobase.dev"), allow},
-		{r(b, "update", co, "leases", "", "ectobase-election", "ectobase-broker.ectobase.dev"), allow},
-		{r(b, "patch", co, "leases", "", "ectobase-election", "ectobase-broker.ectobase.dev"), allow},
-		{r(b, "create", co, "leases", "", "ectobase-election", "ectobase-broker-central"), allow},
-		{r(b, "update", co, "leases", "", "ectobase-election", "ectobase-broker-central"), allow},
-		{r(b, "update", co, "leases", "", "ectobase-system", "ectobase-broker-central"), deny},
-		{r(b, "delete", co, "leases", "", "ectobase-election", "ectobase-broker-central"), deny},
-		{r(s, "update", co, "leases", "", "ectobase-election", "ectobase-broker-central"), deny},
-		{r(m, "update", co, "leases", "", "ectobase-election", "ectobase-broker-central"), deny},
-		{r(m, "get", co, "leases", "", "ectobase-election", "ectobase-broker-central"), allow},
+		{r(b, "create", co, "leases", "", "ectobase-election", "ectobase-cell-agent.ectobase.dev"), allow},
+		{r(b, "update", co, "leases", "", "ectobase-election", "ectobase-cell-agent.ectobase.dev"), allow},
+		{r(b, "patch", co, "leases", "", "ectobase-election", "ectobase-cell-agent.ectobase.dev"), allow},
+		{r(b, "create", co, "leases", "", "ectobase-election", "ectobase-cell-agent-central"), allow},
+		{r(b, "update", co, "leases", "", "ectobase-election", "ectobase-cell-agent-central"), allow},
+		{r(b, "update", co, "leases", "", "ectobase-system", "ectobase-cell-agent-central"), deny},
+		{r(b, "delete", co, "leases", "", "ectobase-election", "ectobase-cell-agent-central"), deny},
+		{r(s, "update", co, "leases", "", "ectobase-election", "ectobase-cell-agent-central"), deny},
+		{r(m, "update", co, "leases", "", "ectobase-election", "ectobase-cell-agent-central"), deny},
+		{r(m, "get", co, "leases", "", "ectobase-election", "ectobase-cell-agent-central"), allow},
 		{r(b, "update", co, "leases", "", "ectobase-election", "ectobase-cell-scheduler.ectobase.dev"), deny},
 		{r(b, "create", co, "leases", "", "ectobase-system", ""), deny},
-		{r(b, "update", co, "leases", "", "ectobase-system", "ectobase-broker.ectobase.dev"), deny},
+		{r(b, "update", co, "leases", "", "ectobase-system", "ectobase-cell-agent.ectobase.dev"), deny},
 		{r(b, "update", co, "leases", "", "ectobase-system", "h1"), deny},
-		{r(b, "delete", co, "leases", "", "ectobase-election", "ectobase-broker.ectobase.dev"), deny},
+		{r(b, "delete", co, "leases", "", "ectobase-election", "ectobase-cell-agent.ectobase.dev"), deny},
 		{r(b, "list", co, "leases", "", "", ""), deny},
 		{r(b, "list", co, "leases", "", "default", ""), deny},
-		// The broker: CellConfiguration, read only.
+		// The cell agent: CellConfiguration, read only.
 		{r(b, "get", rt, "cellconfigurations", "", "", "local"), allow},
 		{r(b, "list", rt, "cellconfigurations", "", "", ""), allow},
 		{r(b, "watch", rt, "cellconfigurations", "", "", ""), allow},
 		{r(b, "update", rt, "cellconfigurations", "", "", "local"), deny},
 		{r(b, "create", rt, "cellconfigurations", "", "", ""), deny},
 		{r(b, "delete", rt, "cellconfigurations", "", "", "local"), deny},
-		// The broker: CellIdentity, created once, its status.
+		// The cell agent: CellIdentity, created once, its status.
 		{r(b, "get", rt, "cellidentities", "", "", "local"), allow},
 		{r(b, "create", rt, "cellidentities", "", "", ""), allow},
 		{r(b, "update", rt, "cellidentities", "status", "", "local"), allow},
 		{r(b, "patch", rt, "cellidentities", "status", "", "local"), allow},
 		{r(b, "update", rt, "cellidentities", "", "", "local"), deny},
 		{r(b, "delete", rt, "cellidentities", "", "", "local"), deny},
-		// The broker: nothing else.
+		// The cell agent: nothing else.
 		{r(b, "get", "", "secrets", "", "t", "s"), deny},
 		{r(b, "list", rt, "fences", "", "", ""), allow}, // a host that was deleted is on them alone
 		{r(b, "update", rt, "fences", "", "t", "f"), deny},
@@ -155,7 +155,7 @@ func TestControllersMatrix(t *testing.T) {
 		{r(s, "create", co, "leases", "", "ectobase-election", ""), allow},
 		{r(s, "update", co, "leases", "", "ectobase-election", "ectobase-cell-scheduler.ectobase.dev"), allow},
 		{r(s, "update", co, "leases", "", "ectobase-election", "ectobase-cell-scheduler-progress"), allow},
-		{r(s, "patch", co, "leases", "", "ectobase-election", "ectobase-broker.ectobase.dev"), deny},
+		{r(s, "patch", co, "leases", "", "ectobase-election", "ectobase-cell-agent.ectobase.dev"), deny},
 		{r(s, "update", co, "leases", "", "ectobase-election", "ectobase-cell-controller-manager-progress"), deny},
 		{r(s, "update", co, "leases", "", "ectobase-system", "h1"), deny},
 
@@ -215,9 +215,9 @@ func TestControllersMatrix(t *testing.T) {
 // group (authentication rejects it) is no controller, and no admin.
 func TestControllersNotMixed(t *testing.T) {
 	for _, u := range []user.Info{
-		&user.DefaultInfo{Name: GroupCellBroker, Groups: []string{GroupCellBroker, GroupCellAdmins, user.AllAuthenticated}},
-		&user.DefaultInfo{Name: GroupCellBroker, Groups: []string{GroupCellBroker, GroupCellScheduler, user.AllAuthenticated}},
-		&user.DefaultInfo{Name: "ectobase:broker", Groups: []string{GroupRetiredCellControllers, user.AllAuthenticated}},
+		&user.DefaultInfo{Name: GroupCellAgent, Groups: []string{GroupCellAgent, GroupCellAdmins, user.AllAuthenticated}},
+		&user.DefaultInfo{Name: GroupCellAgent, Groups: []string{GroupCellAgent, GroupCellScheduler, user.AllAuthenticated}},
+		&user.DefaultInfo{Name: "ectobase:cell-agent", Groups: []string{GroupRetiredCellControllers, user.AllAuthenticated}},
 	} {
 		a := authorizer.AttributesRecord{User: u, Verb: "update", APIGroup: "runtime.ectobase.dev", Resource: "cellconfigurations", Name: "local", ResourceRequest: true}
 		if got, _, _ := Authorizer(Options{HostLeaseNamespace: "ectobase-system"}).Authorize(context.Background(), a); got == authorizer.DecisionAllow {

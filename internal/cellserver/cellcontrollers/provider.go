@@ -81,7 +81,7 @@ func (p *Plugin) provider(id policy.Provider, a admission.Attributes) error {
 	return fmt.Errorf("a provider writes no %s", what(a))
 }
 
-// The status fields of a grant that a provider in the cell writes: those that the broker
+// The status fields of a grant that a provider in the cell writes: those that the cell agent
 // delivers of central's provider, and what it says of the host that has the grant. Not the
 // hostBinding, which is the cell controller manager's, nor a network grant's binding, the
 // computelet's.

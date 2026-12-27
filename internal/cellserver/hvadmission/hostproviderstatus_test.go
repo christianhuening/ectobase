@@ -91,9 +91,9 @@ func TestHostProviderStatus(t *testing.T) {
 	if err := validate(nameless, attrs(hypervisor("a"), admission.Create, "", own, nil)); !apierrors.IsForbidden(err) {
 		t.Errorf("a cell without an identity: %v", err)
 	}
-	// Others are not this plugin's: the broker's reflection is
+	// Others are not this plugin's: the cell agent's reflection is
 	// cellcontrollers'.
-	if err := validate(p, attrs(broker, admission.Update, "status", volume, volume)); err != nil {
-		t.Errorf("the broker: %v", err)
+	if err := validate(p, attrs(agent, admission.Update, "status", volume, volume)); err != nil {
+		t.Errorf("the cell agent: %v", err)
 	}
 }

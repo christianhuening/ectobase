@@ -349,7 +349,7 @@ var _ = Describe("a delegated Machine", func() {
 		Expect(k8sClient.Status().Apply(ctx, runtimeac.MachineInstance(a.Name, a.Namespace).WithUID(a.UID).WithStatus(runtimeac.MachineInstanceStatus().
 			WithConditions(metav1ac.Condition().WithType(runtimev1alpha1.ConditionLocalEpochsAvailable).WithStatus(metav1.ConditionFalse).
 				WithReason("Exhausted").WithMessage("epoch 1001 is the last").WithLastTransitionTime(metav1.Now()))),
-			client.FieldOwner("test-broker"), client.ForceOwnership)).To(Succeed())
+			client.FieldOwner("test-cell-agent"), client.ForceOwnership)).To(Succeed())
 		Eventually(func(g Gomega) {
 			c := condition(g, m, computev1alpha1.ConditionLocalEpochsAvailable)
 			g.Expect(c.Status).To(Equal(metav1.ConditionFalse))
@@ -365,7 +365,7 @@ var _ = Describe("a delegated Machine", func() {
 		says := func(conditions ...*metav1ac.ConditionApplyConfiguration) {
 			Expect(k8sClient.Status().Apply(ctx, runtimeac.MachineInstance(a.Name, a.Namespace).WithUID(a.UID).
 				WithStatus(runtimeac.MachineInstanceStatus().WithConditions(conditions...)),
-				client.FieldOwner("test-broker"), client.ForceOwnership)).To(Succeed())
+				client.FieldOwner("test-cell-agent"), client.ForceOwnership)).To(Succeed())
 		}
 		says(metav1ac.Condition().WithType(runtimev1alpha1.ConditionVolumesAuthorized).WithStatus(metav1.ConditionFalse).
 			WithReason(runtimev1alpha1.ReasonIntegrityIncident).WithMessage("volume root: incident i-1").WithLastTransitionTime(metav1.Now()))

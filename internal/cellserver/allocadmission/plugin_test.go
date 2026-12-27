@@ -27,12 +27,12 @@ func identity(id string) user.Info {
 }
 
 var (
-	broker            = identity(policy.GroupCellBroker)
+	agent             = identity(policy.GroupCellAgent)
 	scheduler         = identity(policy.GroupCellScheduler)
 	controllerManager = identity(policy.GroupCellControllerManager)
 	admin             = &user.DefaultInfo{Name: "op", Groups: []string{policy.GroupCellAdmins, user.AllAuthenticated}}
 	hypervisor        = &user.DefaultInfo{Name: policy.HypervisorPrefix + "a", Groups: []string{policy.GroupHypervisors, user.AllAuthenticated}}
-	everyone          = []user.Info{broker, scheduler, controllerManager, hypervisor, admin}
+	everyone          = []user.Info{agent, scheduler, controllerManager, hypervisor, admin}
 )
 
 func resourceOf(obj runtime.Object) schema.GroupVersionResource {

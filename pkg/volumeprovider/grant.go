@@ -112,14 +112,14 @@ func (r *grantReconciler) reconcile(ctx context.Context, req ctrl.Request) (ctrl
 			return ctrl.Result{}, nil
 		}
 		if foreignFinalizers(va) && (!r.inCell || !neverPromoted(va)) {
-			// Another holder (the broker, until its pool copy is gone, which
+			// Another holder (the cell agent, until its pool copy is gone, which
 			// the computelet keeps until its machine no longer uses the disk)
 			// still has the grant: it stays published. Dropping that
 			// finalizer enqueues the grant again. A cell deletes the grant of a live
 			// migration's target while a host still has it only if that host is
 			// lost. A target never got the right to write, so no word of its host is
 			// needed. Nor is it once the cell cut the lost host off, or the handover
-			// the source: central makes a Fence for that, with which the broker lets go.
+			// the source: central makes a Fence for that, with which the cell agent lets go.
 			if cut, err := r.lostHostCutOff(ctx, va); err != nil || !cut && (!r.inCell || !cutOffAtHandover(va)) {
 				return ctrl.Result{RequeueAfter: r.resync}, err
 			}
@@ -680,7 +680,7 @@ func neverPromoted(va *runtimev1alpha1.VolumeAttachment) bool {
 
 // foreignFinalizers reports whether a finalizer other than the
 // volumeprovider's holds va. A grant is unpublished only once none does: the
-// broker's finalizer stays until the grant's pool copy is gone, and the
+// cell agent's finalizer stays until the grant's pool copy is gone, and the
 // computelet keeps that copy until its machine no longer uses the disk, so the
 // Volume is unpublished, and handed to its next holder, only after the host
 // let it go. FinalizerDelegation holds nothing back: it goes after the

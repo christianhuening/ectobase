@@ -270,8 +270,8 @@ var _ = Describe("central isolation of cells", func() {
 		Expect(apierrors.IsForbidden(a.C.Status().Update(ctx, i))).To(BeTrue(), "Scheduled")
 
 		i = mine()
-		i.Finalizers = append(i.Finalizers, runtimev1alpha1.FinalizerBroker)
-		Expect(apierrors.IsForbidden(a.C.Update(ctx, i))).To(BeTrue(), "a finalizer: the broker holds grants, never an instance")
+		i.Finalizers = append(i.Finalizers, runtimev1alpha1.FinalizerCellAgent)
+		Expect(apierrors.IsForbidden(a.C.Update(ctx, i))).To(BeTrue(), "a finalizer: the cell agent holds grants, never an instance")
 
 		By("what it reflects")
 		i = mine()

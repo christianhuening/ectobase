@@ -23,7 +23,7 @@ import (
 )
 
 // Provider discovery preserves cell isolation (user decision 2026-12-20;
-// design §4.26): a cell's broker learns its providers from its own
+// design §4.26): a cell's agent learns its providers from its own
 // ComputeCell's status.providers, which central projects and the cell
 // cannot write; it reads no provider object, no report and no other cell's
 // providers.

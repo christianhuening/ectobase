@@ -185,7 +185,7 @@ type DelegatedSubjects struct {
 // InstanceDelegationStatus is the state of an assignment's delegation at all of its
 // backends.
 type InstanceDelegationStatus struct {
-	// Phase is how far the delegation is. Central writes it, and the broker copies it to
+	// Phase is how far the delegation is. Central writes it, and the cell agent copies it to
 	// the cell. The other fields are in central only.
 	Phase DelegationPhase
 	// RevokeReason is the reason of the Fence that ends the delegation: CellLost or
@@ -218,7 +218,7 @@ type InstanceExecution struct {
 	// Release, once set, ends the epoch for good. Its execution and grants are deleted,
 	// its host lets go of them, and the next epoch begins once nothing is left.
 	//
-	// After the reason NoRoom no further epoch begins. The broker reports it to central,
+	// After the reason NoRoom no further epoch begins. The cell agent reports it to central,
 	// which ends the range and places the Machine anew.
 	Release *ExecutionRelease
 	// Previous is how the epoch before this one ended. It is not set for the first one.
@@ -587,7 +587,7 @@ func validateInstanceImmutable(name, oldName string, uid, oldUID types.UID) fiel
 	return append(errs, apimachineryvalidation.ValidateImmutableField(uid, oldUID, spec.Child("instanceUID"))...)
 }
 
-// LabelCell has the name of the cell that an instance or grant is placed on. The broker of
+// LabelCell has the name of the cell that an instance or grant is placed on. The agent of
 // the cell selects by it.
 const LabelCell = "runtime.ectobase.dev/cell"
 

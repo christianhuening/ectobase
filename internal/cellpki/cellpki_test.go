@@ -123,12 +123,12 @@ func TestIdentities(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, _, err := ca.Broker()
+	b, _, err := ca.CellAgent()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c := parse(t, b); c.Subject.CommonName != "ectobase:cell-broker" || !slices.Equal(c.Subject.Organization, []string{"ectobase:cell-broker"}) {
-		t.Errorf("broker subject %v", c.Subject)
+	if c := parse(t, b); c.Subject.CommonName != "ectobase:cell-agent" || !slices.Equal(c.Subject.Organization, []string{"ectobase:cell-agent"}) {
+		t.Errorf("cell agent subject %v", c.Subject)
 	}
 	a, _, err := ca.Admin("alice")
 	if err != nil {
@@ -205,7 +205,7 @@ func TestIssuersValidate(t *testing.T) {
 		issue func() ([]byte, []byte, error)
 		cn    string
 	}{
-		"broker":             {ca.Broker, "ectobase:cell-broker"},
+		"cell-agent":         {ca.CellAgent, "ectobase:cell-agent"},
 		"scheduler":          {ca.Scheduler, "ectobase:cell-scheduler"},
 		"controller manager": {ca.ControllerManager, "ectobase:cell-controller-manager"},
 	} {
@@ -238,7 +238,7 @@ func TestIssuersValidate(t *testing.T) {
 	if _, _, err := ca.Provider("volumepool/a.b"); err == nil {
 		t.Error("a certificate for a malformed enforcer name was issued")
 	}
-	crt, _, err := ca.Client("ectobase:broker", "ectobase:cell-controllers")
+	crt, _, err := ca.Client("ectobase:cell-agent", "ectobase:cell-controllers")
 	if err != nil {
 		t.Fatal(err)
 	}

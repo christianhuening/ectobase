@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Package hostwatch detects host loss inside a pool (recovery spec §3). It
-// runs in ectobase-broker, against the pool cluster:
+// runs in ectobase-cell-agent, against the pool cluster:
 //   - a Host whose Lease stayed expired longer than the host grace period
 //     (CellConfiguration.spec.hostGracePeriod) is Lost. The cell recovers what ran on it
 //     by itself (package celllifecycle) and goes by the Host for that. The hostwatch says

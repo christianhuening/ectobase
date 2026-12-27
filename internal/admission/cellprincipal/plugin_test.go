@@ -107,10 +107,10 @@ func TestComputeCellStatus(t *testing.T) {
 		{"add ExecutionHealthy", cell, func(c *compute.ComputeCell) {
 			c.Status.Conditions = append(c.Status.Conditions, metav1.Condition{Type: computev1alpha1.ConditionExecutionHealthy, Status: metav1.ConditionTrue})
 		}, true},
-		{"add CredentialRenewal (the broker's only)", cell, func(c *compute.ComputeCell) {
+		{"add CredentialRenewal (the cell agent's only)", cell, func(c *compute.ComputeCell) {
 			c.Status.Conditions = append(c.Status.Conditions, metav1.Condition{Type: computev1alpha1.ConditionCredentialRenewal, Status: metav1.ConditionFalse, Reason: computev1alpha1.ReasonRenewalFailing})
 		}, true},
-		{"add DeliveryHealthy (the broker's only)", cell, func(c *compute.ComputeCell) {
+		{"add DeliveryHealthy (the cell agent's only)", cell, func(c *compute.ComputeCell) {
 			c.Status.Conditions = append(c.Status.Conditions, metav1.Condition{Type: computev1alpha1.ConditionDeliveryHealthy, Status: metav1.ConditionFalse, Reason: computev1alpha1.ReasonFrozenFieldChange})
 		}, true},
 		{"set Registered", cell, func(c *compute.ComputeCell) { c.Status.Conditions[0].Status = metav1.ConditionFalse }, false},
@@ -166,7 +166,7 @@ func TestComputeCellStatus(t *testing.T) {
 	}
 }
 
-// The cell's capacity report (direct cell placement): the broker writes
+// The cell's capacity report (direct cell placement): the cell agent writes
 // status.classes and status.networkProfiles of its own, registered
 // ComputeCell; never Lost, which is central's, nor its providers.
 func TestComputeCellCapacity(t *testing.T) {
@@ -253,15 +253,15 @@ func TestMachineInstance(t *testing.T) {
 		{"Scheduled", "status", func(i *runtimeapi.MachineInstance) { i.Status.Conditions[0].Status = metav1.ConditionFalse }, false},
 		{"Lost", "status", cond(runtimev1alpha1.ConditionLost), false},
 		{"a spec change through status", "status", func(i *runtimeapi.MachineInstance) { i.Spec.Epoch = 3 }, false},
-		// The broker holds grants, never an instance: the main resource is
+		// The cell agent holds grants, never an instance: the main resource is
 		// read only.
-		{"add the broker finalizer", "", func(i *runtimeapi.MachineInstance) {
-			i.Finalizers = append(i.Finalizers, runtimev1alpha1.FinalizerBroker)
+		{"add the cell agent finalizer", "", func(i *runtimeapi.MachineInstance) {
+			i.Finalizers = append(i.Finalizers, runtimev1alpha1.FinalizerCellAgent)
 		}, false},
 		{"another finalizer", "", func(i *runtimeapi.MachineInstance) { i.Finalizers = append(i.Finalizers, "x/y") }, false},
 		{"drop another's finalizer", "", func(i *runtimeapi.MachineInstance) { i.Finalizers = nil }, false},
-		{"the broker finalizer twice", "", func(i *runtimeapi.MachineInstance) {
-			i.Finalizers = append(i.Finalizers, runtimev1alpha1.FinalizerBroker, runtimev1alpha1.FinalizerBroker)
+		{"the cell agent finalizer twice", "", func(i *runtimeapi.MachineInstance) {
+			i.Finalizers = append(i.Finalizers, runtimev1alpha1.FinalizerCellAgent, runtimev1alpha1.FinalizerCellAgent)
 		}, false},
 		{"a label", "", func(i *runtimeapi.MachineInstance) { i.Labels[runtimev1alpha1.LabelCell] = "cell-b" }, false},
 		{"an annotation", "", func(i *runtimeapi.MachineInstance) { i.Annotations = map[string]string{"x": "y"} }, false},
@@ -276,10 +276,10 @@ func TestMachineInstance(t *testing.T) {
 			}
 		})
 	}
-	// Not even the broker's own finalizer is removed: no instance write
+	// Not even the cell agent's own finalizer is removed: no instance write
 	// but its status.
 	old := instance()
-	old.Finalizers = append(old.Finalizers, runtimev1alpha1.FinalizerBroker)
+	old.Finalizers = append(old.Finalizers, runtimev1alpha1.FinalizerCellAgent)
 	if err := validate(p, attrs(cellA, "", instance(), old)); err == nil {
 		t.Fatal("dropping a finalizer from an instance was admitted")
 	}
@@ -376,7 +376,7 @@ func TestAssignment(t *testing.T) {
 	}
 }
 
-// Of a grant the cell writes that its broker holds it, and nothing else: which
+// Of a grant the cell writes that its agent holds it, and nothing else: which
 // host has it, and what that host said when it let go, stay in the cell.
 func TestGrants(t *testing.T) {
 	p := plugin(valid)
@@ -389,7 +389,7 @@ func TestGrants(t *testing.T) {
 			Spec: runtimeapi.VolumeAttachmentSpec{CellRef: &runtimeapi.CellObjectReference{Name: "cell-a", UID: "c1"}, InstanceName: "web", InstanceUID: "i1"}}
 	}
 	held := va()
-	held.Finalizers = []string{runtimev1alpha1.FinalizerBroker}
+	held.Finalizers = []string{runtimev1alpha1.FinalizerCellAgent}
 	bound := &runtimeapi.HostBinding{Revision: 1, HostRef: runtimeapi.HostReference{Name: "h1", UID: "u1", Generation: "x"}, InstanceUID: "i1", MachineEpoch: 1}
 	for _, tc := range []struct {
 		name     string
@@ -411,13 +411,13 @@ func TestGrants(t *testing.T) {
 		{"network context", "status", na(), func() runtime.Object { g := na(); g.Status.Context = []byte("x"); return g }(), false},
 		{"network finalizer", "", na(), func() runtime.Object {
 			g := na()
-			g.Finalizers = []string{runtimev1alpha1.FinalizerBroker}
+			g.Finalizers = []string{runtimev1alpha1.FinalizerCellAgent}
 			return g
 		}(), true},
 		{"network label", "", na(), func() runtime.Object { g := na(); g.Labels["x"] = "y"; return g }(), false},
 		{"volume finalizer", "", va(), func() runtime.Object {
 			g := va()
-			g.Finalizers = []string{runtimev1alpha1.FinalizerBroker}
+			g.Finalizers = []string{runtimev1alpha1.FinalizerCellAgent}
 			return g
 		}(), true},
 		{"volume spec", "", va(), func() runtime.Object { g := va(); g.Spec.InstanceName = "x"; return g }(), false},
@@ -511,13 +511,13 @@ func TestManagedFields(t *testing.T) {
 	old := instance()
 	old.ManagedFields = []metav1.ManagedFieldsEntry{entry("ectobase-scheduler", "status", `{"f:status":{"f:conditions":{"k:{\"type\":\"Scheduled\"}":{".":{},"f:status":{}}}}}`)}
 	coOwn := old.DeepCopy()
-	coOwn.ManagedFields = append(coOwn.ManagedFields, entry("ectobase-broker", "status", `{"f:status":{"f:conditions":{"k:{\"type\":\"Scheduled\"}":{".":{},"f:status":{}}}}}`))
+	coOwn.ManagedFields = append(coOwn.ManagedFields, entry("ectobase-cell-agent", "status", `{"f:status":{"f:conditions":{"k:{\"type\":\"Scheduled\"}":{".":{},"f:status":{}}}}}`))
 	if err := validate(p, attrs(cellA, "status", coOwn, old)); err == nil {
 		t.Fatal("co-owning Scheduled by an apply that leaves its value is admitted")
 	}
 	reflect := old.DeepCopy()
 	reflect.Status.Host = "h1"
-	reflect.ManagedFields = append(reflect.ManagedFields, entry("ectobase-broker", "status", `{"f:status":{"f:host":{},"f:conditions":{"k:{\"type\":\"HostScheduled\"}":{".":{},"f:status":{}}}}}`))
+	reflect.ManagedFields = append(reflect.ManagedFields, entry("ectobase-cell-agent", "status", `{"f:status":{"f:host":{},"f:conditions":{"k:{\"type\":\"HostScheduled\"}":{".":{},"f:status":{}}}}}`))
 	if err := validate(p, attrs(cellA, "status", reflect, old)); err != nil {
 		t.Fatalf("owning what it reflects: %v", err)
 	}

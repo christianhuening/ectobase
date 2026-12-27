@@ -117,7 +117,7 @@ write `oci://ghcr.io/ectobase/charts/ectobase --version X.Y.Z` in its place, and
 | | `central`, the default | `cell` |
 |---|---|---|
 | API server | behind the kube-apiserver of its Kubernetes; serves `compute`, `storage`, `networking` and `runtime` | on its own, at an address of its own; serves the cell's part of `runtime` |
-| Controllers | the controller manager | the broker, the cell scheduler, the cell controller manager |
+| Controllers | the controller manager | the cell agent, the cell scheduler, the cell controller manager |
 | Hosts | none | a computelet for each entry of `cell.hosts` |
 | Besides | the namespaces `ectobase-cells` and `ectobase-providers`, and the cells' rights | |
 | etcd | its own | its own |

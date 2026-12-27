@@ -435,7 +435,7 @@ var _ = Describe("instance reconciler", func() {
 	notFound := status.Error(codes.NotFound, "injected")
 
 	// dropInterfaces removes every interface from instance web's spec, as
-	// the broker does when they are removed from the Machine.
+	// the cell agent does when they are removed from the Machine.
 	dropInterfaces := func() {
 		Eventually(func(g Gomega) {
 			inst := &runtimev1alpha1.MachineInstance{}
@@ -1902,7 +1902,7 @@ var _ = Describe("instance reconciler", func() {
 				HaveField("Manager", computelet.FieldManager),
 				HaveField("Subresource", "status"),
 			)), "the binding is the computelet's")
-			g.Expect(na.Status.Phase).To(Equal(runtimev1alpha1.GrantPhaseReady), "the broker's status stays")
+			g.Expect(na.Status.Phase).To(Equal(runtimev1alpha1.GrantPhaseReady), "the cell agent's status stays")
 		}).Should(Succeed())
 	})
 

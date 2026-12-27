@@ -49,12 +49,12 @@ const (
 )
 
 // FinalizerRelease holds a Machine that has a Fence while it is deleted,
-// until the broker's hold on every grant its Complete Fences cover is
+// until the cell agent's hold on every grant its Complete Fences cover is
 // released (see Reconciler.finalize). The
 // same finalizer holds each Fence (see Reconciler.releaseFence), so
 // a Fence deleted before the grants it covers still stands in for a dead cell's
 // release of them, and its providers are asked until nothing of it stands. Both are the lifecycle controller's, named by its group as the
-// broker's, computelet's and volumeprovider's finalizers are named by theirs.
+// cell agent's, computelet's and volumeprovider's finalizers are named by theirs.
 // A delegated Machine has it before its first epoch (instance.FinalizerRelease).
 const FinalizerRelease = instance.FinalizerRelease
 
@@ -112,7 +112,7 @@ type Reconciler struct {
 }
 
 // Reconcile drives one Machine, one step per pass:
-//  1. release: drop the broker's hold on the terminating grants that a Complete Fence
+//  1. release: drop the cell agent's hold on the terminating grants that a Complete Fence
 //     covers; a Machine being deleted is held (FinalizerRelease) until that is done. Each
 //     Fence is held until nothing stands of it (see releaseFence), also one whose Machine is
 //     gone, or is an earlier incarnation.
@@ -496,17 +496,17 @@ func (r *Reconciler) setRecovery(ctx context.Context, m *computev1alpha1.Machine
 	return ctrl.Result{}, nil
 }
 
-// releaseFenced drops the broker's finalizer from m's grants that are being
+// releaseFenced drops the cell agent's finalizer from m's grants that are being
 // deleted and that a Complete Fence of m covers (recovery spec §5, step 4;
 // see Covers). The Fence stands in for the cell's confirmation that it let
 // them go, which a dead cell or host can never give; the volumeprovider then
 // unpublishes the fenced holders, which ERI allows. This is how the Volumes
 // a dead cell locked are released. A grant of a fenced epoch the Fence does
-// not list (created after the Fence was derived) keeps the broker's hold
+// not list (created after the Fence was derived) keeps the cell agent's hold
 // until its cell lets it go.
 //
 // While m is being deleted (deleting), it also deletes the covered grants
-// the broker still holds that nobody deleted yet: the instance controller
+// the cell agent still holds that nobody deleted yet: the instance controller
 // prunes no epoch of a Machine being deleted, and the garbage collector
 // deletes them only once m is gone, when nothing would release them.
 //
@@ -574,7 +574,7 @@ func (r *Reconciler) isThere(ctx context.Context, namespace string, ref runtimev
 // it with FinalizerRelease until then, whoever deletes it:
 //   - one that is not Complete covers nothing. It is completed first, also if it is being
 //     deleted, so that no epoch is half fenced
-//   - the broker's hold is dropped from every covered grant being deleted;
+//   - the cell agent's hold is dropped from every covered grant being deleted;
 //     while m is being deleted, the covered grants it still holds are
 //     deleted too
 //   - f goes once its enforcers have nothing left of it (once m is gone, what is left may end
@@ -615,7 +615,7 @@ func (r *Reconciler) releaseFence(ctx context.Context, m *computev1alpha1.Machin
 		return true, err
 	}
 	for _, g := range grants {
-		if !controllerutil.ContainsFinalizer(g, runtimev1alpha1.FinalizerBroker) {
+		if !controllerutil.ContainsFinalizer(g, runtimev1alpha1.FinalizerCellAgent) {
 			continue
 		}
 		if g.GetDeletionTimestamp().IsZero() {
@@ -630,7 +630,7 @@ func (r *Reconciler) releaseFence(ctx context.Context, m *computev1alpha1.Machin
 			// Its deletion's event brings the release.
 			continue
 		}
-		if err := r.dropBrokerHold(ctx, g); err != nil {
+		if err := r.dropCellAgentHold(ctx, g); err != nil {
 			return true, err
 		}
 	}
@@ -791,7 +791,7 @@ func listGrants(ctx context.Context, reader client.Reader, m *computev1alpha1.Ma
 // is Revoked and released: nothing ends one after it is gone but releaseStrays. What still
 // runs is stopped by its cell, which then lets go of what it had; a Lost cell, with its
 // exclusion confirmed, and an operator's order have it fenced instead (see endAssignments).
-// Then it waits until nothing its Complete Fences cover still holds the broker's finalizer
+// Then it waits until nothing its Complete Fences cover still holds the cell agent's finalizer
 // (see releaseFenced). The Fences may stay behind (see releaseOrphans). Last it removes
 // FinalizerRelease, and only that entry (see applyutil.DropFinalizer): a foreground or orphaning deletion keeps
 // its foregroundDeletion or orphan finalizer. The grants are released even when
@@ -828,15 +828,15 @@ func (r *Reconciler) finalize(ctx context.Context, m *computev1alpha1.Machine) (
 	return ctrl.Result{}, nil
 }
 
-// dropBrokerHold drops the broker's finalizer from a grant being deleted,
-// standing in for the broker (see applyutil.DropFinalizer): only that entry
+// dropCellAgentHold drops the cell agent's finalizer from a grant being deleted,
+// standing in for the cell agent (see applyutil.DropFinalizer): only that entry
 // goes, whichever field manager put it there.
-func (r *Reconciler) dropBrokerHold(ctx context.Context, grant client.Object) error {
-	if grant.GetDeletionTimestamp().IsZero() || !controllerutil.ContainsFinalizer(grant, runtimev1alpha1.FinalizerBroker) {
+func (r *Reconciler) dropCellAgentHold(ctx context.Context, grant client.Object) error {
+	if grant.GetDeletionTimestamp().IsZero() || !controllerutil.ContainsFinalizer(grant, runtimev1alpha1.FinalizerCellAgent) {
 		return nil
 	}
-	if err := applyutil.DropFinalizer(ctx, r.Client, r.APIReader, grant, runtimev1alpha1.FinalizerBroker); err != nil {
-		return fmt.Errorf("releasing the broker's hold on %s: %w", grant.GetName(), err)
+	if err := applyutil.DropFinalizer(ctx, r.Client, r.APIReader, grant, runtimev1alpha1.FinalizerCellAgent); err != nil {
+		return fmt.Errorf("releasing the cell agent's hold on %s: %w", grant.GetName(), err)
 	}
 	return nil
 }

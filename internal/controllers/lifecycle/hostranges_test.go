@@ -47,14 +47,14 @@ var _ = Describe("what a cell states of its hosts' addresses", func() {
 	DescribeTable("never has another cell's host cut off: the Fence leaves the address out, and requires that somebody else cuts its own host off",
 		func(lost bool) {
 			on("victim", a)
-			asBroker("victim.e1", onHost(2, 1))
+			asCellAgent("victim.e1", onHost(2, 1))
 			if lost {
 				loseA()
 				Eventually(func(g Gomega) { fenceOf(g, "victim.e1") }).Should(Succeed())
 			}
 			m := on("web", b)
 			lists(b, 2, true)
-			asBroker("web.e1", onHost(2, 2).WithHostAddresses(address(1)))
+			asCellAgent("web.e1", onHost(2, 2).WithHostAddresses(address(1)))
 			annotate(m, "1")
 			Eventually(func(g Gomega) {
 				f := fenceOf(g, "web.e1")
@@ -69,10 +69,10 @@ var _ = Describe("what a cell states of its hosts' addresses", func() {
 	DescribeTable("never keeps another cell's lost host from being cut off, by claiming its address",
 		func(cell bool) {
 			on("claim", b)
-			asBroker("claim.e1", onHost(2, 1).WithHostAddresses(otherAddress(1)))
+			asCellAgent("claim.e1", onHost(2, 1).WithHostAddresses(otherAddress(1)))
 			m := on("web", a)
 			lists(a, 1, true)
-			asBroker("web.e1", onHost(2, 1))
+			asCellAgent("web.e1", onHost(2, 1))
 			if cell {
 				loseA()
 			} else {
@@ -92,7 +92,7 @@ var _ = Describe("what a cell states of its hosts' addresses", func() {
 	It("is fenced where it is the cell's own, less the addresses of unrelated interfaces, and an event names those", func() {
 		m := on("web", a)
 		lists(a, 1, true)
-		asBroker("web.e1", onHost(2, 1).WithHostAddresses("172.17.0.1", otherAddress(1), address(2)))
+		asCellAgent("web.e1", onHost(2, 1).WithHostAddresses("172.17.0.1", otherAddress(1), address(2)))
 		annotate(m, "1")
 		Eventually(func(g Gomega) {
 			g.Expect(fenceOf(g, "web.e1").Spec.HostAddresses).To(Equal([]string{address(1), address(2)}))
@@ -114,7 +114,7 @@ var _ = Describe("what a cell states of its hosts' addresses", func() {
 		cc := testenv.CreateCell(ctx, k8sClient, "silent-"+ns.Name, nil, "192.0.2.0/24")
 		m := on("web", cc)
 		lists(cc, 1, true)
-		asBroker("web.e1", onHost(2, 1))
+		asCellAgent("web.e1", onHost(2, 1))
 		annotate(m, "1")
 		Eventually(func(g Gomega) {
 			f := fenceOf(g, "web.e1")

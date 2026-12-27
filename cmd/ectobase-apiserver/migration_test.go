@@ -159,7 +159,7 @@ var _ = Describe("migration fields", func() {
 			WithHostCapabilities(runtimev1alpha1.HostCapabilityLiveMigration).
 			WithHostMigrationGroup("rack-a").
 			WithHostDraining(true))
-		Expect(k8sClient.Status().Apply(ctx, report, client.FieldOwner("test-broker"), client.ForceOwnership)).To(Succeed())
+		Expect(k8sClient.Status().Apply(ctx, report, client.FieldOwner("test-cell-agent"), client.ForceOwnership)).To(Succeed())
 		gotInst := &runtimev1alpha1.MachineInstance{}
 		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(inst), gotInst)).To(Succeed())
 		Expect(gotInst.Spec.Delegation.From).To(Equal(from))
@@ -209,7 +209,7 @@ var _ = Describe("migration fields", func() {
 			WithStatus(runtimeac.VolumeAttachmentStatus().WithPromotedEpoch(2)), client.FieldOwner("test-provider"), client.ForceOwnership)
 		Expect(apierrors.IsInvalid(err)).To(BeTrue(), "a promoted volume: expected Invalid, got %v", err)
 		err = k8sClient.Status().Apply(ctx, runtimeac.MachineInstance(inst.Name, ns.Name).WithUID(inst.UID).
-			WithStatus(runtimeac.MachineInstanceStatus().WithHostMigrationGroup("rack a")), client.FieldOwner("test-broker"), client.ForceOwnership)
+			WithStatus(runtimeac.MachineInstanceStatus().WithHostMigrationGroup("rack a")), client.FieldOwner("test-cell-agent"), client.ForceOwnership)
 		Expect(apierrors.IsInvalid(err)).To(BeTrue(), "a host migration group with a space: expected Invalid, got %v", err)
 	})
 

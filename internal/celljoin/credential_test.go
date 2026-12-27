@@ -30,7 +30,7 @@ import (
 var _ = Describe("The cell's certificate for central", func() {
 	var (
 		cell *computev1alpha1.ComputeCell
-		// The namespace of the cell's broker: central's kube-apiserver is the
+		// The namespace of the cell's agent: central's kube-apiserver is the
 		// Kubernetes that the cell runs in, too.
 		namespace string
 	)
@@ -100,7 +100,7 @@ var _ = Describe("The cell's certificate for central", func() {
 		Expect(admin.CoreV1().Secrets(metav1.NamespaceSystem).Delete(ctx, "bootstrap-token-"+id, metav1.DeleteOptions{})).To(Succeed())
 	}
 
-	It("comes with the join token, renews itself without it, and outlives the broker in its Secret", func(ctx context.Context) {
+	It("comes with the join token, renews itself without it, and outlives the cell agent in its Secret", func(ctx context.Context) {
 		_, err := load(ctx)
 		Expect(err).To(MatchError(celljoin.ErrNotJoined))
 		s := apply(ctx)
@@ -128,7 +128,7 @@ var _ = Describe("The cell's certificate for central", func() {
 		}).WithTimeout(4 * certificateLife).Should(Succeed())
 		Expect(stop()).To(Succeed())
 
-		By("the next broker starts with it")
+		By("the next cell agent starts with it")
 		next, err := load(ctx)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(next.Status().NotAfter).To(BeTemporally("==", c.Status().NotAfter))
@@ -156,7 +156,7 @@ var _ = Describe("The cell's certificate for central", func() {
 		Eventually(func() time.Time { return c.Status().Failing }).Should(Not(BeZero()))
 		Expect(get(ctx, cl)).NotTo(Succeed())
 
-		By("the cell joins again: the same broker, the same registration")
+		By("the cell joins again: the same cell agent, the same registration")
 		apply(ctx)
 		Eventually(get).WithArguments(ctx, cl).Should(Succeed())
 		Eventually(lease).WithArguments(ctx, cl).Should(Succeed())
@@ -190,7 +190,7 @@ var _ = Describe("The cell's certificate for central", func() {
 		Eventually(get).WithArguments(ctx, cl).WithTimeout(time.Minute).Should(Succeed())
 	})
 
-	It("ends the broker when its Secret names another central, and refuses the Secret of another cell", func(ctx context.Context) {
+	It("ends the cell agent when its Secret names another central, and refuses the Secret of another cell", func(ctx context.Context) {
 		s := apply(ctx)
 		c, err := load(ctx)
 		Expect(err).NotTo(HaveOccurred())

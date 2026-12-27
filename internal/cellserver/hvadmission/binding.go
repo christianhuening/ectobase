@@ -24,7 +24,7 @@ import (
 	"github.com/ectobase/ectobase/internal/cellserver/refusal"
 )
 
-// bindingTransitions keeps, for every writer (the broker, the host
+// bindingTransitions keeps, for every writer (the cell agent, the host
 // scheduler, other controllers and admins), the invariant the hypervisor
 // watch boundary's revocations rest on (plan B, Deviations, Phase 4): every
 // loss of a host's visibility of an object is an unbind, which revokes.

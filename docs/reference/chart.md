@@ -96,7 +96,7 @@ In central: the serving certificate, with its CA in the APIServices, and the CA 
 
 ## `providerCA` { #providerca }
 
-The CA of the providers, in central. Every cell gets it through its broker, and lets in the providers that have a certificate of it.
+The CA of the providers, in central. Every cell gets it through its agent, and lets in the providers that have a certificate of it.
 
 `providerCA.names`{ #providerca-names } default `[a]`
 :   Each name is a CA with a key of its own, in the Secret `ectobase-provider-ca-<name>` of the namespace ectobase-providers. With [`certManager.enabled`](#certmanager-enabled) the chart makes them. Otherwise the Secrets are yours, with at least a `tls.crt`.
@@ -137,33 +137,33 @@ The controller manager of central.
 `controllerManager.resources.requests`{ #controllermanager-resources-requests } default `{cpu: 100m, memory: 128Mi}`<br>
 `controllerManager.resources.limits`{ #controllermanager-resources-limits } default `{memory: 512Mi}`
 
-## `broker` { #broker }
+## `cellAgent` { #cellagent }
 
-The broker of a cell: the Deployment `<release>-broker`. It connects the cell with central, where the cell is the ComputeCell [`cell.name`](#cell-name). It reaches its cell with the certificate in [`cell.brokerSecret`](#cell-brokersecret), and central with the one that it keeps in the Secret ectobase-cell-central.
+The agent of a cell: the Deployment `<release>-cell-agent`. It connects the cell with central, where the cell is the ComputeCell [`cell.name`](#cell-name). It reaches its cell with the certificate in [`cell.agentSecret`](#cell-agentsecret), and central with the one that it keeps in the Secret ectobase-cell-central.
 
-`broker.image`{ #broker-image } default `ectobase-broker`
+`cellAgent.image`{ #cellagent-image } default `ectobase-cell-agent`
 
-`broker.flags`{ #broker-flags } map of flag to value
-:   The flags of ectobase-broker, by name, with its defaults. `--cell-kubeconfig` and `--cell` come from the cell. The time after which a silent host is lost is no flag: it is in the cell's CellConfiguration.
+`cellAgent.flags`{ #cellagent-flags } map of flag to value
+:   The flags of ectobase-cell-agent, by name, with its defaults. `--cell-kubeconfig` and `--cell` come from the cell. The time after which a silent host is lost is no flag: it is in the cell's CellConfiguration.
 
     | Flag | Default |
     | --- | --- |
-    | [`cell-api-burst`](cli/ectobase-broker.md#cell-api-burst) | `100` |
-    | [`cell-api-qps`](cli/ectobase-broker.md#cell-api-qps) | `50` |
-    | [`central-api-burst`](cli/ectobase-broker.md#central-api-burst) | `100` |
-    | [`central-api-qps`](cli/ectobase-broker.md#central-api-qps) | `50` |
-    | [`health-interval`](cli/ectobase-broker.md#health-interval) | `30s` |
-    | [`health-jitter`](cli/ectobase-broker.md#health-jitter) | `10s` |
-    | [`health-probe-bind-address`](cli/ectobase-broker.md#health-probe-bind-address) | `":8081"` |
-    | [`heartbeat-duration`](cli/ectobase-broker.md#heartbeat-duration) | `40s` |
-    | [`leader-elect`](cli/ectobase-broker.md#leader-elect) | `true` |
-    | [`leader-election-namespace`](cli/ectobase-broker.md#leader-election-namespace) | `ectobase-election` |
-    | [`lease-namespace`](cli/ectobase-broker.md#lease-namespace) | `ectobase-system` |
-    | [`metrics-bind-address`](cli/ectobase-broker.md#metrics-bind-address) | `":8080"` |
+    | [`cell-api-burst`](cli/ectobase-cell-agent.md#cell-api-burst) | `100` |
+    | [`cell-api-qps`](cli/ectobase-cell-agent.md#cell-api-qps) | `50` |
+    | [`central-api-burst`](cli/ectobase-cell-agent.md#central-api-burst) | `100` |
+    | [`central-api-qps`](cli/ectobase-cell-agent.md#central-api-qps) | `50` |
+    | [`health-interval`](cli/ectobase-cell-agent.md#health-interval) | `30s` |
+    | [`health-jitter`](cli/ectobase-cell-agent.md#health-jitter) | `10s` |
+    | [`health-probe-bind-address`](cli/ectobase-cell-agent.md#health-probe-bind-address) | `":8081"` |
+    | [`heartbeat-duration`](cli/ectobase-cell-agent.md#heartbeat-duration) | `40s` |
+    | [`leader-elect`](cli/ectobase-cell-agent.md#leader-elect) | `true` |
+    | [`leader-election-namespace`](cli/ectobase-cell-agent.md#leader-election-namespace) | `ectobase-election` |
+    | [`lease-namespace`](cli/ectobase-cell-agent.md#lease-namespace) | `ectobase-system` |
+    | [`metrics-bind-address`](cli/ectobase-cell-agent.md#metrics-bind-address) | `":8080"` |
 
-`broker.extraArgs`{ #broker-extraargs } default `[]`<br>
-`broker.resources.requests`{ #broker-resources-requests } default `{cpu: 100m, memory: 128Mi}`<br>
-`broker.resources.limits`{ #broker-resources-limits } default `{memory: 512Mi}`
+`cellAgent.extraArgs`{ #cellagent-extraargs } default `[]`<br>
+`cellAgent.resources.requests`{ #cellagent-resources-requests } default `{cpu: 100m, memory: 128Mi}`<br>
+`cellAgent.resources.limits`{ #cellagent-resources-limits } default `{memory: 512Mi}`
 
 ## `cellScheduler` { #cellscheduler }
 
@@ -227,10 +227,10 @@ One replica works at a time, by leader election. More replicas stand by.
 The cell, with [`apiserver.mode`](#apiserver-mode) cell.
 
 `cell.name`{ #cell-name } default `""`
-:   The name of the cell's ComputeCell in central. It is required. The cell joins central with the Secret that `hack/cell-join.sh` `<name>` prints; the broker waits for it.
+:   The name of the cell's ComputeCell in central. It is required. The cell joins central with the Secret that `hack/cell-join.sh` `<name>` prints; the cell agent waits for it.
 
 `cell.server`{ #cell-server } default `""`
-:   The URL at which the broker, the computelets and every other client reach the cell's apiserver. It is required. The serving certificate names its host.
+:   The URL at which the cell agent, the computelets and every other client reach the cell's apiserver. It is required. The serving certificate names its host.
 
 `cell.hostLabelKeys`{ #cell-hostlabelkeys } default `[]`
 :   The labels that a host may set on its Host, besides those for live migration. computelet.flags.host-labels may use no others.
@@ -249,7 +249,7 @@ The cell, with [`apiserver.mode`](#apiserver-mode) cell.
 `cell.networkPolicy`{ #cell-networkpolicy } object
 :   Who may connect to the cell's apiserver, by address. The certificate of a client is always checked as well. If both lists are empty there is no policy, and everybody may connect.
 
-    The policy opens only the port of the cell's apiserver. The broker, the cell scheduler and the cell controller manager of this release are let in too.
+    The policy opens only the port of the cell's apiserver. The cell agent, the cell scheduler and the cell controller manager of this release are let in too.
 
 `cell.networkPolicy.nodes`{ #cell-networkpolicy-nodes } default `[]`
 :   The CIDRs of the cell's nodes, in whose network the computelets run. It is required if providers is set.
@@ -273,8 +273,8 @@ The cell, with [`apiserver.mode`](#apiserver-mode) cell.
 `cell.tlsSecret`{ #cell-tlssecret } default `ectobase-cell-tls`
 :   The Secret with the serving certificate of the cell's apiserver (`tls.crt`, `tls.key`), and in `ca.crt` the CA that has to have signed the certificate of every client.
 
-`cell.brokerSecret`{ #cell-brokersecret } default `ectobase-cell-broker`
-:   The Secret with the client certificate of the broker (`tls.crt`, `tls.key`), and `ca.crt`.
+`cell.agentSecret`{ #cell-agentsecret } default `ectobase-cell-agent`
+:   The Secret with the client certificate of the cell agent (`tls.crt`, `tls.key`), and `ca.crt`.
 
 `cell.schedulerSecret`{ #cell-schedulersecret } default `ectobase-cell-scheduler`
 :   The Secret with the client certificate of the cell scheduler (`tls.crt`, `tls.key`), and `ca.crt`. CN and O are ectobase:cell-scheduler.

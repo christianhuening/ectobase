@@ -681,7 +681,7 @@ func (c *Cell) Name() string { return c.name }
 // Config reaches the cell as its administrator.
 func (c *Cell) Config() *rest.Config { return rest.CopyConfig(c.config) }
 
-// Principal reaches central as the cell's broker does, with no more than the
+// Principal reaches central as the cell's agent does, with no more than the
 // cell's own rights. Disconnect does not cut it off.
 func (c *Cell) Principal() (*rest.Config, error) {
 	return load(wire.PrincipalKubeconfig(c.env.dir, c.name))

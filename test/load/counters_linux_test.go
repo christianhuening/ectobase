@@ -23,7 +23,7 @@ import (
 )
 
 // The parts whose load is told apart. All that the simulator's own process holds is one
-// part: brokers, the cells' controllers and schedulers, computelets and providers.
+// part: cell agents, the cells' controllers and schedulers, computelets and providers.
 // kube-controller-manager is in none.
 const (
 	kubeAPI     = "central kube-apiserver"
@@ -329,7 +329,7 @@ func count(ctx context.Context, env *sim.Env, away bool) (*counters, error) {
 }
 
 // limits adds which clients waited for their own rate limit (testdata/sim_limits.go), and
-// how often the cells asked whether central answers (testdata/broker_contact.go).
+// how often the cells asked whether central answers (testdata/cellagent_contact.go).
 func (c *counters) limits(ctx context.Context, env *sim.Env) error {
 	at, err := os.ReadFile(filepath.Join(env.Dir(), "load-metrics"))
 	if err != nil {

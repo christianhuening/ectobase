@@ -265,7 +265,7 @@ func deleted(o metav1.Object) { o.SetDeletionTimestamp(ptr.To(metav1.Unix(1, 0))
 
 func TestAssignmentIsACopy(t *testing.T) {
 	w := runningWorld(nil)
-	expect(t, "the broker's copy", judge(w, nil, assignment(nil)), "")
+	expect(t, "the cell agent's copy", judge(w, nil, assignment(nil)), "")
 	unlabelled := assignment(nil)
 	delete(unlabelled.Labels, runtimeapi.LabelCentralUID)
 	expect(t, "no central original", judge(w, nil, unlabelled), "the label")
@@ -801,7 +801,7 @@ func TestGrantFinalizers(t *testing.T) {
 	expect(t, "then the record's", judge(w, released, both), "")
 }
 
-// The labels by which the broker finds what is left of an epoch cannot be changed or taken off.
+// The labels by which the cell agent finds what is left of an epoch cannot be changed or taken off.
 func TestMachineLabelsStay(t *testing.T) {
 	w := runningWorld(at(1))
 	for kind, held := range map[string]client.Object{"an execution": execution(), "a volume grant": volume(), "a network grant": network(), "a fence": fence()} {

@@ -15,7 +15,7 @@ import (
 // flagSections are the sections of the values whose flags are a program's.
 var flagSections = map[string]string{
 	"controllerManager":     "ectobase-controller-manager",
-	"broker":                "ectobase-broker",
+	"cellAgent":             "ectobase-cell-agent",
 	"cellScheduler":         "ectobase-cell-scheduler",
 	"cellControllerManager": "ectobase-cell-controller-manager",
 	"computelet":            "ectobase-computelet",

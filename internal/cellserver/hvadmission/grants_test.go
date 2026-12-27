@@ -207,8 +207,8 @@ func TestNonHypervisorsAndDeletes(t *testing.T) {
 	old := netGrant(owner)
 	cur := old.DeepCopy()
 	cur.Status.Context = []byte("new")
-	if err := validate(p, attrs(broker, admission.Update, "status", cur, old)); err != nil {
-		t.Errorf("the broker: %v", err)
+	if err := validate(p, attrs(agent, admission.Update, "status", cur, old)); err != nil {
+		t.Errorf("the cell agent: %v", err)
 	}
 	if err := validate(p, attrs(hypervisor("a"), admission.Delete, "", old, old)); err == nil {
 		t.Error("a host deleted a grant")

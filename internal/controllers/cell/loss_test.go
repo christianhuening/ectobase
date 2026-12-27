@@ -21,7 +21,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	computev1alpha1 "github.com/ectobase/ectobase/api/compute/v1alpha1"
-	"github.com/ectobase/ectobase/internal/broker"
+	"github.com/ectobase/ectobase/internal/cellagent"
 	"github.com/ectobase/ectobase/internal/charttest"
 	"github.com/ectobase/ectobase/internal/controllers/cell"
 	"github.com/ectobase/ectobase/internal/testenv"
@@ -305,14 +305,14 @@ var _ = Describe("a cell's loss marker", func() {
 		Expect(err).To(Satisfy(apierrors.IsForbidden), "a holder that leaves no room on the Lease")
 		Expect(err.Error()).To(ContainSubstring("at most 128 characters"))
 
-		By("the broker's own heartbeat")
+		By("the cell agent's own heartbeat")
 		before := leaseOf(ctx, "cell-s7")
 		hctx, stop := context.WithCancel(ctx)
 		done := make(chan struct{})
 		go func() {
 			defer GinkgoRecover()
 			defer close(done)
-			hb := &broker.Heartbeat{Kube: asCell, Cell: "cell-s7", Duration: time.Second, Holder: func() (types.UID, bool) { return "identity-s7", true }}
+			hb := &cellagent.Heartbeat{Kube: asCell, Cell: "cell-s7", Duration: time.Second, Holder: func() (types.UID, bool) { return "identity-s7", true }}
 			Expect(hb.Start(hctx)).To(Succeed())
 		}()
 		DeferCleanup(func() {

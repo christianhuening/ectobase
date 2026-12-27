@@ -29,7 +29,7 @@ type Options struct {
 	// seam).
 	APIReader client.Reader
 	// Holder is the progress Lease's holder: the process's election
-	// identity (the lock's), which the broker requires of it; empty means
+	// identity (the lock's), which the cell agent requires of it; empty means
 	// the hostname.
 	Holder string
 	// SweepPeriod is the time between the allocation sweep's snapshots;

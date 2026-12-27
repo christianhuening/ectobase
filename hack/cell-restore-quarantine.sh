@@ -6,9 +6,9 @@
 # procedure after any restore of a cell's etcd (cell allocation and fencing
 # design §4.17; docs/operate/restore.md, "Restoring a cell's etcd"). Run it with
 # only the cell-apiserver up, before the cell scheduler, the cell controller
-# manager, the broker and the computelets run again. It:
+# manager, the cell agent and the computelets run again. It:
 #
-#   1. sets CellConfiguration spec.restore.phase=Establishing (the broker
+#   1. sets CellConfiguration spec.restore.phase=Establishing (the cell agent
 #      then neither delivers nor reflects);
 #   2. sets restorePending on every HostAllocation record, with an
 #      InventoryPending quarantine under a fresh nonce where it has none;

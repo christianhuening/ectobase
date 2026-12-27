@@ -224,12 +224,12 @@ func (f *fixture) activeAt(epoch int64) *runtimev1alpha1.MachineInstance {
 	return a
 }
 
-// reports writes status of web's instance of epoch, as its broker does.
+// reports writes status of web's instance of epoch, as its agent does.
 func (f *fixture) reports(epoch int64, status *runtimeac.MachineInstanceStatusApplyConfiguration) {
 	GinkgoHelper()
 	a := f.instanceAt(Default, epoch)
 	Expect(k8sClient.Status().Apply(context.Background(), runtimeac.MachineInstance(a.Name, a.Namespace).WithUID(a.UID).WithStatus(status),
-		client.FieldOwner("test-broker"), client.ForceOwnership)).To(Succeed())
+		client.FieldOwner("test-cell-agent"), client.ForceOwnership)).To(Succeed())
 }
 
 // inCell gives web's instance of epoch a cell, as the scheduler does.

@@ -24,7 +24,7 @@ import (
 
 const (
 	withdrawCall = networkruntimev1alpha1.NetworkRuntime_Withdraw_FullMethodName
-	// foreign is a finalizer of another holder, as the broker's.
+	// foreign is a finalizer of another holder, as the cell agent's.
 	foreign = "example.ectobase.dev/hold"
 )
 

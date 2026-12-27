@@ -157,7 +157,7 @@ func (o *Options) standalone() apiserver.Standalone {
 			// reads etcd with the server's storage configuration.
 			// A cell runs no garbage collector: a foreground or orphan
 			// deletion's finalizer would never be removed, and the object
-			// would hang. Its stores add none (the broker deletes grant
+			// would hang. Its stores add none (the cell agent deletes grant
 			// copies itself).
 			c.RESTOptionsGetter = finalizerguard.Options(noGarbageCollector{c.RESTOptionsGetter})
 			o.boundary.SetRESTOptionsGetter(c.RESTOptionsGetter)
@@ -293,7 +293,7 @@ func (o *Options) lease(ctx context.Context, namespace, name string) (*coordinat
 // Ectobase-Fencing-Token header goes into the request context for the two
 // fenced identities, the cell scheduler and the cell controller manager
 // (fencingtoken.WithPresented), whose admission checks it against its own
-// role's election Lease (the broker is not fenced: plan C); it is dropped from every
+// role's election Lease (the cell agent is not fenced: plan C); it is dropped from every
 // request, so nothing after this filter sees it (cell allocation and
 // fencing design §3.4). The context carries it to admission for every
 // write verb: create, update, patch, apply, delete, and the subresources.

@@ -15,7 +15,7 @@ import (
 
 	runtimev1alpha1 "github.com/ectobase/ectobase/api/runtime/v1alpha1"
 	"github.com/ectobase/ectobase/client-go/clientset/versioned"
-	"github.com/ectobase/ectobase/internal/broker"
+	"github.com/ectobase/ectobase/internal/cellagent"
 	"github.com/ectobase/ectobase/internal/testenv"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -26,7 +26,7 @@ import (
 // central commits each instance to one cell by an immutable spec.cellRef
 // (name and UID), the instance's grants follow that commitment, and a cell
 // reaches exactly what is committed to it, through its principal as its
-// broker authenticates.
+// agent authenticates.
 var _ = Describe("the cell assignment", func() {
 	// deniedOrGone holds for a request the boundary answers as for an
 	// object that does not exist (NotFound) or refuses (Forbidden), never
@@ -139,7 +139,7 @@ var _ = Describe("the cell assignment", func() {
 
 		By("writes: update, patch, status and delete")
 		for _, obj := range []client.Object{vb.DeepCopy(), nb.DeepCopy()} {
-			obj.SetFinalizers(append(obj.GetFinalizers(), runtimev1alpha1.FinalizerBroker))
+			obj.SetFinalizers(append(obj.GetFinalizers(), runtimev1alpha1.FinalizerCellAgent))
 			Expect(deniedOrGone(a.C.Update(ctx, obj))).To(BeTrue(), "an update of %s", obj.GetName())
 			Expect(deniedOrGone(a.C.Patch(ctx, obj, client.RawPatch(types.MergePatchType, []byte(`{"metadata":{"finalizers":["x"]}}`))))).To(BeTrue(), "a patch of %s", obj.GetName())
 			Expect(deniedOrGone(a.C.Delete(ctx, obj))).To(BeTrue(), "a delete of %s", obj.GetName())
@@ -210,7 +210,7 @@ var _ = Describe("the cell assignment", func() {
 	It("moves only as a new instance at the next epoch; the obsolete assignment's cell loses it once it is retired", func(ctx SpecContext) {
 		a, b := newCell(ctx, "a"), newCell(ctx, "b")
 		machine := uniq("web")
-		// e1 on a, its grant held by a's broker as a delivered grant is;
+		// e1 on a, its grant held by a's agent as a delivered grant is;
 		// then the move: e2 on b, as the lifecycle expands the next epoch.
 		e1 := placed(ctx, a, machine+".e1")
 		g1 := volumeGrant(ctx, e1, machine+".e1.root")
@@ -218,9 +218,9 @@ var _ = Describe("the cell assignment", func() {
 			if err := a.C.Get(ctx, client.ObjectKeyFromObject(g1), g1); err != nil {
 				return err
 			}
-			g1.Finalizers = append(g1.Finalizers, runtimev1alpha1.FinalizerBroker)
+			g1.Finalizers = append(g1.Finalizers, runtimev1alpha1.FinalizerCellAgent)
 			return a.C.Update(ctx, g1)
-		}).Should(Succeed(), "a's broker holds its grant")
+		}).Should(Succeed(), "a's agent holds its grant")
 		e2 := placed(ctx, b, machine+".e2")
 		g2 := volumeGrant(ctx, e2, machine+".e2.root")
 
@@ -248,14 +248,14 @@ var _ = Describe("the cell assignment", func() {
 		Expect(held.DeletionTimestamp).NotTo(BeNil())
 		spoofed := held.DeepCopy()
 		spoofed.Finalizers = append(spoofed.Finalizers, "cell.example/keep")
-		Expect(refused(a.C.Update(ctx, spoofed))).To(BeTrue(), "a finalizer other than the broker's")
+		Expect(refused(a.C.Update(ctx, spoofed))).To(BeTrue(), "a finalizer other than the cell agent's")
 		Eventually(func() error {
 			if err := a.C.Get(ctx, client.ObjectKeyFromObject(g1), held); err != nil {
 				return err
 			}
-			held.Finalizers = slices.DeleteFunc(held.Finalizers, func(f string) bool { return f == runtimev1alpha1.FinalizerBroker })
+			held.Finalizers = slices.DeleteFunc(held.Finalizers, func(f string) bool { return f == runtimev1alpha1.FinalizerCellAgent })
 			return a.C.Update(ctx, held)
-		}).Should(Succeed(), "a's broker releases its grant")
+		}).Should(Succeed(), "a's agent releases its grant")
 
 		By("once retired, it is gone for a: no read, no write")
 		Expect(testenv.EndAssignment(ctx, central, e1)).To(Succeed())
@@ -269,11 +269,11 @@ var _ = Describe("the cell assignment", func() {
 		Expect(b.C.Get(ctx, client.ObjectKeyFromObject(e2), &runtimev1alpha1.MachineInstance{})).To(Succeed(), "the move's cell keeps its assignment")
 	})
 
-	It("rejects a stale broker's reflection onto a replacement instance", func(ctx SpecContext) {
+	It("rejects a stale cell agent's reflection onto a replacement instance", func(ctx SpecContext) {
 		a, b := newCell(ctx, "a"), newCell(ctx, "b")
 		name := uniq("web") + ".e1"
 		old := placed(ctx, a, name)
-		Expect(a.C.Get(ctx, client.ObjectKeyFromObject(old), old)).To(Succeed(), "the broker's view")
+		Expect(a.C.Get(ctx, client.ObjectKeyFromObject(old), old)).To(Succeed(), "the cell agent's view")
 		copied := &runtimev1alpha1.MachineInstance{ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: name, Generation: 1},
 			Status: runtimev1alpha1.MachineInstanceStatus{Host: "h1", State: runtimev1alpha1.InstanceStateRunning}}
 
@@ -295,14 +295,14 @@ var _ = Describe("the cell assignment", func() {
 			Expect(got.Status.State).To(BeEmpty())
 		}
 
-		By("a replacement on the same cell: the broker's guarded apply, with and without the stale resourceVersion, and an update")
+		By("a replacement on the same cell: the cell agent's guarded apply, with and without the stale resourceVersion, and an update")
 		fresh := replace(a)
-		ac := broker.PlaceStatus(old, copied, nil, metav1.Now())
+		ac := cellagent.PlaceStatus(old, copied, nil, metav1.Now())
 		Expect(ac).NotTo(BeNil())
-		err := a.C.Status().Apply(ctx, ac, client.FieldOwner(broker.FieldManager), client.ForceOwnership)
+		err := a.C.Status().Apply(ctx, ac, client.FieldOwner(cellagent.FieldManager), client.ForceOwnership)
 		Expect(apierrors.IsConflict(err) || apierrors.IsInvalid(err)).To(BeTrue(), "the apply with the stale UID and resourceVersion: %v", err)
 		ac.ResourceVersion = nil
-		err = a.C.Status().Apply(ctx, ac, client.FieldOwner(broker.FieldManager), client.ForceOwnership)
+		err = a.C.Status().Apply(ctx, ac, client.FieldOwner(cellagent.FieldManager), client.ForceOwnership)
 		Expect(apierrors.IsConflict(err) || apierrors.IsInvalid(err)).To(BeTrue(), "the apply with the stale UID alone: %v", err)
 		stale := old.DeepCopy()
 		stale.Status = copied.Status
@@ -310,14 +310,14 @@ var _ = Describe("the cell assignment", func() {
 		Expect(apierrors.IsConflict(err) || apierrors.IsInvalid(err)).To(BeTrue(), "a status update of the stale instance: %v", err)
 		unreflected(fresh)
 
-		By("a replacement on another cell: it does not exist for the stale broker")
+		By("a replacement on another cell: it does not exist for the stale cell agent")
 		old = fresh
 		fresh = replace(b)
-		ac = broker.PlaceStatus(old, copied, nil, metav1.Now())
-		err = a.C.Status().Apply(ctx, ac, client.FieldOwner(broker.FieldManager), client.ForceOwnership)
+		ac = cellagent.PlaceStatus(old, copied, nil, metav1.Now())
+		err = a.C.Status().Apply(ctx, ac, client.FieldOwner(cellagent.FieldManager), client.ForceOwnership)
 		Expect(apierrors.IsNotFound(err)).To(BeTrue(), "the apply onto another cell's instance: %v", err)
 		ac.ResourceVersion, ac.UID = nil, nil
-		err = a.C.Status().Apply(ctx, ac, client.FieldOwner(broker.FieldManager), client.ForceOwnership)
+		err = a.C.Status().Apply(ctx, ac, client.FieldOwner(cellagent.FieldManager), client.ForceOwnership)
 		Expect(deniedOrGone(err)).To(BeTrue(), "an unguarded apply onto another cell's instance: %v", err)
 		unreflected(fresh)
 	})

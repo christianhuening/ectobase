@@ -10,7 +10,7 @@
 (*   P     the parent: central's assignment, or the assignment copy in the *)
 (*         cell. gen (the epoch N, or N+k), fz (the freeze: Revoking, or   *)
 (*         fenceReason), rec (the entry: the subject's epoch, 0 for none)  *)
-(*         and ph (in the cell: the phase that the broker writes);         *)
+(*         and ph (in the cell: the phase that the cell agent writes);     *)
 (*   G[g]  the subject's grant, at one name per gen, with the provider's   *)
 (*         finalizer and FinalizerDelegation;                              *)
 (*   F[g]  the Fence of gen g, made from the record.                       *)
@@ -29,7 +29,7 @@ CONSTANTS Level,      \* "central" or "cell"
           Mutation
 ASSUME /\ Level \in {"central", "cell"} /\ Rules \subseteq {"sweep", "fencedEntryGoes"}
        /\ Mutation \in {"none", "noTombstone", "dropWhenAbsent", "dropByName",
-                        "finalizerLate", "dropUnconditional", "brokerOverwrites"}
+                        "finalizerLate", "dropUnconditional", "cellAgentOverwrites"}
 
 VARIABLES P, G, F, B,
           want,  \* the spec asks for the subject
@@ -56,7 +56,7 @@ Init ==
 cur == P.gen
 Mine(g) == g = cur /\ P.rec # 0 /\ G[g].e = P.rec  \* the entry's own grant, by epoch
 -----------------------------------------------------------------------------
-(* The spec, the broker, the controller of the parent.                      *)
+(* The spec, the cell agent, the controller of the parent.                  *)
 
 \* The subject is removed, or added again.
 Want == /\ want' = ~want /\ (want \/ ctr < MaxE)
@@ -120,10 +120,10 @@ RemoveFinalizer(g) ==
 
 \* Writes of P are updates on the resourceVersion read, so a late one that
 \* lost is no step. The mutations write anyway: a late removal of the entry,
-\* and the broker's phase with the whole status it once read.
+\* and the cell agent's phase with the whole status it once read.
 AdmitStatus ==
     /\ \/ Mut("dropUnconditional") /\ MayDrop /\ late' = late \cup {[k |-> "drop", g |-> cur, e |-> P.rec, p |-> P]}
-       \/ Mut("brokerOverwrites") /\ Cell /\ late' = late \cup {[k |-> "phase", g |-> cur, e |-> 0, p |-> P]}
+       \/ Mut("cellAgentOverwrites") /\ Cell /\ late' = late \cup {[k |-> "phase", g |-> cur, e |-> 0, p |-> P]}
     /\ Cardinality(late) < 2 /\ late' # late
     /\ UNCHANGED <<P, G, F, B, want, ctr, dels, pub, rel>>
 CommitStatus ==
@@ -131,7 +131,7 @@ CommitStatus ==
         /\ w.k # "create" /\ late' = late \ {w}
         /\ P' = IF w.k = "drop" THEN [P EXCEPT !.rec = 0] ELSE [w.p EXCEPT !.ph = "Revoking"]
         /\ UNCHANGED <<G, F, B, want, ctr, dels, pub, rel>>
-BrokerPhase ==
+CellAgentPhase ==
     /\ Cell /\ P.ph = "Active" /\ P' = [P EXCEPT !.ph = "Revoking"]
     /\ UNCHANGED <<G, F, B, want, ctr, late, dels, pub, rel>>
 
@@ -187,7 +187,7 @@ LateRelease(e) ==
 -----------------------------------------------------------------------------
 Next ==
     \/ Want \/ Create \/ AdmitCreate \/ CommitCreate \/ Drop \/ AdmitStatus \/ CommitStatus
-    \/ BrokerPhase \/ Freeze \/ CreateFence \/ Advance
+    \/ CellAgentPhase \/ Freeze \/ CreateFence \/ Advance
     \/ \E e \in Epochs : Record(e) \/ PublishLand(e) \/ LateRelease(e)
     \/ \E g \in Gens : \/ Delete(g) \/ LateDelete(g) \/ RemoveFinalizer(g) \/ FenceLand(g)
                        \/ AddFinalizer(g) \/ Send(g) \/ Release(g)

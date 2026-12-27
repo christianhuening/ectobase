@@ -16,7 +16,7 @@ import (
 )
 
 // ownedGrant makes web.eth0 the target copy's own (its controller is the
-// instance), as the broker creates it.
+// instance), as the cell agent creates it.
 func ownedGrant(na *runtimev1alpha1.NetworkAttachment) {
 	na.OwnerReferences = []metav1.OwnerReference{{APIVersion: "runtime.ectobase.dev/v1alpha1", Kind: "MachineInstance", Name: "web",
 		UID: "ci-web", Controller: new(true)}}

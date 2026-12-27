@@ -1104,7 +1104,7 @@ func schema_ectobase_api_compute_v1alpha1_ComputeCellStatus(ref common.Reference
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "ComputeCellStatus is what the cell reports and what central makes of it. The cell's broker writes all but the providers and central's conditions.",
+				Description: "ComputeCellStatus is what the cell reports and what central makes of it. The cell's agent writes all but the providers and central's conditions.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"registration": {
@@ -3123,7 +3123,7 @@ func schema_ectobase_api_runtime_v1alpha1_CellIdentity(ref common.ReferenceCallb
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "CellIdentity says which cell this is and to which central it belongs. There is one, with the name local, and only a cell has it. The broker creates it when the cell joins. Central has its UID on record in the ComputeCell (status.registration), so a cell that was set up anew is not taken for the old one.",
+				Description: "CellIdentity says which cell this is and to which central it belongs. There is one, with the name local, and only a cell has it. The cell agent creates it when the cell joins. Central has its UID on record in the ComputeCell (status.registration), so a cell that was set up anew is not taken for the old one.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"kind": {
@@ -3248,7 +3248,7 @@ func schema_ectobase_api_runtime_v1alpha1_CellIdentityStatus(ref common.Referenc
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "CellIdentityStatus is written by the broker.",
+				Description: "CellIdentityStatus is written by the cell agent.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"registration": {
@@ -3271,7 +3271,7 @@ func schema_ectobase_api_runtime_v1alpha1_CellIdentityStatus(ref common.Referenc
 							},
 						},
 						SchemaProps: spec.SchemaProps{
-							Description: "TrustAnchors are the fingerprints that the broker accepts for central now. It begins with those of the spec. When the CA bundle of the broker changes, the broker takes over the new ones after it has reached the same central with one of the old ones. If the new bundle has none of the old ones, the broker stops with IdentityConflict.",
+							Description: "TrustAnchors are the fingerprints that the cell agent accepts for central now. It begins with those of the spec. When the CA bundle of the cell agent changes, the cell agent takes over the new ones after it has reached the same central with one of the old ones. If the new bundle has none of the old ones, the cell agent stops with IdentityConflict.",
 							Type:        []string{"array"},
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
@@ -3300,7 +3300,7 @@ func schema_ectobase_api_runtime_v1alpha1_CellIdentityStatus(ref common.Referenc
 							},
 						},
 						SchemaProps: spec.SchemaProps{
-							Description: "Conditions has IdentityConflict: whether the broker has stopped.",
+							Description: "Conditions has IdentityConflict: whether the cell agent has stopped.",
 							Type:        []string{"array"},
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
@@ -3390,7 +3390,7 @@ func schema_ectobase_api_runtime_v1alpha1_CentralEndpoint(ref common.ReferenceCa
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "CentralEndpoint is the API server of central, and how the broker recognizes it.",
+				Description: "CentralEndpoint is the API server of central, and how the cell agent recognizes it.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"server": {
@@ -3783,7 +3783,7 @@ func schema_ectobase_api_runtime_v1alpha1_FenceCellStatus(ref common.ReferenceCa
 					},
 					"observedGeneration": {
 						SchemaProps: spec.SchemaProps{
-							Description: "ObservedGeneration is the metadata.generation of the Fence that the broker has read.",
+							Description: "ObservedGeneration is the metadata.generation of the Fence that the cell agent has read.",
 							Default:     0,
 							Type:        []string{"integer"},
 							Format:      "int64",
@@ -4202,7 +4202,7 @@ func schema_ectobase_api_runtime_v1alpha1_FenceStatus(ref common.ReferenceCallba
 							},
 						},
 						SchemaProps: spec.SchemaProps{
-							Description: "Cells has, on a Fence of central, one entry for each cell that has nothing left of what is cut off. The broker of that cell writes it. A cell in which the Host was deleted writes none, since nobody can say then that the host let go.",
+							Description: "Cells has, on a Fence of central, one entry for each cell that has nothing left of what is cut off. The agent of that cell writes it. A cell in which the Host was deleted writes none, since nobody can say then that the host let go.",
 							Type:        []string{"array"},
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
@@ -4986,7 +4986,7 @@ func schema_ectobase_api_runtime_v1alpha1_HostProviderStatus(ref common.Referenc
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "HostProviderStatus is the report of one provider on one host: whether it can serve that host. An instance is placed on a host only if each provider that it needs has a current report with Ready and FenceIntegrityHealthy True. The latter does not count for a provider that declares NotProvided in exclusionGuarantee.\n\nThe storage and network providers report in central, and the broker copies the report into the cell. A host reports on its own machine runtime in the cell, and the broker copies that to central.\n\nThe name is <cell UID>.<host UID>.<kind of provider in lower case>.<provider UID>.",
+				Description: "HostProviderStatus is the report of one provider on one host: whether it can serve that host. An instance is placed on a host only if each provider that it needs has a current report with Ready and FenceIntegrityHealthy True. The latter does not count for a provider that declares NotProvided in exclusionGuarantee.\n\nThe storage and network providers report in central, and the cell agent copies the report into the cell. A host reports on its own machine runtime in the cell, and the cell agent copies that to central.\n\nThe name is <cell UID>.<host UID>.<kind of provider in lower case>.<provider UID>.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"kind": {
@@ -5082,7 +5082,7 @@ func schema_ectobase_api_runtime_v1alpha1_HostProviderStatusSpec(ref common.Refe
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "HostProviderStatusSpec says which provider and which host the report is about. The broker writes it. Neither ever changes, except for the host's generation.",
+				Description: "HostProviderStatusSpec says which provider and which host the report is about. The cell agent writes it. Neither ever changes, except for the host's generation.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"hostRef": {
@@ -5502,7 +5502,7 @@ func schema_ectobase_api_runtime_v1alpha1_InstanceDelegationStatus(ref common.Re
 				Properties: map[string]spec.Schema{
 					"phase": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Phase is how far the delegation is. Central writes it, and the broker copies it to the cell. The other fields are in central only.",
+							Description: "Phase is how far the delegation is. Central writes it, and the cell agent copies it to the cell. The other fields are in central only.",
 							Default:     "",
 							Type:        []string{"string"},
 							Format:      "",
@@ -5553,7 +5553,7 @@ func schema_ectobase_api_runtime_v1alpha1_InstanceExecution(ref common.Reference
 					},
 					"release": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Release, once set, ends the epoch for good. Its execution and grants are deleted, its host lets go of them, and the next epoch begins once nothing is left.\n\nAfter the reason NoRoom no further epoch begins. The broker reports it to central, which ends the range and places the Machine anew.",
+							Description: "Release, once set, ends the epoch for good. Its execution and grants are deleted, its host lets go of them, and the next epoch begins once nothing is left.\n\nAfter the reason NoRoom no further epoch begins. The cell agent reports it to central, which ends the range and places the Machine anew.",
 							Ref:         ref(runtimev1alpha1.ExecutionRelease{}.OpenAPIModelName()),
 						},
 					},
@@ -5991,7 +5991,7 @@ func schema_ectobase_api_runtime_v1alpha1_MachineInstance(ref common.ReferenceCa
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "MachineInstance is what becomes of a Machine at one epoch.\n\nCentral makes an assignment for each cell that a Machine is given to, and the broker copies it into that cell. There the cell makes an execution for each run of the VM. spec.role says which of them an instance is.",
+				Description: "MachineInstance is what becomes of a Machine at one epoch.\n\nCentral makes an assignment for each cell that a Machine is given to, and the cell agent copies it into that cell. There the cell makes an execution for each run of the VM. spec.role says which of them an instance is.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"kind": {
@@ -6268,7 +6268,7 @@ func schema_ectobase_api_runtime_v1alpha1_MachineInstanceStatus(ref common.Refer
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "MachineInstanceStatus is how far the instance is. In the cell the computelet, the host scheduler and the cell controller manager write it. In central most of it is what the broker of the cell reports.",
+				Description: "MachineInstanceStatus is how far the instance is. In the cell the computelet, the host scheduler and the cell controller manager write it. In central most of it is what the agent of the cell reports.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"host": {

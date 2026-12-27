@@ -55,7 +55,7 @@ func Connect(ctx context.Context, cfg *rest.Config, cell providercell.Cell) erro
 	id, err := c.CellIdentities().Get(ctx, runtimev1alpha1.CellIdentityName, metav1.GetOptions{})
 	switch {
 	case apierrors.IsNotFound(err):
-		return fmt.Errorf("cell %s has no identity yet: its broker creates it", cell.Name)
+		return fmt.Errorf("cell %s has no identity yet: its agent creates it", cell.Name)
 	case err != nil:
 		return fmt.Errorf("reading the identity of cell %s: %w", cell.Name, err)
 	}

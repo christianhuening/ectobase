@@ -41,7 +41,7 @@ const (
 	//
 	// On a grant that is not Ready yet: its provider is not ready to serve it.
 	ReasonProviderUnavailable = runtimeapi.ReasonProviderUnavailable
-	// ReasonReflectionLost (Ready Unknown, only in a cell): the broker cannot reach
+	// ReasonReflectionLost (Ready Unknown, only in a cell): the cell agent cannot reach
 	// central, so the report may be out of date.
 	ReasonReflectionLost = runtimeapi.ReasonReflectionLost
 	// ReasonAssessmentUnimplemented (Ready False): the provider does not implement the
@@ -80,8 +80,8 @@ func HostProviderStatusName(cellUID, hostUID types.UID, kind ProviderKind, provi
 // report with Ready and FenceIntegrityHealthy True. The latter does not count for a
 // provider that declares NotProvided in exclusionGuarantee.
 //
-// The storage and network providers report in central, and the broker copies the report
-// into the cell. A host reports on its own machine runtime in the cell, and the broker
+// The storage and network providers report in central, and the cell agent copies the report
+// into the cell. A host reports on its own machine runtime in the cell, and the cell agent
 // copies that to central.
 //
 // The name is <cell UID>.<host UID>.<kind of provider in lower case>.<provider UID>.
@@ -95,7 +95,7 @@ type HostProviderStatus struct {
 }
 
 // HostProviderStatusSpec says which provider and which host the report is about. The
-// broker writes it. Neither ever changes, except for the host's generation.
+// cell agent writes it. Neither ever changes, except for the host's generation.
 type HostProviderStatusSpec struct {
 	// HostRef is the host.
 	HostRef HostReference `json:"hostRef"`

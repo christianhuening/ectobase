@@ -106,7 +106,7 @@ func TestFenceAddresses(t *testing.T) {
 }
 
 // TestOver: the one definition of a generation that is over, which the hostwatch, the
-// cell's admission, the broker, the lifecycles and the computelet use.
+// cell's admission, the cell agent, the lifecycles and the computelet use.
 func TestOver(t *testing.T) {
 	ref := runtimev1alpha1.HostReference{Name: "a", UID: "a-uid", Generation: "x"}
 	host := func(uid types.UID, name, ended string) *runtimev1alpha1.Host {

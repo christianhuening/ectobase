@@ -24,10 +24,10 @@ flowchart TB
   end
   subgraph cell["cell-a"]
     direction LR
-    broker["broker"]:::cell
+    agent["cell agent"]:::cell
     api["cell-apiserver<br/>and its etcd"]:::cell
     ctl["cell scheduler and<br/>cell controller manager"]:::cell
-    broker --- api
+    agent --- api
     api --- ctl
   end
   subgraph host["host"]
@@ -38,7 +38,7 @@ flowchart TB
   end
   prov["providers<br/>disks and networks"]:::neutral
   you --> central
-  central ---|"the broker calls central"| cell
+  central ---|"the cell agent calls central"| cell
   cell ---|"the computelet calls the cell"| host
   host --- prov
   classDef central fill:#FFE4D0,stroke:#D95F0E,color:#042D31
@@ -86,7 +86,7 @@ itself.
 3. **Central picks a cell** that has room for the class and that every grant allows. It writes the
    cell's name and UID on the assignment, and nobody changes them afterwards. The providers lend the
    cell the volumes and interfaces for its range of epochs.
-4. **The cell's broker fetches** the assignment and its grants. The broker is the only connection
+4. **The cell's agent fetches** the assignment and its grants. The cell agent is the only connection
    between the two, and it always calls central.
 5. **The cell makes an execution** at the first epoch, a `MachineInstance` of its own, with grants of
    its own. Its scheduler reserves room on a host and binds the execution to that.
@@ -94,7 +94,7 @@ itself.
    host. It never reaches central.
 7. **The computelet starts the VM**: it attaches the interfaces and the disks through the host's
    plugins, and has the machine runtime create the VM.
-8. **The state goes back** the same way, from the host to the cell and by the broker to central, where
+8. **The state goes back** the same way, from the host to the cell and by the cell agent to central, where
    `kubectl get machine` shows it.
 
 [The life of a Machine](lifecycle.md) has each step with its objects and controllers.
@@ -124,7 +124,7 @@ why. [Failure, fencing and recovery](failure.md) explains how that is held.
 | size of a VM | `MachineClass` |
 | disk | `Volume`, of a `VolumeClass`, in a `VolumePool` |
 | network | an object of the network provider, which a Machine names together with a `NetworkAttachmentClass` |
-| cell | `ComputeCell` in central. In the cell: the cell-apiserver, `ectobase-broker`, `ectobase-cell-scheduler` and `ectobase-cell-controller-manager` |
+| cell | `ComputeCell` in central. In the cell: the cell-apiserver, `ectobase-cell-agent`, `ectobase-cell-scheduler` and `ectobase-cell-controller-manager` |
 | host | `Host` in the cell. Central has no object for a host |
 | assignment to a cell | `MachineInstance` with the role `Assignment`, in central, and its copy in the cell |
 | one run of a VM | `MachineInstance` with the role `Execution`, in the cell only |

@@ -38,7 +38,7 @@ var cellLifecycles = []CellLifecycle{CellActive, CellCordoned, CellDraining, Cel
 
 // cellTransitions are the lifecycle changes an update may make: Active ↔ Cordoned ↔
 // Draining → Retired. Retired goes back to Draining only while the cell is not empty (retiredFinal): a cell retired
-// too early keeps its broker's scope to clean up, and Retired is final once
+// too early keeps its agent's scope to clean up, and Retired is final once
 // the CellReconciler found it empty.
 var cellTransitions = map[CellLifecycle][]CellLifecycle{
 	CellActive:   {CellCordoned},

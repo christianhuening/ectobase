@@ -32,7 +32,7 @@ func rtRule(resource, sub string, verbs ...[]string) rule {
 	return rule{group: runtimev1alpha1.SchemeGroupVersion.Group, resource: resource, sub: sub, verbs: slices.Concat(verbs...)}
 }
 
-// copies are the runtime objects the broker delivers into the cell.
+// copies are the runtime objects the cell agent delivers into the cell.
 var copies = []string{"machineinstances", "networkattachments", "volumeattachments"}
 
 // matrix is the cell's permission matrix for its controller identities
@@ -43,20 +43,20 @@ var copies = []string{"machineinstances", "networkattachments", "volumeattachmen
 // (leaseReadable); everything else is denied.
 var matrix = func() map[string][]rule {
 	m := map[string][]rule{
-		GroupCellBroker: {
+		GroupCellAgent: {
 			rtRule("hosts", "", readVerbs),
 			rtRule("hostallocations", "", readVerbs),
 			rtRule("cellconfigurations", "", readVerbs),
 			rtRule("cellidentities", "", readVerbs, []string{"create"}),
 			rtRule("cellidentities", "status", writeVerbs),
-			// The broker reflects central's provider reports into the cell and
+			// The cell agent reflects central's provider reports into the cell and
 			// deletes those of a replaced incarnation (design §4.26); which it
 			// writes is the cellcontrollers admission's.
 			rtRule("hostproviderstatuses", "", readVerbs, writeVerbs, []string{"create", "delete"}),
 			rtRule("hostproviderstatuses", "status", writeVerbs),
-			// They know of a host that was deleted before it let go (broker.FenceReporter).
+			// They know of a host that was deleted before it let go (agent.FenceReporter).
 			rtRule("fences", "", readVerbs),
-			{group: coordinationv1.GroupName, resource: "leases", verbs: []string{"create", "update", "patch"}, leases: ControllerLeases(GroupCellBroker)},
+			{group: coordinationv1.GroupName, resource: "leases", verbs: []string{"create", "update", "patch"}, leases: ControllerLeases(GroupCellAgent)},
 		},
 		GroupCellScheduler: {
 			rtRule("hosts", "", readVerbs),
@@ -87,7 +87,7 @@ var matrix = func() map[string][]rule {
 		},
 	}
 	for _, r := range copies {
-		m[GroupCellBroker] = append(m[GroupCellBroker],
+		m[GroupCellAgent] = append(m[GroupCellAgent],
 			rtRule(r, "", readVerbs, writeVerbs, []string{"create", "delete"}),
 			rtRule(r, "status", writeVerbs))
 		// The scheduler binds (instances) and labels (grants); the

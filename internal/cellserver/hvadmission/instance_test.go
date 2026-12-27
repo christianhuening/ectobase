@@ -21,7 +21,7 @@ const fin = runtimev1alpha1.FinalizerComputelet
 func boundInstance(host string) *runtimeapi.MachineInstance {
 	return &runtimeapi.MachineInstance{
 		ObjectMeta: metav1.ObjectMeta{Namespace: "n", Name: "web", UID: types.UID("web-uid"), ResourceVersion: "10",
-			Labels: map[string]string{runtimev1alpha1.LabelHost: host}, Finalizers: []string{runtimev1alpha1.FinalizerBroker}},
+			Labels: map[string]string{runtimev1alpha1.LabelHost: host}, Finalizers: []string{runtimev1alpha1.FinalizerCellAgent}},
 		Spec: runtimeapi.MachineInstanceSpec{Epoch: 1, HostRef: &runtimeapi.HostReference{Name: host, UID: "host-uid", Generation: "x"}},
 		Status: runtimeapi.MachineInstanceStatus{
 			HostAddresses: []string{"2001:db8::1"},
@@ -67,16 +67,16 @@ func TestInstanceMain(t *testing.T) {
 		{"acquire while deleting", deleting(boundInstance("a")), func(i *runtimeapi.MachineInstance) { withFinalizer(i) }, false},
 		{"acquire on an instance bound to b", boundInstance("b"), func(i *runtimeapi.MachineInstance) { withFinalizer(i) }, false},
 		{"release while Bound", withFinalizer(boundInstance("a")), func(i *runtimeapi.MachineInstance) {
-			i.Finalizers = []string{runtimev1alpha1.FinalizerBroker}
+			i.Finalizers = []string{runtimev1alpha1.FinalizerCellAgent}
 		}, true},
 		{"release while rejected", withFinalizer(rejectedBy(boundInstance("a"), "a")), func(i *runtimeapi.MachineInstance) {
-			i.Finalizers = []string{runtimev1alpha1.FinalizerBroker}
+			i.Finalizers = []string{runtimev1alpha1.FinalizerCellAgent}
 		}, true},
 		{"release while deleting", withFinalizer(deleting(boundInstance("a"))), func(i *runtimeapi.MachineInstance) {
-			i.Finalizers = []string{runtimev1alpha1.FinalizerBroker}
+			i.Finalizers = []string{runtimev1alpha1.FinalizerCellAgent}
 		}, true},
 		{"add another finalizer", boundInstance("a"), func(i *runtimeapi.MachineInstance) { i.Finalizers = append(i.Finalizers, "x") }, false},
-		{"drop the broker's finalizer", boundInstance("a"), func(i *runtimeapi.MachineInstance) { i.Finalizers = nil }, false},
+		{"drop the cell agent's finalizer", boundInstance("a"), func(i *runtimeapi.MachineInstance) { i.Finalizers = nil }, false},
 		{"change the host label", boundInstance("a"), func(i *runtimeapi.MachineInstance) { i.Labels[runtimev1alpha1.LabelHost] = "b" }, false},
 		{"add an annotation", boundInstance("a"), func(i *runtimeapi.MachineInstance) { i.Annotations = map[string]string{"x": "y"} }, false},
 		{"change an owner reference", boundInstance("a"), func(i *runtimeapi.MachineInstance) {
@@ -185,7 +185,7 @@ func TestInstanceStatus(t *testing.T) {
 			c.Message = "still no room"
 			setCondition(c)(i)
 		}, true},
-		{"the broker writes HostScheduled", broker, boundInstance("a"),
+		{"the cell agent writes HostScheduled", agent, boundInstance("a"),
 			setCondition(condition(runtimev1alpha1.ConditionHostScheduled, metav1.ConditionFalse, "X")), true},
 	} {
 		cur := tt.old.DeepCopy()

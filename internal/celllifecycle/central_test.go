@@ -21,12 +21,12 @@ import (
 	"github.com/ectobase/ectobase/internal/cellserver/policy"
 )
 
-// reached has the broker write its Lease, as after an answer of central, and the watch of r
+// reached has the cell agent write its Lease, as after an answer of central, and the watch of r
 // see it. It returns what r then looks at.
 func reached(t *testing.T, r *Reconciler) []reconcile.Request {
 	t.Helper()
 	ctx := context.Background()
-	l := &coordinationv1.Lease{ObjectMeta: metav1.ObjectMeta{Namespace: runtimev1alpha1.DefaultElectionNamespace, Name: policy.LeaseBrokerCentral}}
+	l := &coordinationv1.Lease{ObjectMeta: metav1.ObjectMeta{Namespace: runtimev1alpha1.DefaultElectionNamespace, Name: policy.LeaseCellAgentCentral}}
 	err := r.Get(ctx, client.ObjectKeyFromObject(l), l)
 	if client.IgnoreNotFound(err) != nil {
 		t.Fatal(err)
@@ -43,14 +43,14 @@ func reached(t *testing.T, r *Reconciler) []reconcile.Request {
 	return r.centralIsBack(ctx, l)
 }
 
-// TestAMachineIsGivenBackOnlyToACentralThatAnswers: only a renewal of the broker's Lease
+// TestAMachineIsGivenBackOnlyToACentralThatAnswers: only a renewal of the cell agent's Lease
 // that the cell saw happen, not longer ago than the Lease lasts, says that central answers.
 func TestAMachineIsGivenBackOnlyToACentralThatAnswers(t *testing.T) {
 	for name, tc := range map[string]struct {
 		before func(*testing.T, *Reconciler)
 		want   bool
 	}{
-		"the broker never reached it": {before: func(*testing.T, *Reconciler) {}},
+		"the cell agent never reached it": {before: func(*testing.T, *Reconciler) {}},
 		"a Lease from before the cell lost its power": {before: func(t *testing.T, r *Reconciler) {
 			reached(t, r)
 		}},

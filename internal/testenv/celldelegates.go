@@ -104,7 +104,7 @@ func (d *CellDelegates) RunOn(ctx context.Context, name, address string, resourc
 
 // RuntimeReady says that the machine runtime of the host is ready, as its computelet does:
 // the scheduler places nothing there before. Call it after RunOn.
-// The report is named after the cell, so its broker must have identified it.
+// The report is named after the cell, so its agent must have identified it.
 func (d *CellDelegates) RuntimeReady(ctx context.Context) {
 	d.mu.Lock()
 	host := d.host

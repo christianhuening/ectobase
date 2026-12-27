@@ -205,7 +205,7 @@ func volumeReadyFor(va *runtimev1alpha1.VolumeAttachment, inst *runtimev1alpha1.
 }
 
 // grantOf reports whether the grant copy belongs to inst: an owner reference
-// carries inst's UID. The broker owns every grant copy it delivers by its
+// carries inst's UID. The cell agent owns every grant copy it delivers by its
 // instance copy, and a Machine re-created under its name gets a new instance
 // copy, so a lingering copy of the earlier incarnation never matches.
 func grantOf(grant metav1.Object, inst *runtimev1alpha1.MachineInstance) bool {

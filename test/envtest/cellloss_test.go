@@ -19,7 +19,7 @@ import (
 const otherCell = "cell-b"
 
 // startOtherCell boots a second cell serving otherCell, labelled
-// golden=cell-b in central, with its own broker and one fake host, host-b1,
+// golden=cell-b in central, with its own cell agent and one fake host, host-b1,
 // until the spec ends, and returns that host once the cell reports room.
 func startOtherCell(ctx context.Context) *fakeHost {
 	return startNamedCell(ctx, otherCell, "host-b1")
@@ -34,14 +34,14 @@ func startNamedCell(ctx context.Context, name, hostName string, mutate ...func(*
 	h := newFakeHost(hostName, c, cell)
 	testenv.CreateCell(ctx, central, name, map[string]string{"golden": name}, h.elsewhere()...)
 	cells.add(name, c)
-	stopBroker := startCell(cell, name)
+	stopCellAgent := startCell(cell, name)
 	for _, m := range mutate {
 		m(h)
 	}
 	h.start()
 	DeferCleanup(func(ctx SpecContext) {
 		h.stop()
-		stopBroker()
+		stopCellAgent()
 		cells.remove(name)
 		// Nothing renews the cell's heartbeat any more: retire and delete
 		// the cell, so a later spec can make it again.

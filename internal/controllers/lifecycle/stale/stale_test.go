@@ -20,7 +20,7 @@ import (
 	computev1alpha1 "github.com/ectobase/ectobase/api/compute/v1alpha1"
 	runtimev1alpha1 "github.com/ectobase/ectobase/api/runtime/v1alpha1"
 	runtimeac "github.com/ectobase/ectobase/client-go/applyconfigurations/runtime/v1alpha1"
-	"github.com/ectobase/ectobase/internal/broker"
+	"github.com/ectobase/ectobase/internal/cellagent"
 	"github.com/ectobase/ectobase/internal/controllers/instance"
 	"github.com/ectobase/ectobase/internal/controllers/lifecycle"
 	"github.com/ectobase/ectobase/internal/testenv"
@@ -92,7 +92,7 @@ var _ = Describe("lifecycle controller under a stale cache", func() {
 	}
 
 	// BeforeEach leaves web Active in its cell, its first execution running and its grants
-	// held by the broker. No host lets go of anything, and nobody enforces a Fence.
+	// held by the cell agent. No host lets go of anything, and nobody enforces a Fence.
 	BeforeEach(func() {
 		ns := &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{GenerateName: "lifecycle-stale-"}}
 		Expect(k8sClient.Create(ctx, ns)).To(Succeed())
@@ -324,7 +324,7 @@ var _ = Describe("lifecycle controller under a stale cache", func() {
 	}
 	gone := func(obj client.Object) {
 		GinkgoHelper()
-		for range 5 { // its provider, once the broker lets go
+		for range 5 { // its provider, once the cell agent lets go
 			w.play(ctx)
 			reconcile()
 		}
@@ -332,27 +332,27 @@ var _ = Describe("lifecycle controller under a stale cache", func() {
 		Expect(apierrors.IsNotFound(err)).To(BeTrue(), "%s is still there: %v", obj.GetName(), err)
 	}
 
-	It("drops the broker's hold only from grants being deleted", func() {
+	It("drops the cell agent's hold only from grants being deleted", func() {
 		na := fencedAndWaiting()
 		settle(2)
 		Expect(unlimited.Get(ctx, client.ObjectKeyFromObject(na), na)).To(Succeed())
 		Expect(na.GetDeletionTimestamp().IsZero()).To(BeTrue())
-		Expect(controllerutil.ContainsFinalizer(na, runtimev1alpha1.FinalizerBroker)).To(BeTrue(),
-			"a covered grant nobody deletes keeps the broker's hold")
+		Expect(controllerutil.ContainsFinalizer(na, runtimev1alpha1.FinalizerCellAgent)).To(BeTrue(),
+			"a covered grant nobody deletes keeps the cell agent's hold")
 	})
 
-	It("drops the broker's finalizer from a covered grant being deleted, whichever manager owns it", func() {
+	It("drops the cell agent's finalizer from a covered grant being deleted, whichever manager owns it", func() {
 		na := fencedAndWaiting()
 		By("handing the finalizer's ownership to another manager")
 		hold := runtimeac.NetworkAttachment(na.GetName(), w.ns).WithUID(na.GetUID())
-		Expect(unlimited.Apply(ctx, runtimeac.NetworkAttachment(na.GetName(), w.ns).WithUID(na.GetUID()).WithFinalizers(runtimev1alpha1.FinalizerBroker),
-			client.FieldOwner("test-other-broker"), client.ForceOwnership)).To(Succeed())
-		Expect(unlimited.Apply(ctx, hold, client.FieldOwner(broker.FieldManager), client.ForceOwnership)).To(Succeed())
+		Expect(unlimited.Apply(ctx, runtimeac.NetworkAttachment(na.GetName(), w.ns).WithUID(na.GetUID()).WithFinalizers(runtimev1alpha1.FinalizerCellAgent),
+			client.FieldOwner("test-other-cell-agent"), client.ForceOwnership)).To(Succeed())
+		Expect(unlimited.Apply(ctx, hold, client.FieldOwner(cellagent.FieldManager), client.ForceOwnership)).To(Succeed())
 		Expect(unlimited.Get(ctx, client.ObjectKeyFromObject(na), na)).To(Succeed())
-		Expect(na.GetFinalizers()).To(ContainElement(runtimev1alpha1.FinalizerBroker))
+		Expect(na.GetFinalizers()).To(ContainElement(runtimev1alpha1.FinalizerCellAgent))
 
 		Expect(unlimited.Delete(ctx, na)).To(Succeed())
-		for range 5 { // its provider, once the broker lets go
+		for range 5 { // its provider, once the cell agent lets go
 			w.play(ctx)
 			reconcile()
 		}

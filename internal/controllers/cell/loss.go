@@ -259,7 +259,7 @@ func (r *Reconciler) readmissionBlocked(ctx context.Context, cc *computev1alpha1
 		inst := &runtimev1alpha1.MachineInstance{}
 		if err := r.APIReader.Get(ctx, client.ObjectKey{Namespace: m.Namespace, Name: instance.InstanceName(m, f.Spec.Epoch)}, inst); err != nil {
 			if apierrors.IsNotFound(err) {
-				continue // its copy goes once the broker resynchronizes
+				continue // its copy goes once the cell agent resynchronizes
 			}
 			return "", fmt.Errorf("reading the instance of fence %s/%s: %w", f.Namespace, f.Name, err)
 		}

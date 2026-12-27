@@ -139,7 +139,7 @@ func TestPluginUsageAndNICs(t *testing.T) {
 		{Namespace: "t", Name: "a.eth1"}: na("a.eth1", "routed.test", "uid-a"),
 		{Namespace: "t", Name: "b.eth0"}: na("b.eth0", "routed.test", "uid-b"),
 		// A lingering copy of an earlier incarnation of d, whose new instance
-		// copy names it before the broker replaced it.
+		// copy names it before the cell agent replaced it.
 		{Namespace: "t", Name: "d.eth0"}: na("d.eth0", "routed.test", "uid-d-earlier"),
 	}
 	inst := func(name, host string, ifaces ...string) runtimev1alpha1.MachineInstance {

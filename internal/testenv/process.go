@@ -30,8 +30,8 @@ import (
 	"github.com/ectobase/ectobase/internal/hostwatch"
 )
 
-// Process is a cell process a spec runs in this test process: a broker
-// (RunBroker), a cell scheduler (RunCellScheduler) or a cell controller
+// Process is a cell process a spec runs in this test process: a cell agent
+// (RunCellAgent), a cell scheduler (RunCellScheduler) or a cell controller
 // manager (RunCellControllerManager), each a manager of its own.
 type Process struct {
 	probes string

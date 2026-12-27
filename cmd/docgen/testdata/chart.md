@@ -17,19 +17,19 @@ Images: `<registry>/<name>:<tag>`.
 `image.registry`{ #image-registry } default `ghcr.io/ectobase`<br>
 `image.tag`{ #image-tag } default `""`
 
-## `broker` { #broker }
+## `cellAgent` { #cellagent }
 
-The broker of a cell ([`cell.name`](#cell-name)).
+The agent of a cell ([`cell.name`](#cell-name)).
 
-`broker.flags`{ #broker-flags } map of flag to value
+`cellAgent.flags`{ #cellagent-flags } map of flag to value
 :   The flags, by name.
 
     | Flag | Default | |
     | --- | --- | --- |
-    | [`health-interval`](cli/ectobase-broker.md#health-interval) | `30s` |  |
-    | [`leader-elect`](cli/ectobase-broker.md#leader-elect) | `true` | false: one replica |
+    | [`health-interval`](cli/ectobase-cell-agent.md#health-interval) | `30s` |  |
+    | [`leader-elect`](cli/ectobase-cell-agent.md#leader-elect) | `true` | false: one replica |
 
-`broker.resources.limits`{ #broker-resources-limits } default `{memory: 1Gi}`
+`cellAgent.resources.limits`{ #cellagent-resources-limits } default `{memory: 1Gi}`
 
 ## `cell` { #cell }
 

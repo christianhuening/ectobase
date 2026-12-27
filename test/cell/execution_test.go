@@ -256,7 +256,7 @@ var _ = Describe("a delegated Machine with the real scheduler and computelets", 
 		}
 	})
 
-	It("places and starts an execution on its evidence, and the broker makes nothing that runs", func(ctx SpecContext) {
+	It("places and starts an execution on its evidence, and the cell agent makes nothing that runs", func(ctx SpecContext) {
 		adm := cellAdmin(cc)
 		h1.start(ctx, adm)
 		d = deliverToScheduler(ctx, cc)
@@ -266,7 +266,7 @@ var _ = Describe("a delegated Machine with the real scheduler and computelets", 
 		disks.delegate(ctx, d)
 		Expect(d.advance(ctx, d.manager, 1)).To(Succeed())
 		x = d.execution(1)
-		Expect(d.broker.Create(ctx, x.DeepCopy())).To(MatchError(ContainSubstring("the broker writes no execution")))
+		Expect(d.agent.Create(ctx, x.DeepCopy())).To(MatchError(ContainSubstring("the cell agent writes no execution")))
 		Expect(d.manager.Create(ctx, x)).To(Succeed())
 		v, n = d.grants(1, x)
 		Expect(d.manager.Create(ctx, v)).To(Succeed())
@@ -449,7 +449,7 @@ var _ = Describe("a delegated Machine with the real scheduler and computelets", 
 			Expect(d.manager.Create(ctx, x)).To(Succeed())
 			revoke := func() {
 				GinkgoHelper()
-				Expect(writeStatus(ctx, d, d.broker, d.asg, func(i *runtimev1alpha1.MachineInstance) {
+				Expect(writeStatus(ctx, d, d.agent, d.asg, func(i *runtimev1alpha1.MachineInstance) {
 					i.Status.Delegation.Phase = runtimev1alpha1.DelegationPhaseRevoking
 				})).To(Succeed())
 			}

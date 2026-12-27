@@ -16,7 +16,7 @@ const (
 	// selects its grants by it.
 	LabelProvider = "runtime.ectobase.dev/provider"
 	// LabelCell has the name of the cell that an instance or grant is placed on. The
-	// broker of the cell selects by it.
+	// agent of the cell selects by it.
 	LabelCell = runtimeapi.LabelCell
 	// LabelCentralUID, on a copy in a cell, has the UID of its original in central.
 	LabelCentralUID = runtimeapi.LabelCentralUID
@@ -30,13 +30,13 @@ const (
 // host is lost. An assignment has runtime.ectobase.dev/delegation instead.
 const FinalizerGrants = "runtime.ectobase.dev/grants"
 
-// FinalizerBroker keeps a grant in central until its copy is gone from the cell. So
+// FinalizerCellAgent keeps a grant in central until its copy is gone from the cell. So
 // central never gives the volume or interface to another holder while the cell may still
 // use it.
 //
 // It also keeps the copy of a VolumeAttachment in the cell until the cell has let go of
 // the volume.
-const FinalizerBroker = "runtime.ectobase.dev/broker"
+const FinalizerCellAgent = "runtime.ectobase.dev/cell-agent"
 
 // AnnotationReleaseStatement, followed by the revision of a host binding, has what the
 // host of that binding said when it let go of the volume. It is signed, so whoever passes

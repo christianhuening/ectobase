@@ -14,22 +14,22 @@ import (
 // CellIdentityStatusApplyConfiguration represents a declarative configuration of the CellIdentityStatus type for use
 // with apply.
 //
-// CellIdentityStatus is written by the broker.
+// CellIdentityStatus is written by the cell agent.
 type CellIdentityStatusApplyConfiguration struct {
 	// Registration is Pending or Registered.
 	Registration *runtimev1alpha1.CellRegistrationState `json:"registration,omitempty"`
 	// ConfirmedAt is when central confirmed it.
 	ConfirmedAt *v1.Time `json:"confirmedAt,omitempty"`
-	// TrustAnchors are the fingerprints that the broker accepts for central now. It begins
-	// with those of the spec. When the CA bundle of the broker changes, the broker takes
+	// TrustAnchors are the fingerprints that the cell agent accepts for central now. It begins
+	// with those of the spec. When the CA bundle of the cell agent changes, the cell agent takes
 	// over the new ones after it has reached the same central with one of the old ones. If
-	// the new bundle has none of the old ones, the broker stops with IdentityConflict.
+	// the new bundle has none of the old ones, the cell agent stops with IdentityConflict.
 	TrustAnchors []string `json:"trustAnchors,omitempty"`
 	// TrustConfirmed is the number of the newest set of CAs that every host of the cell
 	// that can migrate live has. A host that is behind it is not Ready. It never
 	// decreases, and 0 means none yet. The ComputeCell in central shows it too.
 	TrustConfirmed *int64 `json:"trustConfirmed,omitempty"`
-	// Conditions has IdentityConflict: whether the broker has stopped.
+	// Conditions has IdentityConflict: whether the cell agent has stopped.
 	Conditions []metav1.ConditionApplyConfiguration `json:"conditions,omitempty"`
 }
 

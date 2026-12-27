@@ -159,7 +159,7 @@ type InstanceVolume struct {
 
 // MachineInstanceStatus is how far the instance is. In the cell the computelet, the host
 // scheduler and the cell controller manager write it. In central most of it is what the
-// broker of the cell reports.
+// agent of the cell reports.
 type MachineInstanceStatus struct {
 	// Host is the name of the host that the VM runs on. The computelet of that host writes
 	// it.
@@ -223,7 +223,7 @@ type MachineInstanceStatus struct {
 
 // MachineInstance is what becomes of a Machine at one epoch.
 //
-// Central makes an assignment for each cell that a Machine is given to, and the broker
+// Central makes an assignment for each cell that a Machine is given to, and the cell agent
 // copies it into that cell. There the cell makes an execution for each run of the VM.
 // spec.role says which of them an instance is.
 type MachineInstance struct {

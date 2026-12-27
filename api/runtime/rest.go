@@ -185,7 +185,7 @@ func (o *CellIdentity) GetGroupResource() schema.GroupResource {
 }
 
 // PrepareForCreate implements apiserver-kit's PrepareForCreater: a new identity is
-// Pending until its broker says more.
+// Pending until its agent says more.
 func (o *CellIdentity) PrepareForCreate(context.Context) {
 	o.Status.Registration = CellRegistrationPending
 }

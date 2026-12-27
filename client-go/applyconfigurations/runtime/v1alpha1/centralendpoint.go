@@ -8,7 +8,7 @@ package v1alpha1
 // CentralEndpointApplyConfiguration represents a declarative configuration of the CentralEndpoint type for use
 // with apply.
 //
-// CentralEndpoint is the API server of central, and how the broker recognizes it.
+// CentralEndpoint is the API server of central, and how the cell agent recognizes it.
 type CentralEndpointApplyConfiguration struct {
 	// Server is its URL: https, the host in lower case, always with a port, and without a
 	// slash at the end.

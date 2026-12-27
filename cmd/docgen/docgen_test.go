@@ -174,7 +174,7 @@ func TestInline(t *testing.T) {
 		"See Host.uid.":                                 "See [`Host.uid`](#host-uid).",
 		"a_b, x*y and {{ x }}, a < b":                   "`a_b`, x\\*y and &#123;&#123; x &#125;&#125;, a &lt; b",
 		"--probe-period=5s and spec.size":               "`--probe-period=5s` and `spec.size`",
-		"<name>-broker of <pod UID>":                    "`<name>-broker` of `<pod UID>`",
+		"<name>-cell-agent of <pod UID>":                "`<name>-cell-agent` of `<pod UID>`",
 		"`{{ .x }}` or \"small\"":                       "<code>&#123;&#123; .x &#125;&#125;</code> or `small`",
 		"Gone (\"Gone\"), gRPC, https://x.io/y.":        "`Gone`, gRPC, <https://x.io/y>.",
 		"It is \"\", \"<a b>-c\".":                      "It is `\"\"`, `<a b>-c`.",

@@ -209,7 +209,7 @@ type DelegatedSubjects struct {
 // InstanceDelegationStatus is the state of an assignment's delegation at all of its
 // backends.
 type InstanceDelegationStatus struct {
-	// Phase is how far the delegation is. Central writes it, and the broker copies it to
+	// Phase is how far the delegation is. Central writes it, and the cell agent copies it to
 	// the cell. The other fields are in central only.
 	Phase DelegationPhase `json:"phase"`
 	// RevokeReason is the reason of the Fence that ends the delegation: CellLost or
@@ -245,7 +245,7 @@ type InstanceExecution struct {
 	// Release, once set, ends the epoch for good. Its execution and grants are deleted,
 	// its host lets go of them, and the next epoch begins once nothing is left.
 	//
-	// After the reason NoRoom no further epoch begins. The broker reports it to central,
+	// After the reason NoRoom no further epoch begins. The cell agent reports it to central,
 	// which ends the range and places the Machine anew.
 	// +optional
 	Release *ExecutionRelease `json:"release,omitempty"`

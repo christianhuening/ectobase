@@ -5,7 +5,7 @@ let
   binaries = [
     "ectobase-apiserver"
     "ectobase-controller-manager"
-    "ectobase-broker"
+    "ectobase-cell-agent"
     "ectobase-cell-scheduler"
     "ectobase-cell-controller-manager"
     "ectobase-computelet"

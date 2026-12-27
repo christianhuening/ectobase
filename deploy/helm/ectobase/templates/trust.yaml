@@ -1,6 +1,6 @@
 {{- /*
 Who a cell trusts beside its own CA. The controller manager keeps one ConfigMap,
-ectobase-trust, with the providers' CA and the CAs of all cells; every broker
+ectobase-trust, with the providers' CA and the CAs of all cells; every cell agent
 reads it and copies it into its cell (internal/trust).
 
 The providers' CA: a cell admits from it providers only, and providers only from

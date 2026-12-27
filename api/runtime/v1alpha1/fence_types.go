@@ -166,7 +166,7 @@ type FenceStatus struct {
 	// +listMapKey=type
 	Conditions []metav1.Condition `json:"conditions,omitempty"`
 	// Cells has, on a Fence of central, one entry for each cell that has nothing left of
-	// what is cut off. The broker of that cell writes it. A cell in which the Host was
+	// what is cut off. The agent of that cell writes it. A cell in which the Host was
 	// deleted writes none, since nobody can say then that the host let go.
 	// +optional
 	// +listType=map
@@ -180,7 +180,7 @@ type FenceCellStatus struct {
 	Name string `json:"name"`
 	// UID of the ComputeCell.
 	UID types.UID `json:"uid"`
-	// ObservedGeneration is the metadata.generation of the Fence that the broker has read.
+	// ObservedGeneration is the metadata.generation of the Fence that the cell agent has read.
 	ObservedGeneration int64 `json:"observedGeneration"`
 }
 

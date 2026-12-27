@@ -179,7 +179,7 @@ func CentralKubeconfig(dir string) string { return filepath.Join(dir, "central"+
 // CellKubeconfig is the administrator kubeconfig of cell in dir.
 func CellKubeconfig(dir, cell string) string { return filepath.Join(dir, cell+kubeconfigSuffix) }
 
-// PrincipalKubeconfig is the kubeconfig in dir with which cell's broker reaches
+// PrincipalKubeconfig is the kubeconfig in dir with which cell's agent reaches
 // central, HostKubeconfig the one with which host's computelet reaches its cell.
 func PrincipalKubeconfig(dir, cell string) string {
 	return filepath.Join(dir, cell+"-principal"+kubeconfigSuffix)

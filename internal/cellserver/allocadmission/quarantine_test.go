@@ -237,7 +237,7 @@ func TestRestoreBarrier(t *testing.T) {
 	open := cleared(stored)
 	open.Spec.RestorePending = false
 	check(t, "the scheduler clears the barrier", clearCell(), update(scheduler, "", open, cleared(stored)), "cell admin")
-	check(t, "a broker clears the barrier", clearCell(), update(broker, "", open, cleared(stored)), "cell admin")
+	check(t, "a cell agent clears the barrier", clearCell(), update(agent, "", open, cleared(stored)), "cell admin")
 	// Restore clear (review I2): the barrier is lowered only under a
 	// quarantine the restore script set with it, and only once that
 	// quarantine could clear, so allocation consistency always runs.

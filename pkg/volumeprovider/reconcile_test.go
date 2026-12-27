@@ -655,9 +655,9 @@ func TestStatusAppliesAreGuardedByTheResourceVersionRead(t *testing.T) {
 }
 
 func TestGrantReleaseWaitsForForeignFinalizers(t *testing.T) {
-	// The broker still holds the grant: its pool copy is not gone yet.
+	// The cell agent still holds the grant: its pool copy is not gone yet.
 	va := deletingGrant()
-	va.Finalizers = append(va.Finalizers, runtimev1alpha1.FinalizerBroker)
+	va.Finalizers = append(va.Finalizers, runtimev1alpha1.FinalizerCellAgent)
 	h := newHarness(t, va)
 
 	res, err := h.grants.Reconcile(t.Context(), grantKey)
@@ -665,9 +665,9 @@ func TestGrantReleaseWaitsForForeignFinalizers(t *testing.T) {
 		t.Fatalf("Reconcile = %+v, %v; want a requeue and no error", res, err)
 	}
 	if n := h.calls.count(volumeruntimev1alpha1.VolumeRuntime_Unpublish_FullMethodName); n != 0 {
-		t.Fatalf("%d Unpublish calls while the broker holds the grant", n)
+		t.Fatalf("%d Unpublish calls while the cell agent holds the grant", n)
 	}
 	if h.droppedFinalizer(va) {
-		t.Fatal("the finalizer was dropped while the broker holds the grant")
+		t.Fatal("the finalizer was dropped while the cell agent holds the grant")
 	}
 }

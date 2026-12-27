@@ -36,7 +36,7 @@ func instanceName(machine string, epoch int64) string {
 
 // CreateExecution creates inst, which runs its Machine on a host of the cell, with what
 // it is made from: the copy of its assignment, whose delegation is Active, and the record
-// of its epoch there. The assignment is one that the broker and the cell's controllers
+// of its epoch there. The assignment is one that the cell agent and the cell's controllers
 // would leave, and no suite with those controllers needs this: they make the execution.
 //
 // inst says its Machine (spec.machineRef.name) and what it wants of its epoch, its role,

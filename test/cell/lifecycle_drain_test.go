@@ -124,7 +124,7 @@ var _ = Describe("the drain of a host with delegated Machines", Ordered, Continu
 			func(ctx context.Context, l *lab, _ *labMachine, h *labHost) { l.drains(ctx, h, false) }),
 		Entry("a grant of the assignment is not Ready",
 			func(ctx context.Context, _ *lab, m *labMachine, _ *labHost) {
-				Expect(writeStatus(ctx, m.delegated, m.broker, m.disk, func(g *runtimev1alpha1.VolumeAttachment) { g.Status.Phase = runtimev1alpha1.GrantPhasePending })).To(Succeed())
+				Expect(writeStatus(ctx, m.delegated, m.agent, m.disk, func(g *runtimev1alpha1.VolumeAttachment) { g.Status.Phase = runtimev1alpha1.GrantPhasePending })).To(Succeed())
 			},
 			func(ctx context.Context, _ *lab, m *labMachine, _ *labHost) { m.accept(ctx, m.disk) }),
 	)

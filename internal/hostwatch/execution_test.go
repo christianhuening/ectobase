@@ -33,7 +33,7 @@ type execution struct {
 }
 
 // newExecution makes the first execution of machine in namespace, and binds it to host,
-// as the broker, the providers, the cell scheduler and the computelet do between them. The
+// as the cell agent, the providers, the cell scheduler and the computelet do between them. The
 // execution and its grants come from the cell's controllers, which the suite runs. The
 // cell's admission judges every step.
 //

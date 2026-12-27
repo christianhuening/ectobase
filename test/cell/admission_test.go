@@ -182,10 +182,10 @@ var _ = Describe("the hypervisor admission on a cell", func() {
 		Expect(apierrors.IsForbidden(err)).To(BeTrue(), "a cell label: %v", err)
 	})
 
-	It("refuses a host that renews the broker's election Lease or another host's Lease (§8.2)", func(ctx SpecContext) {
+	It("refuses a host that renews the cell agent's election Lease or another host's Lease (§8.2)", func(ctx SpecContext) {
 		leases := kubernetes.NewForConfigOrDie(cell.HostConfig("a")).CoordinationV1()
 		for _, l := range []*coordinationv1ac.LeaseApplyConfiguration{
-			coordinationv1ac.Lease("ectobase-broker", runtimev1alpha1.DefaultElectionNamespace),
+			coordinationv1ac.Lease("ectobase-cell-agent", runtimev1alpha1.DefaultElectionNamespace),
 			coordinationv1ac.Lease("b", runtimev1alpha1.DefaultHostLeaseNamespace),
 		} {
 			l.WithSpec(coordinationv1ac.LeaseSpec().WithHolderIdentity("a").WithLeaseDurationSeconds(40).WithRenewTime(metav1.NewMicroTime(time.Now())))

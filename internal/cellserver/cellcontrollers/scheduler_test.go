@@ -134,7 +134,7 @@ func TestScheduler(t *testing.T) {
 		{"renew its progress Lease", update(scheduler, "", with(electionLease(policy.LeaseSchedulerProgress), func(l *coordinationv1.Lease) {
 			l.Spec.RenewTime = &metav1.MicroTime{}
 		}), electionLease(policy.LeaseSchedulerProgress)), true},
-		{"create the broker's election Lease", create(scheduler, electionLease(policy.LeaseBroker)), false},
+		{"create the cell agent's election Lease", create(scheduler, electionLease(policy.LeaseCellAgent)), false},
 		{"create the controller manager's progress Lease", create(scheduler, electionLease(policy.LeaseControllerManagerProgress)), false},
 		{"a host's Lease", create(scheduler, with(electionLease("a"), func(l *coordinationv1.Lease) {
 			l.Namespace, l.Spec.HolderIdentity = runtimev1alpha1.DefaultHostLeaseNamespace, ptr.To("a")
@@ -242,7 +242,7 @@ func record() *runtimeapi.HostAllocation {
 // (cell allocation and fencing design §4.3, §8): the cell scheduler writes a
 // record's spec, all of it, and nothing else; it binds with the Host's UID,
 // labels a grant with its host-uid annotation and reports
-// InterfacesReserved. The broker never touches a grant's host-uid, and the
+// InterfacesReserved. The cell agent never touches a grant's host-uid, and the
 // scheduler writes no other annotation.
 func TestSchedulerAllocation(t *testing.T) {
 	p := testPlugin(hosts{"a": storedHost("a")})
@@ -261,7 +261,7 @@ func TestSchedulerAllocation(t *testing.T) {
 		}), record()), false},
 		{"a record's finalizer", update(scheduler, "", with(record(), func(r *runtimeapi.HostAllocation) { r.Finalizers = []string{"x/y"} }), record()), false},
 		{"the controller manager writes a record", update(controllerManager, "", with(record(), quarantine), record()), false},
-		{"the broker writes a record", update(broker, "", with(record(), quarantine), record()), false},
+		{"the cell agent writes a record", update(agent, "", with(record(), quarantine), record()), false},
 
 		{"bind with the Host's UID", update(scheduler, "", b, inst), true},
 		{"InterfacesReserved", update(scheduler, "status", with(b, func(i *runtimeapi.MachineInstance) {
@@ -271,16 +271,16 @@ func TestSchedulerAllocation(t *testing.T) {
 		{"another annotation on a grant", update(scheduler, "", with(netGrant("a"), func(g *runtimeapi.NetworkAttachment) {
 			g.Annotations["x"] = "y"
 		}), netGrant("")), false},
-		{"the broker sets a grant's host-uid", update(broker, "", with(netGrant(""), func(g *runtimeapi.NetworkAttachment) {
+		{"the cell agent sets a grant's host-uid", update(agent, "", with(netGrant(""), func(g *runtimeapi.NetworkAttachment) {
 			g.Annotations = map[string]string{runtimev1alpha1.AnnotationHostUID: "h-a"}
 		}), netGrant("")), false},
-		{"the broker drops a grant's host-uid", update(broker, "", with(netGrant("a"), func(g *runtimeapi.NetworkAttachment) {
+		{"the cell agent drops a grant's host-uid", update(agent, "", with(netGrant("a"), func(g *runtimeapi.NetworkAttachment) {
 			delete(g.Annotations, runtimev1alpha1.AnnotationHostUID)
 		}), netGrant("a")), false},
-		{"the broker re-syncs a labelled grant, keeping its host-uid", update(broker, "", with(netGrant("a"), func(g *runtimeapi.NetworkAttachment) {
+		{"the cell agent re-syncs a labelled grant, keeping its host-uid", update(agent, "", with(netGrant("a"), func(g *runtimeapi.NetworkAttachment) {
 			g.Annotations["central"] = "x"
 		}), netGrant("a")), true},
-		{"the broker creates a grant with a host-uid", create(broker, with(netGrant(""), func(g *runtimeapi.NetworkAttachment) {
+		{"the cell agent creates a grant with a host-uid", create(agent, with(netGrant(""), func(g *runtimeapi.NetworkAttachment) {
 			g.Annotations = map[string]string{runtimev1alpha1.AnnotationHostUID: "h-a"}
 		})), false},
 	})

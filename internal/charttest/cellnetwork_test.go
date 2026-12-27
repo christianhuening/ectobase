@@ -72,7 +72,7 @@ func TestCellNetworkPolicy(t *testing.T) {
 			t.Errorf("a rule for %+v", p)
 		}
 	}
-	if want := []string{"broker", "cell-scheduler", "cell-controller-manager", "172.18.0.0/24", "172.19.0.4/32", "172.19.0.5/32"}; !slices.Equal(from, want) {
+	if want := []string{"cell-agent", "cell-scheduler", "cell-controller-manager", "172.18.0.0/24", "172.19.0.4/32", "172.19.0.5/32"}; !slices.Equal(from, want) {
 		t.Errorf("the policy admits %v, want %v", from, want)
 	}
 

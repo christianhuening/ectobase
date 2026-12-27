@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Package cellcontrollers is the cell's field ownership for its controller
-// identities (cell-controllers spec §5.4): which fields the broker, the
+// identities (cell-controllers spec §5.4): which fields the cell agent, the
 // cell scheduler, the cell controller manager and a provider may change. Each rule is
 // an allowlist ("the stored object with the allowed fields taken from the
 // new one equals the new one", fieldallow.SameAfter) plus the managed-fields
@@ -148,8 +148,8 @@ func (p *Plugin) Validate(ctx context.Context, a admission.Attributes, _ admissi
 		return refusal.Answer(a, p.provider(provider, a))
 	}
 	switch id {
-	case policy.GroupCellBroker:
-		err = p.broker(ctx, a)
+	case policy.GroupCellAgent:
+		err = p.agent(ctx, a)
 	case policy.GroupCellScheduler:
 		err = p.scheduler(ctx, a)
 	case policy.GroupCellControllerManager:

@@ -82,7 +82,7 @@ func TestCellIdentityValidation(t *testing.T) {
 }
 
 // A confirmed registration stays confirmed: Registered never goes back to
-// Pending (which would let the broker register anew).
+// Pending (which would let the cell agent register anew).
 func TestCellIdentityStaysRegistered(t *testing.T) {
 	ctx := context.Background()
 	now := metav1.Now()

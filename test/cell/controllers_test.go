@@ -37,9 +37,9 @@ func clientFor(cfg *rest.Config) client.Client {
 }
 
 var _ = Describe("the cell's controller identities (cell-controllers spec §5.4)", func() {
-	var broker, scheduler, manager client.Client
+	var agent, scheduler, manager client.Client
 	BeforeEach(func() {
-		broker = clientFor(cell.BrokerConfig())
+		agent = clientFor(cell.CellAgentConfig())
 		scheduler = clientFor(cell.Fenced(context.Background(), cell.SchedulerConfig(), policy.GroupCellScheduler))
 		manager = clientFor(cell.Fenced(context.Background(), cell.ControllerManagerConfig(), policy.GroupCellControllerManager))
 	})
@@ -92,25 +92,25 @@ var _ = Describe("the cell's controller identities (cell-controllers spec §5.4)
 		return applyutil.DropFinalizer(ctx, manager, manager, obj, runtimev1alpha1.FinalizerComputelet)
 	}
 
-	It("refuses a broker's bound copy, a scheduler's spec change, a controller manager's forced release on a live host", func(ctx SpecContext) {
+	It("refuses a cell agent's bound copy, a scheduler's spec change, a controller manager's forced release on a live host", func(ctx SpecContext) {
 		ns, h := "ecto-"+uuidShort(), "h-"+uuidShort()
 		registerHost(ctx, h)
 
-		By("the broker delivering a bound instance copy, even under the host scheduler's field manager")
+		By("the cell agent delivering a bound instance copy, even under the host scheduler's field manager")
 		bound := &runtimev1alpha1.MachineInstance{ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: "bound.e1",
 			Labels: map[string]string{runtimev1alpha1.LabelHost: h}},
 			Spec: runtimev1alpha1.MachineInstanceSpec{MachineRef: runtimev1alpha1.MachineReference{Name: "bound"}, Epoch: 1,
 				Role: runtimev1alpha1.RoleReservation, Reservation: &runtimev1alpha1.InstanceReservation{}, Class: runtimev1alpha1.InstanceClass{Name: "small"},
 				HostRef: &runtimev1alpha1.HostReference{Name: h, UID: "host-uid", Generation: "x"}}}
-		err := broker.Create(ctx, bound, client.FieldOwner(runtimev1alpha1.FieldManagerHostScheduler))
+		err := agent.Create(ctx, bound, client.FieldOwner(runtimev1alpha1.FieldManagerHostScheduler))
 		Expect(refusedByAdmission(err)).To(BeTrue(), "a bound copy: %v", err)
 		Expect(err.Error()).To(ContainSubstring("unbound"))
 
 		inst, na := deliver(ctx, ns, "web", h)
 
-		By("the broker taking the binding back")
-		err = broker.Patch(ctx, inst.DeepCopy(), client.RawPatch(types.MergePatchType, []byte(`{"spec":{"hostRef":null},"metadata":{"labels":{"runtime.ectobase.dev/host":null}}}`)))
-		Expect(refusedByAdmission(err)).To(BeTrue(), "the broker's unbind: %v", err)
+		By("the cell agent taking the binding back")
+		err = agent.Patch(ctx, inst.DeepCopy(), client.RawPatch(types.MergePatchType, []byte(`{"spec":{"hostRef":null},"metadata":{"labels":{"runtime.ectobase.dev/host":null}}}`)))
+		Expect(refusedByAdmission(err)).To(BeTrue(), "the cell agent's unbind: %v", err)
 
 		By("the cell scheduler changing the instance's spec, a status condition other than HostScheduled, a grant copy's status")
 		err = scheduler.Patch(ctx, inst.DeepCopy(), client.RawPatch(types.MergePatchType, []byte(`{"spec":{"class":{"name":"large"}}}`)))
@@ -248,11 +248,11 @@ var _ = Describe("the cell's controller identities (cell-controllers spec §5.4)
 		releases := func(c client.Client) error {
 			return applyutil.DropFinalizer(ctx, c, admin, na.DeepCopy(), runtimev1alpha1.FinalizerComputelet)
 		}
-		for who, c := range map[string]client.Client{"the controller manager": manager, "the broker": broker} {
+		for who, c := range map[string]client.Client{"the controller manager": manager, "the cell agent": agent} {
 			Expect(refusedByAdmission(releases(c))).To(BeTrue(), "%s, while it is not being deleted", who)
 		}
 		Expect(manager.Delete(ctx, na.DeepCopy())).To(Succeed())
-		for who, c := range map[string]client.Client{"the controller manager": manager, "the broker": broker} {
+		for who, c := range map[string]client.Client{"the controller manager": manager, "the cell agent": agent} {
 			Expect(refusedByAdmission(releases(c))).To(BeTrue(), "%s, while it is", who)
 		}
 	})

@@ -20,7 +20,7 @@
 // identity:
 //   - a HostProviderStatus's status, of a VolumePool or NetworkPlugin
 //     report: its providerRef must name the provider object by name and
-//     UID; a MachineRuntime report's in central is the broker's reflection,
+//     UID; a MachineRuntime report's in central is the cell agent's reflection,
 //     left to CellPrincipalWrites;
 //   - a VolumePool's status, and a NetworkPlugin's;
 //   - a Fence's enforcer entries, each its enforcer's: volumepool/<pool>
@@ -34,7 +34,7 @@
 // labels, its topology. Of a Volume's status it leaves the holder and the epoch
 // counter alone, as they are central's. Nothing is created carrying a provider-owned fact: the
 // apiserver drops the status of a create. Who else writes a grant or a Volume (central's controllers, a
-// cell's broker, an operator) is not decided here.
+// cell's agent, an operator) is not decided here.
 //
 // Whose a grant is differs, as the libraries differ. A NetworkAttachment is the
 // provider's that its spec.pluginRef names by name and UID: a plugin registered
@@ -655,7 +655,7 @@ func (w write) update(sub string, cur, old runtime.Object) error {
 
 // report admits a report's status from the identity its provider object
 // registers, the object being the one providerRef names by name and UID;
-// a MachineRuntime report's only from a cell (the broker's reflection,
+// a MachineRuntime report's only from a cell (the cell agent's reflection,
 // which CellPrincipalWrites decides). A declared exclusion guarantee is
 // not withdrawn while the provider has obligations.
 func (w write) report(old, cur *runtimeapi.HostProviderStatus) error {
@@ -666,7 +666,7 @@ func (w write) report(old, cur *runtimeapi.HostProviderStatus) error {
 	switch ref.Kind {
 	case runtimeapi.ProviderMachineRuntime:
 		if !w.cell {
-			return errors.New("a machine runtime's report is reflected into central by its cell's broker only")
+			return errors.New("a machine runtime's report is reflected into central by its cell's agent only")
 		}
 		return nil
 	case runtimeapi.ProviderVolumePool:

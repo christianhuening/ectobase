@@ -101,7 +101,7 @@ func scopeRule(s Scope, a authorizer.Attributes) bool {
 			}
 		case "networkattachments", "volumeattachments": // a get of the main resource returns the status, which the cell needs, and never writes
 			switch {
-			case sub == "" && (read || write): // writes: the broker's finalizer only (admission)
+			case sub == "" && (read || write): // writes: the cell agent's finalizer only (admission)
 				return true
 			case sub == "" && collection:
 				return fieldallow.LabelSelects(a, runtimev1alpha1.LabelCell, s.Cell)

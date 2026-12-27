@@ -325,13 +325,13 @@ var _ = Describe("network plugins: the first slice", Ordered, func() {
 		newClass("slice-evpn", "evpn.test", `plugin.attributes["evpn.test/fabric"].string == "default"`)
 		newClass("slice-routed", "routed.test")
 
-		By("the slice cell, its broker, and three hosts: evpn only, routed only, both")
+		By("the slice cell, its agent, and three hosts: evpn only, routed only, both")
 		var cell *testenv.Cell
 		slice, cell = testenv.StartCellClient(scheme)
 		cells.add(sliceCell, slice)
-		stopBroker := startCell(cell, sliceCell)
+		stopCellAgent := startCell(cell, sliceCell)
 		DeferCleanup(func(ctx SpecContext) {
-			stopBroker()
+			stopCellAgent()
 			cells.remove(sliceCell)
 			// Nothing renews the cell's heartbeat any more: retire and
 			// delete the cell.

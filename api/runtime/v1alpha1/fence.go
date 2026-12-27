@@ -147,7 +147,7 @@ func EnforcerStatus(f *Fence, name string) *FenceEnforcerStatus {
 
 // FenceCellLabelPrefix begins a label on a Fence of central. For each cell that the fenced
 // assignment was in there is one, with the cell's name after the prefix and the cell's UID
-// as its value. The brokers find the Fence by it.
+// as its value. The cell agents find the Fence by it.
 const FenceCellLabelPrefix = "cell.runtime.ectobase.dev/"
 
 // FenceCellLabel is the label of a Fence of grants assigned to cell.

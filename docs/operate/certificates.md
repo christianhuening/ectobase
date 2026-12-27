@@ -16,7 +16,7 @@ to take a certificate back, or if a cell is not `Trusted`.
 | etcd, and the API server as its client | a CA that the chart makes | central, and each cell | [etcd](install.md#etcd) |
 | everything inside a cell | the cell's CA | the cell | [the table](cell.md#certificates) |
 | a provider, for all cells | the providers' CA | central | [below](#the-providers-ca) |
-| a cell, for central | central's Kubernetes | the cell | [the broker](central.md#the-broker-and-its-credentials) |
+| a cell, for central | central's Kubernetes | the cell | [the cell agent](central.md#the-cell-agent-and-its-credentials) |
 
 ## With a PKI of your own
 
@@ -115,7 +115,7 @@ certificate for all of them. It is of a CA in central, and each cell gets that C
 
 1. The controller manager puts it, with the CAs of all cells, into the ConfigMap `ectobase-trust` in
    `ectobase-cells`.
-2. The broker of each cell copies that within ten seconds into the ConfigMap `ectobase-central-trust`,
+2. The agent of each cell copies that within ten seconds into the ConfigMap `ectobase-central-trust`,
    beside the cell-apiserver.
 3. The kubelet shows it to the cell-apiserver, which takes 1 to 1.5 minutes. Nothing restarts.
 
@@ -201,14 +201,14 @@ of central's release and a `helm upgrade`:
 ## When a cell is not Trusted { #trusted }
 
 A cell takes no new Machine before its ComputeCell is `Trusted`: every connected cell has its CA, and it has
-theirs. The broker publishes the cell's address and CAs (`status.endpoint`), central adds the CAs to a
+theirs. The cell agent publishes the cell's address and CAs (`status.endpoint`), central adds the CAs to a
 bundle for all, and each cell confirms the bundle (`status.trustConfirmed`). That takes about a minute after
 a cell has joined. The condition's message says what it waits for:
 
 | Message | What to do |
 |---|---|
-| `cell-b has published no CA` | read the log of cell-b's broker: `cell.server` is not `https://<host>:<port>`, or the cell's CAs cannot be read |
-| `waiting for cell-b to confirm trust bundle N`, in cell-b itself | read the log of cell-b's broker: it cannot read central's ConfigMap `ectobase-trust`, or the cell's `ectobase-central-trust` is missing |
+| `cell-b has published no CA` | read the log of cell-b's agent: `cell.server` is not `https://<host>:<port>`, or the cell's CAs cannot be read |
+| `waiting for cell-b to confirm trust bundle N`, in cell-b itself | read the log of cell-b's agent: it cannot read central's ConfigMap `ectobase-trust`, or the cell's `ectobase-central-trust` is missing |
 | `waiting for cell-c to confirm trust bundle N` | the same in cell-c. Central waits for no cell that it takes for disconnected, that is revoked, or that is `Retired` and empty |
 
 Neither a new cell nor one that changes its CA by the [steps above](#a-new-key-for-the-cells-ca) makes

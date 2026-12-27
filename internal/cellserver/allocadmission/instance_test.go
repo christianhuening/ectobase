@@ -78,7 +78,7 @@ func TestBind(t *testing.T) {
 	} {
 		// Through the plugin, as each writer: no identity is exempt (review
 		// minor 9).
-		for _, u := range []user.Info{scheduler, admin, broker, controllerManager} {
+		for _, u := range []user.Info{scheduler, admin, agent, controllerManager} {
 			check(t, u.GetName()+", "+tc.name, tc.c, update(u, "", tc.cur, tc.old), tc.want)
 		}
 	}

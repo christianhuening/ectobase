@@ -107,7 +107,7 @@ func assignmentsOwn(obj runtime.Object) bool {
 	return false
 }
 
-var errNoCopies = errors.New("the cell scheduler creates no copies: the broker delivers them")
+var errNoCopies = errors.New("the cell scheduler creates no copies: the cell agent delivers them")
 
 func (p *Plugin) schedulerInstance(ctx context.Context, a admission.Attributes, cur *runtimeapi.MachineInstance) error {
 	old, _ := a.GetOldObject().(*runtimeapi.MachineInstance)

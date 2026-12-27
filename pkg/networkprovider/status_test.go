@@ -35,7 +35,7 @@ func TestGrantStatus(t *testing.T) {
 		t.Errorf("committedBinding = %+v", b)
 	}
 	if s.Binding != nil {
-		t.Error("the binding is the computelet's and the broker's, never the provider's")
+		t.Error("the binding is the computelet's and the cell agent's, never the provider's")
 	}
 	if len(s.Conditions) != 1 || *s.Conditions[0].Type != runtimev1alpha1.ConditionReady || *s.Conditions[0].ObservedGeneration != 2 ||
 		*s.Conditions[0].Status != metav1.ConditionTrue {

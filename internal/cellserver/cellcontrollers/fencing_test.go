@@ -300,9 +300,9 @@ func TestFencingExemptions(t *testing.T) {
 	if len(leases.reads) != 0 {
 		t.Errorf("read %v", leases.reads)
 	}
-	// The broker is not fenced (plan C): its writes need no token.
-	if err := validate(p, ctx, create(broker, instance())); err != nil && strings.Contains(err.Error(), "fencing token") {
-		t.Errorf("the broker: %v", err)
+	// The cell agent is not fenced (plan C): its writes need no token.
+	if err := validate(p, ctx, create(agent, instance())); err != nil && strings.Contains(err.Error(), "fencing token") {
+		t.Errorf("the cell agent: %v", err)
 	}
 }
 
@@ -347,7 +347,7 @@ func TestNoConnect(t *testing.T) {
 	if !p.Handles(admission.Connect) {
 		t.Fatal("the plugin does not see CONNECT")
 	}
-	for _, u := range []user.Info{scheduler, controllerManager, broker, poolProvider, pluginProvider} {
+	for _, u := range []user.Info{scheduler, controllerManager, agent, poolProvider, pluginProvider} {
 		inst := instance()
 		a := admission.NewAttributesRecord(nil, nil, schema.GroupVersionKind{}, inst.Namespace, inst.Name,
 			resourceOf(inst), "proxy", admission.Connect, nil, false, u)

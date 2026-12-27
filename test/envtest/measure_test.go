@@ -30,7 +30,7 @@ import (
 // runtime Promote returned. Between them: the cell's commit (the epoch in its
 // record advanced), its propagation to the target's computelet
 // (its first network Promote), the network and storage Promotes, and the
-// resume (the runtime Promote). It is measured plain and with the broker
+// resume (the runtime Promote). It is measured plain and with the cell agent
 // restarted during each attempt. Run it with ECTOBASE_CELL_MEASURE=1; the
 // report goes to GinkgoWriter and is appended to $ECTOBASE_CELL_MEASURE_OUT.
 var _ = Describe("the live migration's downtime measurement", Ordered, func() {
@@ -193,7 +193,7 @@ var _ = Describe("the live migration's downtime measurement", Ordered, func() {
 		}
 	}
 
-	It("measures each phase over repeated live migrations, plain and with the broker restarted during each", func() {
+	It("measures each phase over repeated live migrations, plain and with the cell agent restarted during each", func() {
 		vol := teststorage.NewVolume(ctx, central, ns.Name, "data")
 		m := waitRunning(machineWith(ns.Name, "dt", "small", vol, goldenOnly), 1)
 		releaseAtEnd(m, vol, goldenHosts)
@@ -208,9 +208,9 @@ var _ = Describe("the live migration's downtime measurement", Ordered, func() {
 			summarize(name, ps)
 		}
 		run("plain", 20, nil)
-		run("broker restarted after the source's Migrate", 5, func() {
-			stopGoldenBroker()
-			startGoldenBroker()
+		run("cell agent restarted after the source's Migrate", 5, func() {
+			stopGoldenCellAgent()
+			startGoldenCellAgent()
 		})
 	})
 })

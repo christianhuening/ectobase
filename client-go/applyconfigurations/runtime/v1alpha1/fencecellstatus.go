@@ -18,7 +18,7 @@ type FenceCellStatusApplyConfiguration struct {
 	Name *string `json:"name,omitempty"`
 	// UID of the ComputeCell.
 	UID *types.UID `json:"uid,omitempty"`
-	// ObservedGeneration is the metadata.generation of the Fence that the broker has read.
+	// ObservedGeneration is the metadata.generation of the Fence that the cell agent has read.
 	ObservedGeneration *int64 `json:"observedGeneration,omitempty"`
 }
 

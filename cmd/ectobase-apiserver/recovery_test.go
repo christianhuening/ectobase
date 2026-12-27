@@ -184,7 +184,7 @@ var _ = Describe("recovery fields", func() {
 		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(pool), pool)).To(Succeed())
 		stale := pool.DeepCopy()
 		pool.Status.Classes = []computev1alpha1.CellClassStatus{{Name: "small", Allocatable: 2}}
-		Expect(k8sClient.Status().Update(ctx, pool, client.FieldOwner("test-broker"))).To(Succeed())
+		Expect(k8sClient.Status().Update(ctx, pool, client.FieldOwner("test-cell-agent"))).To(Succeed())
 
 		got := &computev1alpha1.ComputeCell{}
 		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(pool), got)).To(Succeed())
@@ -194,7 +194,7 @@ var _ = Describe("recovery fields", func() {
 		By("refusing an update computed from a read that is no longer current")
 		stale.Status.Classes = nil
 		stale.Status.Conditions = nil
-		err := k8sClient.Status().Update(ctx, stale, client.FieldOwner("test-broker"))
+		err := k8sClient.Status().Update(ctx, stale, client.FieldOwner("test-cell-agent"))
 		Expect(apierrors.IsConflict(err)).To(BeTrue(), "expected Conflict, got %v", err)
 	})
 

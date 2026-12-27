@@ -14,12 +14,12 @@ import (
 
 // DefaultHealthDeadline is how long a cell's health sequence may stand
 // still before HealthReported turns False: three report intervals of 30 s
-// plus the broker's 10 s of jitter (plan A D-A15).
+// plus the cell agent's 10 s of jitter (plan A D-A15).
 const DefaultHealthDeadline = computev1alpha1.CellHealthDeadline
 
 // SequenceObserver times the progress of the cells' health sequences by
 // the local clock, as liveness.Observer times Lease renewals: per cell, the
-// highest sequence seen and the local time it was first seen. The broker's
+// highest sequence seen and the local time it was first seen. The cell agent's
 // reportedAt (its clock) is never compared with the local one. The gating
 // is asymmetric: a sequence first seen (after a restart or a leadership
 // change, Reset) is no evidence that the cell reports, so it is Unknown
@@ -86,7 +86,7 @@ func (r *Reconciler) healthReported(cc *computev1alpha1.ComputeCell, now time.Ti
 	h := cc.Status.Health
 	if h == nil {
 		r.reports.Forget(cc.Name)
-		c.Reason, c.Message = computev1alpha1.ReasonNoReport, "the cell's broker has not reported its health"
+		c.Reason, c.Message = computev1alpha1.ReasonNoReport, "the cell's agent has not reported its health"
 		return c, 0
 	}
 	st, next := r.reports.Reported(cc.Name, h.Sequence, now, r.healthDeadline())

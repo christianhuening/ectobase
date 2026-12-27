@@ -61,8 +61,8 @@ type Cell struct {
 	// replicas are the other cell-apiservers StartCell started
 	// (WithAPIServerReplicas).
 	replicas []*Cell
-	// trust is the broker's copy of central's trust bundle; it stays when a
-	// broker is started again.
+	// trust is the cell agent's copy of central's trust bundle; it stays when a
+	// cell agent is started again.
 	trust cellTrust
 	// pauses numbers the admission pauses armed on this replica (ArmPause).
 	pauses atomic.Int64
@@ -302,7 +302,7 @@ func (c *Cell) WriteClientCA(bundle []byte) {
 	WriteSecret(c.tlsDir, map[string][]byte{"ca.crt": bundle})
 }
 
-// WriteProviderCA gives the cell the providers' CA, as its broker does once the
+// WriteProviderCA gives the cell the providers' CA, as its agent does once the
 // cell has joined central; the server picks it up without a restart.
 func (c *Cell) WriteProviderCA(bundle []byte) {
 	WriteSecret(c.trustDir, map[string][]byte{trust.KeyProviderCA: bundle})
@@ -461,11 +461,11 @@ func CellScheme() *runtime.Scheme {
 	return s
 }
 
-// BrokerConfig is the broker's identity: ectobase:cell-broker, CN = O
+// CellAgentConfig is the cell agent's identity: ectobase:cell-agent, CN = O
 // (cell-controllers spec §5.2). It has the cell's CAs from the file that WriteClientCA
 // writes, and tells central of them.
-func (c *Cell) BrokerConfig() *rest.Config {
-	cfg := c.Config(policy.GroupCellBroker, policy.GroupCellBroker)
+func (c *Cell) CellAgentConfig() *rest.Config {
+	cfg := c.Config(policy.GroupCellAgent, policy.GroupCellAgent)
 	cfg.CAData, cfg.CAFile = nil, filepath.Join(c.tlsDir, "ca.crt")
 	return cfg
 }
@@ -498,7 +498,7 @@ func (c *Cell) HostConfig(host string, storage ...net.IP) *rest.Config {
 
 // StartCellClient starts a cell (StartCell) and returns a cell-admin client
 // with scheme, for a suite's fixtures and assertions, and the cell: its
-// BrokerConfig and HostConfig are the identities of the broker and
+// CellAgentConfig and HostConfig are the identities of the cell agent and
 // computelets the suite runs. Register CleanupCellBinaries in the suite's
 // AfterSuite.
 func StartCellClient(scheme *runtime.Scheme, opts ...CellOption) (client.Client, *Cell) {

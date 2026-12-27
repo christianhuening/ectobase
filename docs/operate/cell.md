@@ -56,7 +56,7 @@ in ([the names](install.md#what-you-need)).
     KUBECONFIG=central.kubeconfig hack/cell-join.sh cell-a | kubectl --context cell-a apply -f -
     ```
 
-    The token in it is valid for one hour. If the broker does not start in that time, run the second
+    The token in it is valid for one hour. If the cell agent does not start in that time, run the second
     command again. [Join](central.md#join) has the options.
 
 5. **Write the values**, `cell-a.yaml`:
@@ -132,7 +132,7 @@ in ([the names](install.md#what-you-need)).
 
     | What you see | What to do |
     |---|---|
-    | `Registered` does not turn `True` | read the broker's log: `kubectl --context cell-a -n ectobase-system logs deployment/ectobase-broker`. It has not joined, or cannot reach central |
+    | `Registered` does not turn `True` | read the cell agent's log: `kubectl --context cell-a -n ectobase-system logs deployment/ectobase-cell-agent`. It has not joined, or cannot reach central |
     | `Trusted` is `False` | its message says which cell it waits for ([Trusted](certificates.md#trusted)) |
     | `SchedulingReady` is `False` with `CellConfigurationMissing` | do step 7 |
 
@@ -203,7 +203,7 @@ until it runs out, and nothing takes it back, so keep it short.
 | Part | What it is |
 |---|---|
 | the cell-apiserver, with its etcd | the cell's own API: instances, grants, hosts, the cell's Fences, and Leases. It is not part of the kube-apiserver of the Kubernetes that it runs in |
-| the broker | [the connection to central](central.md#the-broker-and-its-credentials) |
+| the cell agent | [the connection to central](central.md#the-cell-agent-and-its-credentials) |
 | the cell scheduler | chooses the host of each instance |
 | the cell controller manager | finds lost hosts, recovers Machines, and drains hosts |
 | a computelet for each host | [the agent on the host](hosts.md#the-computelet) |
@@ -211,7 +211,7 @@ until it runs out, and nothing takes it back, so keep it short.
 [A cell and its processes](../how-it-works/cell.md) says what each of them decides, and has the settings of
 the scheduler and the controller manager.
 
-The Kubernetes underneath only runs the pods. Of all of them only the broker has rights there: it reads and
+The Kubernetes underneath only runs the pods. Of all of them only the cell agent has rights there: it reads and
 updates the Secret `ectobase-cell-central`, with the cell's certificate for central, and the ConfigMap
 `ectobase-central-trust`, its copy of [the CAs that central hands out](certificates.md#the-providers-ca).
 
@@ -234,7 +234,7 @@ the same name. Each Secret has `tls.crt`, `tls.key`, and the cell's CA as `ca.cr
 | Secret | Whose certificate | CN | O |
 |---|---|---|---|
 | `ectobase-cell-tls` (`cell.tlsSecret`) | the cell-apiserver's, with the host of `cell.server` as a SAN | any | – |
-| `ectobase-cell-broker` (`cell.brokerSecret`) | the broker's | `ectobase:cell-broker` | exactly `ectobase:cell-broker` |
+| `ectobase-cell-agent` (`cell.agentSecret`) | the cell agent's | `ectobase:cell-agent` | exactly `ectobase:cell-agent` |
 | `ectobase-cell-scheduler` (`cell.schedulerSecret`) | the cell scheduler's | `ectobase:cell-scheduler` | exactly `ectobase:cell-scheduler` |
 | `ectobase-cell-controller-manager` (`cell.controllerManagerSecret`) | the cell controller manager's | `ectobase:cell-controller-manager` | exactly `ectobase:cell-controller-manager` |
 | `ectobase-hypervisor-<host>` | the host's computelet, with an IP SAN for each storage address | `system:hypervisor:<host>` | exactly `ectobase:hypervisors` |
@@ -291,7 +291,7 @@ writes it.
 | `hostGracePeriod` | a host is lost once its Lease has stayed expired for this long. More than `maxClockSkew` |
 | `maxClockSkew` | how far the clocks in the cell may differ. More than 0 and at most 1 minute |
 
-**Without it the cell takes no work.** The broker, the scheduler and the controller manager are not ready
+**Without it the cell takes no work.** The cell agent, the scheduler and the controller manager are not ready
 (check `cell-configuration`), the scheduler binds nothing, no host is declared lost, and the cell reports no
 room to central: `SchedulingReady=False` and `ExecutionHealthy=Unknown`, both with the reason
 `CellConfigurationMissing`. The cell stays connected, and what runs goes on. A change needs no restart.
@@ -322,4 +322,4 @@ If a host stays `Lost` with `Ready=False/GenerationEnded`, see
 [A host whose generation has ended](repair-host.md#a-host-whose-generation-has-ended).
 
 A host takes new instances only while it is `Ready`, renews its Lease, and is neither lost nor drained.
-After a start of the broker, each host counts again from its computelet's next renewal.
+After a start of the cell agent, each host counts again from its computelet's next renewal.
