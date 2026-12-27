@@ -303,7 +303,7 @@ var _ = Describe("the contended specs' test environment", Ordered, func() {
 		kept := newHost(ctx, "te-restore-kept")
 		snap := cc.SnapshotEtcd(ctx)
 		added := newHost(ctx, "te-restore-added")
-		Expect(r1.Delete(ctx, kept)).To(Succeed())
+		Expect(testenv.DeleteHost(ctx, r1, kept.Name)).To(Succeed())
 		before := &runtimev1alpha1.HostList{}
 		Expect(r1.List(ctx, before)).To(Succeed())
 
