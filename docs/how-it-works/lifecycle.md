@@ -157,6 +157,13 @@ sends, central's API server lets a cell read and write only what is in this tabl
 | HostProviderStatus | what central has for the cell's hosts, to read | nothing. Providers report to central themselves, and what the machine runtimes say stays in the cell |
 | the heartbeat Lease `ectobase-cells/cell-<cell>` | the mark of a loss | renewals: holder, time and duration |
 
+Two of these reports have an order. The broker says that a VM runs on another host only once the list of hosts in the
+`ComputeCell` is as new as that host is, and writes the list first if it is not. Central decides by the list whether the
+host of a VM is lost, so it does not take one that has just come back for lost.
+
+What the broker cannot write, it tries again after a minute at the latest. So central is up to date within about a minute
+of an outage, also if no watch brings an event.
+
 The code is in [`internal/broker`](https://github.com/ectobase/ectobase/tree/main/internal/broker): `replicate.go`
 for the way down, and `reflect.go`, `health.go` and `capacity.go` for the way up.
 
