@@ -1052,6 +1052,31 @@ var _ = Describe("the live migration of a delegated Machine to another cell", fu
 			}).Should(Succeed())
 		})
 
+		It("has its disk freed by the operator's order if it is deleted, and only a lost host of the other cell could let go of that", func() {
+			delivered()
+			orderedAway()
+			tookOver()
+			Expect(k8sClient.Delete(ctx, m)).To(Succeed())
+			lettingGo()
+			Eventually(func(g Gomega) {
+				g.Expect(recoveryOf(g, m).Message).To(ContainSubstring("annotate the Machine " + computev1alpha1.AnnotationRecover + "=1"))
+			}).Should(Succeed())
+			Consistently(func(g Gomega) {
+				noFence(g, fenceOfNext)
+				mu.Lock()
+				defer mu.Unlock()
+				g.Expect(disk.State().Holders).To(HaveLen(1), "nobody but that host lets go of it")
+			}).WithTimeout(2 * time.Second).Should(Succeed())
+
+			annotate(m, "1")
+			gone("web", &computev1alpha1.Machine{})
+			nothingOf(next)
+			mu.Lock()
+			defer mu.Unlock()
+			Expect(disk.State().Holders).To(BeEmpty())
+			Expect(disk.Delete()).To(Succeed())
+		})
+
 		It("does so without the other cell's word if that is lost, too, and the backends release in time", func() {
 			delivered()
 			lose(to, away)

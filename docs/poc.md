@@ -140,7 +140,8 @@ VMs; in two runs on 2026-12-26 the VM was down for 1.4 s within a cell, and for 
   takeover, the Machine is deleted, and a promotion that was already on its way
   reaches the storage only after the new cell cut that host off. There are never
   two hosts that can write. The volume is free once that host is back. If it never
-  comes back, core has no order that frees the volume: free it at the backend.
+  comes back, an operator orders the recovery of the Machine, which is still being deleted
+  ([how](operations.md#a-volume-that-its-last-host-did-not-let-go-of)).
 - **A refusal does not always name the provider.** When a provider answers
   but is ready for no host of a cell, central refuses the cell without
   saying which one it is.

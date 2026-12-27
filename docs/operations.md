@@ -764,6 +764,12 @@ It fences the whole Machine, at the storage and at the network: every grant of t
 epoch and of those before it, a grant that is being deleted too. The Machine then
 starts again on its next epoch, or goes if it is being deleted.
 
+If the Machine is being deleted, the same order also ends what a live move to another
+cell had prepared or taken there. It is needed in one rare case: the new host was lost
+during the move, the storage gave it the volume all the same, and it does not come
+back. `Recovery` then says that the Machine waits for the cell that it was to move to,
+and names the annotation. The volume is free afterwards.
+
 There is no smaller order: a volume that was detached from a running Machine is cut off
 only together with that Machine's present start.
 

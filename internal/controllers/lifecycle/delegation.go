@@ -172,7 +172,9 @@ func (r *Reconciler) decideEnd(ctx context.Context, m *computev1alpha1.Machine, 
 }
 
 // endReason is why a's delegation must be ended by a Fence, "" for nothing:
-//  1. the operator's recover annotation names the epoch, whatever its phase
+//  1. the operator's recover annotation names the epoch, whatever its phase. On a Machine
+//     that is being deleted it is about all that is left of it: also about the range that a
+//     live migration prepared, whose epoch is above the Machine's
 //  2. a Fence of the epoch exists: what it cut off is not handed back
 //  3. the operator had the Machine recovered from its lost host although a's cell holds that
 //     back (GoAhead), and that cell answers: only so is it known that the host is not back
@@ -181,7 +183,7 @@ func (r *Reconciler) decideEnd(ctx context.Context, m *computev1alpha1.Machine, 
 // What the cell reports of its hosts, their loss and their drain, is the
 // cell's to act on.
 func (r *Reconciler) endReason(ctx context.Context, m *computev1alpha1.Machine, a *runtimev1alpha1.MachineInstance) (reason Ending, late string, err error) {
-	if RecoveryAsked(m) && a.Spec.Epoch == m.Status.Epoch {
+	if RecoveryAsked(m) && (a.Spec.Epoch == m.Status.Epoch || !m.DeletionTimestamp.IsZero() && a.Spec.Epoch > m.Status.Epoch) {
 		return EndingManual, "", nil
 	}
 	f, err := r.fencePastCache(ctx, m, a.Spec.Epoch)
@@ -295,6 +297,9 @@ func (r *Reconciler) endDelegation(ctx context.Context, m *computev1alpha1.Machi
 	end, err := r.endByRelease(ctx, a, awaits)
 	if c := meta.FindStatusCondition(a.Status.Conditions, runtimev1alpha1.ConditionLocalRecovery); end.waits != "" && c != nil && c.Status == metav1.ConditionFalse {
 		end.waits += ": " + c.Message // it knows the host, and the way out
+	} else if end.waits != "" && !m.DeletionTimestamp.IsZero() && a.Spec.Epoch > m.Status.Epoch {
+		end.waits += fmt.Sprintf(", to which it was to move. If a host there is lost and does not come back, an operator can annotate the Machine %s=%d to cut it off",
+			computev1alpha1.AnnotationRecover, m.Status.Epoch)
 	}
 	return end, err
 }
