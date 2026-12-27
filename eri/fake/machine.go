@@ -1082,7 +1082,7 @@ func (f *MachineRuntime) Promote(_ context.Context, req *machinev1alpha1.Promote
 }
 
 // Console echoes stdin back as stdout. The machine it names is epoch-checked
-// like any other use.
+// like any other use, and the headers say that the session is open.
 func (f *MachineRuntime) Console(stream grpc.BidiStreamingServer[machinev1alpha1.ConsoleRequest, machinev1alpha1.ConsoleResponse]) error {
 	first, err := stream.Recv()
 	if err != nil {
@@ -1096,6 +1096,9 @@ func (f *MachineRuntime) Console(stream grpc.BidiStreamingServer[machinev1alpha1
 	_, err = f.use(start.GetRef())
 	f.mu.Unlock()
 	if err != nil {
+		return err
+	}
+	if err := stream.SendHeader(nil); err != nil {
 		return err
 	}
 	for {

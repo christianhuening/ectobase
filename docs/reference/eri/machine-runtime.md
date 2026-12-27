@@ -266,13 +266,15 @@ Console is a session on the machine's serial console. A runtime without one answ
 
 It carries raw bytes in both directions: no echo of its own, no line editing and no window size. The session is OK once the caller closes its side. It is epoch-checked like any other use of the machine, when it opens and for as long as it lasts:
 
--   A machine has one session. A second one takes over, and the first ends with reason `CONSOLE_TAKEN_OVER`, so that a dead connection locks nobody out.
+-   A machine has one session. A second one takes over, and the first ends with reason `CONSOLE_TAKEN_OVER`, so that a dead connection locks nobody out. Once the second one has its headers, no input of the first reaches the guest.
 -   The session stays while the machine is off, and while it starts again in place.
 -   `DeleteMachine` ends it with `NOT_FOUND`.
 -   The end of the machine's epoch ends it with `STALE_EPOCH`: a newer epoch is active on the host, or a migration of the machine `SUCCEEDED`, so that it goes on elsewhere. No input reaches the old copy after that, and a new session of it is refused in the same way.
 -   A `MIGRATION_TARGET` is refused with `FAILED_PRECONDITION` before its Promote.
 -   A caller that does not read never holds up the guest. The runtime drops output instead.
 -   A restart of the runtime ends the session with UNAVAILABLE, as any connection that breaks, and leaves the machine alone.
+
+The runtime MUST send the response headers as soon as the session is open, also when the guest prints nothing, and a refused session ends without them. So a caller knows that it has the console before anything is printed. In Go, Header() of the stream returns nil and no error for a call that ended without headers, which is easy to take for success: the caller then gets the status from Recv().
 
 A new session starts with as much of the output from before it as the provider keeps, which its documentation says. A move may lose that.
 

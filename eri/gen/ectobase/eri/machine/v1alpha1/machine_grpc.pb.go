@@ -212,7 +212,8 @@ type MachineRuntimeClient interface {
 	// and for as long as it lasts:
 	//   - A machine has one session. A second one takes over, and the first ends
 	//     with reason CONSOLE_TAKEN_OVER, so that a dead connection locks nobody
-	//     out.
+	//     out. Once the second one has its headers, no input of the first reaches
+	//     the guest.
 	//   - The session stays while the machine is off, and while it starts again
 	//     in place.
 	//   - DeleteMachine ends it with NOT_FOUND.
@@ -226,6 +227,13 @@ type MachineRuntimeClient interface {
 	//     output instead.
 	//   - A restart of the runtime ends the session with UNAVAILABLE, as any
 	//     connection that breaks, and leaves the machine alone.
+	//
+	// The runtime MUST send the response headers as soon as the session is open,
+	// also when the guest prints nothing, and a refused session ends without
+	// them. So a caller knows that it has the console before anything is printed.
+	// In Go, Header() of the stream returns nil and no error for a call that ended
+	// without headers, which is easy to take for success: the caller then gets the
+	// status from Recv().
 	//
 	// A new session starts with as much of the output from before it as the
 	// provider keeps, which its documentation says. A move may lose that.
@@ -557,7 +565,8 @@ type MachineRuntimeServer interface {
 	// and for as long as it lasts:
 	//   - A machine has one session. A second one takes over, and the first ends
 	//     with reason CONSOLE_TAKEN_OVER, so that a dead connection locks nobody
-	//     out.
+	//     out. Once the second one has its headers, no input of the first reaches
+	//     the guest.
 	//   - The session stays while the machine is off, and while it starts again
 	//     in place.
 	//   - DeleteMachine ends it with NOT_FOUND.
@@ -571,6 +580,13 @@ type MachineRuntimeServer interface {
 	//     output instead.
 	//   - A restart of the runtime ends the session with UNAVAILABLE, as any
 	//     connection that breaks, and leaves the machine alone.
+	//
+	// The runtime MUST send the response headers as soon as the session is open,
+	// also when the guest prints nothing, and a refused session ends without
+	// them. So a caller knows that it has the console before anything is printed.
+	// In Go, Header() of the stream returns nil and no error for a call that ended
+	// without headers, which is easy to take for success: the caller then gets the
+	// status from Recv().
 	//
 	// A new session starts with as much of the output from before it as the
 	// provider keeps, which its documentation says. A move may lose that.
