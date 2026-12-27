@@ -26,7 +26,7 @@
 // leader election that needs central, and every call through internal/cellconn.
 //
 // Network providers embed it; cmd/ectobase-networkprovider wires it to an ERI
-// socket with trivial hooks for tests and e2e. Core stays dataplane-neutral:
+// socket with trivial hooks, for tests. Core stays dataplane-neutral:
 // the library knows grants, epochs and fences, never VNIs, routes or
 // addresses.
 //

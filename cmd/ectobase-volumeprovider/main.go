@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Command ectobase-volumeprovider runs the volumeprovider of one VolumePool,
-// wired to its backend's VolumeRuntime over an ERI endpoint. It is the test
-// and e2e binary; storage providers embed pkg/volumeprovider instead.
+// wired to its backend's VolumeRuntime over an ERI endpoint. It is for backends
+// that are not in Go: those in Go embed pkg/volumeprovider. No provider uses it
+// yet, and it has no image.
 package main
 
 import (

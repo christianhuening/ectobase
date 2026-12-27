@@ -23,7 +23,7 @@
 // calls pass, makes each a call of that cell, or refuses it.
 //
 // Storage providers embed it; cmd/ectobase-volumeprovider wires it to an ERI
-// socket for tests and e2e.
+// socket, for those that are not in Go.
 //
 // Ids: the ERI volume_id is the central Volume UID, and the attachment_id is
 // the central VolumeAttachment UID, for an execution's grant followed by

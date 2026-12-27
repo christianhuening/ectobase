@@ -9,7 +9,7 @@ description: "Connects a network backend's NetworkRuntime to central and the cel
 
 Connects a network backend's NetworkRuntime to central and the cells.
 
-It serves one NetworkPlugin, without anything to allocate, and is meant for tests. A network
+It serves one NetworkPlugin, without anything to allocate, and is only for tests. A network
 provider uses the package `pkg/networkprovider`, with hooks of its own.
 
 ```text

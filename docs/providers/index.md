@@ -27,8 +27,16 @@ ectobase runtime interface: gRPC services with one conformance suite for all.
 | a network | `NetworkRuntime`, once, and `NetworkPlugin` on each host | [`pkg/networkprovider`](https://github.com/ectobase/ectobase/blob/main/pkg/networkprovider/doc.go) is the controller around your `NetworkRuntime` |
 
 Every endpoint also serves `Identity`: its name, its capabilities and whether it is ready. Go
-providers use core's libraries in their own process. A provider in another language serves its
-runtime over gRPC, and `ectobase-volumeprovider` or `ectobase-networkprovider` calls it.
+providers use core's libraries in their own process.
+
+A storage provider in another language serves its `VolumeRuntime` over gRPC on a Unix socket, and
+[`ectobase-volumeprovider`](../reference/cli/ectobase-volumeprovider.md) runs next to it and calls it. No provider
+uses this program yet, and no test runs it against a backend. It has no published image: build it with
+`nix build github:ectobase/ectobase#ectobase-volumeprovider`.
+
+A network provider needs Go for its controller. It has steps of its own there, such as giving out addresses, and
+the library calls them as Go code. [`ectobase-networkprovider`](../reference/cli/ectobase-networkprovider.md) has
+none of them, and is only for tests.
 
 ## The way there
 

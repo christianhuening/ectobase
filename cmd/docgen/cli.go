@@ -58,10 +58,11 @@ var binaries = []binary{
 			{name: "journal resolve", about: "Records what an operator found out about an operation of the journal whose outcome is unknown."}}},
 	{name: "ectobase-volumeprovider", description: "Connects a storage backend's VolumeRuntime to central and the cells",
 		about: "It is the generic provider for one VolumePool. A storage provider runs it next to its\n" +
-			"[VolumeRuntime](../eri/volume-runtime.md), or uses the package `pkg/volumeprovider`.",
+			"[VolumeRuntime](../eri/volume-runtime.md), or uses the package `pkg/volumeprovider`. It has no\n" +
+			"published image ([Write a provider](../../providers/index.md#what-you-write)).",
 		commands: []command{{}}},
 	{name: "ectobase-networkprovider", description: "Connects a network backend's NetworkRuntime to central and the cells",
-		about: "It serves one NetworkPlugin, without anything to allocate, and is meant for tests. A network\n" +
+		about: "It serves one NetworkPlugin, without anything to allocate, and is only for tests. A network\n" +
 			"provider uses the package `pkg/networkprovider`, with hooks of its own.",
 		commands: []command{{}}},
 	{name: "ectoctl", description: "Shows and changes VMs, cells and hosts from the command line", cobra: true,

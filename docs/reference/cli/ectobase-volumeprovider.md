@@ -10,7 +10,8 @@ description: "Connects a storage backend's VolumeRuntime to central and the cell
 Connects a storage backend's VolumeRuntime to central and the cells.
 
 It is the generic provider for one VolumePool. A storage provider runs it next to its
-[VolumeRuntime](../eri/volume-runtime.md), or uses the package `pkg/volumeprovider`.
+[VolumeRuntime](../eri/volume-runtime.md), or uses the package `pkg/volumeprovider`. It has no
+published image ([Write a provider](../../providers/index.md#what-you-write)).
 
 ```text
 ectobase-volumeprovider --pool=POOL --provisioner=NAME --capacity=SIZE [flags]

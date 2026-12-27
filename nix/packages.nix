@@ -9,6 +9,11 @@ let
     "ectobase-cell-scheduler"
     "ectobase-cell-controller-manager"
     "ectobase-computelet"
+  ] ++ withoutImage;
+  # ectobase-volumeprovider is for storage providers that are not in Go, and no test runs it
+  # against a backend yet. ectobase-networkprovider is for tests (docs/providers/index.md).
+  # Whoever needs one builds it from source.
+  withoutImage = [
     "ectobase-volumeprovider"
     "ectobase-networkprovider"
   ];
@@ -69,7 +74,7 @@ let
   };
 in
 lib.genAttrs binaries bin
-// lib.listToAttrs (map (b: lib.nameValuePair "image-${b}" (image b)) binaries)
+// lib.listToAttrs (map (b: lib.nameValuePair "image-${b}" (image b)) (lib.subtractLists withoutImage binaries))
 // {
   inherit ectobase;
   # The command line program (docs/get-started/ectoctl.md). It has no image.

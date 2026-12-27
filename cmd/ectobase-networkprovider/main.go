@@ -3,8 +3,8 @@
 
 // Command ectobase-networkprovider runs the networkprovider of one network
 // plugin, wired to its backend's NetworkRuntime over an ERI endpoint,
-// with trivial hooks (any pool, no allocation). It is the test and e2e
-// binary; network providers embed pkg/networkprovider with their own hooks.
+// with trivial hooks (any pool, no allocation). It is for tests and has no
+// image: network providers embed pkg/networkprovider with their own hooks.
 package main
 
 import (
