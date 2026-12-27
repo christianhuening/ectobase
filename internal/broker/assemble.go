@@ -141,15 +141,18 @@ func Assemble(mgr ctrl.Manager, c Config) (*RegistrationLoop, error) {
 	if err := mgr.Add(&DeliveryConditionWriter{Cell: mgr.GetClient(), Refusals: refusals}); err != nil {
 		return nil, err
 	}
+	var listHost func(context.Context, string) error
 	if !c.DisableHealthReports {
 		cadence := c.Health
 		cadence.Cell = c.Cell
-		if err := mgr.Add(&HealthReporter{
-			Central: central, Reader: central, Cell: mgr.GetClient(),
+		reporter := &HealthReporter{
+			Central: central, Reader: central, Cell: mgr.GetClient(), CellReader: mgr.GetAPIReader(),
 			CellName: c.Cell, LeaseNamespace: c.LeaseNamespace,
 			Config: cellConfig.Get, Cadence: cadence, Registered: loop.Confirmed, Credential: credential,
 			Refusals: refusals,
-		}); err != nil {
+		}
+		listHost = reporter.ListHost
+		if err := mgr.Add(reporter); err != nil {
 			return nil, err
 		}
 	}
@@ -177,6 +180,7 @@ func Assemble(mgr ctrl.Manager, c Config) (*RegistrationLoop, error) {
 				CellName:      c.Cell,
 				Refusals:      refusals,
 				Config:        cellConfig.Get,
+				ListHost:      listHost,
 			}).SetupWithManager(to, cc); err != nil {
 				return nil, fmt.Errorf("setting up the broker: %w", err)
 			}

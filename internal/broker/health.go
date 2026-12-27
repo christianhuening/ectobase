@@ -10,6 +10,7 @@ import (
 	"hash/fnv"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	coordinationv1 "k8s.io/api/coordination/v1"
@@ -19,6 +20,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/client-go/util/retry"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
@@ -243,11 +245,7 @@ func Report(hosts []runtimev1alpha1.Host, leases map[string]*coordinationv1.Leas
 		if configured && !recQuarantined && hosteligibility.Eligible(h, lease, live) {
 			c.Schedulable++
 		}
-		listed := computev1alpha1.CellHost{Name: h.Name, UID: h.UID, Addresses: slices.Clone(h.Status.Addresses), Lost: isLost}
-		if g := h.Status.HostGeneration; g != nil {
-			listed.Generation = g.Name
-		}
-		incarnations = append(incarnations, listed)
+		incarnations = append(incarnations, listed(h))
 		if !h.Spec.Drain && !isLost {
 			inService++
 			if isLive && isReady {
@@ -356,6 +354,8 @@ type HealthReporter struct {
 	// election and progress Leases in the election namespace (the
 	// manager's cache, CellCacheOptions).
 	Cell client.Reader
+	// CellReader reads the cell uncached (ListHost).
+	CellReader client.Reader
 	// CellName is the ComputeCell; LeaseNamespace holds the hosts' Leases.
 	CellName, LeaseNamespace string
 	// Config reads the cell's configuration (cellconfig.Reader.Get). While
@@ -380,15 +380,22 @@ type HealthReporter struct {
 	// renewals by the local clock.
 	controllers       liveness.Observer
 	configErrorLogged time.Time
-	started           time.Time
-	last              HealthReport
-	at                time.Time
+
+	// mu is held from the look at the cell until central has the report of it, so that
+	// what central has is never older than last.
+	mu   sync.Mutex
+	last HealthReport
+	at   time.Time
+	// started is when Start began.
+	started time.Time
 }
 
 // Start reports until ctx ends. A failed write is logged and tried again
 // at the next look (a conflict re-reads the stored sequence).
 func (r *HealthReporter) Start(ctx context.Context) error {
+	r.mu.Lock()
 	r.started = r.now()
+	r.mu.Unlock()
 	ticker := time.NewTicker(healthPoll)
 	defer ticker.Stop()
 	for {
@@ -415,13 +422,106 @@ func (r *HealthReporter) NeedLeaderElection() bool { return true }
 
 // pass computes the report and writes it if it is due.
 func (r *HealthReporter) pass(ctx context.Context) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	if r.Registered != nil && !r.Registered() {
 		return nil
 	}
-	if r.Config == nil {
-		return errors.New("the health reporter has no configuration reader")
+	rep, ok, err := r.look(ctx)
+	if err != nil || !ok {
+		return err
 	}
-	_, err := r.Config(ctx)
+	now := r.now()
+	if !r.at.IsZero() && !r.Cadence.Due(r.last, rep, now.Sub(r.at)) {
+		return nil
+	}
+	return r.report(ctx)
+}
+
+// report looks at the cell, and writes what it finds. It reads what central has before it
+// looks: a report that another broker writes meanwhile is newer, and this one conflicts.
+// r.mu is held.
+func (r *HealthReporter) report(ctx context.Context) error {
+	u, err := r.stored(ctx)
+	if err != nil {
+		return err
+	}
+	rep, ok, err := r.look(ctx)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return errors.New("the cell's configuration cannot be read")
+	}
+	r.last = HealthReport{} // a write without an answer may have landed
+	if err := r.writeOn(ctx, u, rep); err != nil {
+		return err
+	}
+	r.last, r.at = rep, r.now()
+	return nil
+}
+
+// ListHost returns once central's list of the cell's hosts is as new as the host named name
+// is now, and writes the report for that if it has to, whatever the Cadence says. The
+// broker calls it before it tells central that a machine runs on the host.
+//
+// Central takes a host for lost if the list says so of the host that a machine is bound to
+// (lifecycle's onLostHost), and has its Fence require the exclusion of the host, for good.
+// The list and the binding are two writes. A host takes machines as soon as it is back, and
+// the list could still call it lost: the Fence of a host that is alive would then wait for an
+// operator.
+func (r *HealthReporter) ListHost(ctx context.Context, name string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	live, cached := &runtimev1alpha1.Host{}, &runtimev1alpha1.Host{}
+	for _, read := range []struct {
+		from client.Reader
+		h    *runtimev1alpha1.Host
+	}{{r.CellReader, live}, {r.Cell, cached}} {
+		if err := read.from.Get(ctx, client.ObjectKey{Name: name}, read.h); client.IgnoreNotFound(err) != nil {
+			return fmt.Errorf("reading host %s: %w", name, err)
+		}
+	}
+	// A later report comes from the cache, too.
+	if !sameListed(listed(live), listed(cached)) || live.Status.ReturnedFrom != cached.Status.ReturnedFrom {
+		return fmt.Errorf("the cache does not show yet what host %s is", name)
+	}
+	i := slices.IndexFunc(r.last.Incarnations, func(h computev1alpha1.CellHost) bool { return h.Name == name })
+	if i < 0 && live.UID == "" || i >= 0 && sameListed(r.last.Incarnations[i], listed(live)) {
+		return nil
+	}
+	if r.started.IsZero() || r.Registered != nil && !r.Registered() {
+		return errors.New("central's list of the hosts is old, and nothing is reported before the cell's registration is confirmed")
+	}
+	// The capacity report is written on the same object.
+	if err := retry.RetryOnConflict(retry.DefaultRetry, func() error { return r.report(ctx) }); err != nil {
+		// Not wrapped: a conflict of the ComputeCell is none of the caller's object.
+		return fmt.Errorf("telling central of host %s: %v", name, err)
+	}
+	return nil
+}
+
+// listed is what central's list says of h.
+func listed(h *runtimev1alpha1.Host) computev1alpha1.CellHost {
+	c := computev1alpha1.CellHost{Name: h.Name, UID: h.UID, Addresses: slices.Clone(h.Status.Addresses), Lost: hosteligibility.Lost(h)}
+	if g := h.Status.HostGeneration; g != nil {
+		c.Generation = g.Name
+	}
+	return c
+}
+
+// sameListed: a and b are of one incarnation and generation, and as lost.
+func sameListed(a, b computev1alpha1.CellHost) bool {
+	return a.UID == b.UID && a.Generation == b.Generation && a.Lost == b.Lost
+}
+
+// look computes the report. ok is false while the cell's configuration cannot be read: then
+// there is none.
+func (r *HealthReporter) look(ctx context.Context) (rep HealthReport, ok bool, err error) {
+	if r.Config == nil {
+		return rep, false, errors.New("the health reporter has no configuration reader")
+	}
+	_, err = r.Config(ctx)
 	switch {
 	case errors.Is(err, cellconfig.ErrMissing):
 		// Reported all the same (Report without a configuration), so
@@ -429,21 +529,10 @@ func (r *HealthReporter) pass(ctx context.Context) error {
 		// that it is missing once a minute.
 	case err != nil:
 		r.logConfigError(ctx, err)
-		return nil
+		return rep, false, nil
 	}
-	rep, err := r.observe(ctx, err == nil)
-	if err != nil {
-		return err
-	}
-	now := r.now()
-	if !r.at.IsZero() && !r.Cadence.Due(r.last, rep, now.Sub(r.at)) {
-		return nil
-	}
-	if err := r.Write(ctx, rep); err != nil {
-		return err
-	}
-	r.last, r.at = rep, now
-	return nil
+	rep, err = r.observe(ctx, err == nil)
+	return rep, err == nil, err
 }
 
 // logConfigError logs a failed read of the cell's configuration, other
@@ -526,11 +615,22 @@ func (r *HealthReporter) observe(ctx context.Context, configured bool) (HealthRe
 // including fields of a newer central this broker does not know, is
 // written back as read.
 func (r *HealthReporter) Write(ctx context.Context, rep HealthReport) error {
-	u := &unstructured.Unstructured{}
-	u.SetGroupVersionKind(computev1alpha1.SchemeGroupVersion.WithKind("ComputeCell"))
-	if err := r.Reader.Get(ctx, client.ObjectKey{Name: r.CellName}, u); err != nil {
+	u, err := r.stored(ctx)
+	if err != nil {
 		return err
 	}
+	return r.writeOn(ctx, u, rep)
+}
+
+// stored is the ComputeCell as central has it.
+func (r *HealthReporter) stored(ctx context.Context) (*unstructured.Unstructured, error) {
+	u := &unstructured.Unstructured{}
+	u.SetGroupVersionKind(computev1alpha1.SchemeGroupVersion.WithKind("ComputeCell"))
+	return u, r.Reader.Get(ctx, client.ObjectKey{Name: r.CellName}, u)
+}
+
+// writeOn is Write on what was read of the ComputeCell, u.
+func (r *HealthReporter) writeOn(ctx context.Context, u *unstructured.Unstructured, rep HealthReport) error {
 	seq, _, err := unstructured.NestedInt64(u.Object, "status", "health", "sequence")
 	if err != nil {
 		return fmt.Errorf("the stored health sequence: %w", err)

@@ -73,6 +73,10 @@ type Reconciler struct {
 	// between central and the cell until every record is behind the restore
 	// barrier. Nil, or a cell without a configuration, holds nothing back.
 	Config func(context.Context) (runtimev1alpha1.CellConfigurationSpec, error)
+	// ListHost returns once central's list of the cell's hosts is as new as the host now
+	// (HealthReporter.ListHost). It is called before central is told that an assignment
+	// runs on another host. Nil: nobody waits for the list.
+	ListHost func(ctx context.Context, name string) error
 }
 
 // restoreWait is how soon an instance is looked at again while the cell's
@@ -638,6 +642,11 @@ func (r *Reconciler) applyStatus(ctx context.Context, inst, copied *runtimev1alp
 	}
 	var obj *runtimeac.MachineInstanceApplyConfiguration
 	if isAssignment(inst) {
+		if host := newHost(inst, copied, facts); host != "" && r.ListHost != nil {
+			if err := r.ListHost(ctx, host); err != nil {
+				return err
+			}
+		}
 		obj = AssignmentStatus(inst, copied, runs, facts, metav1.Now())
 	} else {
 		obj = PlaceStatus(inst, copied, facts, metav1.Now())
@@ -646,6 +655,28 @@ func (r *Reconciler) applyStatus(ctx context.Context, inst, copied *runtimev1alp
 		return nil
 	}
 	return r.Central.Status().Apply(ctx, obj, client.FieldOwner(FieldManager), client.ForceOwnership)
+}
+
+// newHost is the host that an assignment's status names from now on and central does not show
+// for inst yet, "" for none: of the execution that copied records, and of facts.
+func newHost(inst, copied *runtimev1alpha1.MachineInstance, facts *HostFacts) string {
+	differs := func(ref, shown *runtimev1alpha1.HostReference) bool {
+		return ref != nil && (shown == nil || *shown != *ref)
+	}
+	if facts != nil && differs(facts.Ref, inst.Status.HostRef) {
+		return facts.Ref.Name
+	}
+	if copied == nil || copied.Status.Execution == nil {
+		return ""
+	}
+	var shown *runtimev1alpha1.HostReference
+	if e := inst.Status.Execution; e != nil {
+		shown = e.HostRef
+	}
+	if ref := copied.Status.Execution.HostRef; differs(ref, shown) {
+		return ref.Name
+	}
+	return ""
 }
 
 // hostFacts returns the facts of the Host the copy copied is bound to, from
