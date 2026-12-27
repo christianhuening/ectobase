@@ -258,6 +258,13 @@ func (r *Reconciler) endDelegation(ctx context.Context, m *computev1alpha1.Machi
 		return endState{waits: "waiting for the migration to say which cell has the Machine"}, nil
 	case state == preparedInVain:
 		return r.endPrepared(ctx, a)
+	case a.Spec.Delegation.From != nil:
+		// Its cell has the Machine, or may: what is released from here on is what it holds.
+		if err := r.withdrawGrants(ctx, a, false); stale(err) {
+			return endState{again: ctrl.Result{RequeueAfter: staleRetry}}, nil
+		} else if err != nil {
+			return endState{}, err
+		}
 	}
 	// The cell may be Lost since, or the operator ask: what is left of the
 	// record is then fenced.

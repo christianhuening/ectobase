@@ -332,7 +332,7 @@ func (r *Reconciler) handedTo(ctx context.Context, m *computev1alpha1.Machine, p
 }
 
 // tookOverUnasked goes on at p although the guest was never ordered there: the backend by
-// which the Machine changes hands says that somebody holds p's range (why). The Machine is
+// which the Machine changes hands says that p's range is the valid one (why). The Machine is
 // p's then, as it is after any handover. While p's cell is Lost that waits for the word of
 // an operator: what follows cuts both cells off, and should the backend be wrong, the
 // Machine runs on in the cell that has it.
@@ -443,7 +443,16 @@ func (r *Reconciler) preparedStateOf(ctx context.Context, m *computev1alpha1.Mac
 // a's cell holds the grants until nothing of them is left there. If that cell is Lost,
 // central lets go in its place: nothing there ever had the right to write, so no word of it is
 // needed, nor of an operator.
+//
+// Each grant says that it is taken back before it is deleted, here or by the instance
+// controller, which prunes what an attempt left. So the backend refuses,
+// whatever central's record says, if a's cell took over (releaseRefused).
 func (r *Reconciler) endPrepared(ctx context.Context, a *runtimev1alpha1.MachineInstance) (endState, error) {
+	if err := r.withdrawGrants(ctx, a, true); stale(err) {
+		return endState{again: ctrl.Result{RequeueAfter: staleRetry}}, nil
+	} else if err != nil {
+		return endState{}, err
+	}
 	lost, err := r.onLostCell(ctx, a)
 	if err == nil && lost {
 		err = r.dropPreparedHolds(ctx, a)
@@ -452,6 +461,25 @@ func (r *Reconciler) endPrepared(ctx context.Context, a *runtimev1alpha1.Machine
 		return endState{}, err
 	}
 	return r.endByRelease(ctx, a, nil)
+}
+
+// withdrawGrants records on a's base grants whether they are taken back as only prepared.
+// One that is being deleted is never marked any more: either it is already, or central
+// found out that a's cell took over, and took the mark off for good.
+func (r *Reconciler) withdrawGrants(ctx context.Context, a *runtimev1alpha1.MachineInstance, withdrawn bool) error {
+	grants, err := r.records().BaseGrants(ctx, a)
+	if err != nil {
+		return err
+	}
+	for _, g := range grants {
+		if d := delegationOf(g); d == nil || d.Withdrawn == withdrawn || withdrawn && !g.GetDeletionTimestamp().IsZero() {
+			continue
+		}
+		if err := r.records().SetWithdrawn(ctx, g, withdrawn); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // onLostCell reports whether the apiserver shows a's cell Lost.
@@ -503,17 +531,20 @@ func (r *Reconciler) dropPreparedHolds(ctx context.Context, a *runtimev1alpha1.M
 
 // takesOverFrom is what the base grant g was prepared beside, nil if nothing.
 func takesOverFrom(g client.Object) *runtimev1alpha1.DelegationSource {
-	var d *runtimev1alpha1.EpochDelegation
+	if d := delegationOf(g); d != nil {
+		return d.From
+	}
+	return nil
+}
+
+func delegationOf(g client.Object) *runtimev1alpha1.EpochDelegation {
 	switch g := g.(type) {
 	case *runtimev1alpha1.VolumeAttachment:
-		d = g.Spec.Delegation
+		return g.Spec.Delegation
 	case *runtimev1alpha1.NetworkAttachment:
-		d = g.Spec.Delegation
+		return g.Spec.Delegation
 	}
-	if d == nil {
-		return nil
-	}
-	return d.From
+	return nil
 }
 
 // decidingGrant is the name of the grant by which a Machine changes hands: that of a's
@@ -525,9 +556,9 @@ func decidingGrant(a *runtimev1alpha1.MachineInstance) string {
 	return a.Spec.Volumes[0].AttachmentName
 }
 
-// releaseRefused is what the backend of a's deciding grant says if it does not release it
-// because somebody holds the subject under a's range, "" otherwise. So a's cell took
-// over, although nobody ordered the guest there.
+// releaseRefused is what the backend of a's deciding grant says if it does not take it back
+// because a's cell took over, although nobody ordered the guest there, "" otherwise. Once
+// central knows, it releases the grant like any other, and the backend waits for a holder.
 func (r *Reconciler) releaseRefused(ctx context.Context, a *runtimev1alpha1.MachineInstance) (string, error) {
 	grants, err := r.records().BaseGrants(ctx, a)
 	if err != nil {
@@ -537,7 +568,8 @@ func (r *Reconciler) releaseRefused(ctx context.Context, a *runtimev1alpha1.Mach
 		if g.GetName() != decidingGrant(a) || g.GetDeletionTimestamp().IsZero() {
 			continue
 		}
-		if c := meta.FindStatusCondition(grantConditions(g), runtimev1alpha1.ConditionDelegated); c != nil && c.Status == metav1.ConditionFalse && c.Reason == runtimev1alpha1.ReasonReleaseRequired {
+		if c := meta.FindStatusCondition(grantConditions(g), runtimev1alpha1.ConditionDelegated); c != nil && c.Status == metav1.ConditionFalse &&
+			(c.Reason == runtimev1alpha1.ReasonDelegationTakenOver || c.Reason == runtimev1alpha1.ReasonReleaseRequired) {
 			return c.Message, nil
 		}
 	}

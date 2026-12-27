@@ -128,6 +128,12 @@ type EpochDelegation struct {
 	// other one at the backend.
 	// +optional
 	From *DelegationSource `json:"from,omitempty"`
+	// Withdrawn is set by central on a grant that it takes back before anybody was to
+	// take over under it (From). Its release then ends the range only if it never became
+	// the valid one: the backend refuses it otherwise, as this cell has the Machine then.
+	// It is the one field of a delegation that changes, and only grants have it.
+	// +optional
+	Withdrawn bool `json:"withdrawn,omitempty"`
 }
 
 // DelegationSource is what a prepared range takes over from.

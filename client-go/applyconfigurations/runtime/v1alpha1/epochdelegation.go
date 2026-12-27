@@ -19,6 +19,11 @@ type EpochDelegationApplyConfiguration struct {
 	// right to write until this cell promotes the guest that arrived, which ends the
 	// other one at the backend.
 	From *DelegationSourceApplyConfiguration `json:"from,omitempty"`
+	// Withdrawn is set by central on a grant that it takes back before anybody was to
+	// take over under it (From). Its release then ends the range only if it never became
+	// the valid one: the backend refuses it otherwise, as this cell has the Machine then.
+	// It is the one field of a delegation that changes, and only grants have it.
+	Withdrawn *bool `json:"withdrawn,omitempty"`
 }
 
 // EpochDelegationApplyConfiguration constructs a declarative configuration of the EpochDelegation type for use with
@@ -40,5 +45,13 @@ func (b *EpochDelegationApplyConfiguration) WithUpToEpoch(value int64) *EpochDel
 // If called multiple times, the From field is set to the value of the last call.
 func (b *EpochDelegationApplyConfiguration) WithFrom(value *DelegationSourceApplyConfiguration) *EpochDelegationApplyConfiguration {
 	b.From = value
+	return b
+}
+
+// WithWithdrawn sets the Withdrawn field in the declarative configuration to the given value
+// and returns the receiver, so that objects can be built by chaining "With" function invocations.
+// If called multiple times, the Withdrawn field is set to the value of the last call.
+func (b *EpochDelegationApplyConfiguration) WithWithdrawn(value bool) *EpochDelegationApplyConfiguration {
+	b.Withdrawn = &value
 	return b
 }

@@ -18,6 +18,7 @@ import (
 
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/rest"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	runtimev1alpha1 "github.com/ectobase/ectobase/api/runtime/v1alpha1"
 	machinev1alpha1 "github.com/ectobase/ectobase/eri/gen/ectobase/eri/machine/v1alpha1"
@@ -362,6 +363,27 @@ func (p *Provider) LosesBackend(ctx context.Context, away bool) error {
 // provider finishes it.
 func (p *Provider) HalfPromotes(ctx context.Context, stops bool) error {
 	return p.env.ask(ctx, wire.Request{Do: wire.ProviderHalfPromotes, Name: p.name, On: stops})
+}
+
+// TakesBack sends the backend a release of grant, the grant of an assignment, by a central
+// that takes the delegation back as only prepared, whatever has become of it since. A
+// refusal is the error, with its reason.
+func (p *Provider) TakesBack(ctx context.Context, grant client.Object) error {
+	return p.release(ctx, grant, true)
+}
+
+// Releases is TakesBack by a central that ends the delegation although it is valid. The
+// grant itself stays as it is.
+func (p *Provider) Releases(ctx context.Context, grant client.Object) error {
+	return p.release(ctx, grant, false)
+}
+
+func (p *Provider) release(ctx context.Context, grant client.Object, onlyPrepared bool) error {
+	raw, err := json.Marshal(grant)
+	if err != nil {
+		return err
+	}
+	return p.env.ask(ctx, wire.Request{Do: wire.ProviderReleases, Name: p.name, Grant: raw, On: onlyPrepared})
 }
 
 // Attach is the running environment in dir, which another process started.

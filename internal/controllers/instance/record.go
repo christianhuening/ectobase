@@ -153,13 +153,39 @@ func IsBaseGrant(grant client.Object) bool {
 	return false
 }
 
-// sourceOf is what the base grant takes over from, nil for nothing.
-func sourceOf(grant client.Object) *runtimev1alpha1.DelegationSource {
+// delegationOf is what the base grant delegates, nil if grant is none.
+func delegationOf(grant client.Object) *runtimev1alpha1.EpochDelegation {
 	switch g := grant.(type) {
 	case *runtimev1alpha1.VolumeAttachment:
-		return g.Spec.Delegation.From
+		return g.Spec.Delegation
 	case *runtimev1alpha1.NetworkAttachment:
-		return g.Spec.Delegation.From
+		return g.Spec.Delegation
+	}
+	return nil
+}
+
+// sourceOf is what the base grant takes over from, nil for nothing.
+func sourceOf(grant client.Object) *runtimev1alpha1.DelegationSource {
+	if d := delegationOf(grant); d != nil {
+		return d.From
+	}
+	return nil
+}
+
+// SetWithdrawn records on the base grant g whether central takes it back as one that was
+// only prepared (EpochDelegation.Withdrawn). Its provider reads it with g's deletion, so
+// every deletion of such a grant comes after it.
+//
+// It fails with a conflict if g changed since it was read: a mark that central took off, as
+// it learned that the other cell took over, does not come back by an old read.
+func (r Records) SetWithdrawn(ctx context.Context, g client.Object, withdrawn bool) error {
+	return setWithdrawn(ctx, r.Client, r.Owner, g, withdrawn)
+}
+
+func setWithdrawn(ctx context.Context, c client.Client, owner client.FieldOwner, g client.Object, withdrawn bool) error {
+	patch := fmt.Appendf(nil, `{"metadata":{"uid":%q,"resourceVersion":%q},"spec":{"delegation":{"withdrawn":%t}}}`, g.GetUID(), g.GetResourceVersion(), withdrawn)
+	if err := c.Patch(ctx, g, client.RawPatch(types.MergePatchType, patch), owner); err != nil && !apierrors.IsNotFound(err) {
+		return fmt.Errorf("marking grant %s as withdrawn (%t): %w", g.GetName(), withdrawn, err)
 	}
 	return nil
 }

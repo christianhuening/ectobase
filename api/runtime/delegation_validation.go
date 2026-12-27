@@ -83,6 +83,8 @@ func validateInstanceRole(inst *MachineInstance) field.ErrorList {
 			f.errs = append(f.errs, field.Required(spec.Child("delegation"), "an assignment gives its cell a range of epochs"))
 			return f.errs
 		}
+		f.why = "only on a grant"
+		f.when(inst.Spec.Delegation.Withdrawn, spec.Child("delegation", "withdrawn"))
 		f.errs = append(f.errs, validateDelegation(inst.Spec.Delegation, inst.Spec.Epoch, MaxDelegatedMachineEpoch)...)
 		f.errs = append(f.errs, validateDelegationStatus(inst, status.Child("delegation"))...)
 		return append(f.errs, validateExecutionRecord(inst, status.Child("execution"))...)
@@ -785,10 +787,16 @@ func validateGrantDelegation(g grantDelegation) field.ErrorList {
 }
 
 // validateGrantDelegationUpdate: what makes a grant an assignment's or an
-// execution's never changes. An execution's grant that was made for a live
+// execution's never changes, but for central taking a delegation back
+// (EpochDelegation.Withdrawn). An execution's grant that was made for a live
 // migration's target becomes Active, once.
 func validateGrantDelegationUpdate(d, oldD *EpochDelegation, ref, oldRef *GrantAssignmentReference, mode, oldMode GrantMode) field.ErrorList {
 	spec := field.NewPath("spec")
+	if d != nil && oldD != nil && d.Withdrawn != oldD.Withdrawn {
+		was := *oldD
+		was.Withdrawn = d.Withdrawn
+		oldD = &was
+	}
 	errs := apimachineryvalidation.ValidateImmutableField(d, oldD, spec.Child("delegation"))
 	if ref != nil && mode != oldMode && (oldMode != GrantModeMigrationTarget || mode != GrantModeActive) {
 		errs = append(errs, field.Forbidden(spec.Child("mode"), fmt.Sprintf("only %s becomes %s", GrantModeMigrationTarget, GrantModeActive)))

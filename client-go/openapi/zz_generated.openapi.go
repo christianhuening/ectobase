@@ -3482,6 +3482,13 @@ func schema_ectobase_api_runtime_v1alpha1_EpochDelegation(ref common.ReferenceCa
 							Ref:         ref(runtimev1alpha1.DelegationSource{}.OpenAPIModelName()),
 						},
 					},
+					"withdrawn": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Withdrawn is set by central on a grant that it takes back before anybody was to take over under it (From). Its release then ends the range only if it never became the valid one: the backend refuses it otherwise, as this cell has the Machine then. It is the one field of a delegation that changes, and only grants have it.",
+							Type:        []string{"boolean"},
+							Format:      "",
+						},
+					},
 				},
 				Required: []string{"upToEpoch"},
 			},

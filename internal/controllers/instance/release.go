@@ -6,6 +6,7 @@ package instance
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strconv"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -116,6 +117,18 @@ func (r *Reconciler) deleteOnce(ctx context.Context, obj client.Object) error {
 	return nil
 }
 
+// takeBack is deleteOnce for an object of an epoch that the Machine never came to. A grant
+// that a live migration prepared is marked first, whoever deletes it: its backend then ends
+// it only if the other cell never took over (Records.SetWithdrawn).
+func (r *Reconciler) takeBack(ctx context.Context, obj client.Object) error {
+	if obj.GetDeletionTimestamp().IsZero() && sourceOf(obj) != nil && !delegationOf(obj).Withdrawn {
+		if err := setWithdrawn(ctx, r.Client, EpochFieldManager, obj, true); err != nil {
+			return err
+		}
+	}
+	return r.deleteOnce(ctx, obj)
+}
+
 // realization lists m's instances and then its grants, of every epoch, as the
 // cache shows them.
 func (r *Reconciler) realization(ctx context.Context, m *computev1alpha1.Machine) ([]client.Object, error) {
@@ -181,8 +194,18 @@ func (r *Reconciler) letInstancesGo(ctx context.Context, machine types.Namespace
 		if err != nil {
 			return err
 		}
+		end := r.deleteOnce
+		if slices.ContainsFunc(grants, func(g client.Object) bool { return sourceOf(g) != nil }) {
+			m, err := r.live(ctx, machine, inst.Spec.MachineRef.UID)
+			if err != nil {
+				return err
+			}
+			if m != nil && inst.Spec.Epoch > m.Status.Epoch {
+				end = r.takeBack
+			}
+		}
 		for _, g := range grants {
-			if err := r.deleteOnce(ctx, g); err != nil {
+			if err := end(ctx, g); err != nil {
 				return err
 			}
 		}

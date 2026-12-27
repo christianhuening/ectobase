@@ -181,7 +181,8 @@ func Statements(va *runtimev1alpha1.VolumeAttachment) []*corev1alpha1.SignedStat
 // and epoch, and what the hosts said that va was bound to.
 //
 // The release of a base grant ends its delegation, also one the backend never
-// heard of.
+// heard of, but one that central takes back as only prepared (Withdrawn) only if it
+// never became the active one.
 func UnpublishRequest(va *runtimev1alpha1.VolumeAttachment) (*volumeruntimev1alpha1.UnpublishRequest, error) {
 	attachment, volume, epoch, err := grantIDs(va)
 	if err != nil {
@@ -189,7 +190,7 @@ func UnpublishRequest(va *runtimev1alpha1.VolumeAttachment) (*volumeruntimev1alp
 	}
 	req := &volumeruntimev1alpha1.UnpublishRequest{AttachmentId: attachment, VolumeId: volume, Epoch: epoch, Statements: Statements(va)}
 	if d := va.Spec.Delegation; d != nil {
-		req.EndsDelegation = &corev1alpha1.EndedDelegation{AssignmentUid: string(va.Spec.InstanceUID), UpToEpoch: d.UpToEpoch}
+		req.EndsDelegation = &corev1alpha1.EndedDelegation{AssignmentUid: string(va.Spec.InstanceUID), UpToEpoch: d.UpToEpoch, OnlyPrepared: d.Withdrawn}
 	}
 	return req, nil
 }

@@ -128,6 +128,7 @@ func TestInstanceRoles(t *testing.T) {
 			{"a prepared range", prepared, ""},
 			{"a prepared range of nobody", func(i *MachineInstance) { prepared(i); i.Spec.Delegation.From.AssignmentUID = "" }, "spec.delegation.from.assignmentUID: Required"},
 			{"a prepared range with a grant's source", func(i *MachineInstance) { prepared(i); i.Spec.Delegation.From.GrantUID = "g" }, "spec.delegation.from.grantUID: Forbidden"},
+			{"a prepared range taken back", func(i *MachineInstance) { prepared(i); i.Spec.Delegation.Withdrawn = true }, "spec.delegation.withdrawn: Forbidden"},
 			{"a prepared range without its attempt", func(i *MachineInstance) { prepared(i); i.Spec.Migration = nil }, "spec.migration.receiveAttemptID: Required"},
 			{"no phase yet", func(i *MachineInstance) { i.Status.Delegation = nil }, ""},
 			{"an unknown phase", func(i *MachineInstance) { i.Status.Delegation.Phase = "Maybe" }, "status.delegation.phase: Unsupported"},
@@ -683,6 +684,15 @@ func TestGrantDelegation(t *testing.T) {
 	wantErrs(t, va(baseV).ValidateUpdate(ctx, va(baseV)))
 	wantErrs(t, na(execN).ValidateUpdate(ctx, na(execN)))
 	wantErrs(t, va(baseV).ValidateUpdate(ctx, va(execV)), "spec.delegation: Invalid", "spec.assignmentRef: Invalid")
+	// Central takes a delegation back, and takes that word back: nothing else changes with it.
+	backV := func(o *VolumeAttachment) { o.Spec.Delegation.Withdrawn = true }
+	backN := func(o *NetworkAttachment) { o.Spec.Delegation.Withdrawn = true }
+	wantErrs(t, va(baseV, backV).ValidateUpdate(ctx, va(baseV)))
+	wantErrs(t, va(baseV).ValidateUpdate(ctx, va(baseV, backV)))
+	wantErrs(t, na(baseN, backN).ValidateUpdate(ctx, na(baseN)))
+	wantErrs(t, na(baseN, backN, func(o *NetworkAttachment) {
+		o.Spec.Delegation.From = &DelegationSource{AssignmentUID: "a", GrantUID: "g"}
+	}).ValidateUpdate(ctx, na(baseN)), "spec.delegation: Invalid")
 	wantErrs(t, va(func(o *VolumeAttachment) { o.Spec.Delegation = &EpochDelegation{UpToEpoch: 1006} }).ValidateUpdate(ctx, va(baseV)),
 		"spec.delegation.upToEpoch: Invalid", "spec.delegation: Invalid")
 	wantErrs(t, na(execN).ValidateUpdate(ctx, na(baseN)), "spec.delegation: Invalid", "spec.assignmentRef: Invalid")

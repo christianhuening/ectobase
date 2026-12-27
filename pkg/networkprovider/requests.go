@@ -66,7 +66,8 @@ func CommitRequest(na *runtimev1alpha1.NetworkAttachment) (*networkruntimev1alph
 
 // WithdrawRequest withdraws what CommitRequest committed: the same id,
 // subject and epoch. That of a base grant ends its delegation, also one the
-// backend never heard of.
+// backend never heard of, but one that central takes back as only prepared
+// (Withdrawn) only if it never became the active one.
 func WithdrawRequest(na *runtimev1alpha1.NetworkAttachment) (*networkruntimev1alpha1.WithdrawRequest, error) {
 	subject, err := Subject(na)
 	if err != nil {
@@ -74,7 +75,7 @@ func WithdrawRequest(na *runtimev1alpha1.NetworkAttachment) (*networkruntimev1al
 	}
 	req := &networkruntimev1alpha1.WithdrawRequest{AttachmentId: na.BackendAttachmentID(), Subject: subject, Epoch: na.Spec.Epoch}
 	if d := na.Spec.Delegation; d != nil {
-		req.EndsDelegation = &corev1alpha1.EndedDelegation{AssignmentUid: string(na.Spec.InstanceUID), UpToEpoch: d.UpToEpoch}
+		req.EndsDelegation = &corev1alpha1.EndedDelegation{AssignmentUid: string(na.Spec.InstanceUID), UpToEpoch: d.UpToEpoch, OnlyPrepared: d.Withdrawn}
 	}
 	return req, nil
 }

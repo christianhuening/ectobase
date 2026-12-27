@@ -128,6 +128,11 @@ type EpochDelegation struct {
 	// right to write until this cell promotes the guest that arrived, which ends the
 	// other one at the backend.
 	From *DelegationSource
+	// Withdrawn is set by central on a grant that it takes back before anybody was to
+	// take over under it (From). Its release then ends the range only if it never became
+	// the valid one: the backend refuses it otherwise, as this cell has the Machine then.
+	// It is the one field of a delegation that changes, and only grants have it.
+	Withdrawn bool
 }
 
 // DelegationSource is what a prepared range takes over from.

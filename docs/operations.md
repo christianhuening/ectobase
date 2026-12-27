@@ -465,9 +465,11 @@ If a delegated Machine is to go live to a cell that is lost before the guest was
 sent, the Machine runs on where it is, and central takes back what it prepared.
 There is nothing to confirm for it, unless the Machine's own cell is lost as well: its
 next start may then wait for the exclusion of both, and `Recovery` names the cell that
-is still open. It can go wrong in one way: `Migration` stays
-`RollingBack` and says that the backend of a volume grant found somebody in the lost
-cell who holds the volume. Central cuts nobody off then, and the Machine runs on.
+is still open. Central says of each grant that it takes back that nobody took over under
+it (`spec.delegation.withdrawn`), and a provider refuses if somebody did. So this cannot
+take the disk or the network from a VM that runs in the other cell. If a provider
+refuses, `Migration` stays `RollingBack` and says that the lost cell has the Machine
+(`DelegationTakenOver` on the volume grant). Central cuts nobody off then.
 Make sure that nothing of the lost cell runs, and
 [confirm its exclusion](#the-cell-failed-confirm-its-exclusion-recover-then-readmit):
 the volume is then taken from both cells, and the Machine starts anew. If the cell

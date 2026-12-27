@@ -16,6 +16,7 @@
 package wire
 
 import (
+	"encoding/json"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -242,11 +243,13 @@ type Request struct {
 	Method string `json:",omitempty"` // HostLoseAnswers, HostDelaysCalls, HostFailsCheck
 	Count  int    `json:",omitempty"` // HostLoseAnswers
 	Point  string `json:",omitempty"` // HostCrashAt, HostTransfers
-	On     bool   `json:",omitempty"` // HostDelaysCalls, HostIgnoreStops, HostLosesWrites, HostKeepsDisks, HostKeepsADisk, HostKeepsCAs, HostFailsCheck, HostLacksDriver, HostFullOfDisks, ProviderHalfPromotes, ProviderLosesBackend
+	On     bool   `json:",omitempty"` // HostDelaysCalls, HostIgnoreStops, HostLosesWrites, HostKeepsDisks, HostKeepsADisk, HostKeepsCAs, HostFailsCheck, HostLacksDriver, HostFullOfDisks, ProviderHalfPromotes, ProviderLosesBackend, ProviderReleases
 	// Delay is of HostLateStatements.
 	Delay time.Duration `json:",omitempty"`
 	// Machine is the UID of a Machine.
 	Machine string `json:",omitempty"` // HostEndMachine
+	// Grant is a base grant, as the API has it.
+	Grant json.RawMessage `json:",omitempty"` // ProviderReleases
 }
 
 // How the live migrations that begin on a host go, for HostTransfers.
@@ -314,6 +317,8 @@ const (
 	ProviderStart = "provider start"
 	// ProviderHalfPromotes is Provider.HalfPromotes of pkg/sim.
 	ProviderHalfPromotes = "provider half-promotes"
+	// ProviderReleases is Provider.TakesBack and Provider.Releases of pkg/sim.
+	ProviderReleases = "provider releases"
 	// ProviderLosesBackend is Provider.LosesBackend of pkg/sim.
 	ProviderLosesBackend = "provider loses-backend"
 )

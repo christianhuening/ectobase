@@ -30,6 +30,7 @@ import (
 	volumeruntimev1alpha1 "github.com/ectobase/ectobase/eri/gen/ectobase/eri/volumeruntime/v1alpha1"
 	"github.com/ectobase/ectobase/eri/subject"
 	"github.com/ectobase/ectobase/internal/applyutil"
+	"github.com/ectobase/ectobase/internal/cellconn"
 	"github.com/ectobase/ectobase/internal/controllers/instance"
 	"github.com/ectobase/ectobase/internal/controllers/lifecycle"
 	"github.com/ectobase/ectobase/internal/index"
@@ -41,6 +42,9 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 )
+
+// eristatusTakenOver is part of what a record says that refuses to take back a delegation.
+const eristatusTakenOver = "its cell took over"
 
 // lagging is the client of a second controller manager, which goes by the Machine and the
 // cell that it read before.
@@ -814,8 +818,12 @@ var _ = Describe("the live migration of a delegated Machine to another cell", fu
 					return true
 				}
 				err := refusal(step, obj)
-				if step != testenv.StepDelegate {
+				if step != testenv.StepDelegate && step != testenv.StepRelease {
 					return err != nil
+				}
+				reason := eristatus.Reason(err)
+				if refused, ok := cellconn.DelegateRefusal(err); ok && step == testenv.StepRelease {
+					reason = refused.Reason
 				}
 				conds := &[]metav1.Condition{}
 				switch g := obj.(type) {
@@ -826,7 +834,7 @@ var _ = Describe("the live migration of a delegated Machine to another cell", fu
 				}
 				if err != nil {
 					meta.SetStatusCondition(conds, metav1.Condition{Type: runtimev1alpha1.ConditionDelegated, Status: metav1.ConditionFalse,
-						Reason: eristatus.Reason(err), Message: err.Error(), ObservedGeneration: obj.GetGeneration()})
+						Reason: reason, Message: err.Error(), ObservedGeneration: obj.GetGeneration()})
 					_ = k8sClient.Status().Update(ctx, obj) // the next pass repeats it
 				} else if meta.IsStatusConditionFalse(*conds, runtimev1alpha1.ConditionDelegated) {
 					meta.RemoveStatusCondition(conds, runtimev1alpha1.ConditionDelegated)
@@ -968,6 +976,80 @@ var _ = Describe("the live migration of a delegated Machine to another cell", fu
 				g.Expect(disk.State().Delegation.Ended).To(BeFalse())
 				g.Expect(nic.State().Prepared.Ended).To(BeFalse())
 			}).WithTimeout(time.Second).Should(Succeed())
+		})
+
+		// tookOver: the other cell has the disk and the interface, and central heard nothing
+		// of it.
+		tookOver := func() (assignment string) {
+			GinkgoHelper()
+			mu.Lock()
+			defer mu.Unlock()
+			for _, record := range []*subject.Record{disk, nic} {
+				took := record.State().Prepared
+				Expect(record.Acquire(&volumeruntimev1alpha1.PublishRequest{AttachmentId: fmt.Sprintf("%s.%d", took.BaseAttachmentID, took.BaseEpoch+1), Epoch: took.BaseEpoch + 1,
+					Mode: corev1alpha1.GrantMode_GRANT_MODE_ACTIVE, Delegation: &corev1alpha1.DelegationRef{AssignmentUid: took.AssignmentUID, CellUid: took.CellUID}})).To(Succeed())
+				assignment = took.AssignmentUID
+			}
+			return assignment
+		}
+
+		It("takes nothing back from the other cell if that took over against all that central knows, and goes on there once an operator speaks for it", func() {
+			delivered()
+			assignment := tookOver()
+			lose(to, away)
+			expectMigration(m, computev1alpha1.ReasonRollingBack, eristatusTakenOver)
+			has := func(g Gomega) {
+				mu.Lock()
+				defer mu.Unlock()
+				for name, record := range map[string]*subject.Record{"the disk": disk, "the interface": nic} {
+					st := record.State()
+					g.Expect(st.Delegation.AssignmentUID).To(Equal(assignment), name)
+					g.Expect(st.Delegation.Ended).To(BeFalse(), name)
+					g.Expect(st.Holders).To(HaveLen(1), name)
+				}
+			}
+			Consistently(has).WithTimeout(2 * time.Second).Should(Succeed())
+			for _, o := range grants {
+				Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(o), o)).To(Succeed())
+				Expect(o.GetDeletionTimestamp()).NotTo(BeNil())
+			}
+
+			By("the control: the interface's backend obeys a release that is not said to be of a prepared range")
+			na := grants[1].(*runtimev1alpha1.NetworkAttachment)
+			Expect(na.Spec.Delegation.Withdrawn).To(BeTrue())
+			mu.Lock()
+			other, err := subject.LoadRecord("nic", nic.State())
+			mu.Unlock()
+			Expect(err).NotTo(HaveOccurred())
+			req, err := networkprovider.WithdrawRequest(na)
+			Expect(err).NotTo(HaveOccurred())
+			_, err = other.Release(req)
+			Expect(eristatus.Reason(err)).To(Equal(eristatus.ReasonDelegationTakenOver))
+			na.Spec.Delegation.Withdrawn = false
+			req, err = networkprovider.WithdrawRequest(na)
+			Expect(err).NotTo(HaveOccurred())
+			_, err = other.Release(req)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(other.State().Holders).To(BeEmpty())
+
+			confirm(to)
+			startsAnew(recovered())
+		})
+
+		It("releases the other cell's range like any other once it knows that that cell took over", func() {
+			delivered()
+			tookOver()
+			away() // disconnected, not Lost: its broker lets go later
+			expectMigration(m, computev1alpha1.ReasonRollingBack, "disconnected")
+			lettingGo()
+			Eventually(epochIs(next)).Should(Succeed())
+			Eventually(func(g Gomega) {
+				na := grants[1].(*runtimev1alpha1.NetworkAttachment)
+				g.Expect(client.IgnoreNotFound(k8sClient.Get(ctx, client.ObjectKeyFromObject(na), na))).To(Succeed())
+				mu.Lock()
+				defer mu.Unlock()
+				g.Expect(nic.State().Delegation.Ended).To(BeTrue(), "%+v", na.Spec.Delegation)
+			}).Should(Succeed())
 		})
 
 		It("does so without the other cell's word if that is lost, too, and the backends release in time", func() {

@@ -17,12 +17,18 @@ import (
 
 	"github.com/go-logr/logr"
 
+	runtimev1alpha1 "github.com/ectobase/ectobase/api/runtime/v1alpha1"
 	"github.com/ectobase/ectobase/eri/capability"
+	"github.com/ectobase/ectobase/eri/eristatus"
 	machinev1alpha1 "github.com/ectobase/ectobase/eri/gen/ectobase/eri/machine/v1alpha1"
+	networkruntimev1alpha1 "github.com/ectobase/ectobase/eri/gen/ectobase/eri/networkruntime/v1alpha1"
+	volumeruntimev1alpha1 "github.com/ectobase/ectobase/eri/gen/ectobase/eri/volumeruntime/v1alpha1"
 	"github.com/ectobase/ectobase/internal/harness"
 	"github.com/ectobase/ectobase/internal/sim/wire"
 	"github.com/ectobase/ectobase/internal/testenv"
 	"github.com/ectobase/ectobase/pkg/computelet"
+	"github.com/ectobase/ectobase/pkg/networkprovider"
+	"github.com/ectobase/ectobase/pkg/volumeprovider"
 )
 
 // environment is the parts of an environment that a fault acts on.
@@ -214,6 +220,9 @@ func (e *environment) act(ctx context.Context, r wire.Request) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+	if r.Do == wire.ProviderReleases {
+		return e.release(ctx, r) // the backend's refusal is the answer, and breaks nothing
+	}
 	f, err := e.fault(ctx, r)
 	if err != nil {
 		return err
@@ -226,6 +235,41 @@ func (e *environment) act(ctx context.Context, r wire.Request) error {
 	}
 	e.silence(r, false)
 	return nil
+}
+
+// release asks the backend r.Name to release the base grant r.Grant, as the provider library
+// asks for central: one that is only prepared, with r.On.
+func (e *environment) release(ctx context.Context, r wire.Request) error {
+	if e.external[r.Name] {
+		return errExternal
+	}
+	var err error
+	switch b := e.backends[r.Name].(type) {
+	case volumeruntimev1alpha1.VolumeRuntimeServer:
+		va, req := &runtimev1alpha1.VolumeAttachment{}, (*volumeruntimev1alpha1.UnpublishRequest)(nil)
+		if err := json.Unmarshal(r.Grant, va); err != nil {
+			return err
+		}
+		va.Spec.Delegation.Withdrawn = r.On
+		if req, err = volumeprovider.UnpublishRequest(va); err == nil {
+			_, err = b.Unpublish(ctx, req)
+		}
+	case networkruntimev1alpha1.NetworkRuntimeServer:
+		na, req := &runtimev1alpha1.NetworkAttachment{}, (*networkruntimev1alpha1.WithdrawRequest)(nil)
+		if err := json.Unmarshal(r.Grant, na); err != nil {
+			return err
+		}
+		na.Spec.Delegation.Withdrawn = r.On
+		if req, err = networkprovider.WithdrawRequest(na); err == nil {
+			_, err = b.Withdraw(ctx, req)
+		}
+	default:
+		return fmt.Errorf("no provider %q", r.Name)
+	}
+	if reason := eristatus.Reason(err); reason != "" {
+		err = fmt.Errorf("%s: %w", reason, err)
+	}
+	return err
 }
 
 // silence records the silence that r begins, before it takes effect, or the end of the one

@@ -486,7 +486,11 @@ func (r *Reconciler) pruneEpochs(ctx context.Context, m *computev1alpha1.Machine
 		if stale := ok && e != keep && (!keeps || e != PreparedEpoch(m)) && ((e < epoch && !keepOlder) || (e > epoch && burned(m, e))); !stale {
 			continue
 		}
-		if err := r.deleteOnce(ctx, obj); err != nil {
+		end := r.deleteOnce
+		if e > epoch {
+			end = r.takeBack
+		}
+		if err := end(ctx, obj); err != nil {
 			return err
 		}
 	}

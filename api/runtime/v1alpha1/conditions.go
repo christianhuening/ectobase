@@ -293,6 +293,10 @@ const (
 	// host's release statement came, or its holder is fenced. Also a reason of
 	// Ready=False, of a grant being deleted.
 	ReasonReleaseRequired = "ReleaseRequired"
+	// ReasonDelegationTakenOver: central takes back what it prepared for a live migration,
+	// and the backend refuses, as the other cell has the Machine by now
+	// (DELEGATION_TAKEN_OVER). Central then goes on with the Machine there.
+	ReasonDelegationTakenOver = "DelegationTakenOver"
 	// ReasonReleaseUnsure: that host let go, but writes its guest was told are
 	// done may be missing (RELEASE_UNSURE). Nothing lifts it but a Fence: whoever moves
 	// the Machine makes it (FenceReasonReleaseUnsure), else an operator decides. Also a

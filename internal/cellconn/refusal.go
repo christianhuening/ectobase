@@ -80,6 +80,8 @@ func DelegateRefusal(err error) (Refusal, bool) {
 		return Refusal{Reason: runtimev1alpha1.ReasonReleaseRequired}, true
 	case eristatus.ReasonReleaseUnsure:
 		return Refusal{Reason: runtimev1alpha1.ReasonReleaseUnsure}, true
+	case eristatus.ReasonDelegationTakenOver:
+		return Refusal{Reason: runtimev1alpha1.ReasonDelegationTakenOver}, true
 	}
 	switch computelet.Classify(err) {
 	case computelet.Invalid:
