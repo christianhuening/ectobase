@@ -315,6 +315,43 @@ func TestATargetIsCommittedBesideTheActiveHolder(t *testing.T) {
 	}
 }
 
+// TestATargetWaitsForItsSource, which runs but is not committed yet. It says nothing of a
+// conflict meanwhile: with that word the Machine would leave the epoch once the guest came.
+func TestATargetWaitsForItsSource(t *testing.T) {
+	for name, arrived := range map[string]bool{"it is committed in time": false, "the guest is there first": true} {
+		t.Run(name, func(t *testing.T) {
+			s := newCellSide(t)
+			source := s.ready(13, runtimev1alpha1.GrantModeActive)
+			s.bind(source, "vtep-1")
+			target := s.ready(14, runtimev1alpha1.GrantModeMigrationTarget)
+			s.bind(target, "vtep-2")
+			if result := s.pass(target); result.RequeueAfter != sourceRetry {
+				t.Errorf("%v, want it to ask again soon", result)
+			}
+			s.shows(target, metav1.ConditionTrue, runtimev1alpha1.ReasonReady)
+			if target.Status.CommittedEpoch != 0 {
+				t.Errorf("on record: %+v, want nothing committed", target.Status)
+			}
+			if arrived {
+				s.takeOver(target)
+				s.pass(target)
+				s.shows(target, metav1.ConditionTrue, runtimev1alpha1.ReasonReady)
+				s.pass(source)
+			} else {
+				s.pass(source)
+				s.pass(target)
+				s.shows(target, metav1.ConditionTrue, runtimev1alpha1.ReasonMigrationTarget)
+				s.takeOver(target)
+				s.pass(target)
+			}
+			s.route("g1.14", "vtep-2")
+			if target.Status.CommittedEpoch != 14 {
+				t.Errorf("on record: %+v, want it committed", target.Status)
+			}
+		})
+	}
+}
+
 // TestAPromoteThatIsStaleWritesNothing: the grant was superseded.
 func TestAPromoteThatIsStaleWritesNothing(t *testing.T) {
 	s := newCellSide(t)

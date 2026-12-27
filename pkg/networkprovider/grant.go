@@ -257,8 +257,16 @@ func (r *grantReconciler) commit(ctx context.Context, na *runtimev1alpha1.Networ
 			// The Machine comes live from another cell, which did not let go yet. No
 			// event says when it does, and the guest stands still.
 			ctrl.LoggerFrom(ctx).Info("the target waits for its source in another cell", "reason", err.Error())
-			return ctrl.Result{RequeueAfter: otherCellRetry}, nil
+			return ctrl.Result{RequeueAfter: sourceRetry}, nil
 		}
+	}
+	if na.Spec.Mode == runtimev1alpha1.GrantModeMigrationTarget && eristatus.Reason(err) == eristatus.ReasonModeConflict {
+		// The source runs, but its own grant is not committed yet, as after a move that
+		// began right after the start. That ends by itself, and no event says when. It is no
+		// conflict: the grant would show that until the guest is there, and the Machine
+		// would leave the epoch that it just came to.
+		ctrl.LoggerFrom(ctx).Info("the target waits until its source is committed", "reason", err.Error())
+		return ctrl.Result{RequeueAfter: sourceRetry}, nil
 	}
 	if err != nil {
 		return r.fail(ctx, na, err, facts)
@@ -274,8 +282,9 @@ func (r *grantReconciler) commit(ctx context.Context, na *runtimev1alpha1.Networ
 //     reason. A final one, Superseded (STALE_EPOCH, FENCED) above all, is no more
 //     committed; the grant is still withdrawn as it goes
 //   - CONFLICT: Ready=False/BindingConflict, the backend holds the
-//     attachment with another binding; MODE_CONFLICT: Ready=False/Conflict. Both
-//     are retried after the resync interval, never with backoff.
+//     attachment with another binding; MODE_CONFLICT: Ready=False/Conflict (that of
+//     a target waits for its source instead, see commit). Both are retried after the
+//     resync interval, never with backoff.
 //   - Invalid: Ready=False/Invalid, retried after the resync interval
 //
 // The phase and context stay as they are; facts, what this pass found, are
@@ -391,8 +400,9 @@ func (r *grantReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	return b.Complete(r)
 }
 
-// otherCellRetry is how soon a target asks again whose source is in another cell.
-const otherCellRetry = time.Second
+// sourceRetry is how soon a target asks again that waits for its source: to be committed, or
+// to let go in another cell.
+const sourceRetry = time.Second
 
 // errPromoteStale ends a pass whose Promote answered STALE_EPOCH: the grant
 // was superseded. It is logged, and nothing is written (spec §4).
