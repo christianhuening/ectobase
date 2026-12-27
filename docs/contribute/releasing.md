@@ -80,6 +80,7 @@ Every repository needs these settings, `ectobase-e2e` without the packages.
 | `ectobase-e2e` | auto-merge has to be allowed, and `result` and `pull-request` have to be required, or the pins do not move by themselves. The ruleset asks for the review of a code owner, but for 0 approvals: `flake.lock`, `go.mod` and `go.sum` have no owner there |
 | Security | private vulnerability reporting, Dependabot alerts (not its pull requests), secret scanning |
 | Apps | [Renovate](https://github.com/apps/renovate) |
-| Packages, after the first release | make each package public |
+| Packages, after the first run of `images` | look at each package of the [organisation](https://github.com/orgs/ectobase/packages), and make it public if it is private: *Package settings*, *Danger Zone*, *Change visibility*. Once for each package, and it cannot be undone. Until then, `ectobase-e2e` builds the image. The package of the chart comes with the first release |
+| Organisation, *Settings*, *Packages* | members may create public packages |
 
 If the App gets another name, change it in `.github/scripts/dco.sh`, `.github/scripts/release-pull-request.sh` and `.github/renovate.json5`.

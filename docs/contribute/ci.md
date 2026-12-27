@@ -82,6 +82,15 @@ They take one to two hours. A release needs them.
 
 The job has no secrets and only reads the repository, so it is safe for a pull request from a fork. Do not move it to a self-hosted runner: code from a fork would run on that machine.
 
+## Images of main { #images }
+
+In core and in each provider, the workflow `images` builds all images on a push to `main` and pushes them to `ghcr.io/ectobase/<name>`. The tag is the short hash of the commit, as in the flake. The end-to-end tests pull them, and build only what is not there.
+
+- It does not wait for `ci`. An image of a commit that fails can still be of use in a test.
+- If several commits are pushed in a short time, only the last one gets images.
+- They are not signed. Use [a release](releasing.md) for everything but a test.
+
+Each Sunday the same workflow deletes those that are older than 30 days. The newest one stays, and so do releases and their signatures. `.github/scripts/old-images.sh` has the rule. By hand, with `list-old`, the workflow says what it would delete.
 
 ## The pull request { #the-pull-request }
 
@@ -103,6 +112,7 @@ So leave that line of `go.mod` alone when you change `eri/`. In this repository 
 | Workflow | What it does |
 |---|---|
 | `release` | [the release](releasing.md) |
+| `images` | [the images of `main`](#images) |
 | `renovate-fixup`, `update-flake` | [updates of dependencies](dependencies.md) |
 | `labels` | creates the labels of `.github/labels.yml` |
 | `scorecard` | [OpenSSF Scorecard](https://scorecard.dev), once a week and on `main` |
