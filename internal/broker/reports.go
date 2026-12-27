@@ -336,6 +336,7 @@ func (r *ReportReflector) SetupWithManager(mgr ctrl.Manager, centralCluster clus
 	}
 	return ctrl.NewControllerManagedBy(mgr).
 		Named("report-reflector").
+		WithOptions(centralOptions()).
 		WatchesRawSource(source.Kind(centralCluster.GetCache(), &runtimev1alpha1.HostProviderStatus{}, byName)).
 		WatchesRawSource(source.Kind(mgr.GetCache(), &runtimev1alpha1.HostProviderStatus{}, byName)).
 		WatchesRawSource(source.Kind(mgr.GetCache(), &coordinationv1.Lease{}, byLease)).

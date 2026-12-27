@@ -54,7 +54,7 @@ nothing uses it any more, then remove the finalizer. A Fence that waits for the 
 ## A registration that is missing
 
 **You see** that the provider runs, and changes nothing. It can report nothing either: it logs the refused
-write and tries again, at last every quarter of an hour or so.
+write and tries again, at last every 10 seconds.
 
 **It means** that its VolumePool or NetworkPlugin does not exist. Central refuses its deletion while something
 needs it, but it can still be missing: central was restored from an older backup, or something was placed on

@@ -25,6 +25,7 @@ import (
 	storagev1alpha1 "github.com/ectobase/ectobase/api/storage/v1alpha1"
 	"github.com/ectobase/ectobase/eri/eristatus"
 	volumeruntimev1alpha1 "github.com/ectobase/ectobase/eri/gen/ectobase/eri/volumeruntime/v1alpha1"
+	"github.com/ectobase/ectobase/internal/backoff"
 	"github.com/ectobase/ectobase/internal/cellconn"
 	"github.com/ectobase/ectobase/internal/controllers/lifecycle"
 	"github.com/ectobase/ectobase/internal/index"
@@ -561,6 +562,11 @@ func (r *grantReconciler) grantsOfFence(ctx context.Context, fence client.Object
 	return reqs
 }
 
+// options cap the wait after a failed call at the resync interval.
+func (r *grantReconciler) options() controller.Options {
+	return controller.Options{MaxConcurrentReconciles: grantWorkers, RateLimiter: backoff.AtMost(r.resync)}
+}
+
 // SetupWithManager registers the reconciler. A Volume maps to its grants,
 // those labelled with its UID, so they move on once it is Available. A
 // VolumeClass maps to the grants of its Volumes, so their liveMigration
@@ -585,7 +591,7 @@ func (r *grantReconciler) SetupWithManager(mgr ctrl.Manager) error {
 			For(&runtimev1alpha1.VolumeAttachment{}).
 			Watches(&runtimev1alpha1.VolumeAttachment{}, endToLater).
 			Watches(&runtimev1alpha1.Fence{}, handler.EnqueueRequestsFromMapFunc(r.grantsOfFence)).
-			WithOptions(controller.Options{MaxConcurrentReconciles: grantWorkers, RateLimiter: cellconn.Backoff(r.resync)}).
+			WithOptions(r.options()).
 			Complete(r)
 	}
 	volumeToGrants := handler.EnqueueRequestsFromMapFunc(func(ctx context.Context, obj client.Object) []reconcile.Request {
@@ -646,7 +652,7 @@ func (r *grantReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		Watches(&storagev1alpha1.Volume{}, volumeToGrants).
 		Watches(&storagev1alpha1.VolumeClass{}, classToGrants).
 		Watches(&storagev1alpha1.VolumePool{}, poolToGrants).
-		WithOptions(controller.Options{MaxConcurrentReconciles: grantWorkers}).
+		WithOptions(r.options()).
 		Complete(r)
 }
 

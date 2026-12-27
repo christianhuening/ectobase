@@ -16,7 +16,6 @@ import (
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
 	"k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/leaderelection/resourcelock"
-	"k8s.io/client-go/util/workqueue"
 	"k8s.io/utils/ptr"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/cache"
@@ -24,7 +23,6 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/config"
 	"sigs.k8s.io/controller-runtime/pkg/manager"
 	metricsserver "sigs.k8s.io/controller-runtime/pkg/metrics/server"
-	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
 	runtimev1alpha1 "github.com/ectobase/ectobase/api/runtime/v1alpha1"
 	"github.com/ectobase/ectobase/internal/election"
@@ -114,13 +112,6 @@ func (l *lapsingLock) write(do func() error) error {
 // gracefulShutdown is how long a connection that stops waits for its
 // reconciles.
 const gracefulShutdown = 15 * time.Second
-
-// Backoff is the rate limiter of a cell's controllers, and of central's for Fences: a failed
-// pass is repeated at the latest after resync. Nobody restarts the provider in an outage,
-// and controller-runtime's own reaches a quarter of an hour.
-func Backoff(resync time.Duration) workqueue.TypedRateLimiter[reconcile.Request] {
-	return workqueue.NewTypedItemExponentialFailureRateLimiter[reconcile.Request](5*time.Millisecond, resync)
-}
 
 // restartDelay is how long a connection that ended waits before the next one.
 const restartDelay = 2 * time.Second

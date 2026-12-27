@@ -6,20 +6,27 @@ package networkprovider
 import (
 	"testing"
 
+	"sigs.k8s.io/controller-runtime/pkg/controller"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 )
 
-// However often its backend did not answer, a Fence is tried again after the resync interval
-// at the latest, in central as in a cell.
-func TestAFenceIsTriedAgainWithinTheResync(t *testing.T) {
-	for _, inCell := range []bool{false, true} {
-		limiter := (&fenceReconciler{inCell: inCell, resync: DefaultResyncInterval}).options().RateLimiter
-		if limiter == nil {
-			t.Fatalf("in a cell: %t: controller-runtime's own backoff, which reaches a quarter of an hour", inCell)
+// However often a call failed, it is made again after the resync interval at the latest, in
+// central as in a cell.
+func TestAFailedCallIsRepeatedSoon(t *testing.T) {
+	for name, options := range map[string]controller.Options{
+		"a grant":           (&grantReconciler{resync: DefaultResyncInterval}).options(),
+		"a grant in a cell": (&grantReconciler{resync: DefaultResyncInterval, inCell: true}).options(),
+		"a Fence":           (&fenceReconciler{resync: DefaultResyncInterval}).options(),
+		"a Fence in a cell": (&fenceReconciler{resync: DefaultResyncInterval, inCell: true}).options(),
+	} {
+		if options.RateLimiter == nil {
+			t.Errorf("%s: controller-runtime's own backoff, which reaches a quarter of an hour", name)
+			continue
 		}
 		for i := range 40 {
-			if wait := limiter.When(reconcile.Request{}); wait > DefaultResyncInterval {
-				t.Fatalf("in a cell: %t: failure %d is followed by a wait of %v, want %v at most", inCell, i+1, wait, DefaultResyncInterval)
+			if wait := options.RateLimiter.When(reconcile.Request{}); wait > DefaultResyncInterval {
+				t.Errorf("%s: failure %d is followed by a wait of %v, want %v at most", name, i+1, wait, DefaultResyncInterval)
+				break
 			}
 		}
 	}

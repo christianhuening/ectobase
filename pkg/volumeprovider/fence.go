@@ -24,6 +24,7 @@ import (
 	"github.com/ectobase/ectobase/eri/eristatus"
 	volumeruntimev1alpha1 "github.com/ectobase/ectobase/eri/gen/ectobase/eri/volumeruntime/v1alpha1"
 	"github.com/ectobase/ectobase/internal/applyutil"
+	"github.com/ectobase/ectobase/internal/backoff"
 	"github.com/ectobase/ectobase/internal/cellconn"
 	"github.com/ectobase/ectobase/pkg/computelet"
 )
@@ -227,7 +228,7 @@ func (r *fenceReconciler) report(ctx context.Context, f *runtimev1alpha1.Fence, 
 // options cap the wait after a failed call at the resync interval: what the Fence covers starts
 // nowhere else before it is enforced, however long the backend was away.
 func (r *fenceReconciler) options() controller.Options {
-	return controller.Options{MaxConcurrentReconciles: fenceWorkers, RateLimiter: cellconn.Backoff(r.resync)}
+	return controller.Options{MaxConcurrentReconciles: fenceWorkers, RateLimiter: backoff.AtMost(r.resync)}
 }
 
 // SetupWithManager registers the reconciler. Fences are few; the cache holds

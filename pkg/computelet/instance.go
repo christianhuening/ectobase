@@ -22,6 +22,7 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/controller"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 	"sigs.k8s.io/controller-runtime/pkg/handler"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
@@ -34,6 +35,7 @@ import (
 	networkpluginv1alpha1 "github.com/ectobase/ectobase/eri/gen/ectobase/eri/networkplugin/v1alpha1"
 	volumepluginv1alpha1 "github.com/ectobase/ectobase/eri/gen/ectobase/eri/volumeplugin/v1alpha1"
 	"github.com/ectobase/ectobase/internal/applyutil"
+	"github.com/ectobase/ectobase/internal/backoff"
 	"github.com/ectobase/ectobase/internal/redact"
 )
 
@@ -1796,6 +1798,12 @@ func ignoreERINotFound(err error) error {
 	return err
 }
 
+// options cap the wait after a failed call, to the cell or on the host, at the resync interval,
+// after which each VM is looked at anyway.
+func (r *instanceReconciler) options() controller.Options {
+	return controller.Options{RateLimiter: backoff.AtMost(r.resync)}
+}
+
 // SetupWithManager registers the reconciler. Grant copies, cached pool-wide,
 // map to their instance by spec.instanceName.
 func (r *instanceReconciler) SetupWithManager(mgr ctrl.Manager) error {
@@ -1814,6 +1822,7 @@ func (r *instanceReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	})
 	return ctrl.NewControllerManagedBy(mgr).
 		Named("computelet").
+		WithOptions(r.options()).
 		For(&runtimev1alpha1.MachineInstance{}).
 		Watches(&runtimev1alpha1.NetworkAttachment{}, toInstance).
 		Watches(&runtimev1alpha1.VolumeAttachment{}, toInstance).

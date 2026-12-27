@@ -27,6 +27,7 @@ import (
 	runtimev1alpha1 "github.com/ectobase/ectobase/api/runtime/v1alpha1"
 	"github.com/ectobase/ectobase/eri/eristatus"
 	networkruntimev1alpha1 "github.com/ectobase/ectobase/eri/gen/ectobase/eri/networkruntime/v1alpha1"
+	"github.com/ectobase/ectobase/internal/backoff"
 	"github.com/ectobase/ectobase/internal/cellconn"
 	"github.com/ectobase/ectobase/internal/controllers/lifecycle"
 	"github.com/ectobase/ectobase/pkg/computelet"
@@ -365,6 +366,11 @@ func (r *grantReconciler) setStatus(ctx context.Context, na *runtimev1alpha1.Net
 	return nil
 }
 
+// options cap the wait after a failed call at the resync interval.
+func (r *grantReconciler) options() controller.Options {
+	return controller.Options{RateLimiter: backoff.AtMost(r.resync)}
+}
+
 // SetupWithManager registers the reconciler. A Fence maps to the grants of
 // its Machine, so a deleted grant it covers is withdrawn once it is
 // Complete, without waiting for the resync.
@@ -392,10 +398,10 @@ func (r *grantReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	b := ctrl.NewControllerManagedBy(mgr).
 		Named("networkprovider-grant").
 		For(&runtimev1alpha1.NetworkAttachment{}).
-		Watches(&runtimev1alpha1.Fence{}, fenceToGrants)
+		Watches(&runtimev1alpha1.Fence{}, fenceToGrants).
+		WithOptions(r.options())
 	if r.inCell {
-		b = b.WithOptions(controller.Options{RateLimiter: cellconn.Backoff(r.resync)}).
-			Watches(&runtimev1alpha1.NetworkAttachment{}, handler.EnqueueRequestsFromMapFunc(r.grantsOfBase))
+		b = b.Watches(&runtimev1alpha1.NetworkAttachment{}, handler.EnqueueRequestsFromMapFunc(r.grantsOfBase))
 	}
 	return b.Complete(r)
 }

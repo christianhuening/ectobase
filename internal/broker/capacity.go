@@ -281,6 +281,7 @@ func (r *CapacityReporter) SetupWithManager(mgr ctrl.Manager, centralCluster clu
 
 	return ctrl.NewControllerManagedBy(mgr).
 		Named("capacity-reporter").
+		WithOptions(centralOptions()).
 		WatchesRawSource(source.Kind(centralCluster.GetCache(), &computev1alpha1.ComputeCell{}, byCell)).
 		WatchesRawSource(source.Kind(centralCluster.GetCache(), &computev1alpha1.MachineClass{}, byClass)).
 		WatchesRawSource(source.Kind(mgr.GetCache(), &runtimev1alpha1.Host{}, byHost)).

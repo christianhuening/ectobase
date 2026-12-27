@@ -18,6 +18,7 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/controller"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 	"sigs.k8s.io/controller-runtime/pkg/handler"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
@@ -26,6 +27,7 @@ import (
 	storagev1alpha1 "github.com/ectobase/ectobase/api/storage/v1alpha1"
 	"github.com/ectobase/ectobase/eri/eristatus"
 	volumeruntimev1alpha1 "github.com/ectobase/ectobase/eri/gen/ectobase/eri/volumeruntime/v1alpha1"
+	"github.com/ectobase/ectobase/internal/backoff"
 	"github.com/ectobase/ectobase/internal/index"
 	"github.com/ectobase/ectobase/pkg/computelet"
 )
@@ -417,6 +419,11 @@ func (r *volumeReconciler) setStatus(ctx context.Context, vol *storagev1alpha1.V
 	return nil
 }
 
+// options cap the wait after a failed call at the resync interval.
+func (r *volumeReconciler) options() controller.Options {
+	return controller.Options{RateLimiter: backoff.AtMost(r.resync)}
+}
+
 // SetupWithManager registers the reconciler. A VolumeAttachment maps to its
 // Volume, so one that finds the volume lost shows on the Volume at once (see
 // lostGrant). A VolumeClass maps to its Volumes, so a class created
@@ -444,6 +451,7 @@ func (r *volumeReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	})
 	return ctrl.NewControllerManagedBy(mgr).
 		Named("volumeprovider-volume").
+		WithOptions(r.options()).
 		For(&storagev1alpha1.Volume{}).
 		Watches(&runtimev1alpha1.VolumeAttachment{}, grantToVolume).
 		Watches(&storagev1alpha1.VolumeClass{}, classToVolumes).

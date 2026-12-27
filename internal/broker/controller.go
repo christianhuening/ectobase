@@ -795,7 +795,7 @@ func (r *Reconciler) SetupWithManager(mgr ctrl.Manager, centralCluster cluster.C
 		return reqs
 	})
 	b = b.WatchesRawSource(source.Kind(mgr.GetCache(), &runtimev1alpha1.Host{}, byHost))
-	return b.Complete(r)
+	return b.WithOptions(centralOptions()).Complete(r)
 }
 
 // requests are the instances to look at for obj, which is of the instance

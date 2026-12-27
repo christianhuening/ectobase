@@ -149,5 +149,5 @@ func (r *FenceReporter) SetupWithManager(mgr ctrl.Manager, centralCluster cluste
 	for _, o := range []client.Object{&runtimev1alpha1.MachineInstance{}, &runtimev1alpha1.VolumeAttachment{}, &runtimev1alpha1.NetworkAttachment{}} {
 		b = b.WatchesRawSource(source.Kind[client.Object](mgr.GetCache(), o, handler.EnqueueRequestsFromMapFunc(ofMachine), deleted))
 	}
-	return b.Complete(r)
+	return b.WithOptions(centralOptions()).Complete(r)
 }
