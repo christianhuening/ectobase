@@ -109,7 +109,7 @@ func TestLeaks(t *testing.T) {
 	}
 	// The scenarios' clients complain without one.
 	log.SetLogger(logr.Discard())
-	env, err := sim.Start(t.Context(), sim.Options{Cells: 1, Binary: binary})
+	env, err := sim.Start(t.Context(), sim.Options{Cells: 1, BlockByAddress: true, Binary: binary}) // a block that somebody has to lift
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -366,7 +366,7 @@ func TestLeaks(t *testing.T) {
 	})
 	t.Run("a block that nobody lifts, as its Fence is gone", func(t *testing.T) {
 		// Somebody takes the finalizers off the Fence while the storage provider is away.
-		fails(t, []string{"each Fence ends, and no storage blocks anybody any more", `the storage blocks ["the backend of simulated: client `},
+		fails(t, []string{"each Fence ends, and no storage blocks anybody any more", `the storage blocks ["the backend of simulated: address `},
 			func(ctx context.Context, w *world) error {
 				l, err := lost(ctx, w)
 				if err != nil {

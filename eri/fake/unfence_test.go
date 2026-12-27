@@ -4,8 +4,10 @@
 package fake_test
 
 import (
+	"strings"
 	"testing"
 
+	"github.com/ectobase/ectobase/eri/fake"
 	volumeruntimev1alpha1 "github.com/ectobase/ectobase/eri/gen/ectobase/eri/volumeruntime/v1alpha1"
 )
 
@@ -124,5 +126,37 @@ func TestEndExclusions(t *testing.T) {
 		if h := w.backend.Held(); len(h.Blocks) > 0 {
 			t.Errorf("blocks %q", h.Blocks)
 		}
+	})
+}
+
+// TestBlockOfFence: a client is marked for as long as its Fence has to be lifted. The Fence
+// of a takeover never has.
+func TestBlockOfFence(t *testing.T) {
+	onBothBackends(t, func(t *testing.T, w *releaseWorld, needsStatements bool) {
+		if !needsStatements {
+			t.Skip("this backend ends its clients at once, and keeps nothing against them")
+		}
+		w.backend.ExcludeWithoutAddresses()
+		marked := func(when string, want bool) {
+			t.Helper()
+			if h := w.backend.Held(); len(h.Blocks) != 1 || strings.HasSuffix(h.Blocks[0], fake.BlockOfFence) != want {
+				t.Fatalf("%s: blocks %q, want one, marked %v", when, h.Blocks, want)
+			}
+		}
+		w.volume("lost")
+		lost := w.attach("lost", "a", 11, modeActive)
+		w.lose(lost)
+		marked("fenced", true)
+		w.unfence(lost, false, false, endsByItself)
+		marked("asked for its end", false)
+		w.unfence(lost, true, false, lifted)
+
+		w.volume("moved")
+		w.attach("moved", "b", 11, modeActive)
+		w.must("Fence", func() error {
+			_, err := w.runtime.Fence(t.Context(), &volumeruntimev1alpha1.FenceRequest{VolumeId: "moved", UpToEpoch: 11, Reason: "LiveHandover", Delegation: cellOf("moved")})
+			return err
+		})
+		marked("taken over", false)
 	})
 }
