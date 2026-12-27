@@ -8,8 +8,10 @@
 #   ./check.sh quick      the quick set (PRs that touch a modelled protocol)
 #   ./check.sh mutations  the mutation checks (a change to a safety mechanism):
 #                         each drops one check and must make its property fail
+#   ... | ./check.sh -    those on stdin, as select.sh prints them: what a change
+#                         touches, or a part of a set
 set -uo pipefail
-cd "$(dirname "$0")"
+cd "$(dirname "$0")" || exit
 mode=${1:-full}
 
 # TLC's memory, explicit so that a run fits a memory cap (CI, a systemd
@@ -440,7 +442,8 @@ case $mode in
   quick) runs=("${quick[@]}") ;;
   full) runs=("${quick[@]}" "${full[@]}") ;;
   mutations) runs=("${mutations[@]}") ;;
-  *) echo "usage: $0 [quick|full|mutations]" >&2; exit 2 ;;
+  -) mapfile -t runs ;;
+  *) echo "usage: $0 [quick|full|mutations|-]" >&2; exit 2 ;;
 esac
 
 fail=0
@@ -474,5 +477,5 @@ for r in "${runs[@]}"; do
   printf '%-11s %-46s want=%-30s got=%-30s %s; %s\n' "$res" "$name" "$want" "$got" "${states:-?}" "${took:-?}"
   [[ "$got" == error ]] && grep -iE 'error|exception' <<<"$out" | head -5
 done
-printf "%s: %d configurations in %dm%02ds\n" "$mode" "${#runs[@]}" $(( (SECONDS - start) / 60 )) $(( (SECONDS - start) % 60 ))
+printf "%s: %d configurations in %dm%02ds\n" "${mode/#-/selected}" "${#runs[@]}" $(( (SECONDS - start) / 60 )) $(( (SECONDS - start) % 60 ))
 exit $fail

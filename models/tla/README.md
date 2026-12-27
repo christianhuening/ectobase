@@ -60,35 +60,27 @@ nix develop .#models -c models/tla/run.sh MCMigration ScnDeathBeforeCommit -diff
 `MCHostLost.tla` and `MCDelegation.tla` are the model-checking modules; each `.cfg` is one
 configuration.
 
-### CI policy ([af] §4.23)
+### What runs when
 
-| When | What runs |
+[Continuous integration](../../docs/contribute/ci.md#models) describes it. In short: a pull request runs the
+configurations and mutations that it touches (`select.sh changed`), directly or through the code
+that a model describes (`code-paths`). Everything runs once a week, and on a pull request with the
+label `models-full`, which a change of how a protocol works should have.
+
+| File | What it is for |
 |---|---|
-| a PR that touches a modelled protocol (allocation admission; the scheduler's reserve, bind and confirm; the gate; the inventory and journal; migration in central's lifecycle, the computelet or the ERI; a storage or network provider's handoff, fence or release; the delegation of epochs to a cell: assignments, executions, their records, grants and Fences, a backend's delegation check) | `make models-quick` |
-| nightly, and before an architectural cutover (B7.5, plan C's merge) | `make models` (the full set) |
-| a change to a safety mechanism (an admission check, the gate, quarantine, tombstones, the pause, the promotion state, a handoff step, fence release) | `make models-mutations`: each mutation must still make its property fail |
-| a counterexample found | kept as a regression fixture: a `Scn*.cfg` that must keep failing on the unfixed variant and a `Scn*Fixed.cfg` that must pass, written up under "Counterexample scenarios" below |
+| `check.sh` | the lists of all configurations and mutations with what each must give; runs a set, or those on its input |
+| `select.sh` | chooses from these lists: what a change touches, or a part of a set for one of several runners |
+| `code-paths` | which code each module describes; add a new module here (`select.sh check`) |
+| `seconds` | how long the long configurations take on a runner, to balance the parts |
+
+A counterexample that was found stays as a regression fixture: a `Scn*.cfg` that must keep failing on
+the unfixed variant and a `Scn*Fixed.cfg` that must pass, written up under "Counterexample scenarios"
+below.
 
 When a fix lands in the code, its finding's configuration moves from "fails"
 to "pass" in `check.sh` in the same commit, and the counterexample stays as a
 `*PreFix` configuration that must keep failing.
-
-**The wiring** (`.github/workflows/models.yml`, GitHub Actions, TLC from
-`nix develop .#models`):
-
-| Trigger | Jobs |
-|---|---|
-| every pull request, every push to `main` | `quick` |
-| a pull request whose diff touches a modelled protocol (the workflow's `modelled` path filter: `models/`, allocation admission and `cellserver`, `binding`, `fence`, `hosteligibility`, `hostscheduler`, `hostwatch`, `liveness`, the `cell`, `lifecycle` and `scheduler` controllers, the computelet, the volume and network providers, the ERI's proto, conformance and status, the flake, the `Makefile`), or labelled `models-mutations` | `mutations` |
-| nightly (02:17 UTC) | `full`, `mutations` |
-| a pull request labelled `models-full`; by hand (`workflow_dispatch`, any set) | `full` (and `mutations` on the label) |
-
-The quick set is broader than §4.23 asks (every pull request, not only those
-that touch a modelled protocol): it is cheap, and a path filter would miss a
-protocol change in a file nobody listed. **Before an architectural cutover**
-(B7.5, plan C's merge) the cutover's pull request is labelled `models-full`,
-and its `models / full` check must be green before it merges: make it a
-required status check in the branch protection for that merge.
 
 ## Results
 
