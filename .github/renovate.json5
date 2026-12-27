@@ -1,11 +1,11 @@
 // Renovate: the Mend Renovate App opens the pull requests, each Monday morning.
 // docs/contribute/dependencies.md describes the groups and what works beside it: renovate-fixup.yml
-// sets the vendor hash after a change of the Go modules, and update-flake.yml updates flake.lock,
-// from which Go, the linters and the other tools come.
+// sets the vendor hash after a change of the Go modules and the hashes of cert-manager, and
+// update-flake.yml updates flake.lock, from which Go, the linters and the other tools come.
 {
   $schema: 'https://docs.renovatebot.com/renovate-schema.json',
   extends: ['config:recommended', 'helpers:pinGitHubActionDigests'],
-  enabledManagers: ['gomod', 'github-actions', 'helm-values'],
+  enabledManagers: ['gomod', 'github-actions', 'helm-values', 'custom.regex'],
   timezone: 'Europe/Berlin',
   schedule: ['before 6am on monday'],
   prHourlyLimit: 0,
@@ -30,6 +30,16 @@
   automergeType: 'pr',
   platformAutomerge: true,
   automergeStrategy: 'squash',
+  customManagers: [
+    {
+      // The cert-manager of the tests. ectobase-e2e takes it from here.
+      customType: 'regex',
+      managerFilePatterns: ['/^nix/cert-manager\\.json$/'],
+      matchStrings: ['"version": "(?<currentValue>v[^"]+)"'],
+      depNameTemplate: 'cert-manager/cert-manager',
+      datasourceTemplate: 'github-releases',
+    },
+  ],
   packageRules: [
     {
       // Instead of fix and chore from config:recommended. A new release waits for seven days, so
@@ -96,6 +106,12 @@
       matchPackageNames: ['registry.k8s.io/etcd'],
       matchUpdateTypes: ['major', 'minor'],
       enabled: false,
+    },
+    {
+      // Only the tests install it, so it makes no release.
+      matchManagers: ['custom.regex'],
+      semanticCommitType: 'ci',
+      semanticCommitScope: 'deps',
     },
     {
       // The actions in jobs that can sign as the release workflow (id-token: write) or that hold

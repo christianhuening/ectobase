@@ -98,6 +98,11 @@ jobs:
               e2e=$E2E
               ;;
           esac
+          # Another cert-manager has to issue the certificates of a cell, not only each week.
+          if [[ " ${sets[*]} " == *" pr "* && " ${sets[*]} " != *" weekly "* ]] &&
+            ! git diff --quiet "$base" HEAD -- nix/cert-manager.json nix/cert-manager.nix hack/cert-manager-smoke.sh; then
+            sets+=(cert-manager-smoke)
+          fi
           matrix=$(BASE=$base hack/ci.sh matrix "${sets[@]}")
           jq -r '.include[] | "\(.name)\t\(.minutes) minutes at most"' <<<"$matrix"
           {

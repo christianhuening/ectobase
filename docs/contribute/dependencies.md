@@ -12,6 +12,7 @@ description: "How the Go modules, the GitHub Actions and the tools are pinned an
 | `eri/` as a module of core | `go.mod` | the workflow [`eri-version`](ci.md#eri) |
 | GitHub Actions | the workflows, by commit | Renovate |
 | The etcd of the chart | `deploy/helm/ectobase/values.yaml`, by digest | Renovate, a new minor version by hand |
+| The cert-manager of the tests, `ectobase-e2e`'s too | `nix/cert-manager.json` | Renovate, its hashes `renovate-fixup` or `make cert-manager-hashes` |
 | Go, the linters, TLC, the etcd of the tests, the tools of CI | `flake.lock` (nixpkgs) | the workflow `update-flake` |
 | The Kubernetes version of the tests | `ENVTEST_K8S_VERSION` in the `Makefile`, `nix/k8s-schemas.nix` | by hand |
 | The fork of the API server kit | `replace` in `go.mod` | by hand |
@@ -19,7 +20,7 @@ description: "How the Go modules, the GitHub Actions and the tools are pinned an
 
 ## Renovate
 
-Renovate opens its pull requests on Monday morning, one for each group: the Kubernetes modules, the other Go modules, the GitHub Actions, the actions of the release jobs, and the etcd of the chart. It waits seven days with a new release, so that a compromised one can be found. A fix of a known vulnerability comes at once, with the label `security`.
+Renovate opens its pull requests on Monday morning, one for each group: the Kubernetes modules, the other Go modules, the GitHub Actions, the actions of the release jobs, the etcd of the chart, and cert-manager. It waits seven days with a new release, so that a compromised one can be found. A fix of a known vulnerability comes at once, with the label `security`.
 
 Only the pull request of the GitHub Actions merges by itself, once CI has passed. The actions in jobs that sign a release or hold the key of the release App are in a group of their own, which a maintainer merges after reading the diff.
 

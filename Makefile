@@ -95,6 +95,10 @@ check-eri-version: ## Check that go.mod requires HEAD's eri/
 vendor-hash: ## Set nix/vendor-hash to the Go modules of go.mod and go.sum (after every change of them)
 	hack/update-vendor-hash.sh $(VENDOR_PACKAGE)
 
+.PHONY: cert-manager-hashes
+cert-manager-hashes: ## Set the hashes in nix/cert-manager.json to those of the version there
+	hack/update-cert-manager.sh
+
 .PHONY: test-nix-eri
 test-nix-eri: ## Check that the Nix build compiles the working tree's eri/ (breaks it, expects nix build to fail, restores it)
 	hack/test-nix-eri.sh

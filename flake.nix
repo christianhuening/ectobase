@@ -12,6 +12,8 @@
       lib.docs = import ./lib/docs.nix;
       # The tests with several machines, theirs and ours.
       lib.vmtest = import ./lib/vmtest.nix;
+      # The cert-manager that the tests install, ours and those of ectobase-e2e.
+      lib.certManager = import ./nix/cert-manager.nix;
     } // flake-utils.lib.eachDefaultSystem (system:
       let
         pkgs = import nixpkgs { inherit system; };
@@ -41,6 +43,10 @@
         # ectoctl is for every machine that somebody sits at.
         packages = (if system == "x86_64-linux" then packages else { inherit (packages) ectoctl; }) // {
           docs = import ./nix/docs { inherit pkgs; docsLib = self.lib.docs; };
+          # For hack/cert-manager-smoke.sh.
+          cert-manager = let cm = self.lib.certManager { inherit pkgs; }; in
+            pkgs.linkFarm "cert-manager" ({ "cert-manager.yaml" = cm.manifest; }
+              // lib.mapAttrs' (name: lib.nameValuePair "images/${name}.tar") cm.images);
         };
 
         apps.docs-serve = {
@@ -72,6 +78,7 @@
             golangci-lint
             gnumake
             git
+            jq
             kubectl
             kind
             kubernetes-helm

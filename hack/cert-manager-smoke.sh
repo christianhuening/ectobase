@@ -17,17 +17,13 @@
 #   certificates from before and after it verify under both CA certificates;
 # - the cell's CA gets a new key, upgrade by upgrade, while requests go on.
 #
-# The images are those make images loads. KIND_CLUSTER overrides the cluster's
-# name; KEEP=1 keeps the cluster.
+# The images are those make images loads, and cert-manager is the one that
+# nix/cert-manager.json pins. KIND_CLUSTER overrides the cluster's name; KEEP=1
+# keeps the cluster.
 set -euo pipefail
 
-version=v1.22.0
-manifest_sha256=31988d40b809e2a07393c3fbcb954601bc262fb50e2c6bfb394f8acf57a348fd
-declare -A digests=(
-  [controller]=sha256:cf1702d844d598bb53e8a4dd4effe4f841b3794859283f82fb8f450dd0e46802
-  [cainjector]=sha256:bdadc8b553f396f148ad62586b573f8faf47a1e4fc4891114374e1ac387aa7ca
-  [webhook]=sha256:22153db422d5069ee492b77d62891e4b8b9ab9dd11f18eaee0ff24d4af89ee5b
-)
+version=$(jq -r .version nix/cert-manager.json)
+cert_manager=$(nix build --no-link --print-out-paths .#cert-manager)
 cluster=${KIND_CLUSTER:-ectobase-certs}
 node_image=${KIND_NODE_IMAGE:-kindest/node:v1.33.12}
 tag=$(nix eval --raw .#image-ectobase-apiserver.imageTag)
@@ -67,12 +63,8 @@ for image in ectobase-apiserver ectobase-cell-scheduler ectobase-cell-controller
   kind load docker-image --name "$cluster" "ghcr.io/ectobase/$image:$tag"
 done
 
-curl -sSfL -o "$tmp/cert-manager.yaml" "https://github.com/cert-manager/cert-manager/releases/download/$version/cert-manager.yaml"
-echo "$manifest_sha256  $tmp/cert-manager.yaml" | sha256sum --check --quiet
-for i in "${!digests[@]}"; do
-  sed -i "s#\(quay.io/jetstack/cert-manager-$i:$version\)\"#\1@${digests[$i]}\"#" "$tmp/cert-manager.yaml"
-done
-kubectl apply -f "$tmp/cert-manager.yaml" >/dev/null
+for image in "$cert_manager"/images/*; do kind load image-archive --name "$cluster" "$image"; done
+kubectl apply -f "$cert_manager/cert-manager.yaml" >/dev/null
 for d in cert-manager cert-manager-cainjector cert-manager-webhook; do
   kubectl --namespace cert-manager rollout status "deployment/$d" --timeout=180s
 done
