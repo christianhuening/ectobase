@@ -49,6 +49,8 @@ with subtest("Each can do what a host does"):
         h.succeed(f"echo {h.name} | dd of={dm} bs=4096 conv=sync oflag=direct && grep -a {h.name} /disk")
         h.succeed(f"dmsetup remove --noudevsync {name} && losetup -d $(cat /loop)")
 
-with subtest("A module that a machine names is loaded"):
+with subtest("A module that a machine names is there"):
+    # Ubuntu has some of them in the kernel itself. Those have no /sys/module unless they take parameters.
+    builtin = "tr - _ < /lib/modules/$(uname -r)/modules.builtin | grep -q /$m.ko$"
     for h in hosts:
-        h.succeed("for m in dm_mod loop rbd sch_netem tun; do test -d /sys/module/$m || { echo $m; exit 1; }; done")
+        h.succeed(f"for m in dm_mod loop rbd sch_netem tun; do test -d /sys/module/$m || {builtin} || {{ echo $m; exit 1; }}; done")
