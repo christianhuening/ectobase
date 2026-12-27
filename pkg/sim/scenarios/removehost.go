@@ -163,7 +163,7 @@ func (w *world) removesByForce(ctx context.Context, c *cell, h *sim.Host, m *com
 	}, w.inCentral("get machineinstances -o yaml"), w.in(c, "get machineinstances,fences -o yaml")); err != nil {
 		return err
 	}
-	if err := w.ranNowhereElse(ctx, &uncut{cell: c, host: h, machines: []*computev1alpha1.Machine{m}}); err != nil {
+	if err := w.ranNowhereElse(ctx, c, h, m); err != nil {
 		return err
 	}
 	got := &runtimev1alpha1.Fence{}

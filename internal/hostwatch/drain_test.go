@@ -122,9 +122,10 @@ var _ = Describe("drain", func() {
 	})
 
 	It("names the Machines that their own controllers are to evict, for as long as that is so", func() {
-		h := newHost(true)
+		h := newHost()
 		web := newExecution(ctx, ns.Name, "web", h)
 		newExecution(ctx, ns.Name, "db", h)
+		setDrain(h, true)
 		says := func(message string) {
 			GinkgoHelper()
 			Eventually(func(g Gomega) {
