@@ -30,6 +30,14 @@ func validMachine() *Machine {
 	}
 }
 
+// withDevices gives m volumes until it has n volumes and interfaces.
+func withDevices(m *Machine, n int) {
+	for i := len(m.Spec.Volumes) + len(m.Spec.Interfaces); i < n; i++ {
+		name := fmt.Sprintf("disk%d", i)
+		m.Spec.Volumes = append(m.Spec.Volumes, MachineVolume{Name: name, VolumeRef: LocalObjectReference{Name: name}})
+	}
+}
+
 func TestValidateMachine(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -46,6 +54,12 @@ func TestValidateMachine(t *testing.T) {
 				}
 			},
 			wantErr: "spec.interfaces: Too many",
+		},
+		{name: "28 volumes and interfaces", mutate: func(m *Machine) { withDevices(m, MaxMachineDevices) }},
+		{
+			name:    "29 volumes and interfaces",
+			mutate:  func(m *Machine) { withDevices(m, MaxMachineDevices+1) },
+			wantErr: "spec.volumes: Invalid value: 29: a Machine has at most 28 volumes and interfaces together",
 		},
 		{
 			name:    "duplicate interface",

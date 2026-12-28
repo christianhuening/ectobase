@@ -25,6 +25,11 @@ import (
 // record (the runtime API's MaxInstanceInterfaces, the same number).
 const MaxMachineInterfaces = 16
 
+// MaxMachineDevices is the most volumes and interfaces a Machine has together. Each takes a
+// slot of the VM's one PCI bus. Cloud Hypervisor has 32, and takes three for itself; one is
+// left over.
+const MaxMachineDevices = 28
+
 // ValidateName implements apiserver-kit's NameValidator. A Machine's name is
 // stored as a label value on its runtime objects, so it must be a DNS-1123
 // label (at most 63 characters).
@@ -134,6 +139,9 @@ func validateMachine(m *Machine) field.ErrorList {
 
 	if n := len(m.Spec.Interfaces); n > MaxMachineInterfaces {
 		errs = append(errs, field.TooMany(spec.Child("interfaces"), n, MaxMachineInterfaces))
+	}
+	if n := len(m.Spec.Volumes) + len(m.Spec.Interfaces); n > MaxMachineDevices {
+		errs = append(errs, field.Invalid(spec.Child("volumes"), n, fmt.Sprintf("a Machine has at most %d volumes and interfaces together", MaxMachineDevices)))
 	}
 	seen := sets.New[string]()
 	for i, iface := range m.Spec.Interfaces {
