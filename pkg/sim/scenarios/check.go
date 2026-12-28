@@ -19,6 +19,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/apimachinery/pkg/util/resourceversion"
 	"k8s.io/apimachinery/pkg/watch"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
@@ -115,19 +116,36 @@ func (w *world) watchFences(ctx context.Context, b *books, where string, api cli
 // and whether to go on.
 func (w *world) follow(ctx context.Context, api client.WithWatch, list func() client.ObjectList, note func(client.Object), look func(why error) (closing bool)) error {
 	at := ""
+	var snapshots []client.ObjectList
 	watching := func() (watch.Interface, error) {
-		if at == "" {
-			now := list()
-			if err := api.List(ctx, now, client.InNamespace(w.ns)); err != nil {
-				return nil, err
-			}
-			if err := meta.EachListItem(now, func(o runtime.Object) error { note(o.(client.Object)); return nil }); err != nil {
-				return nil, err
-			}
-			at = now.GetResourceVersion()
+		// The API can accept a resume and then say Expired in the stream.
+		// A list taken only then misses a Fence that appears and disappears
+		// just after the scenario sees the watch come back.
+		now := list()
+		if err := api.List(ctx, now, client.InNamespace(w.ns)); err != nil {
+			return nil, err
 		}
-		return api.Watch(ctx, list(), client.InNamespace(w.ns),
+		if at == "" {
+			start := now
+			if len(snapshots) > 0 {
+				start = snapshots[0]
+				snapshots = slices.Delete(snapshots, 0, 1)
+			}
+			if err := meta.EachListItem(start, func(o runtime.Object) error { note(o.(client.Object)); return nil }); err != nil {
+				return nil, err
+			}
+			at = start.GetResourceVersion()
+		}
+		events, err := api.Watch(ctx, list(), client.InNamespace(w.ns),
 			&client.ListOptions{Raw: &metav1.ListOptions{ResourceVersion: at, AllowWatchBookmarks: true}})
+		if err == nil && now.GetResourceVersion() != at {
+			// Several streams can end without a single event. Try
+			// their starting points in order until one can replay.
+			if n := len(snapshots); n == 0 || snapshots[n-1].GetResourceVersion() != now.GetResourceVersion() {
+				snapshots = append(snapshots, now)
+			}
+		}
+		return events, err
 	}
 	events, err := watching()
 	if err != nil {
@@ -143,6 +161,12 @@ func (w *world) follow(ctx context.Context, api client.WithWatch, list func() cl
 					break
 				}
 				at = o.GetResourceVersion()
+				// Replay can stop part way. Keep only the lists still
+				// ahead of this event on the same resource.
+				snapshots = slices.DeleteFunc(snapshots, func(saved client.ObjectList) bool {
+					order, err := resourceversion.CompareResourceVersion(saved.GetResourceVersion(), at)
+					return err != nil || order <= 0
+				})
 				if e.Type != watch.Bookmark {
 					note(o)
 				}

@@ -315,6 +315,11 @@ may stay blocked. Other blocks that a provider still keeps are listed as "still 
 Ceph, for example, ends its own after hours. With a VolumeClass of a `Fixture` the end of the Fences is "left
 out" for the same reason.
 
+After central restarts, the simulator resumes the watch from its last event. Before it
+reports the watch back it also lists the Fences. If central can no longer replay the
+changes, the check counts the Fences on that list and follows changes from there.
+It can miss a Fence that appears and disappears during an outage if its history expires.
+
 **Your own provider.** What a provider keeps shows in no API. The simulated ones answer `sim.Env.Holdings`. If
 yours takes the place of one, answer the same for it in `Fixture.Holdings`, for the backend and for your plugin
 on each host. The name of a plugin's part contains "plugin of ". Without that, the result says for each half
