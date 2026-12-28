@@ -89,10 +89,10 @@ etcd that is restored to an older state, and certificates that are renewed.
   and implement `AssessHosts`, or [nothing that uses it is placed](../operate/providers.md#provider-readiness-and-placement).
   A volume provider must also implement `AuthorizeHost` and return no credential from `Publish`. Each provider's
   repository says which core it needs.
-- **Some calls without an answer need an operator.** evpn repeats `Attach` safely, and the plugin for disks on the host
-  `Stage`. The Cloud Hypervisor runtime and Ceph's volume plugin declare that for nothing
-  (`eri.ectobase.dev/safe-retry`). A `CreateMachine` without an answer then keeps the host from taking anything new, and
-  a power-on or an `AttachVolume` holds its VM, until it settles by itself or an operator runs
+- **Some calls without an answer need an operator.** evpn repeats `Attach` safely, the plugin for disks on the host
+  `Stage`, and the Cloud Hypervisor runtime `AttachVolume`. Ceph's volume plugin declares that for nothing
+  (`eri.ectobase.dev/safe-retry`). A `CreateMachine` without an answer keeps the host from taking anything new, and
+  a power-on holds its VM, until it settles by itself or an operator runs
   `ectobase-computelet journal resolve`
   ([Uncertain operations](../operate/repair-host.md#uncertain-operations-and-foreign-machines)).
 - **A host keeps a credential that it already has.** Only the host that a VM is bound to gets one. If the provider
