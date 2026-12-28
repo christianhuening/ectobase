@@ -4,6 +4,7 @@
 package conformance
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -282,6 +283,37 @@ func MachineRuntime(t *testing.T, f MachineFixture) {
 			}
 			return nil
 		})
+	})
+
+	t.Run("CreateMachine accepts one MiB of user data and checks the size only on creation", func(t *testing.T) {
+		c, mid := s.source(t), unique("machine")
+		const limit = 1 << 20
+		large := bytes.Repeat([]byte("x"), limit+1)
+		copy(large, "#cloud-config\n# eri-conformance-secret ")
+		bad := s.createReq(t, unique("m"), mid, 2, active)
+		bad.Spec.Power = machinev1alpha1.Power_POWER_OFF
+		bad.Spec.UserData = large
+		_, err := s.create(t, c, bad)
+		expectCode(t, err, codes.InvalidArgument, "CreateMachine above one MiB")
+		_, err = c.GetMachine(t.Context(), &machinev1alpha1.GetMachineRequest{Id: bad.GetRef().GetId()})
+		expectCode(t, err, codes.NotFound, "GetMachine after refused user data")
+
+		// If the refused request took epoch 2, epoch 1 is stale.
+		req := s.createReq(t, unique("m"), mid, 1, active)
+		req.Spec.Power = machinev1alpha1.Power_POWER_OFF
+		req.Spec.UserData = large[:limit]
+		created, err := s.create(t, c, req)
+		expectOK(t, err, "CreateMachine at one MiB")
+		s.checkIdentity(t, created.GetMachine(), req, "CreateMachine")
+		req.Spec.UserData = large
+		again, err := c.CreateMachine(t.Context(), req)
+		expectOK(t, err, "repeated CreateMachine above one MiB")
+		s.checkIdentity(t, again.GetMachine(), req, "repeated CreateMachine")
+
+		// The repeat still has to match the machine's resources.
+		req.Spec.Resources.MemoryBytes = 2*req.GetSpec().GetResources().GetMemoryBytes() + 1
+		_, err = c.CreateMachine(t.Context(), req)
+		expectReason(t, err, eristatus.ReasonConflict, "CreateMachine above one MiB with other resources")
 	})
 
 	t.Run("POWER_UNSPECIFIED is InvalidArgument", func(t *testing.T) {
