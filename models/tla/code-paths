@@ -76,6 +76,7 @@ pkg/computelet/letgo.go                            AttachmentRelease WriterHando
 pkg/computelet/migration.go                        CellLive Handover LiveDisk Migration WriterHandoff
 pkg/computelet/options.go                          -
 pkg/computelet/receive.go                          Migration
+pkg/computelet/repeated_stage.go                   Allocation JournalResolution LiveDisk PowerOrder
 pkg/computelet/staging.go                          AttachmentRelease ByBinding
 pkg/networkprovider                                CellAnswers Delegation
 pkg/networkprovider/registration.go                -

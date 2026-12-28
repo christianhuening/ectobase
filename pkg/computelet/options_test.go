@@ -39,6 +39,7 @@ func TestOptionsDefaults(t *testing.T) {
 		t.Fatal(err)
 	}
 	if o.ResyncInterval != 10*time.Second || o.LeaseDuration != 40*time.Second ||
+		o.RestageInterval != time.Minute ||
 		o.LeaseNamespace != runtimev1alpha1.DefaultHostLeaseNamespace || o.MetricsBindAddress != "0" ||
 		o.CallTimeout != 30*time.Second || o.TerminatedGrace != DefaultTerminatedGrace || DefaultTerminatedGrace != 30*time.Second ||
 		o.MigrationPollInterval != DefaultMigrationPollInterval || DefaultMigrationPollInterval != 500*time.Millisecond {
@@ -72,6 +73,7 @@ func TestOptionsValidation(t *testing.T) {
 		"negative call timeout":                 func(o *Options) { o.CallTimeout = -time.Second },
 		"negative terminated grace":             func(o *Options) { o.TerminatedGrace = -time.Second },
 		"negative migration poll interval":      func(o *Options) { o.MigrationPollInterval = -time.Second },
+		"negative restage interval":             func(o *Options) { o.RestageInterval = -time.Second },
 		"a live-migration label":                func(o *Options) { o.Labels[runtimev1alpha1.LabelLiveMigration] = "true" },
 		"a migration-group label":               func(o *Options) { o.Labels[runtimev1alpha1.LabelMigrationGroup] = "g1" },
 		"a storage address that is a host name": func(o *Options) { o.StorageAddresses = []string{"storage-1.example"} },

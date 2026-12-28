@@ -86,6 +86,7 @@ func New(opts Options) (*Computelet, error) {
 		reader:        mgr.GetAPIReader(),
 		host:          opts.HostName,
 		resync:        opts.ResyncInterval,
+		restage:       opts.RestageInterval,
 		migrationPoll: min(opts.MigrationPollInterval, opts.ResyncInterval),
 		callTimeout:   opts.CallTimeout,
 		eps:           eps,

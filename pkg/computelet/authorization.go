@@ -41,12 +41,11 @@ func waitForAuthorization(volume, format string, args ...any) *gateRefusal {
 		Message: fmt.Sprintf("Stage of volume %s is not made: ", volume) + fmt.Sprintf(format, args...)}
 }
 
-// authorizeStage gives s, a Stage of a volume no machine of inst has yet,
-// the credential of its grant copy, read past the cache right before the
-// call: the copy must still be the one the pass read, Ready for inst, and
-// authorized on the host incarnation s names, which must be current, the
-// host's UID as the allocation gate read it. Otherwise it is a gateRefusal.
-func (r *instanceReconciler) authorizeStage(ctx context.Context, inst *runtimev1alpha1.MachineInstance, s volumeStage, current types.UID) error {
+// authorizeStage reads the grant copy past the cache, even for a repeat.
+// It gives s the credential and version only if the copy is still the
+// one the pass read, Ready for inst, and authorized on this incarnation
+// of the host. Otherwise it returns a gateRefusal.
+func (r *instanceReconciler) authorizeStage(ctx context.Context, inst *runtimev1alpha1.MachineInstance, s *volumeStage, current types.UID) error {
 	live := &runtimev1alpha1.VolumeAttachment{}
 	switch err := r.reader.Get(ctx, client.ObjectKeyFromObject(s.grant), live); {
 	case apierrors.IsNotFound(err):
@@ -61,6 +60,7 @@ func (r *instanceReconciler) authorizeStage(ctx context.Context, inst *runtimev1
 		return waitForAuthorization(s.name, "its grant carries no authorization for host %s (%s)%s", r.host, current, refusedFor(live))
 	}
 	s.req.Connection.Credential = live.Status.Authorization.Credential
+	s.version = live.ResourceVersion
 	return nil
 }
 

@@ -77,6 +77,22 @@ If the outcome is not known, it depends on the operation:
 [Uncertain operations](../operate/repair-host.md#uncertain-operations-and-foreign-machines) says what an
 operator does with an entry that does not settle.
 
+## When it stages a disk again
+
+The computelet looks at a running VM more often than it repeats `Stage` for all its disks.
+On each pass it still checks the grant in the cell, past the cache. If the machine has the
+exact attachment and the grant and volume plugins are unchanged, the computelet can leave that
+disk alone. This saves the call to the plugin and the journal writes around it. It keeps only
+the grant versions and which set of plugins it saw in memory. It keeps no credential or device
+for the next pass.
+
+All disks of a VM come due together, after one minute by default. A change to one disk brings
+that disk forward and leaves the others due at the same time as before. After a restart, after
+the computelet sees a plugin go and come back, or with an unanswered call of this VM, it tries
+the full sequence again. A start, a power-on and a live move still need their own checks. Even
+a repeat of `CreateMachine` needs every disk staged in that pass, as the machine may have gone
+away since the computelet read it.
+
 ## What must be true before something starts
 
 Before it calls `Attach`, `Stage`, `CreateMachine`, a power-on, `PrepareMigration` or `Promote`, the
