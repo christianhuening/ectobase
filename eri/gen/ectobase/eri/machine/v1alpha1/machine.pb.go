@@ -706,9 +706,13 @@ type MachineSpec struct {
 	Resources *Resources `protobuf:"bytes,1,opt,name=resources,proto3" json:"resources,omitempty"`
 	// power is whether it should run.
 	Power Power `protobuf:"varint,2,opt,name=power,proto3,enum=ectobase.eri.machine.v1alpha1.Power" json:"power,omitempty"`
-	// ignition is a configuration that the guest reads at its first boot, in the
-	// format of Ignition. ectobase does not set it.
-	Ignition []byte `protobuf:"bytes,3,opt,name=ignition,proto3" json:"ignition,omitempty"`
+	// user_data carries the guest's first-boot user data, such as cloud-init or
+	// Ignition. The bytes may contain credentials. The runtime keeps them only
+	// where and as long as the machine needs them and never logs or echoes them
+	// in errors or migration messages. Only the first creation sets the data.
+	// A repeat cannot add, replace or remove it.
+	// Core's computelet currently leaves it empty.
+	UserData []byte `protobuf:"bytes,3,opt,name=user_data,json=userData,proto3" json:"user_data,omitempty"`
 	// interfaces are its network interfaces.
 	Interfaces []*Interface `protobuf:"bytes,4,rep,name=interfaces,proto3" json:"interfaces,omitempty"`
 	// volumes are its disks.
@@ -761,9 +765,9 @@ func (x *MachineSpec) GetPower() Power {
 	return Power_POWER_UNSPECIFIED
 }
 
-func (x *MachineSpec) GetIgnition() []byte {
+func (x *MachineSpec) GetUserData() []byte {
 	if x != nil {
-		return x.Ignition
+		return x.UserData
 	}
 	return nil
 }
@@ -1074,10 +1078,11 @@ func (x *Machine) GetVolumeOrder() uint64 {
 
 // CreateMachineRequest says which machine to create.
 //
-// A repeat is the same request if ref, mode, spec.resources and spec.ignition
-// are the same. If only spec.power, spec.interfaces or spec.volumes differ, it
-// succeeds and returns the machine as it is: those change only through
-// UpdatePower and by attaching and detaching.
+// A repeat with the same ref, mode and spec.resources succeeds and returns
+// the machine as it is. It ignores spec.user_data, even if different or
+// omitted. The original data stays in effect. It also ignores spec.power,
+// spec.interfaces and spec.volumes, which change only through UpdatePower
+// and by attaching and detaching.
 type CreateMachineRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// ref names the machine.
@@ -2608,11 +2613,11 @@ const file_ectobase_eri_machine_v1alpha1_machine_proto_rawDesc = "" +
 	"encryption\x18\x06 \x01(\v2%.ectobase.eri.core.v1alpha1.AtRestKeyR\n" +
 	"encryption\x12#\n" +
 	"\rattachment_id\x18\a \x01(\tR\fattachmentId\x12\x16\n" +
-	"\x06serial\x18\b \x01(\tR\x06serial\"\xb8\x02\n" +
+	"\x06serial\x18\b \x01(\tR\x06serial\"\xbe\x02\n" +
 	"\vMachineSpec\x12F\n" +
 	"\tresources\x18\x01 \x01(\v2(.ectobase.eri.machine.v1alpha1.ResourcesR\tresources\x12:\n" +
-	"\x05power\x18\x02 \x01(\x0e2$.ectobase.eri.machine.v1alpha1.PowerR\x05power\x12\x1a\n" +
-	"\bignition\x18\x03 \x01(\fR\bignition\x12H\n" +
+	"\x05power\x18\x02 \x01(\x0e2$.ectobase.eri.machine.v1alpha1.PowerR\x05power\x12 \n" +
+	"\tuser_data\x18\x03 \x01(\fB\x03\x80\x01\x01R\buserData\x12H\n" +
 	"\n" +
 	"interfaces\x18\x04 \x03(\v2(.ectobase.eri.machine.v1alpha1.InterfaceR\n" +
 	"interfaces\x12?\n" +

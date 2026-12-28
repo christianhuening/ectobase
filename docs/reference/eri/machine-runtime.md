@@ -13,7 +13,9 @@ MachineRuntime runs VMs on a host. It gets the devices for their volumes and int
 
 **Requests outlive processes.** `MACHINE_STATE_STOPPED`, `MACHINE_STATE_TERMINATED` and an OK of `DeleteMachine` say that no task of the VMM is left on the host. They do not say that every request to the machine's volumes ended: the kernel may still have one that a killed VMM sent. That is the VolumePlugin's to say (Unstage). Before a MachineRuntime starts a guest on a device that was in use before on this host, it waits until the device has no request outstanding: an old write must not land on top of a new one.
 
-**Credentials.** Core's computelet gives a MachineRuntime no volume credential: a VolumePlugin gets it, and the machine gets the staged device. A caller that passes a connection instead gives its credential (Volume.device.connection.credential), which is secret (it is `debug_redact`). A MachineRuntime hands it to the hypervisor, and keeps it only as long as, and where, the machine needs it: it never persists it beyond that, never logs it, and never echoes it in an error or in [`MigrationStatus.message`](#migrationstatus-message). The observed volumes of `GetMachine` and `ListMachines` may carry the device as given, so a caller must not log or persist a Machine as is either. protobuf-go (v1.36) does not redact String() itself.
+**Credentials.** Core's computelet gives a MachineRuntime no volume credential: a VolumePlugin gets it, and the machine gets the staged device. A caller that passes a connection instead gives its credential (Volume.device.connection.credential), which is secret (it is `debug_redact`). A MachineRuntime hands it to the hypervisor, and keeps it only as long as, and where, the machine needs it: it never persists it beyond that, never logs it, and never echoes it in an error or in [`MigrationStatus.message`](#migrationstatus-message). The observed volumes of `GetMachine` and `ListMachines` may carry the device as given, so a caller must not log or persist a Machine as is either.
+
+**Guest user data.** [`MachineSpec.user_data`](#machinespec-user_data) is secret too. The runtime presents the bytes of the first creation unchanged to the guest. The caller supplies those same bytes to a new migration target, even if a later request on the source had different bytes. A runtime removes its copy on deletion. Never log a [`CreateMachineRequest`](#createmachinerequest). The field is marked `debug_redact` for tools that honour that option. protobuf-go (v1.36) does not redact String() itself.
 
 ## CreateMachine { #createmachine }
 
@@ -25,7 +27,7 @@ A host that has no room for a new machine now (a full disk, memory that it canno
 
 CreateMachineRequest says which machine to create.
 
-A repeat is the same request if ref, mode, `spec.resources` and `spec.ignition` are the same. If only `spec.power`, `spec.interfaces` or `spec.volumes` differ, it succeeds and returns the machine as it is: those change only through `UpdatePower` and by attaching and detaching.
+A repeat with the same ref, mode and `spec.resources` succeeds and returns the machine as it is. It ignores `spec.user_data`, even if different or omitted. The original data stays in effect. It also ignores `spec.power`, `spec.interfaces` and `spec.volumes`, which change only through `UpdatePower` and by attaching and detaching.
 
 `ref`{ #createmachinerequest-ref } [MachineRef](#machineref)
 :   `ref` names the machine.
@@ -392,8 +394,8 @@ MachineSpec is what a machine is made of.
 `power`{ #machinespec-power } [Power](#power)
 :   `power` is whether it should run.
 
-`ignition`{ #machinespec-ignition } bytes
-:   `ignition` is a configuration that the guest reads at its first boot, in the format of Ignition. ectobase does not set it.
+`user_data`{ #machinespec-user_data } bytes · secret (`debug_redact`)
+:   `user_data` carries the guest's first-boot user data, such as cloud-init or Ignition. The bytes may contain credentials. The runtime keeps them only where and as long as the machine needs them and never logs or echoes them in errors or migration messages. Only the first creation sets the data. A repeat cannot add, replace or remove it. Core's computelet currently leaves it empty.
 
 `interfaces`{ #machinespec-interfaces } list of [Interface](#interface)
 :   `interfaces` are its network interfaces.

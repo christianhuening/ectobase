@@ -123,11 +123,13 @@ package conformance
 import (
 	"context"
 	"crypto/rand"
+	"encoding/base64"
 	"encoding/hex"
 	"errors"
 	"fmt"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -335,9 +337,8 @@ func eventually(t *testing.T, tm timing, what string, check func() error) {
 	}
 }
 
-// secrets returns the values of m's debug_redact fields, recursively, in
-// sorted: the credentials a request carries, which a provider must
-// never echo in a response or an error.
+// secrets returns the sorted values of m's debug_redact fields, including
+// nested messages. A provider must never echo them in a response or an error.
 func secrets(m proto.Message) []string {
 	var out []string
 	var walk func(protoreflect.Message)
@@ -363,20 +364,42 @@ func secrets(m proto.Message) []string {
 }
 
 // expectNoEcho fails the test if err, or one of texts (the answer's
-// free-form fields), contains one of the credentials req carries (see
-// secrets): a provider never echoes them.
+// free-form fields), contains one of the secrets req carries. Never print
+// the offending text as part of the failure.
 func expectNoEcho(t *testing.T, req proto.Message, err error, what string, texts ...string) {
 	t.Helper()
-	for _, s := range secrets(req) {
-		if err != nil && strings.Contains(err.Error(), s) {
-			t.Fatalf("%s: the error echoes a credential: %v", what, err)
+	if leak := checkEcho(secrets(req), err, what, texts...); leak != nil {
+		t.Fatal(leak)
+	}
+}
+
+// checkEcho returns only a description of a leak. Some calls run in another
+// goroutine, where a fatal assertion would leave the test waiting for a reply.
+func checkEcho(values []string, err error, what string, texts ...string) error {
+	for _, s := range values {
+		// A formatted request may quote newlines or encode bytes as base64.
+		quoted, encoded := strconv.Quote(s), base64.StdEncoding.EncodeToString([]byte(s))
+		echoes := func(text string) bool {
+			return strings.Contains(text, s) || strings.Contains(text, quoted) || strings.Contains(text, encoded)
+		}
+		if err != nil {
+			if echoes(err.Error()) {
+				return fmt.Errorf("%s: the error echoes a secret", what)
+			}
+			// ErrorInfo and other details are absent from Error().
+			for _, detail := range status.Convert(err).Proto().GetDetails() {
+				if echoes(detail.GetTypeUrl()) || echoes(string(detail.GetValue())) {
+					return fmt.Errorf("%s: the error details echo a secret", what)
+				}
+			}
 		}
 		for _, text := range texts {
-			if strings.Contains(text, s) {
-				t.Fatalf("%s: the answer %q echoes a credential", what, text)
+			if echoes(text) {
+				return fmt.Errorf("%s: the answer echoes a secret", what)
 			}
 		}
 	}
+	return nil
 }
 
 // isRedacted reports whether fd is marked debug_redact.

@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
@@ -38,9 +39,11 @@ type MachineFixture struct {
 	// connection. Required.
 	Target Dialer
 	// NewSpec returns a spec for a new machine that both hosts can run:
-	// resources, ignition and power POWER_ON (POWER_UNSPECIFIED is taken as
+	// resources, user data and power POWER_ON (POWER_UNSPECIFIED is taken as
 	// POWER_ON), usually without interfaces or volumes. It is called once
-	// per machine. Default: 1000 CPU millis, 256 MiB and nothing else.
+	// per machine. Use distinctive synthetic data only. The user data rows
+	// supply their own bytes with power off. Default: 1000 CPU millis,
+	// 256 MiB and nothing else.
 	NewSpec func(t *testing.T) *machinev1alpha1.MachineSpec
 	// ConsoleSpec returns a spec as NewSpec does, of a machine whose guest sends
 	// back each byte that it gets on its serial console, as it is, within
@@ -145,8 +148,12 @@ type machineSuite struct {
 	f  MachineFixture
 	tm timing
 
-	mu    sync.Mutex
-	specs map[string]*machinev1alpha1.MachineSpec
+	mu                sync.Mutex
+	specs             map[string]*machinev1alpha1.MachineSpec
+	userDataByMachine map[string][]byte
+	// sentSecretsByTest holds the values sent by each row, shared across hosts and
+	// connections so that a later call cannot echo a previous request.
+	sentSecretsByTest map[*testing.T][]string
 	// targets are the prepared migrations, by endpoint (see migrate).
 	targets map[string]*machineMigration
 	// pausedReceive: Target advertises
@@ -170,10 +177,12 @@ func MachineRuntime(t *testing.T, f MachineFixture) {
 		t.Fatal("conformance.MachineFixture: Source and Target return the same connection; they must dial two different hosts")
 	}
 	s := &machineSuite{
-		f:       f,
-		tm:      newTiming(f.CallTimeout, f.Eventually, f.PollInterval, f.MigrationTimeout),
-		specs:   map[string]*machinev1alpha1.MachineSpec{},
-		targets: map[string]*machineMigration{},
+		f:                 f,
+		tm:                newTiming(f.CallTimeout, f.Eventually, f.PollInterval, f.MigrationTimeout),
+		specs:             map[string]*machinev1alpha1.MachineSpec{},
+		userDataByMachine: map[string][]byte{},
+		sentSecretsByTest: map[*testing.T][]string{},
+		targets:           map[string]*machineMigration{},
 	}
 	sd := machinev1alpha1.File_ectobase_eri_machine_v1alpha1_machine_proto.Services().ByName("MachineRuntime")
 	identityRows(t, f.Source, s.tm, string(sd.FullName()))
@@ -200,27 +209,55 @@ func MachineRuntime(t *testing.T, f MachineFixture) {
 		s.eventuallyMachine(t, c, req, "an ACTIVE machine powered on", running)
 	})
 
-	t.Run("CreateMachine with the same id and different resources or ignition is CONFLICT", func(t *testing.T) {
+	t.Run("CreateMachine with the same id and different resources is CONFLICT", func(t *testing.T) {
 		c := s.source(t)
-		for _, change := range []struct {
-			field string
-			apply func(*machinev1alpha1.MachineSpec)
-		}{
-			{"resources", func(spec *machinev1alpha1.MachineSpec) {
-				spec.Resources = proto.CloneOf(spec.GetResources())
-				spec.Resources.MemoryBytes = 2*spec.Resources.GetMemoryBytes() + 1
-			}},
-			{"ignition", func(spec *machinev1alpha1.MachineSpec) { spec.Ignition = append(slices.Clone(spec.GetIgnition()), '#') }},
-		} {
-			req := s.createReq(t, unique("m"), unique("machine"), 1, active)
-			_, err := s.create(t, c, req)
-			expectOK(t, err, "CreateMachine")
-			changed := proto.CloneOf(req)
-			change.apply(changed.Spec)
-			_, err = s.create(t, c, changed)
-			expectReason(t, err, eristatus.ReasonConflict, "CreateMachine with other "+change.field)
-		}
+		req := s.createReq(t, unique("m"), unique("machine"), 1, active)
+		_, err := s.create(t, c, req)
+		expectOK(t, err, "CreateMachine")
+		changed := proto.CloneOf(req)
+		changed.Spec.Resources.MemoryBytes = 2*req.GetSpec().GetResources().GetMemoryBytes() + 1
+		_, err = s.create(t, c, changed)
+		expectReason(t, err, eristatus.ReasonConflict, "CreateMachine with other resources")
 	})
+
+	const cloudConfig = "#cloud-config\n# eri-conformance-secret\n"
+	const ignition = "{\"ignition\":{\"version\":\"3.4.0\"}}\n"
+	for _, tc := range []struct{ format, data, other string }{
+		{"cloud-init", cloudConfig, ignition},
+		{"Ignition", ignition, cloudConfig},
+		{"empty", "", cloudConfig},
+	} {
+		t.Run("CreateMachine with "+tc.format+" user data ignores changes on a repeat", func(t *testing.T) {
+			c := s.source(t)
+			req := s.createReq(t, unique("m"), unique("machine"), 1, active)
+			// Exercise the runtime without booting a guest with the test data.
+			req.Spec.Power = machinev1alpha1.Power_POWER_OFF
+			req.Spec.UserData = []byte(tc.data)
+			first, err := s.create(t, c, req)
+			expectOK(t, err, "CreateMachine")
+			s.checkIdentity(t, first.GetMachine(), req, "CreateMachine")
+			for _, data := range []string{tc.data, tc.other, ""} {
+				again := proto.CloneOf(req)
+				again.Spec.UserData = []byte(data)
+				repeated, err := s.create(t, c, again)
+				expectOK(t, err, "repeated CreateMachine")
+				s.checkIdentity(t, repeated.GetMachine(), req, "repeated CreateMachine")
+			}
+
+			// A later observation must not echo the bytes either, even
+			// when NewSpec gives the other rows no user data to check.
+			got, err := c.GetMachine(t.Context(), &machinev1alpha1.GetMachineRequest{Id: req.GetRef().GetId()})
+			expectOK(t, err, "GetMachine with user data")
+			s.checkIdentity(t, got.GetMachine(), req, "GetMachine")
+			list, err := c.ListMachines(t.Context(), &machinev1alpha1.ListMachinesRequest{})
+			expectOK(t, err, "ListMachines with user data")
+			if !slices.ContainsFunc(list.GetMachines(), func(m *machinev1alpha1.Machine) bool {
+				return proto.Equal(m.GetRef(), req.GetRef())
+			}) {
+				t.Fatal("ListMachines did not return the machine with user data")
+			}
+		})
+	}
 
 	t.Run("a repeated CreateMachine differing only in power, interfaces or volumes returns the current machine", func(t *testing.T) {
 		// ERI spec §7.6: those fields change only through UpdatePower and
@@ -431,6 +468,8 @@ func MachineRuntime(t *testing.T, f MachineFixture) {
 		for _, mode := range []corev1alpha1.GrantMode{target, active} {
 			req := proto.CloneOf(m.dst)
 			req.Mode = mode
+			// A repeat on the new host uses the original guest's data.
+			req.Spec.UserData = slices.Clone(m.src.GetSpec().GetUserData())
 			_, err := s.create(t, m.target, req)
 			expectOK(t, err, "re-CreateMachine of the promoted machine as "+mode.String())
 		}
@@ -607,30 +646,97 @@ func MachineRuntime(t *testing.T, f MachineFixture) {
 }
 
 func (s *machineSuite) source(t *testing.T) machinev1alpha1.MachineRuntimeClient {
-	return machinev1alpha1.NewMachineRuntimeClient(connect(t, s.f.Source, s.tm.call))
+	return s.client(t, s.f.Source)
 }
 
 func (s *machineSuite) target(t *testing.T) machinev1alpha1.MachineRuntimeClient {
-	return machinev1alpha1.NewMachineRuntimeClient(connect(t, s.f.Target, s.tm.call))
+	return s.client(t, s.f.Target)
+}
+
+func (s *machineSuite) client(t *testing.T, dial Dialer) machinev1alpha1.MachineRuntimeClient {
+	s.mu.Lock()
+	if _, ok := s.sentSecretsByTest[t]; !ok {
+		s.sentSecretsByTest[t] = nil
+		t.Cleanup(func() {
+			s.mu.Lock()
+			defer s.mu.Unlock()
+			delete(s.sentSecretsByTest, t)
+		})
+	}
+	s.mu.Unlock()
+	return machinev1alpha1.NewMachineRuntimeClient(machineConn{connect(t, dial, s.tm.call), t, s})
+}
+
+// noteSecrets keeps a row's checks in force across connections and hosts.
+func (s *machineSuite) noteSecrets(t *testing.T, req *machinev1alpha1.CreateMachineRequest) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, data := range secrets(req) {
+		if !slices.Contains(s.sentSecretsByTest[t], data) {
+			s.sentSecretsByTest[t] = append(s.sentSecretsByTest[t], data)
+		}
+	}
+}
+
+func (s *machineSuite) sentSecrets(t *testing.T) []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.sentSecretsByTest[t] // append only
+}
+
+// machineConn checks unary replies before assertions, cleanup or an expected
+// error can print or discard them. Console streams carry guest output.
+type machineConn struct {
+	grpc.ClientConnInterface
+	t *testing.T
+	s *machineSuite
+}
+
+func (c machineConn) Invoke(ctx context.Context, method string, args, reply any, opts ...grpc.CallOption) error {
+	if req, ok := args.(*machinev1alpha1.CreateMachineRequest); ok {
+		c.s.noteSecrets(c.t, req)
+	}
+	err := c.ClientConnInterface.Invoke(ctx, method, args, reply, opts...)
+	data := c.s.sentSecrets(c.t)
+	if len(data) == 0 {
+		return err
+	}
+	// Wire bytes preserve strings, including migration messages in a list.
+	raw, marshalErr := proto.Marshal(reply.(proto.Message))
+	if marshalErr != nil {
+		c.t.Errorf("%s: cannot check the answer for secrets", method)
+		return fmt.Errorf("%s: invalid answer", method)
+	}
+	if leak := checkEcho(data, err, method, string(raw)); leak != nil {
+		c.t.Error(leak)
+		return leak
+	}
+	return err
 }
 
 func machineRef(id, machineID string, epoch int64) *machinev1alpha1.MachineRef {
 	return &machinev1alpha1.MachineRef{Id: id, MachineId: machineID, Epoch: epoch}
 }
 
-// spec returns the spec of machine id, the same on every call.
-func (s *machineSuite) spec(t *testing.T, id string) *machinev1alpha1.MachineSpec {
+// The devices belong to the holder id. Every holder of machineID, including
+// a migration target on another host, needs the same seed.
+func (s *machineSuite) spec(t *testing.T, id, machineID string) *machinev1alpha1.MachineSpec {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	spec, ok := s.specs[id]
 	if !ok {
 		if s.f.NewSpec != nil {
-			spec = s.f.NewSpec(t)
+			spec = proto.CloneOf(s.f.NewSpec(t))
 		} else {
 			spec = &machinev1alpha1.MachineSpec{Resources: &machinev1alpha1.Resources{CpuMillis: 1000, MemoryBytes: 256 << 20}}
 		}
 		if spec.GetPower() == machinev1alpha1.Power_POWER_UNSPECIFIED {
 			spec.Power = machinev1alpha1.Power_POWER_ON
+		}
+		if seed, ok := s.userDataByMachine[machineID]; ok {
+			spec.UserData = seed
+		} else {
+			s.userDataByMachine[machineID] = spec.GetUserData()
 		}
 		s.specs[id] = spec
 	}
@@ -638,7 +744,7 @@ func (s *machineSuite) spec(t *testing.T, id string) *machinev1alpha1.MachineSpe
 }
 
 func (s *machineSuite) createReq(t *testing.T, id, machineID string, epoch int64, mode corev1alpha1.GrantMode) *machinev1alpha1.CreateMachineRequest {
-	return &machinev1alpha1.CreateMachineRequest{Ref: machineRef(id, machineID, epoch), Mode: mode, Spec: s.spec(t, id)}
+	return &machinev1alpha1.CreateMachineRequest{Ref: machineRef(id, machineID, epoch), Mode: mode, Spec: s.spec(t, id, machineID)}
 }
 
 func (s *machineSuite) newInterface(t *testing.T, name string) *machinev1alpha1.Interface {
@@ -785,6 +891,10 @@ func (s *machineSuite) prepared(t *testing.T) *machineMigration {
 		source: s.source(t), target: s.target(t),
 		src: s.createReq(t, unique("m"), mid, 1, active),
 		dst: s.createReq(t, unique("m"), mid, 2, target),
+	}
+	// Each host needs its own devices, but the same first-boot data.
+	if !slices.Equal(m.src.GetSpec().GetUserData(), m.dst.GetSpec().GetUserData()) {
+		t.Fatal("the migration target received different guest user data")
 	}
 	_, err := s.create(t, m.source, m.src)
 	expectOK(t, err, "CreateMachine of the source on Source")

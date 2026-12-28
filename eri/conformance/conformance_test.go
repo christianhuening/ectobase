@@ -12,13 +12,17 @@ import (
 	"testing"
 	"time"
 
+	"google.golang.org/genproto/googleapis/rpc/errdetails"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/reflect/protoreflect"
 
 	"github.com/ectobase/ectobase/eri/capability"
 	"github.com/ectobase/ectobase/eri/eristatus"
 	corev1alpha1 "github.com/ectobase/ectobase/eri/gen/ectobase/eri/core/v1alpha1"
+	machinev1alpha1 "github.com/ectobase/ectobase/eri/gen/ectobase/eri/machine/v1alpha1"
 	volumeruntimev1alpha1 "github.com/ectobase/ectobase/eri/gen/ectobase/eri/volumeruntime/v1alpha1"
 )
 
@@ -59,6 +63,19 @@ func TestSameConn(t *testing.T) {
 	}
 }
 
+func TestGuestDataKeepsItsWireField(t *testing.T) {
+	// MachineSpec encoded by a caller that knows field 3 as ignition.
+	var spec machinev1alpha1.MachineSpec
+	if err := proto.Unmarshal([]byte("\x1a\x04a\x00b\n"), &spec); err != nil {
+		t.Fatal(err)
+	}
+	m := spec.ProtoReflect()
+	field := m.Descriptor().Fields().ByName("user_data")
+	if field == nil || field.Number() != 3 || field.Kind() != protoreflect.BytesKind || string(m.Get(field).Bytes()) != "a\x00b\n" {
+		t.Fatal("MachineSpec.user_data must read the original bytes at field 3")
+	}
+}
+
 func TestSecretsCollectsTheDebugRedactFields(t *testing.T) {
 	req := &volumeruntimev1alpha1.CreateVolumeRequest{
 		VolumeId: "vol",
@@ -73,6 +90,12 @@ func TestSecretsCollectsTheDebugRedactFields(t *testing.T) {
 	conn := &corev1alpha1.VolumeConnection{Driver: "fake", Handle: "vol", Credential: []byte("key")}
 	if got, want := secrets(conn), []string{"key"}; !slices.Equal(got, want) {
 		t.Fatalf("secrets(VolumeConnection) = %q, want %q", got, want)
+	}
+	machine := &machinev1alpha1.CreateMachineRequest{Spec: &machinev1alpha1.MachineSpec{
+		UserData: []byte("#cloud-config\npassword: test-only\n"),
+	}}
+	if !slices.Equal(secrets(machine), []string{"#cloud-config\npassword: test-only\n"}) {
+		t.Fatal("CreateMachine does not mark guest user data as secret")
 	}
 }
 
@@ -90,6 +113,40 @@ func (r *recorder) Errorf(f string, args ...any) {
 }
 
 func (r *recorder) Fatalf(f string, args ...any) { r.fatal = fmt.Sprintf(f, args...) }
+
+func TestNoEchoDoesNotRepeatLeakedUserData(t *testing.T) {
+	const data = "#cloud-config\npassword: test-only\n"
+	const encoded = "I2Nsb3VkLWNvbmZpZwpwYXNzd29yZDogdGVzdC1vbmx5Cg=="
+	req := &machinev1alpha1.CreateMachineRequest{Spec: &machinev1alpha1.MachineSpec{UserData: []byte(data)}}
+	conflict, err := status.New(codes.AlreadyExists, "conflict").WithDetails(&errdetails.ErrorInfo{
+		Reason: eristatus.ReasonConflict, Metadata: map[string]string{"value": encoded},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name string
+		err  error
+		text string
+	}{
+		{"error", errors.New("invalid data: " + data), ""},
+		{"answer", nil, "cannot migrate " + data},
+		{"protobuf text", fmt.Errorf("invalid user data: %q", data), ""},
+		{"protobuf JSON", nil, `{"userData":"` + encoded + `"}`},
+		{"gRPC details", conflict.Err(), ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			leak := checkEcho(secrets(req), tc.err, "MachineRuntime", tc.text)
+			if leak == nil {
+				t.Fatal("accepted leaked user data")
+			}
+			if strings.Contains(leak.Error(), "test-only") || strings.Contains(leak.Error(), encoded) {
+				t.Fatal("the failure itself leaks user data")
+			}
+		})
+	}
+	expectNoEcho(t, req, errors.New("invalid user data"), "MachineRuntime", "cannot migrate")
+}
 
 // TestADutyIsRequired: the suite fails at an endpoint that does not report a capability that
 // is a duty. It skips nothing for it.

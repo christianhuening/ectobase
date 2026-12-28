@@ -4,7 +4,6 @@
 package fake
 
 import (
-	"bytes"
 	"context"
 	"maps"
 	"slices"
@@ -180,10 +179,9 @@ type MachineRuntime struct {
 type machineEntry struct {
 	ref  *machinev1alpha1.MachineRef
 	mode corev1alpha1.GrantMode
-	// resources and ignition are, with ref and mode, the idempotency
+	// resources are, with ref and mode, the idempotency
 	// identity of CreateMachine (ERI spec §7.6).
 	resources *machinev1alpha1.Resources
-	ignition  []byte
 	// power is the requested power; observed follows it at settle.
 	power, observed machinev1alpha1.Power
 	settle          time.Time
@@ -487,10 +485,10 @@ func (f *MachineRuntime) CreateMachine(_ context.Context, req *machinev1alpha1.C
 	}
 	f.endStaleConsoles(ref.GetMachineId())
 	if exists {
-		// The tracker has checked epoch and mode; power, interfaces and
+		// The tracker has checked epoch and mode. User data, power, interfaces and
 		// volumes are not part of the identity (ERI spec §7.6).
-		if !proto.Equal(stored.resources, req.GetSpec().GetResources()) || !bytes.Equal(stored.ignition, req.GetSpec().GetIgnition()) {
-			return nil, eristatus.Conflict("machine %s already exists with different resources or ignition", ref.GetId())
+		if !proto.Equal(stored.resources, req.GetSpec().GetResources()) {
+			return nil, eristatus.Conflict("machine %s already exists with different resources", ref.GetId())
 		}
 		return answer(f, "CreateMachine", &machinev1alpha1.CreateMachineResponse{Machine: f.snapshot(stored, now)}, nil)
 	}
@@ -499,7 +497,6 @@ func (f *MachineRuntime) CreateMachine(_ context.Context, req *machinev1alpha1.C
 		ref:        proto.CloneOf(ref),
 		mode:       req.GetMode(),
 		resources:  proto.CloneOf(req.GetSpec().GetResources()),
-		ignition:   bytes.Clone(req.GetSpec().GetIgnition()),
 		interfaces: map[string]*machinev1alpha1.Interface{},
 		volumes:    map[string]*machinev1alpha1.Volume{},
 		attempts:   map[string]*migrationAttempt{},
