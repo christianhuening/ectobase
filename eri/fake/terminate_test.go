@@ -62,7 +62,14 @@ func TestMachineRuntimeCreateHook(t *testing.T) {
 		return eristatus.InsufficientCapacity("no room for %s", ref.GetId())
 	})
 
-	_, err := c.CreateMachine(t.Context(), createMachine("b", "m-b", 1, active, machinev1alpha1.Power_POWER_ON))
+	req := createMachine("b", "m-b", 1, active, machinev1alpha1.Power_POWER_ON)
+	req.Spec.UserData = make([]byte, (1<<20)+1)
+	if _, err := c.CreateMachine(t.Context(), req); status.Code(err) != codes.InvalidArgument {
+		t.Fatalf("oversized user data: got %s, want InvalidArgument before asking for room", status.Code(err))
+	}
+
+	req.Spec.UserData = nil
+	_, err := c.CreateMachine(t.Context(), req)
 	if eristatus.Reason(err) != eristatus.ReasonInsufficientCapacity || status.Code(err) != codes.ResourceExhausted {
 		t.Fatalf("CreateMachine refused by the hook: %v", err)
 	}
@@ -71,11 +78,11 @@ func TestMachineRuntimeCreateHook(t *testing.T) {
 	}
 	mustCreate(t, c, existing)
 	if asked != 1 {
-		t.Fatalf("the hook was asked %d times, want once: never for an existing machine", asked)
+		t.Fatalf("the hook was asked %d times, want once: never for an invalid or existing machine", asked)
 	}
 
 	f.SetCreateHook(nil)
-	mustCreate(t, c, createMachine("b", "m-b", 1, active, machinev1alpha1.Power_POWER_ON))
+	mustCreate(t, c, req)
 }
 
 // A terminated machine has no guest to migrate: Migrate is UNSUPPORTED, as a
