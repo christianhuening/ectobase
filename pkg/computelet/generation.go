@@ -346,7 +346,7 @@ func (r *instanceReconciler) letGoOver(ctx context.Context, inst *runtimev1alpha
 		return err
 	}
 	// The machine is gone, so no volume is held for its sake.
-	if _, err := r.releaseRemovedVolumes(ctx, inst); err != nil {
+	if _, err := r.releaseRemovedVolumes(ctx, inst, nil); err != nil {
 		return err
 	}
 	if err := r.letGoVolumes(ctx, inst); err != nil {

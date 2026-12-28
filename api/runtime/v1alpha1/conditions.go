@@ -48,8 +48,8 @@ const (
 	// ReasonReady: the condition holds, and there is nothing more to say.
 	ReasonReady = "Ready"
 	// ReasonVolumeNotPlugged (True): the VM runs, but its guest lacks a volume that was
-	// added. The guest gets it with the next power cycle. Until then the VM does not
-	// migrate live.
+	// added. The guest gets it with the next power cycle, or the message says what the
+	// volume still waits for. Until then the VM does not migrate live.
 	ReasonVolumeNotPlugged = "VolumeNotPlugged"
 	// ReasonPending: the VM does not have the power state yet that it should have, or the
 	// grant waits to be placed.
@@ -88,9 +88,10 @@ const (
 	// ReasonHostGenerationEnded: the host's present generation has ended. Nothing new
 	// starts on the host until it has let go of everything and has a new generation.
 	ReasonHostGenerationEnded = "GenerationEnded"
-	// ReasonVolumeDetachFailed: a volume was removed from the Machine, and could not be
-	// unplugged from the running VM yet. Its grant, and with it the Volume, stays held
-	// until it is.
+	// ReasonVolumeDetachFailed: a volume was removed from the Machine, and its host has not
+	// let go of it yet. Its grant, and with it the Volume, stays held until it has. True
+	// while the VM runs: the message says whether that waits for the guest. False while it
+	// does not: it starts only after that.
 	ReasonVolumeDetachFailed = "VolumeDetachFailed"
 	// ReasonBootVolumeInUse: the boot volume was removed, or is being released, while the
 	// VM runs. A boot volume is never unplugged from a running VM, so its grant stays held

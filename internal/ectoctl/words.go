@@ -54,7 +54,7 @@ var meanings = map[string]words{
 	"InstanceReady/PluginUnavailable":       {"its host lacks the network of an interface", operator},
 	"InstanceReady/EndpointsUnavailable":    {"a part of its host does not answer", operator},
 	"InstanceReady/GenerationEnded":         {"its host starts nothing new until it has let go of its earlier VMs", "wait. If it stays, " + operator},
-	"InstanceReady/VolumeDetachFailed":      {"a disk that was removed could not be unplugged from the running VM", "restart the VM. If it stays, " + operator},
+	"InstanceReady/VolumeDetachFailed":      {"a disk that was removed is not off its host yet, and the VM starts only after that", "wait. If it stays, " + operator},
 	"InstanceReady/BootVolumeInUse":         {"the boot disk was removed. It stays until the VM is off", "stop the VM, or put the disk back."},
 	"InstanceReady/Superseded":              {"this run of it is over, and a later one takes its place", nothing},
 	"InstanceReady/Releasing":               {"this run of it ends", nothing},
@@ -112,7 +112,8 @@ var meanings = map[string]words{
 	"LocalRecovery/*":                  {"its cell has not restarted or moved it yet", "wait. If it stays, " + operator},
 	"StopOverdue/*":                    {"its host was told to stop it long ago, and has not", "tell your operator: they look at that host."},
 	"Delivered/*":                      {"its cell does not have it yet", "wait. If it stays, " + operator},
-	"Ready/VolumeNotPlugged":           {"it runs without a disk that was added", "restart it: the guest gets the disk with the next start."},
+	"Ready/VolumeNotPlugged":           {"it runs without a disk that was added", "if the message says that the disk arrives with the next power cycle, restart it. If not, wait, or take the disk out again: a VM that is off does not start without it."},
+	"Ready/VolumeDetachFailed":         {"it runs, and a disk that was removed is not out of it yet", "wait. If the message says for long that it waits for the guest, restart the VM."},
 
 	// Of its volumes.
 	"Scheduled/NoFit":            {"no storage has room for this disk, or none is of its class", "take a smaller size, or " + operator},

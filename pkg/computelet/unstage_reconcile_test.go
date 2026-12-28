@@ -156,9 +156,7 @@ func TestRemovedVolumeStaysHeldWhileUnstageFails(t *testing.T) {
 	h.calls.failWith(unstageMethod, status.Error(codes.Unavailable, "injected"))
 
 	h.reconcileOK(t)
-	if got := h.readyReason(); got != runtimev1alpha1.ReasonVolumeDetachFailed {
-		t.Fatalf("Ready reason %q, want %s", got, runtimev1alpha1.ReasonVolumeDetachFailed)
-	}
+	h.expectReadyWith(t, runtimev1alpha1.ReasonVolumeDetachFailed, "injected")
 	if applied, _ := h.volumeFinalizerApplied("web.data"); applied {
 		t.Fatal("web.data was let go although it is still staged")
 	}

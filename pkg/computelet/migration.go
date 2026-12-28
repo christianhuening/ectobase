@@ -142,7 +142,7 @@ func (r *instanceReconciler) reconcileTarget(ctx context.Context, inst *runtimev
 	if err := r.setFinalizer(ctx, inst, true); err != nil {
 		return ctrl.Result{}, ignoreErrGone(err)
 	}
-	nets, vols, waits, err := r.grants(ctx, inst)
+	nets, vols, waits, err := r.grants(ctx, inst, nil)
 	if err != nil {
 		return ctrl.Result{}, err
 	}
@@ -155,7 +155,7 @@ func (r *instanceReconciler) reconcileTarget(ctx context.Context, inst *runtimev
 	if why := r.eps.LiveMigrationRefusal(); why != "" && !prepared(inst) {
 		return r.failTarget(ctx, inst, &gateRefusal{Reason: runtimev1alpha1.ReasonLiveMigrationUnsupported, Message: why})
 	}
-	machine, _, err := r.realize(ctx, inst, nets, vols)
+	machine, _, err := r.realize(ctx, inst, nets, vols, nil)
 	if errors.Is(err, errGone) {
 		return ctrl.Result{}, nil
 	}

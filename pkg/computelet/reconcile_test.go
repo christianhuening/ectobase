@@ -1100,7 +1100,7 @@ func TestAGuestThatLacksADiskSaysSoAndDoesNotMigrateLive(t *testing.T) {
 }
 
 func TestRemovedVolumeStaysHeldWhileItCannotBeUnplugged(t *testing.T) {
-	h := newHarness(t, boundInstance(withVolumes("root")), boundGrant(withFinalizer), volumeGrant("root"), volumeGrant("data"))
+	h := newHarness(t, boundInstance(withVolumes("root")), boundGrant(withFinalizer), volumeGrant("root", connected), volumeGrant("data", connected))
 	h.running(t, "root", "data")
 	failing := &failingMachines{MachineRuntimeClient: h.machineC, detach: status.Error(codes.Unavailable, "the hypervisor is busy")}
 	h.r.machines = failing

@@ -2469,10 +2469,10 @@ The reasons of these conditions, by name. The message of a condition has the det
 :   The host does nothing for an instance of this role.
 
 `VolumeDetachFailed`{ #reason-volumedetachfailed }
-:   A volume was removed from the Machine, and could not be unplugged from the running VM yet. Its grant, and with it the Volume, stays held until it is.
+:   A volume was removed from the Machine, and its host has not let go of it yet. Its grant, and with it the Volume, stays held until it has. True while the VM runs: the message says whether that waits for the guest. False while it does not: it starts only after that.
 
 `VolumeNotPlugged`{ #reason-volumenotplugged }
-:   `True`: the VM runs, but its guest lacks a volume that was added. The guest gets it with the next power cycle. Until then the VM does not migrate live.
+:   `True`: the VM runs, but its guest lacks a volume that was added. The guest gets it with the next power cycle, or the message says what the volume still waits for. Until then the VM does not migrate live.
 
 `VolumePluginsReady`{ #reason-volumepluginsready }
 :   Every volume plugin passed its check, and no driver is claimed twice.

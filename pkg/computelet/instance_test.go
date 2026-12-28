@@ -187,6 +187,13 @@ var _ = Describe("instance reconciler", func() {
 			g.Expect(ready(g, name).Status).To(Equal(metav1.ConditionTrue))
 		}).Should(Succeed())
 	}
+	expectReadyWith := func(name, reason string) {
+		Eventually(func(g Gomega) {
+			c := ready(g, name)
+			g.Expect(c.Status).To(Equal(metav1.ConditionTrue))
+			g.Expect(c.Reason).To(Equal(reason))
+		}).Should(Succeed())
+	}
 	expectReason := func(name, reason string) {
 		Eventually(func(g Gomega) {
 			c := ready(g, name)
@@ -555,7 +562,7 @@ var _ = Describe("instance reconciler", func() {
 			g.Expect(pool.Update(ctx, got)).To(Succeed())
 		}).Should(Succeed())
 		Expect(pool.Delete(ctx, &runtimev1alpha1.VolumeAttachment{ObjectMeta: metav1.ObjectMeta{Namespace: ns.Name, Name: "web.e2.data"}})).To(Succeed())
-		expectReason("web.e2", runtimev1alpha1.ReasonVolumeDetachFailed)
+		expectReadyWith("web.e2", runtimev1alpha1.ReasonVolumeDetachFailed)
 		Consistently(func(g Gomega) {
 			va := &runtimev1alpha1.VolumeAttachment{}
 			g.Expect(pool.Get(ctx, key("web.e2.data"), va)).To(Succeed())
