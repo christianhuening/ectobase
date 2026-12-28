@@ -67,6 +67,13 @@ A call can have an effect although its answer got lost. So before each call that
 host, the computelet writes down what it is about to do, and afterwards how it ended. The journal is on the
 host's disk (`--journal-dir`, `/var/lib/ectobase/computelet/journal` by default) and must survive a reboot.
 
+When a caller supplies [guest user data](../reference/eri/machine-runtime.md#machinespec-user_data)
+to `CreateMachine`, the computelet session withholds the runtime's error text from the caller
+and from the journal. This includes errors from checking whether the call made a machine.
+A message could quote just one line, such as a join token. The code and the ERI reasons used
+to decide what to do next still reach the caller. The computelet itself currently leaves user
+data empty.
+
 If the outcome is not known, it depends on the operation:
 
 - The provider lists it in `eri.ectobase.dev/safe-retry`: the computelet repeats the call, and the answer

@@ -4,8 +4,14 @@
 package computelet
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
 	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
 	"sync"
 	"syscall"
 	"testing"
@@ -16,6 +22,8 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
 
+	"github.com/ectobase/ectobase/eri/eristatus"
+	"github.com/ectobase/ectobase/eri/fake"
 	corev1alpha1 "github.com/ectobase/ectobase/eri/gen/ectobase/eri/core/v1alpha1"
 	identityv1alpha1 "github.com/ectobase/ectobase/eri/gen/ectobase/eri/identity/v1alpha1"
 	machinev1alpha1 "github.com/ectobase/ectobase/eri/gen/ectobase/eri/machine/v1alpha1"
@@ -91,6 +99,200 @@ func createReq(id string) *machinev1alpha1.CreateMachineRequest {
 
 func attachReq(id string) *networkpluginv1alpha1.AttachRequest {
 	return &networkpluginv1alpha1.AttachRequest{AttachmentId: "g-" + id, Subject: &corev1alpha1.NetworkSubject{MachineId: "m-" + id, Interface: "eth0"}, Epoch: 1}
+}
+
+func TestCreateWithUserDataKeepsRuntimeTextOutOfTheJournalAndTheError(t *testing.T) {
+	dir := initDir(t)
+	s, j := newSession(t, dir)
+	const token = "synthetic-join-token"
+	const payload = "#cloud-config\ntoken: " + token
+	req := createReq("web")
+	req.Spec = &machinev1alpha1.MachineSpec{UserData: []byte(payload)}
+	encoded := base64.StdEncoding.EncodeToString(req.Spec.UserData)
+	f := &fakeConn{answer: func(_ context.Context, method string, args, _ any) error {
+		switch method {
+		case mCreate:
+			if string(args.(*machinev1alpha1.CreateMachineRequest).GetSpec().GetUserData()) != payload {
+				t.Fatal("the runtime received different user data")
+			}
+			return eristatus.InsufficientCapacity("cannot fit %s, token %s", encoded, token)
+		case mGet:
+			return status.Error(codes.NotFound, "no machine")
+		}
+		return nil
+	}}
+	client := machinev1alpha1.NewMachineRuntimeClient(s.Conn(f, ""))
+	_, err := client.CreateMachine(t.Context(), req)
+	if status.Code(err) != codes.ResourceExhausted || eristatus.Reason(err) != eristatus.ReasonInsufficientCapacity {
+		t.Fatal("the caller needs the runtime's code and reason to place the machine elsewhere")
+	}
+	if es := j.Entries(); len(es) != 1 || es[0].State != JournalFailed {
+		t.Fatal("an answered CreateMachine and no machine must leave a failed call")
+	}
+	wire, marshalErr := proto.Marshal(status.Convert(err).Proto())
+	if marshalErr != nil {
+		t.Fatal(marshalErr)
+	}
+	disk, readErr := os.ReadFile(filepath.Join(dir, journalFile))
+	if readErr != nil {
+		t.Fatal(readErr)
+	}
+	for where, b := range map[string][]byte{"error": []byte(err.Error()), "status": wire, "journal": disk} {
+		if bytes.Contains(b, []byte(token)) || bytes.Contains(b, []byte(encoded)) {
+			t.Errorf("the runtime echoed user data into the %s", where)
+		}
+	}
+}
+
+func TestCreateWithUserDataWithholdsErrorsFromCheckingForTheMachine(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		data []byte
+		show bool
+	}{
+		{"plain create", nil, true},
+		{"with user data", []byte("token-on-a-guest-disk"), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, j := newSession(t, initDir(t))
+			req := createReq("web")
+			req.Spec = &machinev1alpha1.MachineSpec{UserData: tc.data}
+			f := &fakeConn{answer: func(_ context.Context, method string, _, _ any) error {
+				if method == mGet {
+					return status.Error(codes.Unavailable, "cannot read seed with token-on-a-guest-disk")
+				}
+				return eristatus.Conflict("already exists")
+			}}
+			_, err := machinev1alpha1.NewMachineRuntimeClient(s.Conn(f, "")).CreateMachine(t.Context(), req)
+			if Classify(err) != Conflict || strings.Contains(err.Error(), "already exists") != tc.show {
+				t.Fatalf("want Conflict, show the runtime's reason: %v", tc.show)
+			}
+			es := j.Unresolved()
+			if len(es) != 1 || es[0].Op != JournalCreateMachine {
+				t.Fatal("could not check whether the runtime created the machine")
+			}
+			if strings.Contains(es[0].Message, "token-on-a-guest-disk") != tc.show {
+				t.Fatalf("show why the check failed: %v", tc.show)
+			}
+		})
+	}
+}
+
+func TestCreateWithUserDataStillNeedsAnAnswerAfterACancellation(t *testing.T) {
+	s, j := newSession(t, initDir(t))
+	req := createReq("web")
+	req.Spec = &machinev1alpha1.MachineSpec{UserData: []byte("synthetic")}
+	f := &fakeConn{answer: func(_ context.Context, method string, _, _ any) error {
+		if method == mGet {
+			t.Fatal("a cancelled call cannot be settled by a read")
+		}
+		return fmt.Errorf("seed synthetic: %w", context.Canceled)
+	}}
+	_, err := machinev1alpha1.NewMachineRuntimeClient(s.Conn(f, "")).CreateMachine(t.Context(), req)
+	if !errors.Is(err, context.Canceled) || len(j.Unresolved()) != 1 {
+		t.Fatal("want a cancelled call whose outcome stays uncertain")
+	}
+}
+
+func TestCreateWithUserDataPreservesClassificationWhenErrorsAreJoined(t *testing.T) {
+	const token = "synthetic-join-token"
+	for _, tc := range []struct {
+		name        string
+		create, get error
+		want        Outcome
+		state       JournalState
+	}{
+		{"cancelled with a conflict", errors.Join(context.Canceled, eristatus.Conflict(token)), nil, Conflict, JournalUncertain},
+		{"invalid request", fmt.Errorf("%w: %s", ErrInvalid, token), status.Error(codes.NotFound, token), Invalid, JournalFailed},
+		{"a failed lookup that still says absent", eristatus.Conflict(token), errors.Join(context.DeadlineExceeded, status.Error(codes.NotFound, token)), Conflict, JournalFailed},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, j := newSession(t, initDir(t))
+			req := createReq("web")
+			req.Spec = &machinev1alpha1.MachineSpec{UserData: []byte(token)}
+			f := &fakeConn{answer: func(_ context.Context, method string, _, _ any) error {
+				if method == mGet {
+					return tc.get
+				}
+				return tc.create
+			}}
+			_, err := machinev1alpha1.NewMachineRuntimeClient(s.Conn(f, "")).CreateMachine(t.Context(), req)
+			if Classify(err) != tc.want || status.Code(err) != status.Code(tc.create) || strings.Contains(err.Error(), token) {
+				t.Fatalf("want %v and %v without the runtime's text", tc.want, status.Code(tc.create))
+			}
+			if es := j.Entries(); len(es) != 1 || es[0].State != tc.state || strings.Contains(es[0].Message, token) {
+				t.Fatalf("want %v in the journal without the runtime's text", tc.state)
+			}
+		})
+	}
+}
+
+// echoingRuntime answers over gRPC so the caller's completion callbacks
+// see the same errors they would see on a socket.
+type echoingRuntime struct {
+	machinev1alpha1.UnimplementedMachineRuntimeServer
+}
+
+func (echoingRuntime) CreateMachine(_ context.Context, req *machinev1alpha1.CreateMachineRequest) (*machinev1alpha1.CreateMachineResponse, error) {
+	return nil, eristatus.Conflict("cannot seed with %s", req.GetSpec().GetUserData())
+}
+
+// finishByValue accepts either form of the call option on an inner
+// connection. gRPC itself calls only a value's OnFinish.
+type finishByValue struct{ grpc.ClientConnInterface }
+
+func (c finishByValue) Invoke(ctx context.Context, method string, args, reply any, opts ...grpc.CallOption) error {
+	for i, opt := range opts {
+		if p, ok := opt.(*grpc.OnFinishCallOption); ok {
+			opts[i] = *p
+		}
+	}
+	return c.ClientConnInterface.Invoke(ctx, method, args, reply, opts...)
+}
+
+func TestCreateWithUserDataWithholdsErrorsFromTheFinishCallback(t *testing.T) {
+	s, _ := newSession(t, initDir(t))
+	conn := fake.Serve(t, func(s *grpc.Server) {
+		machinev1alpha1.RegisterMachineRuntimeServer(s, echoingRuntime{})
+	})
+	client := machinev1alpha1.NewMachineRuntimeClient(s.Conn(finishByValue{conn}, ""))
+	const token = "synthetic-join-token"
+	req := createReq("web")
+	req.Spec = &machinev1alpha1.MachineSpec{UserData: []byte(token)}
+	for _, pointer := range []bool{false, true} {
+		done := make(chan error, 1)
+		finish := func(err error) { done <- err }
+		opt := grpc.OnFinish(finish)
+		if pointer {
+			opt = &grpc.OnFinishCallOption{OnFinish: finish}
+		}
+		_, err := client.CreateMachine(t.Context(), req, opt)
+		if Classify(err) != Conflict {
+			t.Fatal("wanted the conflict from the running service")
+		}
+		select {
+		case got := <-done:
+			if Classify(got) != Conflict || strings.Contains(got.Error(), token) {
+				t.Fatal("wanted the conflict without user data in OnFinish")
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatalf("the completion callback did not run (pointer: %t)", pointer)
+		}
+	}
+}
+
+func TestCreateWithUserDataDiscardsAnUnknownErrorDetail(t *testing.T) {
+	s, j := newSession(t, initDir(t))
+	const token = "SYNTHETIC_GUEST_TOKEN"
+	req := createReq("web")
+	req.Spec = &machinev1alpha1.MachineSpec{UserData: []byte(token)}
+	f := &fakeConn{answer: func(_ context.Context, _ string, _, _ any) error {
+		return eristatus.New(codes.Unavailable, token, "no answer")
+	}}
+	_, err := machinev1alpha1.NewMachineRuntimeClient(s.Conn(f, "")).CreateMachine(t.Context(), req)
+	if status.Code(err) != codes.Unavailable || len(status.Convert(err).Details()) != 0 || len(j.Unresolved()) != 1 {
+		t.Fatal("wanted only Unavailable and the intent still open")
+	}
 }
 
 // TestSessionJournalsCalls: every journaled call's intent is durable before
