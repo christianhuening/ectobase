@@ -419,12 +419,12 @@ func TestCellAuthorizesOnlyAHeldGrant(t *testing.T) {
 		"held for an earlier incarnation": func() { label(host.Name, "earlier", runtimev1alpha1.FinalizerComputelet) },
 	} {
 		set()
-		if got, err := h.grants.authorize(ofAssignment(t), va); err != nil || got.granted != nil || got.condition != nil || calls() != 0 {
+		if got, _, err := h.grants.authorize(ofAssignment(t), va); err != nil || got.granted != nil || got.condition != nil || calls() != 0 {
 			t.Fatalf("%s: %+v, %v after %d calls, want nothing asked", name, got, err, calls())
 		}
 	}
 	label(host.Name, host.UID, runtimev1alpha1.FinalizerComputelet)
-	if got, err := h.grants.authorize(ofAssignment(t), va); calls() != 1 {
+	if got, _, err := h.grants.authorize(ofAssignment(t), va); calls() != 1 {
 		t.Fatalf("held: %+v, %v after %d calls, want one", got.condition, err, calls())
 	}
 }
@@ -437,7 +437,7 @@ func TestAuthorizeWithoutACell(t *testing.T) {
 	h := newHarness(t, va, targetReport()).inCell(t)
 	cell := va.Spec.CellRef
 	va.Spec.CellRef = nil
-	got, err := h.grants.authorize(ofAssignment(t), va)
+	got, _, err := h.grants.authorize(ofAssignment(t), va)
 	if err != nil || got.granted != nil || got.condition == nil || got.condition.Reason != runtimev1alpha1.ReasonProviderNotReady {
 		t.Fatalf("without a cell: %+v, %v, want %s", got, err, runtimev1alpha1.ReasonProviderNotReady)
 	}

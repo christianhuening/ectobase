@@ -85,7 +85,8 @@ func newBetweenCells(t *testing.T) *betweenCells {
 	for i, name := range []string{"cell-a", "cell-b"} {
 		cell := providercell.Cell{Name: name, UID: types.UID(name + "-uid"), HostRanges: []netip.Prefix{netip.MustParsePrefix(fmt.Sprintf("192.0.2.%d/28", 16*i))}}
 		b.cells[name] = &grantReconciler{
-			Client: b, reader: b, pool: testPool, resync: DefaultResyncInterval, callTimeout: DefaultCallTimeout, handoverDeadline: DefaultHandoverDeadline,
+			refresh: DefaultGrantRefreshInterval,
+			Client:  b, reader: b, pool: testPool, resync: DefaultResyncInterval, callTimeout: DefaultCallTimeout, handoverDeadline: DefaultHandoverDeadline,
 			eps: eps, inCell: true, volumes: volumeruntimev1alpha1.NewVolumeRuntimeClient(cellconn.Conn(cell, b.calls)),
 		}
 	}

@@ -7,6 +7,7 @@ import (
 	"context"
 	"slices"
 	"testing"
+	"time"
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -111,6 +112,7 @@ func (g *cellGrant) onH1() (credential string) {
 // through c.
 func (g *cellGrant) restarted(c client.Client) *grantReconciler {
 	return &grantReconciler{Client: c, reader: c, inCell: true, pool: g.cell.pool, resync: g.cell.resync, callTimeout: g.cell.callTimeout,
+		refresh:          g.cell.refresh,
 		handoverDeadline: g.cell.handoverDeadline, eps: g.cell.eps, volumes: g.cell.volumes}
 }
 
@@ -126,6 +128,32 @@ func (s staleClient) Get(ctx context.Context, key client.ObjectKey, obj client.O
 		return nil
 	}
 	return s.Client.Get(ctx, key, obj, opts...)
+}
+
+// TestRefreshOfAnActiveGrant: once the host has its authorization, the next
+// periodic check can wait. An event still publishes and asks again at once.
+func TestRefreshOfAnActiveGrant(t *testing.T) {
+	g := newCellGrant(t)
+	req := ctrl.Request{NamespacedName: client.ObjectKeyFromObject(g.va)}
+	if res, err := g.cell.Reconcile(t.Context(), req); err != nil || res.RequeueAfter != DefaultResyncInterval {
+		t.Fatalf("no host yet: %v, %v", res, err)
+	}
+	g.onH1()
+	version := g.va.ResourceVersion
+	for range 2 {
+		published, authorized := g.calls.count(publishCall), g.calls.count(authorizeCall)
+		res, err := g.cell.Reconcile(t.Context(), req)
+		if err != nil || res.RequeueAfter < 5*time.Minute || res.RequeueAfter > 6*time.Minute {
+			t.Fatalf("an active grant is checked after five to six minutes: %v, %v", res, err)
+		}
+		if g.calls.count(publishCall) != published+1 || g.calls.count(authorizeCall) != authorized+1 {
+			t.Fatal("an event must repeat both calls while the timer runs")
+		}
+		g.ok(g.Get(t.Context(), req.NamespacedName, g.va))
+		if g.va.ResourceVersion != version {
+			t.Fatal("a refresh wrote an unchanged grant")
+		}
+	}
 }
 
 // TestAuthorizationIsForExactlyTheBinding: nothing is authorized before the cell bound the
@@ -267,7 +295,11 @@ func TestAuthorizationWithoutTheHostsReport(t *testing.T) {
 	g.pass(g.cell, g.va)
 	credential, before := g.authorized(2, h1), g.va.ResourceVersion
 	g.ok(g.Delete(t.Context(), report))
-	g.pass(g.cell, g.va)
+	req := ctrl.Request{NamespacedName: client.ObjectKeyFromObject(g.va)}
+	if res, err := g.cell.Reconcile(t.Context(), req); err != nil || res.RequeueAfter != DefaultResyncInterval {
+		t.Fatalf("with the old authorization but no report: %v, %v", res, err)
+	}
+	g.ok(g.Get(t.Context(), req.NamespacedName, g.va))
 	if got := g.authorized(2, h1); got != credential || g.va.ResourceVersion != before {
 		t.Fatalf("the grant changed: %+v", g.va.Status)
 	}

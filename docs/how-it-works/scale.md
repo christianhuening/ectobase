@@ -52,6 +52,19 @@ The 1.9 GiB leave out old revisions, the grants and other objects of each VM, an
 not fit into the default quota. The heartbeats show why hosts report to their cell: a host renews its Lease every 10 seconds,
 and none of that reaches central.
 
+## Calls to storage at rest
+
+For each active disk with a host that the backend authorized, its cell repeats two calls,
+`Publish` and `AuthorizeHost`. At ten seconds between checks, 30,000 such disks would
+cost 6,000 calls a second. The default wait is now five minutes plus up to one minute at
+random. With the checks spread out and a mean wait of 330 seconds, that is about **182
+calls a second** for the pair of calls across those disks.
+
+Allow for bursts. If all those disks use one backend and it comes back after a failed
+check, the cells queue all their grants for it at once. That can mean 60,000 calls for the
+same disks. Changes, retries, probes of the endpoint and assessments of the hosts cost
+extra. See [when the cell checks access](../operate/volumes.md#a-volume-that-is-not-authorized).
+
 ## What to watch
 
 - the size of each etcd, and how long its commits take

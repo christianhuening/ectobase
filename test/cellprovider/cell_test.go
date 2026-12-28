@@ -363,6 +363,35 @@ var _ = Describe("a cell's own grants and Fences", func() {
 		}).Should(Succeed())
 	})
 
+	It("send changed storage addresses at once for the grants of that host only", func() {
+		b, a, other := newBackends(), newIDs(), newIDs()
+		b.delegate(a, siteA.uid)
+		b.delegate(other, siteA.uid)
+		b.start(newProxy(centralCfg, cut), reach(siteA)...)
+		h, h2 := siteA.host(siteA.prefix+"10.1"), siteA.host(siteA.prefix+"10.2")
+		report := b.reports(siteA, h)
+		b.reports(siteA, h2)
+		for host, id := range map[*runtimev1alpha1.Host]ids{h: a, h2: other} {
+			e := b.deliver(siteA, id).run(1)
+			e.bind(host)
+			e.serving()
+		}
+		calls := func() int { return len(b.calls.of(volumeRuntime, "AuthorizeHost")) }
+		b.calls.quietGrants()
+		before := calls()
+
+		next := report.DeepCopy()
+		next.Spec.Addresses = []string{siteA.prefix + "10.3"}
+		Expect(siteA.agent.Patch(ctx, next, client.MergeFrom(report))).To(Succeed())
+		Eventually(calls).WithTimeout(12 * time.Second).Should(BeNumerically(">", before))
+		b.calls.quietGrants()
+		for _, call := range b.calls.of(volumeRuntime, "AuthorizeHost")[before:] {
+			req := call.(*volumeruntimev1alpha1.AuthorizeHostRequest)
+			Expect(req.GetHost().GetUid()).To(Equal(string(h.UID)))
+			Expect(req.GetAddresses()).To(Equal(next.Spec.Addresses))
+		}
+	})
+
 	It("have their hosts assessed as the cell's own, which it then reports", func() {
 		b := newBackends()
 		b.start(nil, reach(siteA, siteB)...)

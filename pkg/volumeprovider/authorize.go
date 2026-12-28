@@ -117,70 +117,77 @@ func refusedForGood(va *runtimev1alpha1.VolumeAttachment) bool {
 }
 
 // authorize asks the backend to permit va, just published, on the host its
-// hostBinding names, and returns the authorization va is to show. Like
+// hostBinding names, and returns the authorization va is to show and
+// whether AuthorizeHost granted it on this pass. Like
 // Publish it is repeated on every pass: the same binding gets the same
 // credential, a provider that restarted included, and a refusal is lifted
 // once its cause is gone. Without a definitive answer va keeps what it
 // shows for that binding, and the error is retried.
 //
 // The host has to hold the grant first, as only then it says that it let go.
-func (r *grantReconciler) authorize(ctx context.Context, va *runtimev1alpha1.VolumeAttachment) (authorization, error) {
+func (r *grantReconciler) authorize(ctx context.Context, va *runtimev1alpha1.VolumeAttachment) (authorization, bool, error) {
 	kept := keptAuthorization(va)
 	if va.Status.HostBinding == nil || refusedForGood(va) {
-		return kept, nil
+		return kept, false, nil
 	}
 	if !binding.HeldFor(va, va.Status.HostBinding.HostRef) {
-		return kept, nil // the label enqueues the grant
+		return kept, false, nil // the label enqueues the grant
 	}
 	addresses, err := r.hostAddresses(ctx, va)
 	switch {
 	case apierrors.IsNotFound(err) && kept.granted != nil:
 		// The permission stands: a report that went is no answer to it.
-		return kept, nil
+		return kept, false, nil
 	case apierrors.IsNotFound(err):
-		return refusal(va, runtimev1alpha1.ReasonProviderNotReady, "the pool has no report of the host yet"), nil
+		return refusal(va, runtimev1alpha1.ReasonProviderNotReady, "the pool has no report of the host yet"), false, nil
 	case err != nil:
-		return kept, err
+		return kept, false, err
 	}
 	req, err := AuthorizeHostRequest(va, addresses)
 	if err != nil {
-		return refusal(va, runtimev1alpha1.ReasonInvalid, err.Error()), nil
+		return refusal(va, runtimev1alpha1.ReasonInvalid, err.Error()), false, nil
 	}
 	resp, err := eriCall(ctx, r.callTimeout, r.volumes.AuthorizeHost, req)
 	if err != nil {
 		if refused, ok := cellconn.RefusalOf(err); ok {
-			return refusal(va, refused.Reason, err.Error()), nil
+			return refusal(va, refused.Reason, err.Error()), false, nil
 		}
 		if reason := RefusalReason(err); reason != "" {
-			return refusal(va, reason, err.Error()), nil
+			return refusal(va, reason, err.Error()), false, nil
 		}
-		return kept, fmt.Errorf("authorizing the host: %w", err)
+		return kept, false, fmt.Errorf("authorizing the host: %w", err)
 	}
 	b := va.Status.HostBinding
 	return authorization{
 		granted: &runtimev1alpha1.VolumeAuthorization{BindingRevision: b.Revision, HostRef: b.HostRef, Credential: resp.GetCredential()},
 		condition: authorized(va, metav1.ConditionTrue, runtimev1alpha1.ReasonAuthorized,
 			fmt.Sprintf("the provider permits host %s (%s) at binding revision %d", b.HostRef.Name, b.HostRef.UID, b.Revision)),
-	}, nil
+	}, true, nil
 }
 
 // hostAddresses are the storage-network addresses of the host incarnation va
 // is bound to, from the pool's report for it, or NotFound without one. A cell
 // has no VolumePool: there the grant names the pool's UID.
 func (r *grantReconciler) hostAddresses(ctx context.Context, va *runtimev1alpha1.VolumeAttachment) ([]string, error) {
-	var pool types.UID
-	if ref := va.Spec.StorageProviderRef; ref != nil {
-		pool = ref.UID
-	}
-	cell := va.Spec.CellRef
-	if cell == nil {
+	name := hostReportName(va)
+	if name == "" {
 		// Reports are named after the cell: there is none for this grant yet.
 		return nil, apierrors.NewNotFound(runtimev1alpha1.Resource("hostproviderstatuses"), va.Status.HostBinding.HostRef.Name)
 	}
 	report := &runtimev1alpha1.HostProviderStatus{}
-	name := runtimev1alpha1.HostProviderStatusName(cell.UID, va.Status.HostBinding.HostRef.UID, runtimev1alpha1.ProviderVolumePool, pool)
 	if err := r.Get(ctx, client.ObjectKey{Name: name}, report); err != nil {
 		return nil, err
 	}
 	return report.Spec.Addresses, nil
+}
+
+func hostReportName(va *runtimev1alpha1.VolumeAttachment) string {
+	if va.Spec.CellRef == nil || va.Status.HostBinding == nil {
+		return ""
+	}
+	var pool types.UID
+	if ref := va.Spec.StorageProviderRef; ref != nil {
+		pool = ref.UID
+	}
+	return runtimev1alpha1.HostProviderStatusName(va.Spec.CellRef.UID, va.Status.HostBinding.HostRef.UID, runtimev1alpha1.ProviderVolumePool, pool)
 }

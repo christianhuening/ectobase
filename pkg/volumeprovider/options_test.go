@@ -33,6 +33,9 @@ func TestOptionsDefaults(t *testing.T) {
 	if o.ResyncInterval != DefaultResyncInterval || o.CallTimeout != DefaultCallTimeout {
 		t.Errorf("resync %v, call timeout %v", o.ResyncInterval, o.CallTimeout)
 	}
+	if o.GrantRefreshInterval != 5*time.Minute {
+		t.Errorf("grant refresh %v, want five minutes", o.GrantRefreshInterval)
+	}
 	if o.LeaderElectionNamespace != DefaultLeaderElectionNamespace || o.MetricsBindAddress != "0" {
 		t.Errorf("leader election namespace %q, metrics %q", o.LeaderElectionNamespace, o.MetricsBindAddress)
 	}
@@ -62,13 +65,14 @@ func TestOptionsRejects(t *testing.T) {
 		mutate func(*Options)
 		want   string
 	}{
-		"no pool":               {func(o *Options) { o.Pool = "" }, "Pool"},
-		"pool not a label":      {func(o *Options) { o.Pool = "Pool.A" }, "Pool"},
-		"no provisioner":        {func(o *Options) { o.Provisioner = "" }, "Provisioner"},
-		"no config":             {func(o *Options) { o.Config = nil }, "Config"},
-		"no volume runtime":     {func(o *Options) { o.VolumeRuntime = nil }, "VolumeRuntime"},
-		"no capacity":           {func(o *Options) { o.Capacity = resource.Quantity{} }, "Capacity"},
-		"negative call timeout": {func(o *Options) { o.CallTimeout = -time.Second }, "CallTimeout"},
+		"no pool":                {func(o *Options) { o.Pool = "" }, "Pool"},
+		"pool not a label":       {func(o *Options) { o.Pool = "Pool.A" }, "Pool"},
+		"no provisioner":         {func(o *Options) { o.Provisioner = "" }, "Provisioner"},
+		"no config":              {func(o *Options) { o.Config = nil }, "Config"},
+		"no volume runtime":      {func(o *Options) { o.VolumeRuntime = nil }, "VolumeRuntime"},
+		"no capacity":            {func(o *Options) { o.Capacity = resource.Quantity{} }, "Capacity"},
+		"negative call timeout":  {func(o *Options) { o.CallTimeout = -time.Second }, "CallTimeout"},
+		"negative grant refresh": {func(o *Options) { o.GrantRefreshInterval = -time.Second }, "GrantRefreshInterval"},
 	}
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {

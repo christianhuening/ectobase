@@ -217,6 +217,21 @@ func (r *recorder) of(service, verb string) []proto.Message {
 	return out
 }
 
+// quietGrants waits out the initial writes coming back through the watch.
+// Several probes must pass without another call for a disk.
+func (r *recorder) quietGrants() {
+	GinkgoHelper()
+	count := func() int {
+		return len(r.of(volumeRuntime, "Publish")) + len(r.of(volumeRuntime, "AuthorizeHost"))
+	}
+	last := count()
+	Eventually(func() bool {
+		before := last
+		last = count()
+		return before == last
+	}).WithPolling(settle / 8).MustPassRepeatedly(9).Should(BeTrue())
+}
+
 // mutating are all requests sent but AssessHosts, and but CreateVolume, which
 // is central's for the Volume (cellconn's tests go over every method).
 func (r *recorder) mutating() []sent {

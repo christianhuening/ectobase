@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"sync"
 	"sync/atomic"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -54,6 +55,9 @@ type VolumeProvider struct {
 // the pool's status (PoolStatus).
 type endpoints struct {
 	state atomic.Pointer[endpointState]
+	// All cell managers wait on the same channel for the next recovery.
+	mu        sync.Mutex
+	recovered chan struct{}
 }
 
 // endpointState is what is known after a check.
@@ -71,7 +75,26 @@ func (e *endpoints) record(ready bool, capabilities []string) {
 	if !ready {
 		capabilities = e.load().capabilities
 	}
-	e.state.Store(&endpointState{ready: ready, capabilities: slices.Clone(capabilities)})
+	before := e.state.Swap(&endpointState{ready: ready, capabilities: slices.Clone(capabilities)})
+	if ready && before != nil && !before.ready {
+		e.mu.Lock()
+		if e.recovered != nil {
+			close(e.recovered)
+			e.recovered = nil
+		}
+		e.mu.Unlock()
+	}
+}
+
+// nextRecovery closes once the endpoint comes back. A stopped manager
+// simply stops listening. The endpoint keeps no list of cells.
+func (e *endpoints) nextRecovery() <-chan struct{} {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.recovered == nil {
+		e.recovered = make(chan struct{})
+	}
+	return e.recovered
 }
 
 // load returns the last outcome recorded; not ready before the first.
@@ -130,6 +153,7 @@ func (o *Options) grantReconciler(mgr apis, inCell bool, eps *endpoints, backend
 		pool:          o.Pool,
 		reachableFrom: *o.ReachableFrom,
 		resync:        o.ResyncInterval,
+		refresh:       o.GrantRefreshInterval,
 		callTimeout:   o.CallTimeout,
 		eps:           eps,
 		volumes:       backend,

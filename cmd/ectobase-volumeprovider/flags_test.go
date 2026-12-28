@@ -19,11 +19,15 @@ func TestParseFlags(t *testing.T) {
 		"--reachable-from=zone in (a,b)",
 		"--volume-runtime-endpoint=unix:///run/ectobase/ceph.sock",
 		"--call-timeout=5s",
+		"--grant-refresh-interval=90s",
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	o := c.options
+	if o.GrantRefreshInterval != 90*time.Second {
+		t.Errorf("grant refresh %v, want 90s", o.GrantRefreshInterval)
+	}
 	if o.Pool != "vpool-a" || o.Provisioner != "ceph.ectobase.dev" || o.Capacity.String() != "10Ti" {
 		t.Errorf("pool %q provisioner %q capacity %s", o.Pool, o.Provisioner, o.Capacity.String())
 	}
@@ -52,6 +56,9 @@ func TestParseFlags(t *testing.T) {
 	}
 	if !c.options.DisableLeaderElection {
 		t.Error("--leader-elect=false left leader election on")
+	}
+	if c.options.GrantRefreshInterval != volumeprovider.DefaultGrantRefreshInterval {
+		t.Errorf("grant refresh %v, want the default", c.options.GrantRefreshInterval)
 	}
 	if c.options.ReachableFrom != nil {
 		t.Errorf("reachableFrom = %v without the flag, want nil: every pool", c.options.ReachableFrom)
