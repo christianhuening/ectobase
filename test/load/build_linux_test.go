@@ -97,9 +97,11 @@ func build(dir string, withCallers bool) error {
 			return fmt.Errorf("building %s: %w: %s", name, err, out)
 		}
 	}
-	if *qps > 0 {
-		if err := os.Setenv("ECTOBASE_LOAD_QPS", strconv.Itoa(*qps)); err != nil {
-			return err
+	for name, n := range map[string]int{"ECTOBASE_LOAD_QPS": *qps, "ECTOBASE_LOAD_HOST_QPS": *hostQPS} {
+		if n > 0 {
+			if err := os.Setenv(name, strconv.Itoa(n)); err != nil {
+				return err
+			}
 		}
 	}
 	if err := os.Setenv("ECTOBASE_LOAD_MANAGER", filepath.Join(dir, "ectobase-controller-manager")); err != nil {

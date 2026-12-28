@@ -158,6 +158,10 @@ type Holding struct {
 	Delegations         []string `json:",omitempty"`
 }
 
+// BackendPart and VolumePluginPart are the names in Holding.Part.
+func BackendPart(provider string) string  { return "the backend of " + provider }
+func VolumePluginPart(host string) string { return "the volume plugin of " + host }
+
 // EphemeralDisk is a local ephemeral disk on a host (pkg/sim, EphemeralDisk).
 type EphemeralDisk struct{ Attachment, Path string }
 

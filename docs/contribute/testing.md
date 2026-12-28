@@ -39,6 +39,45 @@ go test ./internal/controllers/instance -ginkgo.focus='a part of the name'
 
 Several test suites at once are heavy on the disk. Put their data in memory, with `TMPDIR=/dev/shm`.
 
+## Measure disk moves
+
+On Linux, use the [simulator binaries](../providers/simulator.md) from the development shell.
+The benchmark starts its own API servers, etcd and controllers. It simulates the hosts, disks and
+guests. Its unit tests run with the other Go tests. The measurements run only with `-load.out`.
+
+```sh
+go test ./test/load -run '^TestDiskMoves$' -count=1 -v -timeout 2h \
+  -load.out moves.jsonl -load.sizes=1x2x4,2x2x4 -load.disks=20 \
+  -load.moves=10 -load.move-every=1s
+```
+
+Each size gives the cells, hosts per cell and total Machines. One cell measures moves within
+that cell. With several cells the two Machines of each pair run in different cells. The test
+needs at least one such pair. Each Machine keeps twenty disks here, besides the one disk of
+its pair that goes back and forth. With ten Machines on one host (`1x1x10`) there are 200
+fixed disks. To compare computelet rate limits, repeat with `-load.host-qps=100` for 100
+requests a second and a burst of 200 per kind. `-load.qps` changes the controllers instead.
+
+The file gets one line of JSON per phase. Start, the first attach and the last detach are
+measured separately from the moves. A move is due every second here, even if its pair still
+has work. For a longer run at five a second use `-load.moves=18000 -load.move-every=200ms`
+and enough pairs, for example `-load.sizes=2x4x32`. Allow time to catch up after the last move.
+
+| In `Moves` | What it measures |
+|---|---|
+| `Wait` | Time from due until the pair asks to detach. A growing wait can mean too few pairs. |
+| `Detach` | Until the old holder and execution grant are gone and neither the backend nor the host has the attachment. |
+| `Attach` | From release until the next Machine holds the Volume, the grant is Ready and both the backend and the new host have the attachment. |
+| `Total` | From due to the end of attach, including the wait. |
+| `Pending` | Moves unfinished one interval after the last was due. The test waits for all of them. |
+
+Times are in seconds. `Central.PerMove` and `Cell.PerMove` give the requests per move at
+central and in the busiest cell. `PerVM` counts them per affected Machine, as in other rows.
+Use `Counts` for API requests of all clients during the phase, including
+background work. The observers watch the APIs and ask the simulated providers directly. They
+check for competing writers at each handoff. This measures staging on a host. It cannot say
+how soon a guest can use the disk, or what a real storage backend will cost.
+
 ## What a change needs
 
 - A fix has a test that fails without it.
