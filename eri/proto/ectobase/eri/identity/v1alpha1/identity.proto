@@ -127,8 +127,8 @@ message GetInfoResponse {
   //
   // What counts as a repeat depends on the call:
   //
-  //   - CreateMachine: the same ref and spec. Other resources or another
-  //     ignition are a CONFLICT.
+  //   - CreateMachine: the same ref, mode, spec.resources and spec.user_data.
+  //     Other resources or different user data are a CONFLICT.
   //   - UpdatePower: the same ref, power and generation.
   //   - AttachInterface: the same ref and the same attachment_id of the
   //     device. One that was detached is never attached to the machine again.

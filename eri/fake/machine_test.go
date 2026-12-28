@@ -4,6 +4,7 @@
 package fake_test
 
 import (
+	"fmt"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -27,7 +28,16 @@ func TestMachineRuntimeConformance(t *testing.T) {
 	// Each fake models one host (ERI spec §7.8), so migration runs between
 	// two separate servers, linked so that the target receives paused.
 	source, target := linked()
-	conformance.MachineRuntime(t, pausedFixture(t, source, target, conformance.MachineFixture{}))
+	var sequence atomic.Int64
+	conformance.MachineRuntime(t, pausedFixture(t, source, target, conformance.MachineFixture{
+		NewSpec: func(*testing.T) *machinev1alpha1.MachineSpec {
+			// A target has its own spec but must get its source's user data.
+			return &machinev1alpha1.MachineSpec{
+				Resources: &machinev1alpha1.Resources{CpuMillis: 1000, MemoryBytes: 256 << 20},
+				UserData:  fmt.Appendf(nil, "#cloud-config\n# eri-migration-user-data-%d\n", sequence.Add(1)),
+			}
+		},
+	}))
 	expectClean(t, source, target)
 }
 
