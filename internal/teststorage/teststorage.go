@@ -43,6 +43,9 @@ type Storage struct {
 	Pool string
 	// Backend is the fake VolumeRuntime the volumeprovider drives.
 	Backend *fake.VolumeRuntime
+	// GrantRefresh is how often the volumeprovider looks after a healthy grant from its next
+	// start on. 0 is its default, some minutes.
+	GrantRefresh time.Duration
 
 	cells     *testenv.ProviderCells
 	run, stop func()
@@ -115,7 +118,7 @@ func start(ctx context.Context, central client.Client, cfg *rest.Config, pool, c
 	providerCfg := testenv.RegisterVolumePool(ctx, central, cfg, pool, pool)
 	conn := fake.Serve(ginkgo.GinkgoT(), backend.Register)
 	s := &Storage{Pool: pool, Backend: backend}
-	s.run = func() { s.stop = run(providerCfg, pool, spec.Provisioner, conn, s.cells) }
+	s.run = func() { s.stop = run(providerCfg, pool, spec.Provisioner, conn, s.cells, s.GrantRefresh) }
 	s.Restart()
 	ginkgo.DeferCleanup(s.Stop)
 	return s
@@ -125,11 +128,11 @@ func start(ctx context.Context, central client.Client, cfg *rest.Config, pool, c
 // identity, without leader election and with a 1s resync, until the suite,
 // or the spec that called it, ends.
 func Serve(providerCfg *rest.Config, pool, provisioner string, backend *fake.VolumeRuntime, cells *testenv.ProviderCells) {
-	ginkgo.DeferCleanup(run(providerCfg, pool, provisioner, fake.Serve(ginkgo.GinkgoT(), backend.Register), cells))
+	ginkgo.DeferCleanup(run(providerCfg, pool, provisioner, fake.Serve(ginkgo.GinkgoT(), backend.Register), cells, 0))
 }
 
 // run is Serve on conn, a backend's, until stop.
-func run(providerCfg *rest.Config, pool, provisioner string, conn grpc.ClientConnInterface, cells *testenv.ProviderCells) (stop func()) {
+func run(providerCfg *rest.Config, pool, provisioner string, conn grpc.ClientConnInterface, cells *testenv.ProviderCells, refresh time.Duration) (stop func()) {
 	opts := volumeprovider.Options{
 		Pool:                  pool,
 		Provisioner:           provisioner,
@@ -137,6 +140,7 @@ func run(providerCfg *rest.Config, pool, provisioner string, conn grpc.ClientCon
 		Config:                providerCfg,
 		VolumeRuntime:         conn,
 		ResyncInterval:        time.Second,
+		GrantRefreshInterval:  refresh,
 		DisableLeaderElection: cells == nil,
 	}
 	if cells != nil {

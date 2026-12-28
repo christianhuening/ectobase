@@ -208,6 +208,8 @@ var _ = BeforeSuite(func(ctx SpecContext) {
 	storage = teststorage.StartProvider(ctx, central, centralCfg, "vpool-golden", func(b *fake.VolumeRuntime) {
 		b.NeedStatements(func(string) *x509.CertPool { return signing.Roots("") })
 	})
+	// Specs change what the backend says of a healthy grant, and wait for it.
+	storage.GrantRefresh = time.Second
 	storage.FindCells(testenv.NewProviderCells(ctx, central, storage.Pool, runtimev1alpha1.VolumePoolEnforcer(storage.Pool)))
 
 	Expect(central.Create(ctx, machineClass("small", "1", "1Gi"))).To(Succeed())
