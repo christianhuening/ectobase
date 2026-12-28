@@ -405,13 +405,12 @@ func (r *Reconciler) grantSubjects(ctx context.Context, m *computev1alpha1.Machi
 	p := &subjectsPass{refused: refusals{}, networks: refusals{}, foreign: map[types.UID]bool{}}
 	volumes := map[string]*storagev1alpha1.Volume{} // by machine volume, those that exist
 	names := map[types.UID]string{}                 // the grant each Volume wants
-	for _, mv := range m.Spec.Volumes {
-		vol := &storagev1alpha1.Volume{}
-		found, err := lookupIn(ctx, r.APIReader, vol, client.ObjectKey{Namespace: m.Namespace, Name: mv.VolumeRef.Name})
-		if err != nil {
-			return nil, fmt.Errorf("reading volume %s: %w", mv.VolumeRef.Name, err)
-		}
-		if found {
+	current, err := r.machineVolumes(ctx, m)
+	if err != nil {
+		return nil, err
+	}
+	for i, mv := range m.Spec.Volumes {
+		if vol := current[i]; vol != nil {
 			volumes[mv.Name], names[vol.UID] = vol, GrantName(m, a.Spec.Epoch, mv.Name)
 			p.foreign[vol.UID] = !holds(m, vol)
 		}

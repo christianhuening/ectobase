@@ -9,6 +9,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	coordinationv1 "k8s.io/api/coordination/v1"
@@ -102,19 +103,26 @@ type during struct {
 // pass is one of web's, on cache.
 func pass(ctx context.Context, namespace string, cache client.Client, meanwhile during) (asked, ctrl.Result, error) {
 	var a asked
+	var mu sync.Mutex
 	seen := map[string]int{}
 	reader := interceptor.NewClient(watchless{k8sClient}, interceptor.Funcs{
 		Get: func(ctx context.Context, c client.WithWatch, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
 			kind := kindOf(obj)
+			mu.Lock()
 			a.reads = append(a.reads, kind)
+			mu.Unlock()
 			err := c.Get(ctx, key, obj, opts...)
+			mu.Lock()
+			defer mu.Unlock()
 			if seen[kind]++; meanwhile.read != nil {
 				meanwhile.read(kind, seen[kind])
 			}
 			return err
 		},
 		List: func(ctx context.Context, c client.WithWatch, list client.ObjectList, opts ...client.ListOption) error {
+			mu.Lock()
 			a.reads = append(a.reads, kindOf(list))
+			mu.Unlock()
 			return c.List(ctx, list, opts...)
 		},
 	})
