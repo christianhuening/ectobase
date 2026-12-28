@@ -312,24 +312,33 @@ func (r Records) namedGrants(ctx context.Context, a *runtimev1alpha1.MachineInst
 		}
 	}
 	var out []client.Object
-	read := func(g client.Object, name string) error {
+	read := func(g client.Object, name string) (client.Object, error) {
 		found, err := lookupIn(ctx, r.Reader, g, client.ObjectKey{Namespace: a.Namespace, Name: name})
 		if err != nil {
-			return fmt.Errorf("reading grant %s: %w", name, err)
+			return nil, fmt.Errorf("reading grant %s: %w", name, err)
 		}
 		if _, of := AssignmentOf(g); found && IsBaseGrant(g) && of == a.UID {
-			out = append(out, g)
+			return g, nil
 		}
-		return nil
+		return nil, nil
 	}
 	for _, name := range slices.Sorted(maps.Keys(nets)) {
-		if err := read(&runtimev1alpha1.NetworkAttachment{}, name); err != nil {
+		if g, err := read(&runtimev1alpha1.NetworkAttachment{}, name); err != nil {
 			return nil, err
+		} else if g != nil {
+			out = append(out, g)
 		}
 	}
-	for _, name := range slices.Sorted(maps.Keys(vols)) {
-		if err := read(&runtimev1alpha1.VolumeAttachment{}, name); err != nil {
-			return nil, err
+	names := slices.Sorted(maps.Keys(vols))
+	grants, err := readDisks(ctx, len(names), func(i int) (client.Object, error) {
+		return read(&runtimev1alpha1.VolumeAttachment{}, names[i])
+	})
+	if err != nil {
+		return nil, err
+	}
+	for _, g := range grants {
+		if g != nil {
+			out = append(out, g)
 		}
 	}
 	return out, nil

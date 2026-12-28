@@ -93,13 +93,13 @@ func (r *Reconciler) Ineligible(ctx context.Context, m *computev1alpha1.Machine,
 	if _, err := runtimev1alpha1.DelegatedRangeEnd(epoch, runtimev1alpha1.MaxDelegatedMachineEpoch); err != nil {
 		out.add(computev1alpha1.ReasonEpochsExhausted, "the Machine: %v", err)
 	}
-	for _, mv := range m.Spec.Volumes {
-		vol := &storagev1alpha1.Volume{}
-		found, err := lookupIn(ctx, r.APIReader, vol, client.ObjectKey{Namespace: m.Namespace, Name: mv.VolumeRef.Name})
-		if err != nil {
-			return nil, fmt.Errorf("reading volume %s: %w", mv.VolumeRef.Name, err)
-		}
-		if !found {
+	volumes, err := r.machineVolumes(ctx, m)
+	if err != nil {
+		return nil, err
+	}
+	for i, mv := range m.Spec.Volumes {
+		vol := volumes[i]
+		if vol == nil {
 			out.add(computev1alpha1.ReasonNoProvider, "volume %s: Volume %s does not exist", mv.Name, mv.VolumeRef.Name)
 			continue
 		}
