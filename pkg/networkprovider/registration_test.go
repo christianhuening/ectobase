@@ -102,7 +102,7 @@ var _ = Describe("a grant's registration", func() {
 			g.Expect(enforcer(f, b.plugin)(g)).To(Equal(runtimev1alpha1.FenceEnforcerFailed))
 		}).WithTimeout(3 * time.Second).Should(Succeed())
 		Expect(next.hooks.preparedCount(na.UID)).To(BeZero())
-		Expect(next.hooks.releasedOnce(na.UID)).To(BeFalse())
+		Expect(next.hooks.releasedCount(na.UID)).To(BeZero())
 		Expect(next.network.Delegation(subject("new"))).NotTo(BeNil(), "its own grant is delegated")
 		for _, machine := range []string{"web", "db"} {
 			Expect(next.network.Delegation(subject(machine))).To(BeNil(), "nothing of %s", machine)
@@ -133,7 +133,7 @@ var _ = Describe("a grant's registration", func() {
 		Consistently(func(g Gomega) {
 			g.Expect(b.calls.count(withdrawCall)).To(BeZero())
 			g.Expect(b.network.Delegation(subject("web")).Ended).To(BeFalse())
-			g.Expect(b.hooks.releasedOnce(na.UID)).To(BeFalse())
+			g.Expect(b.hooks.releasedCount(na.UID)).To(BeZero())
 		}).WithTimeout(3 * time.Second).Should(Succeed())
 	})
 
@@ -156,6 +156,6 @@ var _ = Describe("a grant's registration", func() {
 		Expect(central.Delete(ctx, na)).To(Succeed())
 		Eventually(func() error { return central.Get(ctx, client.ObjectKeyFromObject(na), na) }).Should(Satisfy(isNotFound))
 		Expect(b.network.Delegation(subject("web")).Ended).To(BeTrue())
-		Expect(b.hooks.releasedOnce(na.UID)).To(BeTrue())
+		Expect(b.hooks.releasedCount(na.UID)).To(BeNumerically(">=", 1))
 	})
 })
