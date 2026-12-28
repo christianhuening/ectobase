@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	coordinationv1 "k8s.io/api/coordination/v1"
@@ -452,14 +453,19 @@ var _ = Describe("a pass of the instance controller", func() {
 			}
 		})
 
+		dbPass := func(cache client.Client) {
+			GinkgoHelper()
+			_, err := (&instance.Reconciler{Client: indexed(cache), APIReader: k8sClient}).Reconcile(ctx, ctrl.Request{NamespacedName: key("db")})
+			Expect(err).NotTo(HaveOccurred())
+		}
+
 		It("finds the holder of a Volume past a cache that does not show its attachment", func() {
 			activate()
 			namesData()
 			before := holdBack(ctx, ns)
 			machine("db", volume("data"))
-			_, err := (&instance.Reconciler{Client: indexed(k8sClient), APIReader: k8sClient}).Reconcile(ctx, ctrl.Request{NamespacedName: key("db")})
-			Expect(err).NotTo(HaveOccurred())
-			_, err = grantOf("db.e1.data")
+			dbPass(k8sClient)
+			_, err := grantOf("db.e1.data")
 			Expect(err).NotTo(HaveOccurred())
 			_, _, err = pass(ctx, ns, before, during{})
 			Expect(err).NotTo(HaveOccurred())
@@ -471,15 +477,218 @@ var _ = Describe("a pass of the instance controller", func() {
 			Expect(c.Message).To(ContainSubstring("Machine db"))
 		})
 
+		holder := func() *storagev1alpha1.VolumeHolder {
+			GinkgoHelper()
+			vol := &storagev1alpha1.Volume{}
+			Expect(k8sClient.Get(ctx, key("data"), vol)).To(Succeed())
+			return vol.Status.Holder
+		}
+
+		It("grants one range when two workers take the same free Volume together", func() {
+			activate()
+			namesData()
+			db := machine("db", volume("data"))
+
+			// Both have read the free Volume before either writes its holder.
+			var ready atomic.Int32
+			both := make(chan struct{})
+			c := interceptor.NewClient(watchless{indexed(k8sClient)}, interceptor.Funcs{
+				SubResourceApply: func(ctx context.Context, c client.Client, sub string, obj runtime.ApplyConfiguration, opts ...client.SubResourceApplyOption) error {
+					if v, ok := obj.(*storageac.VolumeApplyConfiguration); ok && *v.Name == "data" {
+						if ready.Add(1) == 2 {
+							close(both)
+						}
+						select {
+						case <-both:
+						case <-ctx.Done():
+							return ctx.Err()
+						}
+					}
+					return c.SubResource(sub).Apply(ctx, obj, opts...)
+				},
+			})
+			r := &instance.Reconciler{Client: c, APIReader: k8sClient}
+			within, cancel := context.WithTimeout(ctx, 20*time.Second)
+			defer cancel()
+			var wg sync.WaitGroup
+			var results [2]ctrl.Result
+			var errs [2]error
+			pair := []*computev1alpha1.Machine{m, db}
+			for i, machine := range pair {
+				wg.Go(func() {
+					results[i], errs[i] = r.Reconcile(within, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(machine)})
+				})
+			}
+			wg.Wait()
+			Expect(errs[0]).NotTo(HaveOccurred())
+			Expect(errs[1]).NotTo(HaveOccurred())
+			Expect(ready.Load()).To(BeEquivalentTo(2))
+			Expect(counter("data")).To(Equal(1 + w))
+			owner := holder()
+			Expect(owner).NotTo(BeNil())
+			winner := slices.IndexFunc(pair, func(m *computev1alpha1.Machine) bool { return m.UID == owner.UID })
+			Expect(winner).To(BeNumerically(">=", 0))
+			Expect(owner.Name).To(Equal(pair[winner].Name))
+			va, err := grantOf(owner.Name + ".e1.data")
+			Expect(err).NotTo(HaveOccurred())
+			Expect(va.Spec.Epoch).To(Equal(int64(1)))
+			loser := 1 - winner
+			Expect(results[loser].RequeueAfter).To(BeNumerically(">", 0))
+			_, err = r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(pair[loser])})
+			Expect(err).NotTo(HaveOccurred())
+			_, err = grantOf(pair[loser].Name + ".e1.data")
+			Expect(err).To(Satisfy(apierrors.IsNotFound))
+			Expect(counter("data")).To(Equal(1 + w))
+			Expect(holder()).To(Equal(owner))
+		})
+
+		It("does not clear another Machine's claim between taking a Volume and recording it", func() {
+			activate()
+
+			By("db gone and its holder cleared, but still in the cache")
+			Expect(k8sClient.Status().Apply(ctx, storageac.Volume("data", ns).WithStatus(storageac.VolumeStatus().
+				WithHolder(storageac.VolumeHolder().WithName("db").WithUID("former-db")).WithAttachmentEpoch(1+w)),
+				client.FieldOwner(instance.FieldManager), client.ForceOwnership)).To(Succeed())
+			before := holdBack(ctx, ns)
+			dbPass(k8sClient)
+			Expect(holder()).To(BeNil())
+
+			By("web taking the disk, and the user dropping it before the record is written")
+			namesData()
+			web := &storagev1alpha1.VolumeHolder{Name: "web", UID: m.UID}
+			ran := false
+			_, _, err := pass(ctx, ns, k8sClient, during{patch: func(obj client.Object) {
+				if _, ok := obj.(*runtimev1alpha1.MachineInstance); !ok || ran {
+					return
+				}
+				ran = true
+				Expect(holder()).To(Equal(web))
+				Expect(instance.RecordOf(assignment())).To(HaveLen(2))
+				change(func() { m.Spec.Volumes = m.Spec.Volumes[:1] })
+				dbPass(before)
+				machine("db", volume("data"))
+				dbPass(k8sClient)
+			}})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(ran).To(BeTrue())
+			_, err = grantOf("web.e1.data")
+			Expect(err).NotTo(HaveOccurred())
+			_, err = grantOf("db.e1.data")
+			Expect(err).To(Satisfy(apierrors.IsNotFound))
+			Expect(holder()).To(Equal(web))
+			Expect(counter("data")).To(Equal(2 * (1 + w)))
+		})
+
+		// The client gave up waiting for a patch. The server may still commit it.
+		delayPatch := func(match func(client.Object) bool) func() error {
+			GinkgoHelper()
+			var deliver func() error
+			c := interceptor.NewClient(watchless{indexed(k8sClient)}, interceptor.Funcs{
+				SubResourcePatch: func(ctx context.Context, c client.Client, sub string, obj client.Object, patch client.Patch, opts ...client.SubResourcePatchOption) error {
+					if !match(obj) {
+						return c.SubResource(sub).Patch(ctx, obj, patch, opts...)
+					}
+					deliver = func() error { return c.SubResource(sub).Patch(ctx, obj, patch, opts...) }
+					return context.DeadlineExceeded
+				},
+			})
+			_, err := (&instance.Reconciler{Client: c, APIReader: k8sClient}).Reconcile(ctx, ctrl.Request{NamespacedName: key("web")})
+			Expect(err).To(MatchError(context.DeadlineExceeded))
+			Expect(deliver).NotTo(BeNil())
+			return deliver
+		}
+
+		takenWithoutAnswer := func() func() error {
+			GinkgoHelper()
+			activate()
+			namesData()
+			By("losing the answer to the record write after web took the Volume")
+			book := delayPatch(func(o client.Object) bool {
+				a, ok := o.(*runtimev1alpha1.MachineInstance)
+				return ok && len(instance.RecordOf(a)) == 3
+			})
+			Expect(holder()).To(Equal(&storagev1alpha1.VolumeHolder{Name: "web", UID: m.UID}))
+			Expect(instance.RecordOf(assignment())).To(HaveLen(2))
+			change(func() { m.Spec.Volumes = m.Spec.Volumes[:1] })
+			return book
+		}
+
+		It("keeps the holder when a late record wins the race against the release", func() {
+			book := takenWithoutAnswer()
+			landed := false
+			c := interceptor.NewClient(watchless{indexed(k8sClient)}, interceptor.Funcs{
+				Patch: func(ctx context.Context, c client.WithWatch, obj client.Object, patch client.Patch, opts ...client.PatchOption) error {
+					if _, ok := obj.(*runtimev1alpha1.MachineInstance); ok && !landed {
+						Expect(book()).To(Succeed())
+						landed = true
+					}
+					return c.Patch(ctx, obj, patch, opts...)
+				},
+			})
+			_, err := (&instance.Reconciler{Client: c, APIReader: k8sClient}).Reconcile(ctx, ctrl.Request{NamespacedName: key("web")})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(landed).To(BeTrue())
+			Expect(holder()).To(Equal(&storagev1alpha1.VolumeHolder{Name: "web", UID: m.UID}))
+		})
+
+		It("finishes a release after losing the answer to the assignment mark", func() {
+			book := takenWithoutAnswer()
+			c := interceptor.NewClient(watchless{indexed(k8sClient)}, interceptor.Funcs{
+				Patch: func(ctx context.Context, c client.WithWatch, obj client.Object, patch client.Patch, opts ...client.PatchOption) error {
+					if err := c.Patch(ctx, obj, patch, opts...); err != nil {
+						return err
+					}
+					if _, ok := obj.(*runtimev1alpha1.MachineInstance); ok {
+						return context.DeadlineExceeded
+					}
+					return nil
+				},
+			})
+			release := func() error {
+				_, err := (&instance.Reconciler{Client: c, APIReader: k8sClient}).Reconcile(ctx, ctrl.Request{NamespacedName: key("web")})
+				return err
+			}
+			Expect(release()).To(MatchError(context.DeadlineExceeded))
+			Expect(holder()).NotTo(BeNil())
+			Expect(book()).To(Satisfy(apierrors.IsConflict))
+			Expect(release()).To(Succeed(), "the next pass needs no second mark for that range")
+			Expect(holder()).To(BeNil())
+			db := machine("db", volume("data"))
+			dbPass(k8sClient)
+			Expect(holder()).To(Equal(&storagev1alpha1.VolumeHolder{Name: "db", UID: db.UID}))
+			va, err := grantOf("db.e1.data")
+			Expect(err).NotTo(HaveOccurred())
+			Expect(va.Spec.Epoch).To(Equal(2 + w))
+		})
+
+		It("keeps a late record and a late clear from giving one disk to two Machines", func() {
+			book := takenWithoutAnswer()
+			By("losing the answer to the clear too")
+			clearHolder := delayPatch(func(o client.Object) bool {
+				_, ok := o.(*storagev1alpha1.Volume)
+				return ok
+			})
+			bookErr := book()
+			namesData()
+			settle()
+			_, err := grantOf("web.e1.data")
+			Expect(err).NotTo(HaveOccurred())
+			clearErr := clearHolder()
+
+			By("another Machine asking for the same disk after both writes arrived")
+			machine("db", volume("data"))
+			dbPass(k8sClient)
+			_, err = grantOf("db.e1.data")
+			Expect(err).To(Satisfy(apierrors.IsNotFound))
+			Expect(holder()).To(Equal(&storagev1alpha1.VolumeHolder{Name: "web", UID: m.UID}))
+			Expect(bookErr).To(Satisfy(apierrors.IsConflict))
+			Expect(clearErr).To(Satisfy(apierrors.IsConflict))
+		})
+
 		It("does not clear the holder of a Volume that the Machine took again after it was read", func() {
 			activate()
 			namesData()
 			settle()
-			holder := func() *storagev1alpha1.VolumeHolder {
-				vol := &storagev1alpha1.Volume{}
-				Expect(k8sClient.Get(ctx, key("data"), vol)).To(Succeed())
-				return vol.Status.Holder
-			}
 			web := &storagev1alpha1.VolumeHolder{Name: "web", UID: m.UID}
 			Expect(holder()).To(Equal(web))
 			first := counter("data")

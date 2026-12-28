@@ -32,6 +32,20 @@ round trips in series. It still costs one read per object. When allocating a new
 reads the Volume again and writes its holder and the last epoch of the range together, guarded by
 its resource version.
 
+Two Machines can ask for the same free Volume. One write wins and the other Machine waits.
+The holder keeps the disk even in the gap between taking the range and putting it on the
+assignment's record. Only a pass for that Machine can clear the holder. A worker that still
+sees the Volume under a former holder's name in its cache skips it when the live Volume or
+holder differs. The change to the Volume queues the current holder too. Release still waits for
+the record and attachments to go, however long that takes.
+
+A request can take effect after its client gave up waiting. Before clearing the holder, central
+marks each assignment that can still add the disk with `runtime.ectobase.dev/clearing-volume`.
+This costs one write per such assignment for a release. It changes the assignment version the
+record write needs. If the record arrived first, the mark fails and the holder stays. If the mark
+arrived first, a late record write fails. The annotation names only the last release attempted.
+Check the Volume's `status.holder` to see who has the disk.
+
 ## How large the data gets
 
 etcd has a quota of 2 GiB by default, and its documentation suggests

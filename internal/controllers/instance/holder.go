@@ -10,6 +10,7 @@ import (
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
@@ -73,39 +74,48 @@ func holderWants(ctx context.Context, reader client.Reader, vol *storagev1alpha1
 }
 
 // releaseVolumes clears the holder of every Volume that a Machine named machine has and is
-// done with (see done), whatever became of the Machine.
+// done with (see holderDone), whatever became of the Machine.
 //
-// The cache says whether there is anything to do. That is then decided past it, on what is
-// read after the Volume: whoever takes the disk again meanwhile takes epochs of it, which
-// changes the Volume, and then this write loses. So it does if a controller that was
-// deposed makes it late. What stands in the way brings the next pass when it goes.
+// The cache says whether there is anything to do. Only the worker of the holder may
+// clear it: another worker could see a Volume already taken but not yet on record.
+// Whoever takes the disk again after the live read takes epochs of it, which changes
+// the Volume, and then this write loses. So it does if a controller that was deposed
+// makes it late. What stands in the way brings the next pass when it goes.
 func (r *Reconciler) releaseVolumes(ctx context.Context, machine types.NamespacedName) error {
 	vols := &storagev1alpha1.VolumeList{}
 	if err := r.List(ctx, vols, client.InNamespace(machine.Namespace), index.VolumeHolder.Is(machine.Name)); err != nil {
 		return fmt.Errorf("listing the volumes of machine %s: %w", machine.Name, err)
 	}
 	for i := range vols.Items {
-		if done, err := holderDone(ctx, r.Client, &vols.Items[i]); err != nil {
+		cached := &vols.Items[i]
+		if _, done, err := holderDone(ctx, r.Client, cached); err != nil {
 			return err
 		} else if !done {
 			continue
 		}
 		vol := &storagev1alpha1.Volume{}
-		found, err := lookupIn(ctx, r.APIReader, vol, client.ObjectKeyFromObject(&vols.Items[i]))
+		found, err := lookupIn(ctx, r.APIReader, vol, client.ObjectKeyFromObject(cached))
 		if err != nil {
-			return fmt.Errorf("reading volume %s: %w", vols.Items[i].Name, err)
+			return fmt.Errorf("reading volume %s: %w", cached.Name, err)
 		}
-		if !found || vol.Status.Holder == nil {
+		if !found || vol.UID != cached.UID || vol.Status.Holder == nil || *vol.Status.Holder != *cached.Status.Holder {
 			continue
 		}
-		if done, err := holderDone(ctx, r.APIReader, vol); err != nil {
+		assignments, done, err := holderDone(ctx, r.APIReader, vol)
+		if err != nil {
 			return err
-		} else if !done {
+		}
+		if !done {
 			continue
 		}
 		if told, err := r.missingWritesTold(ctx, vol); err != nil {
 			return err
 		} else if !told {
+			continue
+		}
+		if ready, err := r.closeRecords(ctx, vol, assignments); err != nil {
+			return err
+		} else if !ready {
 			continue
 		}
 		// A patch takes the field away whoever set it, by hand too; an apply only takes away
@@ -120,19 +130,20 @@ func (r *Reconciler) releaseVolumes(ctx context.Context, machine types.Namespace
 	return nil
 }
 
-// holderDone reports whether nothing of the holder of vol is left on it, as reader shows it:
+// holderDone returns the assignments read for closeRecords and reports whether
+// nothing of the holder of vol is left on it, as reader shows it:
 //  1. the Machine is gone or being deleted, or does not name the Volume any more
 //  2. no assignment of it has the Volume on record. Unless the Machine stays, each is also
 //     Revoked, as the record of one that is not could still get it
 //  3. the Volume has no attachment
-func holderDone(ctx context.Context, reader client.Reader, vol *storagev1alpha1.Volume) (bool, error) {
+func holderDone(ctx context.Context, reader client.Reader, vol *storagev1alpha1.Volume) ([]runtimev1alpha1.MachineInstance, bool, error) {
 	wants, stays, err := holderWants(ctx, reader, vol)
 	if err != nil || wants {
-		return false, err
+		return nil, false, err
 	}
 	insts := &runtimev1alpha1.MachineInstanceList{}
 	if err := reader.List(ctx, insts, client.InNamespace(vol.Namespace), client.MatchingLabels{runtimev1alpha1.LabelMachineUID: string(vol.Status.Holder.UID)}); err != nil {
-		return false, fmt.Errorf("listing the assignments of the holder of volume %s: %w", vol.Name, err)
+		return nil, false, fmt.Errorf("listing the assignments of the holder of volume %s: %w", vol.Name, err)
 	}
 	for i := range insts.Items {
 		a := &insts.Items[i]
@@ -141,14 +152,38 @@ func holderDone(ctx context.Context, reader client.Reader, vol *storagev1alpha1.
 		}
 		if !stays && DelegationPhaseOf(a) != runtimev1alpha1.DelegationPhaseRevoked ||
 			slices.ContainsFunc(RecordOf(a), func(s Subject) bool { return s.VolumeUID == vol.UID }) {
-			return false, nil
+			return nil, false, nil
 		}
 	}
 	attached := &runtimev1alpha1.VolumeAttachmentList{}
 	if err := reader.List(ctx, attached, client.InNamespace(vol.Namespace), client.MatchingLabels{storagev1alpha1.LabelVolumeUID: string(vol.UID)}); err != nil {
-		return false, fmt.Errorf("listing the attachments of volume %s: %w", vol.Name, err)
+		return nil, false, fmt.Errorf("listing the attachments of volume %s: %w", vol.Name, err)
 	}
-	return len(attached.Items) == 0, nil
+	return insts.Items, len(attached.Items) == 0, nil
+}
+
+// closeRecords makes a late record write of a pass that took the Volume lose.
+// The pass read its assignment before taking the range. If it has written the
+// entry since holderDone, this patch loses instead. A later pass must take a
+// higher range, so the clear of this Volume version loses in turn.
+func (r *Reconciler) closeRecords(ctx context.Context, vol *storagev1alpha1.Volume, assignments []runtimev1alpha1.MachineInstance) (bool, error) {
+	mark := fmt.Sprintf("%s/%d", vol.UID, vol.Status.AttachmentEpoch)
+	for i := range assignments {
+		a := &assignments[i]
+		if a.Spec.Role != runtimev1alpha1.RoleAssignment || DelegationEnding(a) || a.Annotations[runtimev1alpha1.AnnotationClearingVolume] == mark {
+			continue
+		}
+		next := a.DeepCopy()
+		metav1.SetMetaDataAnnotation(&next.ObjectMeta, runtimev1alpha1.AnnotationClearingVolume, mark)
+		err := r.Patch(ctx, next, client.MergeFromWithOptions(a, client.MergeFromWithOptimisticLock{}), client.FieldOwner(FieldManager))
+		if apierrors.IsConflict(err) || apierrors.IsNotFound(err) {
+			return false, nil
+		}
+		if err != nil {
+			return false, fmt.Errorf("marking assignment %s before clearing the holder of volume %s: %w", a.Name, vol.Name, err)
+		}
+	}
+	return true, nil
 }
 
 // missingWritesTold reports whether vol says itself what the cells of its holder say of its
