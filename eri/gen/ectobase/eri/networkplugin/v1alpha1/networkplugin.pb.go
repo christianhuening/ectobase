@@ -42,7 +42,12 @@ type AttachRequest struct {
 	// the host can give to the VM and that the NetworkAttachmentClass allows.
 	AcceptedDeviceKinds []v1alpha1.DeviceKind `protobuf:"varint,6,rep,packed,name=accepted_device_kinds,json=acceptedDeviceKinds,proto3,enum=ectobase.eri.core.v1alpha1.DeviceKind" json:"accepted_device_kinds,omitempty"`
 	// host is the host that the request is made on (core.HostIncarnation).
-	Host          *v1alpha1.HostIncarnation `protobuf:"bytes,8,opt,name=host,proto3" json:"host,omitempty"`
+	Host *v1alpha1.HostIncarnation `protobuf:"bytes,8,opt,name=host,proto3" json:"host,omitempty"`
+	// cpu_millis is the CPU of the Machine in thousandths of a core: 2000 is two
+	// cores. A provider can derive a limit from it, for example for bandwidth. 0 is
+	// unknown. It does not identify the attachment: a repeat with another number is
+	// no conflict, and the last number counts.
+	CpuMillis     int64 `protobuf:"varint,9,opt,name=cpu_millis,json=cpuMillis,proto3" json:"cpu_millis,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -124,6 +129,13 @@ func (x *AttachRequest) GetHost() *v1alpha1.HostIncarnation {
 		return x.Host
 	}
 	return nil
+}
+
+func (x *AttachRequest) GetCpuMillis() int64 {
+	if x != nil {
+		return x.CpuMillis
+	}
+	return 0
 }
 
 type AttachResponse struct {
@@ -420,7 +432,7 @@ var File_ectobase_eri_networkplugin_v1alpha1_networkplugin_proto protoreflect.Fi
 
 const file_ectobase_eri_networkplugin_v1alpha1_networkplugin_proto_rawDesc = "" +
 	"\n" +
-	"7ectobase/eri/networkplugin/v1alpha1/networkplugin.proto\x12#ectobase.eri.networkplugin.v1alpha1\x1a%ectobase/eri/core/v1alpha1/core.proto\"\x8d\x03\n" +
+	"7ectobase/eri/networkplugin/v1alpha1/networkplugin.proto\x12#ectobase.eri.networkplugin.v1alpha1\x1a%ectobase/eri/core/v1alpha1/core.proto\"\xac\x03\n" +
 	"\rAttachRequest\x12#\n" +
 	"\rattachment_id\x18\x01 \x01(\tR\fattachmentId\x12D\n" +
 	"\asubject\x18\x02 \x01(\v2*.ectobase.eri.core.v1alpha1.NetworkSubjectR\asubject\x12\x14\n" +
@@ -428,7 +440,9 @@ const file_ectobase_eri_networkplugin_v1alpha1_networkplugin_proto_rawDesc = "" 
 	"\x04mode\x18\x04 \x01(\x0e2%.ectobase.eri.core.v1alpha1.GrantModeR\x04mode\x12\x18\n" +
 	"\acontext\x18\x05 \x01(\fR\acontext\x12Z\n" +
 	"\x15accepted_device_kinds\x18\x06 \x03(\x0e2&.ectobase.eri.core.v1alpha1.DeviceKindR\x13acceptedDeviceKinds\x12?\n" +
-	"\x04host\x18\b \x01(\v2+.ectobase.eri.core.v1alpha1.HostIncarnationR\x04hostJ\x04\b\a\x10\bR\x03mac\"\x9d\x01\n" +
+	"\x04host\x18\b \x01(\v2+.ectobase.eri.core.v1alpha1.HostIncarnationR\x04host\x12\x1d\n" +
+	"\n" +
+	"cpu_millis\x18\t \x01(\x03R\tcpuMillisJ\x04\b\a\x10\bR\x03mac\"\x9d\x01\n" +
 	"\x0eAttachResponse\x12A\n" +
 	"\x06device\x18\x01 \x01(\v2).ectobase.eri.core.v1alpha1.NetworkDeviceR\x06device\x12\x10\n" +
 	"\x03mac\x18\x02 \x01(\tR\x03mac\x12\x10\n" +

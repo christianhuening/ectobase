@@ -135,6 +135,20 @@ func NetworkPlugin(t *testing.T, f NetworkPluginFixture) {
 		}
 	})
 
+	t.Run("a repeated Attach may have another cpu_millis", func(t *testing.T) {
+		req := attachReq(newNetwork(t), unique("att"), 1, active)
+		first, err := attach(t, req)
+		expectOK(t, err, "Attach without cpu_millis")
+		for _, cpu := range []int64{2000, 500, 0} {
+			req.CpuMillis = cpu
+			again, err := attach(t, req)
+			expectOK(t, err, "repeated Attach with another cpu_millis")
+			if !proto.Equal(first, again) {
+				t.Fatalf("with cpu_millis %d a repeated Attach returned %v, want the first response %v", cpu, again, first)
+			}
+		}
+	})
+
 	t.Run("repeated Attach answers identical bytes", func(t *testing.T) {
 		// AttachResponse.binding: opaque and possibly empty, and the same for
 		// the attachment's whole life, restarts included. Core compares the

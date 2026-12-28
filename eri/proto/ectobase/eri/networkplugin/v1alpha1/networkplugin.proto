@@ -55,6 +55,11 @@ message AttachRequest {
   repeated ectobase.eri.core.v1alpha1.DeviceKind accepted_device_kinds = 6;
   // host is the host that the request is made on (core.HostIncarnation).
   ectobase.eri.core.v1alpha1.HostIncarnation host = 8;
+  // cpu_millis is the CPU of the Machine in thousandths of a core: 2000 is two
+  // cores. A provider can derive a limit from it, for example for bandwidth. 0 is
+  // unknown. It does not identify the attachment: a repeat with another number is
+  // no conflict, and the last number counts.
+  int64 cpu_millis = 9;
 }
 message AttachResponse {
   // 4 was node: what the backend needs to know of the host is in binding.

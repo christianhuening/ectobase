@@ -35,15 +35,16 @@ func grantMode(m corev1alpha1.GrantMode) (subject.Mode, error) {
 }
 
 // sameGrant reports whether two acquire requests of one holder are equal
-// apart from their grant mode and their host. The tracker has already
+// apart from their grant mode, their host and the CPU. The tracker has already
 // checked the mode: a promoted holder is re-acquired in either mode (ERI
 // spec §7.4). The host is the caller's incarnation, no content of the
-// attachment: host scope is the Authority's to decide.
+// attachment: host scope is the Authority's to decide. A repeat may have another
+// CPU (AttachRequest.cpu_millis).
 func sameGrant(a, b proto.Message) bool {
 	a, b = proto.Clone(a), proto.Clone(b)
 	for _, m := range []proto.Message{a, b} {
 		r := m.ProtoReflect()
-		for _, name := range []protoreflect.Name{"mode", "host"} {
+		for _, name := range []protoreflect.Name{"mode", "host", "cpu_millis"} {
 			if fd := r.Descriptor().Fields().ByName(name); fd != nil {
 				r.Clear(fd)
 			}

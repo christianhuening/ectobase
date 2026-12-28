@@ -133,7 +133,7 @@ func networkSubject(inst *runtimev1alpha1.MachineInstance, iface string) *corev1
 
 // AttachRequest plumbs inst's interface iface through its grant copy na, in
 // the instance's mode (see InstanceGrantMode) at the instance's epoch,
-// accepting the given device kinds.
+// accepting the given device kinds. It has the CPU of inst's class, as CreateMachineRequest does.
 func AttachRequest(inst *runtimev1alpha1.MachineInstance, iface string, na *runtimev1alpha1.NetworkAttachment, kinds []corev1alpha1.DeviceKind) (*networkpluginv1alpha1.AttachRequest, error) {
 	id, err := attachmentID(na)
 	if err != nil {
@@ -146,6 +146,7 @@ func AttachRequest(inst *runtimev1alpha1.MachineInstance, iface string, na *runt
 		Mode:                InstanceGrantMode(inst),
 		Context:             bytes.Clone(na.Status.Context),
 		AcceptedDeviceKinds: slices.Clone(kinds),
+		CpuMillis:           inst.Spec.Class.Resources.Cpu().MilliValue(),
 	}, nil
 }
 

@@ -123,6 +123,7 @@ func TestAttachAndDetachRequests(t *testing.T) {
 		Mode:                corev1alpha1.GrantMode_GRANT_MODE_ACTIVE,
 		Context:             []byte("net-context"),
 		AcceptedDeviceKinds: kinds,
+		CpuMillis:           2000,
 	})
 	na.Status.Context[0] = 'X'
 	if string(attach.GetContext()) != "net-context" {

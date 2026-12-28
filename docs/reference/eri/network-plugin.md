@@ -42,6 +42,9 @@ ectobase sends no Attach under a generation of an earlier boot of the host, and 
 `host`{ #attachrequest-host } [HostIncarnation](core.md#hostincarnation)
 :   `host` is the host that the request is made on ([`core.HostIncarnation`](core.md#hostincarnation)).
 
+`cpu_millis`{ #attachrequest-cpu_millis } int64
+:   `cpu_millis` is the CPU of the Machine in thousandths of a core: 2000 is two cores. A provider can derive a limit from it, for example for bandwidth. 0 is unknown. It does not identify the attachment: a repeat with another number is no conflict, and the last number counts.
+
 **Response:** `AttachResponse`{ #attachresponse }
 
 `device`{ #attachresponse-device } [NetworkDevice](core.md#networkdevice)
