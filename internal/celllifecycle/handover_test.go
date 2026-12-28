@@ -57,6 +57,9 @@ func TestAnOrderToSendTheGuest(t *testing.T) {
 		{name: "while the Machine migrates inside the cell is not", a: func(a *runtimev1alpha1.MachineInstance) {
 			a.Status.Execution.LastEpoch, a.Status.Execution.Migration = 8, &runtimev1alpha1.ExecutionMigrationStatus{AttemptID: "own", StartedAt: metav1.Now()}
 		}, state: runtimev1alpha1.HandoverStayed, saying: "inside its cell"},
+		{name: "before the guest has a new disk is not", a: func(a *runtimev1alpha1.MachineInstance) {
+			a.Spec.Volumes = append(a.Spec.Volumes, runtimev1alpha1.InstanceVolume{Name: "extra", AttachmentName: "web.e5.extra"})
+		}, state: runtimev1alpha1.HandoverStayed, saying: "does not have the volume extra yet"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			a, x := sending(""), guest("")

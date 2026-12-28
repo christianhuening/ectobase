@@ -182,9 +182,52 @@ func TestLiveRefusal(t *testing.T) {
 		{name: "the host's capability", inst: noCapability, want: "host host-1 does not support live migration"},
 		{name: "the host's group", inst: noGroup, want: "host host-1 reports no migration group"},
 	} {
-		got := LiveRefusal(tt.inst, tt.nets, tt.vols)
+		got, _ := LiveRefusal(tt.inst, tt.nets, tt.vols, time.Now())
 		if (tt.want == "") != (got == "") || !strings.Contains(got, tt.want) {
 			t.Errorf("%s: %q, want %q", tt.name, got, tt.want)
+		}
+	}
+}
+
+// TestALiveMoveWaitsForADisk: a volume that came a moment ago may be on its way to the guest.
+// What refuses a live move for good does so at once.
+func TestALiveMoveWaitsForADisk(t *testing.T) {
+	now := time.Now()
+	vols := func(ages ...time.Duration) (out []runtimev1alpha1.VolumeAttachment) {
+		for _, age := range ages {
+			out = append(out, runtimev1alpha1.VolumeAttachment{ObjectMeta: metav1.ObjectMeta{CreationTimestamp: metav1.NewTime(now.Add(-age))},
+				Status: runtimev1alpha1.VolumeAttachmentStatus{LiveMigration: true}})
+		}
+		return out
+	}
+	goes := vols(time.Second)
+	goes[0].DeletionTimestamp = &metav1.Time{Time: now}
+	source := func(reason string, seen int64) *runtimev1alpha1.MachineInstance {
+		x := sourceInstance(nil)
+		x.Generation = 3
+		x.Status.Conditions = append(x.Status.Conditions, metav1.Condition{Type: runtimev1alpha1.ConditionReady, Status: metav1.ConditionTrue, Reason: reason, Message: "no data", ObservedGeneration: seen})
+		return x
+	}
+	noHost := source(runtimev1alpha1.ReasonVolumeNotPlugged, 3)
+	noHost.Status.HostMigrationGroup = ""
+	for name, tt := range map[string]struct {
+		inst   *runtimev1alpha1.MachineInstance
+		vols   []runtimev1alpha1.VolumeAttachment
+		wait   time.Duration
+		refuse bool
+	}{
+		"the guest has all":                   {inst: source(runtimev1alpha1.ReasonReady, 3), vols: vols(time.Hour, time.Second)},
+		"it lacks a new one":                  {inst: source(runtimev1alpha1.ReasonVolumeNotPlugged, 3), vols: vols(time.Hour, 20*time.Second), wait: PlugTime - 20*time.Second},
+		"it lacks one for too long":           {inst: source(runtimev1alpha1.ReasonVolumeNotPlugged, 3), vols: vols(time.Hour, PlugTime), refuse: true},
+		"its host has not answered":           {inst: source(runtimev1alpha1.ReasonReady, 2), vols: vols(0), wait: PlugTime},
+		"nor for long, about old ones":        {inst: source(runtimev1alpha1.ReasonReady, 2), vols: vols(time.Hour)},
+		"a new one that leaves again":         {inst: source(runtimev1alpha1.ReasonReady, 2), vols: goes},
+		"one from a clock that is ahead":      {inst: source(runtimev1alpha1.ReasonReady, 2), vols: vols(-time.Hour), wait: PlugTime},
+		"nothing moves off its host live":     {inst: noHost, vols: vols(time.Second), refuse: true},
+		"the guest lacks one that is refused": {inst: source(runtimev1alpha1.ReasonVolumeNotPlugged, 3), vols: append(vols(time.Second), runtimev1alpha1.VolumeAttachment{}), refuse: true},
+	} {
+		if refusal, wait := LiveRefusal(tt.inst, nil, tt.vols, now); wait != tt.wait || (refusal != "") != tt.refuse {
+			t.Errorf("%s: %q, and a wait of %s; want it refused: %t, and %s", name, refusal, wait, tt.refuse, tt.wait)
 		}
 	}
 }
@@ -227,7 +270,7 @@ func TestLiveEligibility(t *testing.T) {
 	if got := LiveEligibility(inst, nets, vols); !slices.Equal(got, want) {
 		t.Errorf("LiveEligibility:\n got %q\nwant %q", got, want)
 	}
-	if got := LiveRefusal(inst, nets, vols); got != strings.Join(want, "; ") {
+	if got, _ := LiveRefusal(inst, nets, vols, time.Now()); got != strings.Join(want, "; ") {
 		t.Errorf("LiveRefusal = %q", got)
 	}
 	if got := LiveEligibility(sourceInstance(nil), nil, vols[4:]); got != nil {
@@ -236,7 +279,7 @@ func TestLiveEligibility(t *testing.T) {
 
 	// Explicit Live is Blocked with every reason; Auto goes Offline with
 	// them, or is Blocked with them when the class allows no Offline.
-	refusal := LiveRefusal(sourceInstance(nil), nil, vols[:1])
+	refusal, _ := LiveRefusal(sourceInstance(nil), nil, vols[:1], time.Now())
 	if mode, _, blocked := ChooseMode(live, refusal, true, false, false); mode != "" || blocked != "Live was asked for, but "+refusal {
 		t.Errorf("explicit Live: %q, blocked %q", mode, blocked)
 	}

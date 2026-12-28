@@ -128,8 +128,8 @@ var (
 //   - host, state, HostScheduled and Ready are the execution's. Those of an
 //     earlier epoch are not kept for the next. The addresses of the last host
 //     are, until there is another: a lost host stays fenceable. Ready is of
-//     central's present spec only once the execution has the power that asks for:
-//     until then its state may change yet, whatever it is now;
+//     central's present spec only once the execution has the power that asks for, and,
+//     if that is on, its volumes: until then its state may change yet, whatever it is now;
 //   - LocalEpochsAvailable, LocalRecovery, MigrationRequested, VolumesAuthorized,
 //     EvictionRequested and StopOverdue are the copy's, and go when it no longer has them.
 func AssignmentStatus(central, copied, runs *runtimev1alpha1.MachineInstance, facts *HostFacts, waiting string, now metav1.Time) *runtimeac.MachineInstanceApplyConfiguration {
@@ -159,7 +159,7 @@ func AssignmentStatus(central, copied, runs *runtimev1alpha1.MachineInstance, fa
 		host, state = runs.Status.Host, runs.Status.State
 	}
 	off := func(i *runtimev1alpha1.MachineInstance) bool { return i.Spec.Power == runtimev1alpha1.PowerOff }
-	follows := runs != nil && off(runs) == off(copied) && off(copied) == off(central)
+	follows := runs != nil && off(runs) == off(copied) && off(copied) == off(central) && (off(central) || hasVolumes(runs, copied) && hasVolumes(copied, central))
 	for _, t := range executionConditions {
 		var c *metav1.Condition
 		if same {
@@ -202,6 +202,13 @@ func AssignmentStatus(central, copied, runs *runtimev1alpha1.MachineInstance, fa
 		conditions = append(conditions, *c)
 	}
 	return statusApply(central, copied, host, state, facts, execution, conditions)
+}
+
+// hasVolumes: inst has every volume of spec, by the name that the VM knows it by.
+func hasVolumes(inst, spec *runtimev1alpha1.MachineInstance) bool {
+	return !slices.ContainsFunc(spec.Spec.Volumes, func(v runtimev1alpha1.InstanceVolume) bool {
+		return !slices.ContainsFunc(inst.Spec.Volumes, func(o runtimev1alpha1.InstanceVolume) bool { return o.Name == v.Name })
+	})
 }
 
 // deliveredCondition is Delivered as central shows it from now on.

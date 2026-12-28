@@ -169,8 +169,8 @@ func LiveEligibility(inst *runtimev1alpha1.MachineInstance, nets []runtimev1alph
 			refused = append(refused, volumeRefusal(&vols[i]))
 		}
 	}
-	if c := meta.FindStatusCondition(inst.Status.Conditions, runtimev1alpha1.ConditionReady); c != nil && c.Reason == runtimev1alpha1.ReasonVolumeNotPlugged {
-		refused = append(refused, "the target would have a disk the guest lacks: "+c.Message)
+	if lacks := lacksVolume(inst); lacks != nil {
+		refused = append(refused, "the target would have a disk the guest lacks: "+lacks.Message)
 	}
 	if !slices.Contains(inst.Status.HostCapabilities, runtimev1alpha1.HostCapabilityLiveMigration) {
 		refused = append(refused, fmt.Sprintf("host %s does not support live migration: its MachineRuntime lacks %s, %s or %s, or the newest CAs of its cell",
@@ -198,9 +198,45 @@ func volumeRefusal(va *runtimev1alpha1.VolumeAttachment) string {
 }
 
 // LiveRefusal is LiveEligibility's levels, joined, or "" when Live is
-// possible: what ChooseMode takes.
-func LiveRefusal(inst *runtimev1alpha1.MachineInstance, nets []runtimev1alpha1.NetworkAttachment, vols []runtimev1alpha1.VolumeAttachment) string {
-	return strings.Join(LiveEligibility(inst, nets, vols), "; ")
+// possible: what ChooseMode takes. A volume that came a moment ago may be on its way to the
+// guest: its host says so, or has not answered inst's spec yet. A live move waits for it, wait
+// from now at most (PlugLeft), and it refuses nothing until then.
+func LiveRefusal(inst *runtimev1alpha1.MachineInstance, nets []runtimev1alpha1.NetworkAttachment, vols []runtimev1alpha1.VolumeAttachment, now time.Time) (refusal string, wait time.Duration) {
+	refused := LiveEligibility(inst, nets, vols)
+	ready := meta.FindStatusCondition(inst.Status.Conditions, runtimev1alpha1.ConditionReady)
+	unanswered := ready == nil || ready.ObservedGeneration != inst.Generation
+	if lacks := lacksVolume(inst) != nil; len(refused) == 1 && lacks || len(refused) == 0 && unanswered {
+		if wait = PlugLeft(vols, now); wait > 0 {
+			return "", wait
+		}
+	}
+	return strings.Join(refused, "; "), 0
+}
+
+// PlugTime is within what a guest that runs gets a volume, from when its VM got it. A live
+// move waits no longer, and the Machine then moves without the guest's memory: that only
+// takes longer.
+const PlugTime = time.Minute
+
+// PlugLeft is how much of PlugTime is left at now for the newest of the volume grants vols, 0
+// for none.
+func PlugLeft(vols []runtimev1alpha1.VolumeAttachment, now time.Time) time.Duration {
+	left := time.Duration(0)
+	for i := range vols {
+		if vols[i].DeletionTimestamp.IsZero() {
+			left = max(left, vols[i].CreationTimestamp.Add(PlugTime).Sub(now))
+		}
+	}
+	return min(left, PlugTime)
+}
+
+// lacksVolume is the word of inst's host that the guest does not have every volume, nil if it
+// has.
+func lacksVolume(inst *runtimev1alpha1.MachineInstance) *metav1.Condition {
+	if c := meta.FindStatusCondition(inst.Status.Conditions, runtimev1alpha1.ConditionReady); c != nil && c.Reason == runtimev1alpha1.ReasonVolumeNotPlugged {
+		return c
+	}
+	return nil
 }
 
 // StoppedMessage is why a stopped Machine is Blocked when Live is asked for.

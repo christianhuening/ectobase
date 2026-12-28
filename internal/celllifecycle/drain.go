@@ -149,7 +149,7 @@ func (r *Reconciler) drain(ctx context.Context, s *state, x *runtimev1alpha1.Mac
 		return move{why: why, after: max(a.Deadline().Sub(a.Now), time.Second)}, nil
 	}
 	if receives(t) {
-		return r.begin(ctx, s, t)
+		return r.begin(ctx, s, x, t)
 	}
 	if x.Spec.Power != runtimev1alpha1.PowerOff {
 		return move{off: true}, nil

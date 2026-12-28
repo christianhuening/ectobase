@@ -745,3 +745,104 @@ func TestALiveMoveWaitsForADiskThatLeaves(t *testing.T) {
 		t.Errorf("%+v is still known of it", r.lives)
 	}
 }
+
+// TestALiveMoveWaitsForADiskThatComes: the target of a live move has every disk of the
+// Machine, so the guest gets the newest one first. If that takes too long, the VM moves
+// without its memory. A place that was found before the disk came is given up.
+func TestALiveMoveWaitsForADiskThatComes(t *testing.T) {
+	racked := func(name string) *runtimev1alpha1.Host {
+		h := hostNamed(name, false)
+		h.Labels = map[string]string{runtimev1alpha1.LabelMigrationGroup: "rack", runtimev1alpha1.LabelLiveMigration: "true"}
+		return h
+	}
+	extra := func(age time.Duration) *runtimev1alpha1.VolumeAttachment {
+		e := base()
+		e.Name, e.UID, e.CreationTimestamp = "web.e5.extra", "uid-extra", metav1.NewTime(time.Now().Add(-age))
+		e.Labels[storagev1alpha1.LabelVolumeUID], e.Labels[runtimev1alpha1.LabelCentralUID] = "v2", "extra"
+		e.Status.LiveMigration = true
+		return e
+	}
+	has := func(x *runtimev1alpha1.MachineInstance) {
+		x.Spec.Volumes = append(x.Spec.Volumes, runtimev1alpha1.InstanceVolume{Name: "extra", AttachmentName: x.Name + ".extra"})
+	}
+	lacks := func(x *runtimev1alpha1.MachineInstance) {
+		has(x)
+		meta.FindStatusCondition(x.Status.Conditions, runtimev1alpha1.ConditionReady).Reason = runtimev1alpha1.ReasonVolumeNotPlugged
+	}
+	unseen := func(x *runtimev1alpha1.MachineInstance) {
+		has(x)
+		x.Generation++
+	}
+	for name, tt := range map[string]struct {
+		age        time.Duration
+		x          func(*runtimev1alpha1.MachineInstance)
+		wait, live bool
+	}{
+		"the host does not know of it":              {x: func(*runtimev1alpha1.MachineInstance) {}, wait: true},
+		"the host does not, for a minute":           {age: lifecycle.PlugTime, x: func(*runtimev1alpha1.MachineInstance) {}},
+		"the host has not said what it makes of it": {x: unseen, wait: true},
+		"the guest lacks it":                        {x: lacks, wait: true},
+		"the guest lacks it for a minute":           {age: lifecycle.PlugTime, x: lacks},
+		"the guest has it":                          {x: has, live: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			b, g := base(), readyGrant(6)
+			b.Status.LiveMigration = true
+			a := assignment(6)
+			a.Spec.Volumes = append(a.Spec.Volumes, runtimev1alpha1.InstanceVolume{Name: "extra", AttachmentName: "web.e5.extra"})
+			a.Status.Execution.Subjects.Volumes = append(a.Status.Execution.Subjects.Volumes, runtimev1alpha1.FenceVolume{VolumeUID: "v2", Pool: "ssd", UpToEpoch: 8})
+			r := reconciler(a, b, extra(tt.age), g, drained(tt.x), racked("h"), racked("g"))
+			s := readStateOf(t, r)
+			m, err := r.drain(t.Context(), s, s.current())
+			if err != nil {
+				t.Fatal(err)
+			}
+			target := &runtimev1alpha1.MachineInstance{}
+			switch err := r.Get(t.Context(), client.ObjectKey{Namespace: "ns", Name: "web.e7"}, target); {
+			case client.IgnoreNotFound(err) != nil:
+				t.Fatal(err)
+			case tt.wait:
+				if err == nil || m.off || m.after <= 0 || m.after > lifecycle.PlugTime {
+					t.Errorf("%+v and the target %+v, want it to wait", m, target.Spec)
+				}
+			case err != nil || receives(target) != tt.live:
+				t.Errorf("the target %+v (%v), want one, live: %t", target.Spec, err, tt.live)
+			}
+		})
+	}
+}
+
+// TestALiveMoveBeginsWithWhatTheGuestHas: between the search for a place and the start of the
+// live move a disk may have come or gone. The target is given up then.
+func TestALiveMoveBeginsWithWhatTheGuestHas(t *testing.T) {
+	for name, tt := range map[string]struct {
+		change func(a, x *runtimev1alpha1.MachineInstance)
+		begins bool
+	}{
+		"nothing changed": {func(_, _ *runtimev1alpha1.MachineInstance) {}, true},
+		"the Machine gave a disk up, which its guest still has": {func(a, _ *runtimev1alpha1.MachineInstance) { a.Spec.Volumes = nil }, false},
+		"the guest gave it up":      {func(_, x *runtimev1alpha1.MachineInstance) { x.Spec.Volumes = nil }, false},
+		"the guest has another one": {func(_, x *runtimev1alpha1.MachineInstance) { x.Spec.Volumes[0].AttachmentName = x.Name + ".extra" }, false},
+		"the guest has one more": {func(_, x *runtimev1alpha1.MachineInstance) {
+			x.Spec.Volumes = append(x.Spec.Volumes, runtimev1alpha1.InstanceVolume{Name: "extra", AttachmentName: x.Name + ".extra"})
+		}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			a, x, to := assignment(6), drained(), holds("g", 0)
+			to.Spec.Role, to.Spec.Migration = runtimev1alpha1.RoleMigrationTarget, &runtimev1alpha1.InstanceMigration{ReceiveAttemptID: "a1"}
+			tt.change(a, x)
+			r := reconciler(a, base(), readyGrant(6), x, to, hostNamed("h", false), hostNamed("g", false))
+			s := readStateOf(t, r)
+			if _, err := r.drain(t.Context(), s, s.current()); err != nil {
+				t.Fatal(err)
+			}
+			got := readStateOf(t, r)
+			if begun := got.record().Migration != nil; begun != tt.begins {
+				t.Errorf("the live move is on record: %t, want %t", begun, tt.begins)
+			}
+			if left := got.target() != nil && got.target().DeletionTimestamp.IsZero(); left != tt.begins {
+				t.Errorf("the target is there: %t, want %t", left, tt.begins)
+			}
+		})
+	}
+}

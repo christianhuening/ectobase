@@ -86,7 +86,9 @@ func received(x *runtimev1alpha1.MachineInstance) *runtimev1alpha1.InstanceMigra
 //
 // The Machine may have given up a disk or an interface that its host has not let go of. Its
 // target would lack what the guest's memory knows. So a live move waits for that (wait), for as
-// long as one to another cell does, and then the Machine moves offline. The caller holds mu.
+// long as one to another cell does, and then the Machine moves offline. It waits in the same way
+// for a disk that is on its way to the guest, which the target would have and the guest not
+// (lifecycle.PlugTime). The caller holds mu.
 func (r *Reconciler) goesLive(ctx context.Context, s *state, x *runtimev1alpha1.MachineInstance) (group, blocked string, wait time.Duration, err error) {
 	host, err := r.host(ctx, x.Spec.HostRef)
 	if err != nil {
@@ -100,7 +102,7 @@ func (r *Reconciler) goesLive(ctx context.Context, s *state, x *runtimev1alpha1.
 	inst.Status.Host, inst.Status.HostCapabilities, inst.Status.HostMigrationGroup = host.Name, facts.Capabilities, facts.MigrationGroup
 	var nets []runtimev1alpha1.NetworkAttachment
 	var vols []runtimev1alpha1.VolumeAttachment
-	leaves := ""
+	leaves, arrives := "", ""
 	for _, e := range entries(s.record()) {
 		if !s.wanted(e) {
 			leaves = e.String()
@@ -111,11 +113,20 @@ func (r *Reconciler) goesLive(ctx context.Context, s *state, x *runtimev1alpha1.
 			return "", "", 0, fmt.Errorf("the copy of the assignment's grant of the recorded %s is missing", e.subject)
 		case e.volume != "":
 			vols = append(vols, *b.Object.(*runtimev1alpha1.VolumeAttachment))
+			if s.wanted(e) && !names(x, s.rename(b.GetName())) {
+				arrives = e.String()
+			}
 		default:
 			nets = append(nets, *b.Object.(*runtimev1alpha1.NetworkAttachment))
 		}
 	}
-	refusal := lifecycle.LiveRefusal(inst, nets, vols)
+	now := time.Now()
+	refusal, wait := lifecycle.LiveRefusal(inst, nets, vols, now)
+	if refusal == "" && wait == 0 && arrives != "" { // its host does not know of it yet
+		if wait = lifecycle.PlugLeft(vols, now); wait == 0 {
+			refusal = fmt.Sprintf("the target would have the %s, which the guest lacks", arrives)
+		}
+	}
 	if refusal == "" && s.nextEpoch() >= s.asg.Spec.Delegation.UpToEpoch {
 		refusal = "the cell has one epoch left, and none for a recovery while the guest is sent"
 	}
@@ -124,17 +135,19 @@ func (r *Reconciler) goesLive(ctx context.Context, s *state, x *runtimev1alpha1.
 		case leaves == "" || refusal != "":
 			l.leaving = time.Time{}
 		case l.leaving.IsZero():
-			l.leaving = time.Now()
+			l.leaving = now
 		}
 	})
-	if !l.leaving.IsZero() {
-		if left := time.Until(l.leaving.Add(lifecycle.DetachTime)); left > 0 {
-			return "", "", left, nil
-		}
+	if left := l.leaving.Add(lifecycle.DetachTime).Sub(now); left > 0 {
+		wait = max(wait, left)
+	} else if !l.leaving.IsZero() {
 		refusal = fmt.Sprintf("the Machine gave up the %s, and its host has not let go of it", leaves)
 	}
 	mode, why, blocked := lifecycle.ChooseMode(computev1alpha1.MigrationModeAuto, refusal, lifecycle.ModeAllowed(x, computev1alpha1.MigrationModeOffline),
 		l.unplaced != "" || l.failed >= 2, lifecycle.Stopped(&computev1alpha1.Machine{}, x))
+	if mode == computev1alpha1.MigrationModeLive && wait > 0 {
+		return "", "", wait, nil
+	}
 	if mode == computev1alpha1.MigrationModeLive {
 		return facts.MigrationGroup, "", 0, nil
 	}
@@ -144,13 +157,15 @@ func (r *Reconciler) goesLive(ctx context.Context, s *state, x *runtimev1alpha1.
 	return "", blocked, 0, nil
 }
 
-// begin puts the live migration to t, which has its place, on record.
-func (r *Reconciler) begin(ctx context.Context, s *state, t *runtimev1alpha1.MachineInstance) (move, error) {
+// begin puts the live migration of x to t, which has its place, on record. x, t and the record
+// have the same disks and interfaces from then on. The host of x compares those of x with what
+// the guest has before it sends it.
+func (r *Reconciler) begin(ctx context.Context, s *state, x, t *runtimev1alpha1.MachineInstance) (move, error) {
 	list := entries(s.record())
-	same := len(list) == len(attached(t))
+	same := len(list) == len(attached(t)) && len(list) == len(attached(x))
 	for _, e := range list {
 		base := s.baseOf(e)
-		same = same && base != nil && names(t, s.renameTo(t.Spec.Epoch, base.GetName()))
+		same = same && base != nil && s.wanted(e) && names(t, s.renameTo(t.Spec.Epoch, base.GetName())) && names(x, s.rename(base.GetName()))
 	}
 	if !same { // a disk or an interface came or went since
 		return r.giveUp(ctx, t)

@@ -123,6 +123,7 @@ var _ = Describe("the live migration of a delegated Machine to another cell", fu
 	}
 	// theSource is what the cell that has the Machine reports, theTarget the other one.
 	asks := false // whether the cell says that it has no other place for the Machine
+	says := ""    // the reason of the guest's Ready
 	theSource := func(h *runtimeac.ExecutionHandoverApplyConfiguration) {
 		GinkgoHelper()
 		x := runtimeac.InstanceExecution().WithEpoch(2).WithHostRef(runtimeac.HostReference().WithName(host(1)).WithUID("uid-1").WithGeneration("x"))
@@ -131,7 +132,7 @@ var _ = Describe("the live migration of a delegated Machine to another cell", fu
 		}
 		status := runtimeac.MachineInstanceStatus().WithHost(host(1)).WithHostRef(runtimeac.HostReference().WithName(host(1)).WithUID("uid-1").WithGeneration("x")).
 			WithHostCapabilities(runtimev1alpha1.HostCapabilityLiveMigration).WithHostMigrationGroup("g1").
-			WithState(runtimev1alpha1.InstanceStateRunning).WithExecution(x).WithConditions(readyNow("web.e1"))
+			WithState(runtimev1alpha1.InstanceStateRunning).WithExecution(x).WithConditions(readyNow("web.e1").WithReason(says))
 		if asks {
 			status.WithConditions(metav1ac.Condition().WithType(runtimev1alpha1.ConditionMigrationRequested).WithStatus(metav1.ConditionTrue).
 				WithReason(runtimev1alpha1.ReasonNoPlaceInCell).WithMessage("0/2 hosts fit").WithLastTransitionTime(metav1.Now()))
@@ -219,7 +220,7 @@ var _ = Describe("the live migration of a delegated Machine to another cell", fu
 
 	BeforeEach(func() {
 		spec := ns.Name
-		asks = false
+		asks, says = false, runtimev1alpha1.ReasonReady
 		delegates.MigratesLive(func(obj client.Object) bool { return obj.GetNamespace() == spec })
 		DeferCleanup(delegates.MigratesLive, (func(client.Object) bool)(nil))
 		Expect(k8sClient.Create(ctx, &storagev1alpha1.Volume{ObjectMeta: metav1.ObjectMeta{Namespace: ns.Name, Name: "web-root"},
@@ -359,6 +360,22 @@ var _ = Describe("the live migration of a delegated Machine to another cell", fu
 
 		back()
 		expectMigration(m, computev1alpha1.ReasonPreparing, "")
+	})
+
+	It("prepares nothing while a new disk is on its way to the guest, and begins once the guest has it", func() {
+		says = runtimev1alpha1.ReasonVolumeNotPlugged
+		theSource(nil)
+		annotateMigrate(m, "1", nil)
+		st := expectMigration(m, computev1alpha1.ReasonQueued, "waiting to move live: its guest gets a new volume first")
+		Expect(computev1alpha1.MigrationActive(st)).To(BeFalse())
+		Consistently(func(g Gomega) {
+			g.Expect(k8sClient.Get(ctx, key(fmt.Sprintf("web.e%d", held)), &runtimev1alpha1.MachineInstance{})).To(Satisfy(apierrors.IsNotFound), "no place is asked for")
+			epochIs(1)(g)
+		}).WithTimeout(time.Second).Should(Succeed())
+
+		says = runtimev1alpha1.ReasonReady
+		theSource(nil)
+		Expect(expectMigration(m, computev1alpha1.ReasonPreparing, "").Mode).To(Equal(computev1alpha1.MigrationModeLive))
 	})
 
 	It("prepares nothing while the hosts of the cell that has the Machine lack the CA of a new cell", func() {

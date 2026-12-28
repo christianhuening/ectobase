@@ -477,18 +477,19 @@ func (r *Reconciler) retryAt(st *computev1alpha1.MachineMigrationStatus, epoch i
 
 // liveRefusal lists the grants of m's epoch from the cache and returns
 // LiveRefusal's answer for m, inst and them.
-func (r *Reconciler) liveRefusal(ctx context.Context, m *computev1alpha1.Machine, inst *runtimev1alpha1.MachineInstance) (string, error) {
+func (r *Reconciler) liveRefusal(ctx context.Context, m *computev1alpha1.Machine, inst *runtimev1alpha1.MachineInstance) (refusal string, wait time.Duration, err error) {
 	ofMachine := index.MachineUID.Is(string(m.UID))
 	ofEpoch := client.MatchingLabels{runtimev1alpha1.LabelEpoch: strconv.FormatInt(m.Status.Epoch, 10)}
 	nets := &runtimev1alpha1.NetworkAttachmentList{}
 	if err := r.List(ctx, nets, client.InNamespace(m.Namespace), ofMachine, ofEpoch); err != nil {
-		return "", fmt.Errorf("listing network attachments: %w", err)
+		return "", 0, fmt.Errorf("listing network attachments: %w", err)
 	}
 	vols := &runtimev1alpha1.VolumeAttachmentList{}
 	if err := r.List(ctx, vols, client.InNamespace(m.Namespace), ofMachine, ofEpoch); err != nil {
-		return "", fmt.Errorf("listing volume attachments: %w", err)
+		return "", 0, fmt.Errorf("listing volume attachments: %w", err)
 	}
-	return LiveRefusal(inst, nets.Items, vols.Items), nil
+	refusal, wait = LiveRefusal(inst, nets.Items, vols.Items, r.now())
+	return refusal, wait, nil
 }
 
 // targetLost returns why the live target is lost (see TargetLost), reading

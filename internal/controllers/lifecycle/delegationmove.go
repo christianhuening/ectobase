@@ -75,11 +75,18 @@ func (r *Reconciler) moveDelegated(ctx context.Context, m *computev1alpha1.Machi
 		blocked = PausedMessage
 	}
 	if blocked == "" {
-		refusal, err := r.delegatedLiveRefusal(ctx, m, a)
+		refusal, wait, err := r.delegatedLiveRefusal(ctx, m, a)
 		if err != nil {
 			return false, ctrl.Result{}, true, err
 		}
 		mode, offlineReason, blocked = ChooseMode(req.Mode, refusal, ModeAllowed(a, computev1alpha1.MigrationModeOffline), FallsBack(st, m.Status.Epoch), Stopped(m, a))
+		if mode == computev1alpha1.MigrationModeLive && wait > 0 {
+			res, err := r.setMigration(ctx, m, st, ptr.To(MigrationHeld("its guest gets a new volume first, which takes a minute at most")))
+			if err == nil && res.IsZero() {
+				res.RequeueAfter = wait
+			}
+			return false, res, true, err
+		}
 	}
 	if blocked != "" {
 		// The Machine goes on as it is, so the pass does too.

@@ -78,23 +78,23 @@ func GaveBack(a *runtimev1alpha1.MachineInstance) bool {
 }
 
 // delegatedLiveRefusal is why the delegated Machine m, whose assignment is a, does not
-// migrate live to another cell, "" if it may.
-func (r *Reconciler) delegatedLiveRefusal(ctx context.Context, m *computev1alpha1.Machine, a *runtimev1alpha1.MachineInstance) (string, error) {
+// migrate live to another cell, "" if it may, after wait at most (LiveRefusal).
+func (r *Reconciler) delegatedLiveRefusal(ctx context.Context, m *computev1alpha1.Machine, a *runtimev1alpha1.MachineInstance) (refusal string, wait time.Duration, err error) {
 	if m.Spec.EvictionStrategy == computev1alpha1.EvictionStrategyExternal {
-		return "a Machine with evictionStrategy External is not moved live", nil
+		return "a Machine with evictionStrategy External is not moved live", 0, nil
 	}
 	if len(instance.RecordOf(a)) == 0 {
-		return "the Machine has no volume and no interface, by whose backend it would change hands", nil
+		return "the Machine has no volume and no interface, by whose backend it would change hands", 0, nil
 	}
 	if _, err := runtimev1alpha1.DelegatedRangeEnd(NextEpoch(m)+1, runtimev1alpha1.MaxDelegatedMachineEpoch); err != nil {
-		return "there are not enough epochs left: " + err.Error(), nil
+		return "there are not enough epochs left: " + err.Error(), 0, nil
 	}
 	grants, err := r.records().BaseGrants(ctx, a)
 	if err != nil {
-		return "", err
+		return "", 0, err
 	}
 	if g := stuckGrant(grants, time.Now()); g != nil {
-		return fmt.Sprintf("the Machine gave up %s, and its host has not let go of it: only a new start frees that", g.GetName()), nil
+		return fmt.Sprintf("the Machine gave up %s, and its host has not let go of it: only a new start frees that", g.GetName()), 0, nil
 	}
 	return r.liveRefusal(ctx, m, a)
 }

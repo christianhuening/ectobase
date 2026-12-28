@@ -410,7 +410,9 @@ func TestReadyFollowsThePower(t *testing.T) {
 			if tt.shown != 0 {
 				central.Status.Conditions = ready(tt.shown)
 			}
-			copied := assignmentCopy(func(a *runtimev1alpha1.MachineInstance) { a.Spec.Power, a.Status.Execution.Epoch = tt.copied, 7 })
+			copied := assignmentCopy(func(a *runtimev1alpha1.MachineInstance) {
+				a.Spec.Power, a.Spec.Volumes, a.Status.Execution.Epoch = tt.copied, nil, 7
+			})
 			x := execution("x", "c-asg", 7)
 			x.Spec.Power, x.Status.State, x.Status.Conditions = tt.runs, runtimev1alpha1.InstanceStateStopped, ready(tt.seen)
 			raw, err := json.Marshal(cellagent.AssignmentStatus(central, copied, x, nil, "", now))
@@ -430,6 +432,49 @@ func TestReadyFollowsThePower(t *testing.T) {
 			got.Spec.Power = tt.central
 			if stopped := instance.GuestStopped(got); stopped != tt.stopped {
 				t.Errorf("central takes it for stopped: %t, want %t", stopped, tt.stopped)
+			}
+		})
+	}
+}
+
+// TestReadyFollowsTheVolumes: a VM that runs answers for a volume only once its execution has
+// it. One that is to be off is stopped without it as well.
+func TestReadyFollowsTheVolumes(t *testing.T) {
+	const off, on = runtimev1alpha1.PowerOff, runtimev1alpha1.PowerOn
+	now := metav1.Now()
+	volumes := func(names ...string) (out []runtimev1alpha1.InstanceVolume) {
+		for _, n := range names {
+			out = append(out, runtimev1alpha1.InstanceVolume{Name: n})
+		}
+		return out
+	}
+	both, one := volumes("root", "data"), volumes("root")
+	for name, tt := range map[string]struct {
+		power                 runtimev1alpha1.Power
+		central, copied, runs []runtimev1alpha1.InstanceVolume
+		want                  int64
+	}{
+		"it has all":                      {on, both, both, both, 6},
+		"one is not in the cell yet":      {on, both, one, one, 5},
+		"one is not on its execution yet": {on, both, both, one, 5},
+		"one is on its way out":           {on, one, one, both, 6},
+		"it is off, and one has not come": {off, both, both, one, 6},
+	} {
+		t.Run(name, func(t *testing.T) {
+			central := &runtimev1alpha1.MachineInstance{ObjectMeta: metav1.ObjectMeta{Namespace: "ns", Name: "web.e5", UID: "c-asg", Generation: 6},
+				Spec: runtimev1alpha1.MachineInstanceSpec{Role: runtimev1alpha1.RoleAssignment, Epoch: 5, Power: tt.power, Volumes: tt.central},
+				Status: runtimev1alpha1.MachineInstanceStatus{Execution: &runtimev1alpha1.InstanceExecution{Epoch: 7},
+					Conditions: []metav1.Condition{{Type: runtimev1alpha1.ConditionReady, Status: metav1.ConditionTrue, Reason: "R", ObservedGeneration: 5, LastTransitionTime: now}}}}
+			copied := assignmentCopy(func(a *runtimev1alpha1.MachineInstance) {
+				a.Spec.Power, a.Spec.Volumes, a.Status.Execution.Epoch = tt.power, tt.copied, 7
+			})
+			x := execution("x", "c-asg", 7)
+			x.Spec.Power, x.Spec.Volumes = tt.power, tt.runs
+			x.Status.Conditions = []metav1.Condition{{Type: runtimev1alpha1.ConditionReady, Status: metav1.ConditionTrue, Reason: "R", ObservedGeneration: x.Generation, LastTransitionTime: now}}
+			for _, c := range cellagent.AssignmentStatus(central, copied, x, nil, "", now).Status.Conditions {
+				if *c.Type == runtimev1alpha1.ConditionReady && *c.ObservedGeneration != tt.want {
+					t.Errorf("Ready is of generation %d, want %d", *c.ObservedGeneration, tt.want)
+				}
 			}
 		})
 	}

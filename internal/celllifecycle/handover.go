@@ -136,11 +136,24 @@ func (r *Reconciler) ordered(ctx context.Context, s *state, x *runtimev1alpha1.M
 		e.Handover.Message = "the guest does not run"
 	case s.lastEpoch():
 		e.Handover.Message = "the last epoch of the range runs, which only central ends"
+	case s.lacks(x) != "":
+		// The target has it. Central asks again, and waits for the guest to get it.
+		e.Handover.Message = fmt.Sprintf("the guest does not have the volume %s yet", s.lacks(x))
 	default:
 		e.Handover.State = runtimev1alpha1.HandoverSending
 	}
 	ctrl.LoggerFrom(ctx).Info("ordered to send the guest to another cell", "epoch", e.Epoch, "attempt", m.AttemptID, "state", e.Handover.State, "why", e.Handover.Message)
 	return r.write(ctx, s, e, s.said())
+}
+
+// lacks is a volume of the assignment that x does not name, "" if it names all.
+func (s *state) lacks(x *runtimev1alpha1.MachineInstance) string {
+	for _, v := range s.asg.Spec.Volumes {
+		if !names(x, s.rename(v.AttachmentName)) {
+			return v.Name
+		}
+	}
+	return ""
 }
 
 // send has the source's host send the guest, and goes by its word: the guest left, and
