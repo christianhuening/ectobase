@@ -247,7 +247,7 @@ var ephemeralDiskHostLost = withLoss("ephemeral-disk-host-lost",
 		if err != nil {
 			return err
 		}
-		w.atTheEnd(func(ctx context.Context) error { return w.returnHost(ctx, c, first.host) })
+		w.returnAtTheEnd(c, first.host)
 		if err := first.host.Kill(ctx); err != nil {
 			return err
 		}

@@ -234,7 +234,7 @@ func (w *world) lostInFullCell(ctx context.Context, full bool) (*lostInFullCell,
 		return nil, err
 	}
 	l.was = *l.m.Status.DeepCopy()
-	w.atTheEnd(func(ctx context.Context) error { return w.returnHost(ctx, l.here, l.from) })
+	w.returnAtTheEnd(l.here, l.from)
 	return l, nil
 }
 
@@ -525,7 +525,7 @@ var manyInFullCell = withLoss("cell-full-many-lost",
 				return err
 			}
 		}
-		w.atTheEnd(func(ctx context.Context) error { return w.returnHost(ctx, here, lost) })
+		w.returnAtTheEnd(here, lost)
 		if err := lost.Kill(ctx); err != nil {
 			return err
 		}
@@ -711,7 +711,12 @@ var providerOutBriefly = scenario("provider-out-briefly",
 		}
 
 		provider := w.env.Provider(network.Spec.Plugin)
-		w.atTheEnd(provider.Start)
+		w.atTheEnd(func(ctx context.Context) error {
+			if err := provider.Start(ctx); !errors.Is(err, sim.ErrExternal) {
+				return err
+			}
+			return nil
+		})
 		var started []*computev1alpha1.Machine
 		start := func(what string, n int) error {
 			for i := range n {
@@ -773,7 +778,7 @@ var providerOutBriefly = scenario("provider-out-briefly",
 			}
 		}
 		return w.fencedNothing(ctx)
-	}, TwoCells, TwoHosts)
+	}, TwoCells, TwoHosts, SimulatedProvider)
 
 // runsIn waits until m runs in one of cells, at whatever epoch.
 func (w *world) runsIn(ctx context.Context, m *computev1alpha1.Machine, cells ...*cell) error {

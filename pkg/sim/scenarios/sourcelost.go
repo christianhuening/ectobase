@@ -80,7 +80,7 @@ func (w *world) sourceLost(ctx context.Context, name, class string, to *cell) er
 	} else if err != nil {
 		return err
 	}
-	w.atTheEnd(func(ctx context.Context) error { return w.returnHost(ctx, c, from) })
+	w.returnAtTheEnd(c, from)
 	w.atTheEnd(func(ctx context.Context) error { return from.LoseAnswers(ctx, "DeleteMachine", 0) })
 	if to == c {
 		w.atTheEnd(func(ctx context.Context) error { return w.setDrain(ctx, c, from, false) })

@@ -39,7 +39,7 @@ var hostReturn = withLoss("host-return",
 		if err != nil {
 			return err
 		}
-		w.atTheEnd(func(ctx context.Context) error { return w.returnHost(ctx, c, h) })
+		w.returnAtTheEnd(c, h)
 
 		// Too short to be lost.
 		away := time.Now()

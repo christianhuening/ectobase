@@ -50,7 +50,7 @@ var cellPowerLoss = withLoss("cell-power-loss",
 		}
 
 		for _, h := range c.Hosts() {
-			w.atTheEnd(func(ctx context.Context) error { return w.returnHost(ctx, c, h) })
+			w.returnAtTheEnd(c, h)
 		}
 		w.atTheEnd(w.env.Central().Start)
 		if err := w.env.Central().Stop(ctx); err != nil {

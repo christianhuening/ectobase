@@ -353,7 +353,7 @@ func TestLeaks(t *testing.T) {
 		if err != nil {
 			return lossOfRun{}, err
 		}
-		w.atTheEnd(func(ctx context.Context) error { return w.returnHost(ctx, c, h) })
+		w.returnAtTheEnd(c, h)
 		if err := h.Kill(ctx); err != nil {
 			return lossOfRun{}, err
 		}

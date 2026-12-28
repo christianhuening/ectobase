@@ -77,7 +77,7 @@ var halfPromoted = withLoss("half-promoted",
 			return err
 		}
 
-		w.atTheEnd(func(ctx context.Context) error { return w.returnHost(ctx, to, target) })
+		w.returnAtTheEnd(to, target)
 		check.lose(target)
 		if err := target.Kill(ctx); err != nil {
 			return err

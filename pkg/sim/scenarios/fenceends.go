@@ -35,7 +35,7 @@ var fenceEnds = withLoss("fence-ends",
 		}
 		c := w.cells[0]
 		h := c.Hosts()[0]
-		w.atTheEnd(func(ctx context.Context) error { return w.returnHost(ctx, c, h) })
+		w.returnAtTheEnd(c, h)
 		class, err := w.class(ctx, "small", corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("1"), corev1.ResourceMemory: resource.MustParse("256Mi")})
 		if err != nil {
 			return err

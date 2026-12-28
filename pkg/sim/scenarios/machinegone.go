@@ -50,7 +50,7 @@ var machineGone = withLoss("machine-gone",
 		assignment := copyName(m.Name, m.Status.Epoch)
 		inCell := w.in(c, "get machineinstances,volumeattachments,networkattachments,fences -o yaml")
 
-		w.atTheEnd(func(ctx context.Context) error { return errors.Join(w.readmit(ctx, c), w.returnHost(ctx, c, h)) })
+		w.atTheEnd(func(ctx context.Context) error { return errors.Join(w.readmit(ctx, c), w.startAgain(ctx, c, h)) })
 		if err := c.Disconnect(ctx); err != nil {
 			return err
 		}

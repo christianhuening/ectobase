@@ -383,7 +383,7 @@ func loseBoth(ctx context.Context, c *cell, h *sim.Host, a, b *tenant) error {
 	if err != nil {
 		return err
 	}
-	a.atTheEnd(func(ctx context.Context) error { return a.returnHost(ctx, c, h) })
+	a.returnAtTheEnd(c, h)
 	if err := h.Pause(ctx); err != nil {
 		return err
 	}

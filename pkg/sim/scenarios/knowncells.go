@@ -111,7 +111,7 @@ func (w *world) recoversByItself(ctx context.Context, m *computev1alpha1.Machine
 	if h == nil {
 		return nil, fmt.Errorf("the cell %s has no host %s", c.Name(), old.Spec.HostRef.Name)
 	}
-	w.atTheEnd(func(ctx context.Context) error { return w.returnHost(ctx, c, h) })
+	w.returnAtTheEnd(c, h)
 	if err := h.Kill(ctx); err != nil {
 		return nil, err
 	}

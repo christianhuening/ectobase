@@ -19,12 +19,14 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/util/sets"
 	"k8s.io/apimachinery/pkg/watch"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	computev1alpha1 "github.com/ectobase/ectobase/api/compute/v1alpha1"
 	runtimev1alpha1 "github.com/ectobase/ectobase/api/runtime/v1alpha1"
 	storagev1alpha1 "github.com/ectobase/ectobase/api/storage/v1alpha1"
+	"github.com/ectobase/ectobase/internal/hosteligibility"
 	"github.com/ectobase/ectobase/pkg/sim"
 )
 
@@ -272,6 +274,24 @@ func (w *world) missing(ctx context.Context, provider string) error {
 	return nil
 }
 
+// takenByAll is an error unless every provider that reports on any host of c takes h, by the
+// rule of the cell's scheduler.
+func takenByAll(ctx context.Context, c *cell, h *runtimev1alpha1.Host) error {
+	reports := &runtimev1alpha1.HostProviderStatusList{}
+	if err := c.api.List(ctx, reports); err != nil {
+		return err
+	}
+	if len(reports.Items) == 0 {
+		return errors.New("no provider reports on any host")
+	}
+	for _, r := range reports.Items {
+		if p := r.Spec.ProviderRef; !hosteligibility.Serves(p.Kind, p.Name, sets.New(h.UID), reports.Items) {
+			return fmt.Errorf("the %s %s does not take it", p.Kind, p.Name)
+		}
+	}
+	return nil
+}
+
 // backendAway takes provider's backend away for a while. Its controller runs on, so the
 // report on each host of every cell says that the provider is not ready, with the backend's
 // reason: an Unknown one would say that the backend was not asked. The report is ready again
@@ -358,9 +378,23 @@ func (w *world) inventory(ctx context.Context, c *cell, host, expected string, s
 	}, w.in(c, "get host "+host+" -o yaml"))
 }
 
+// returnAtTheEnd has a host run again once the scenario is over.
+func (w *world) returnAtTheEnd(c *cell, h *sim.Host) {
+	w.atTheEnd(func(ctx context.Context) error { return w.startAgain(ctx, c, h) })
+}
+
 // returnHost starts a host again and waits until it is in service: a lost one
 // says itself that it has returned, and the cell takes the loss back.
 func (w *world) returnHost(ctx context.Context, c *cell, h *sim.Host) error {
+	if err := w.startAgain(ctx, c, h); err != nil {
+		return err
+	}
+	return w.inService(ctx, c, h)
+}
+
+// startAgain does the same without the providers: what is left with them at the end is checked
+// after it.
+func (w *world) startAgain(ctx context.Context, c *cell, h *sim.Host) error {
 	// Whatever it was about to do: Start would wait for an armed crash.
 	if err := h.Kill(ctx); err != nil {
 		return err
@@ -368,11 +402,27 @@ func (w *world) returnHost(ctx context.Context, c *cell, h *sim.Host) error {
 	if err := h.Start(ctx); err != nil {
 		return err
 	}
-	return w.inService(ctx, c, h)
+	return w.taken(ctx, c, h)
 }
 
-// inService waits until a host that runs again is in service.
+// inService waits until a host that runs again is in service: for the cell, and for every
+// provider. One that hears of a host only from its own agent there may take it later than the
+// cell does, and until then the cell has no place there for a VM.
 func (w *world) inService(ctx context.Context, c *cell, h *sim.Host) error {
+	if err := w.taken(ctx, c, h); err != nil {
+		return err
+	}
+	return w.await(ctx, "every provider takes the host "+h.Name(), func() error {
+		host := &runtimev1alpha1.Host{}
+		if err := c.api.Get(ctx, client.ObjectKey{Name: h.Name()}, host); err != nil {
+			return err
+		}
+		return takenByAll(ctx, c, host)
+	}, w.in(c, "get hostproviderstatuses -o yaml"))
+}
+
+// taken waits until the cell takes a host that runs again.
+func (w *world) taken(ctx context.Context, c *cell, h *sim.Host) error {
 	return w.await(ctx, "the host "+h.Name()+" is in service again", func() error {
 		lease := &coordinationv1.Lease{}
 		if err := c.api.Get(ctx, client.ObjectKey{Namespace: runtimev1alpha1.DefaultHostLeaseNamespace, Name: h.Name()}, lease); err != nil {

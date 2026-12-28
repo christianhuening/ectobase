@@ -118,7 +118,7 @@ var nextCell = withLoss("next-cell",
 		w.atTheEnd(func(ctx context.Context) error {
 			errs := []error{w.readmit(ctx, first)}
 			for _, h := range first.Hosts() {
-				errs = append(errs, w.returnHost(ctx, first, h))
+				errs = append(errs, w.startAgain(ctx, first, h))
 			}
 			return errors.Join(errs...)
 		})

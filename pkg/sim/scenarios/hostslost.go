@@ -205,7 +205,7 @@ func (w *world) manyLost(ctx context.Context) (*lostHosts, error) {
 			case <-time.After(apart):
 			}
 		}
-		w.atTheEnd(func(ctx context.Context) error { return w.returnHost(ctx, c, h) })
+		w.returnAtTheEnd(c, h)
 		if err := h.Pause(ctx); err != nil {
 			return nil, err
 		}

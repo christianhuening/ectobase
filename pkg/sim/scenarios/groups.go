@@ -104,7 +104,7 @@ var mixedGroups = withLoss("mixed-groups",
 			return err
 		}
 		loss := lossOfRun{in: c, fence: fenceName(m, moved.Spec.Epoch), next: copyName(m.Name, moved.Spec.Epoch+1), reason: runtimev1alpha1.FenceReasonHostLost}
-		w.atTheEnd(func(ctx context.Context) error { return w.returnHost(ctx, c, lost) })
+		w.returnAtTheEnd(c, lost)
 		if err := lost.Kill(ctx); err != nil {
 			return err
 		}

@@ -72,7 +72,7 @@ var consoleSession = withLoss("console",
 		if err != nil {
 			return err
 		}
-		w.atTheEnd(func(ctx context.Context) error { return w.returnHost(ctx, c, h) })
+		w.returnAtTheEnd(c, h)
 		n := w.count(m)
 		if err := h.Kill(ctx); err != nil {
 			return err

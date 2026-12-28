@@ -96,7 +96,7 @@ func (w *world) placeLost(ctx context.Context, class, step string, stuck func(*s
 		return w.await(ctx, "the place "+held.Name+" on the lost host is given up", func() error { return w.gone(ctx, c, held.UID, held.Name) }, look...)
 	}
 
-	w.atTheEnd(func(ctx context.Context) error { return w.returnHost(ctx, c, to) })
+	w.returnAtTheEnd(c, to)
 	if err := to.Kill(ctx); err != nil {
 		return err
 	}

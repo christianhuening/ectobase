@@ -131,7 +131,7 @@ var cellLive = withLoss("cell-live",
 		} else if err != nil {
 			return err
 		}
-		w.atTheEnd(func(ctx context.Context) error { return w.returnHost(ctx, c, from) })
+		w.returnAtTheEnd(c, from)
 		target := copyName(m.Name, now.Spec.Epoch+1)
 		look := []string{w.in(c, "get machineinstances,volumeattachments -o yaml")}
 		if err := w.toReceive(ctx, c, target); err != nil {
@@ -170,7 +170,7 @@ var cellLive = withLoss("cell-live",
 		}
 
 		// It goes there now. Its host crashes at its next call, which sends the VM.
-		w.atTheEnd(func(ctx context.Context) error { return w.returnHost(ctx, c, here) })
+		w.returnAtTheEnd(c, here)
 		if err := here.CrashAt(ctx, sim.CrashAfterCall); err != nil {
 			return err
 		}

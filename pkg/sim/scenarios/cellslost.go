@@ -56,7 +56,7 @@ var sourceCellLost = withLoss("source-cell-lost",
 		w.atTheEnd(func(ctx context.Context) error {
 			errs := []error{w.readmit(ctx, from)}
 			for _, h := range from.Hosts() {
-				errs = append(errs, w.returnHost(ctx, from, h))
+				errs = append(errs, w.startAgain(ctx, from, h))
 			}
 			return errors.Join(errs...)
 		})
@@ -178,7 +178,7 @@ func (w *world) lostBeforeTakeover(ctx context.Context, m *computev1alpha1.Machi
 	if err != nil {
 		return err
 	}
-	w.atTheEnd(func(ctx context.Context) error { return w.returnHost(ctx, to, target) })
+	w.returnAtTheEnd(to, target)
 	check.lose(target)
 	if err := target.Kill(ctx); err != nil {
 		return err
@@ -231,7 +231,7 @@ func (w *world) lostAfterTakeover(ctx context.Context, m *computev1alpha1.Machin
 	}, look...); err != nil {
 		return err
 	}
-	w.atTheEnd(func(ctx context.Context) error { return w.returnHost(ctx, to, target) })
+	w.returnAtTheEnd(to, target)
 	check.lose(target)
 	if err := target.Kill(ctx); err != nil {
 		return err

@@ -335,7 +335,7 @@ var hostLoss = withLoss("host-loss",
 			return err
 		}
 		loss := w.hostLost(c, m)
-		w.atTheEnd(func(ctx context.Context) error { return w.returnHost(ctx, c, lost) })
+		w.returnAtTheEnd(c, lost)
 
 		// The host is lost at the moment when it has a reservation for
 		// another Machine, which does not run there yet.
@@ -434,7 +434,7 @@ var centralDisconnection = withLoss("central-disconnection",
 			return err
 		}
 		loss := w.hostLost(c, m)
-		w.atTheEnd(func(ctx context.Context) error { return w.returnHost(ctx, c, lost) })
+		w.returnAtTheEnd(c, lost)
 		w.atTheEnd(w.env.Central().Start)
 
 		// Another VM, on a host that is not lost.
