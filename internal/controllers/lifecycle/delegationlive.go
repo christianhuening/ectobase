@@ -99,15 +99,15 @@ func (r *Reconciler) delegatedLiveRefusal(ctx context.Context, m *computev1alpha
 	return r.liveRefusal(ctx, m, a)
 }
 
-// detachTime is within what a host lets go of a volume or an interface that a VM gave up.
-const detachTime = 10 * time.Second
+// DetachTime is within what a host lets go of a volume or an interface that a VM gave up.
+const DetachTime = 10 * time.Second
 
 // stuckGrant is one of an assignment's base grants that its Machine gave up more than
-// detachTime before now, and that is still there; nil if there is none. A live move carries
+// DetachTime before now, and that is still there; nil if there is none. A live move carries
 // only what both cells know the Machine to have, so it would wait for that one in vain.
 func stuckGrant(grants []client.Object, now time.Time) client.Object {
 	for _, g := range grants {
-		if at := g.GetDeletionTimestamp(); !at.IsZero() && now.Sub(at.Time) > detachTime {
+		if at := g.GetDeletionTimestamp(); !at.IsZero() && now.Sub(at.Time) > DetachTime {
 			return g
 		}
 	}

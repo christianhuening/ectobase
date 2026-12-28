@@ -20,6 +20,8 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	runtimev1alpha1 "github.com/ectobase/ectobase/api/runtime/v1alpha1"
+	storagev1alpha1 "github.com/ectobase/ectobase/api/storage/v1alpha1"
+	"github.com/ectobase/ectobase/internal/controllers/lifecycle"
 )
 
 // drained is web's execution 6, Ready and running on the drained host h.
@@ -602,5 +604,75 @@ func TestWithMostHostsLostTheCellHasNoRoom(t *testing.T) {
 	}
 	if !r.brakeSince.IsZero() {
 		t.Error("the time goes on although the brake let go")
+	}
+}
+
+// The VM gave up a disk, and its host has not let go of it. Its target would lack a disk
+// that the guest's memory knows, so a live move waits for that, asks for no place meanwhile,
+// and goes without the memory if it takes too long.
+func TestALiveMoveWaitsForADiskThatLeaves(t *testing.T) {
+	racked := func(name string) *runtimev1alpha1.Host {
+		h := hostNamed(name, false)
+		h.Labels = map[string]string{runtimev1alpha1.LabelMigrationGroup: "rack", runtimev1alpha1.LabelLiveMigration: "true"}
+		return h
+	}
+	b, g := base(), readyGrant(6)
+	b.Status.LiveMigration = true
+	a, x := assignment(6), drained()
+	extra := base()
+	extra.Name, extra.UID = "web.e5.extra", "uid-extra"
+	extra.Labels[storagev1alpha1.LabelVolumeUID], extra.Labels[runtimev1alpha1.LabelCentralUID] = "v2", "extra"
+	extra.Status.LiveMigration = true
+	extra.DeletionTimestamp, extra.Finalizers = ptr.To(metav1.Now()), []string{runtimev1alpha1.FinalizerDelegation}
+	a.Status.Execution.Subjects.Volumes = append(a.Status.Execution.Subjects.Volumes, runtimev1alpha1.FenceVolume{VolumeUID: "v2", Pool: "ssd", UpToEpoch: 8})
+
+	r := reconciler(a, b, extra, g, x, racked("h"), racked("g"))
+	drain := func() move {
+		t.Helper()
+		s := readStateOf(t, r)
+		m, err := r.drain(t.Context(), s, s.current())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return m
+	}
+	target := func() *runtimev1alpha1.MachineInstance {
+		t.Helper()
+		o := &runtimev1alpha1.MachineInstance{}
+		if err := r.Get(t.Context(), client.ObjectKey{Namespace: "ns", Name: "web.e7"}, o); client.IgnoreNotFound(err) != nil {
+			t.Fatal(err)
+		} else if err != nil {
+			return nil
+		}
+		return o
+	}
+	for range 2 {
+		if m := drain(); target() != nil || m.off || m.after <= 0 || m.after > lifecycle.DetachTime {
+			t.Fatalf("%+v and the target %v, want it to wait for the disk", m, target())
+		}
+	}
+
+	r.note(readStateOf(t, r), func(l *lives) { l.leaving = l.leaving.Add(-lifecycle.DetachTime) })
+	drain()
+	if got := target(); got == nil || receives(got) {
+		t.Fatalf("the target %+v, want one without the guest's memory", got)
+	}
+
+	// Its host lets go of the disk in time: the VM moves live.
+	if err := r.Delete(t.Context(), target()); err != nil {
+		t.Fatal(err)
+	}
+	r.note(readStateOf(t, r), func(l *lives) { l.leaving = time.Now() })
+	now := readStateOf(t, r).asg
+	now.Status.Execution.Subjects.Volumes = now.Status.Execution.Subjects.Volumes[:1]
+	if err := r.Status().Update(t.Context(), now); err != nil {
+		t.Fatal(err)
+	}
+	drain()
+	if got := target(); got == nil || !receives(got) {
+		t.Fatalf("the target %+v, want one that receives the guest", got)
+	}
+	if len(r.lives) > 0 {
+		t.Errorf("%+v is still known of it", r.lives)
 	}
 }

@@ -328,9 +328,12 @@ func (r *Reconciler) reserve(ctx context.Context, s *state, x *runtimev1alpha1.M
 	}
 	// It has its turn, and holds nobody up from here on, whatever comes of it.
 	delete(r.asking, s.uid())
-	live, blocked, err := r.goesLive(ctx, s, x)
+	live, blocked, left, err := r.goesLive(ctx, s, x)
 	if err != nil {
 		return move{}, err
+	}
+	if left > 0 {
+		return move{why: s.noPlace(), after: left}, nil
 	}
 	if blocked != "" {
 		return move{why: stays(x, runtimev1alpha1.ReasonAwaitingOperator, blocked), after: r.retryDelay()}, nil

@@ -35,6 +35,8 @@ type lives struct {
 	failed int // so many times the transfer failed
 	// unplaced: no host was there to receive the guest.
 	unplaced bool
+	// leaving is since when a live move waits for what the guest is to let go of.
+	leaving time.Time
 }
 
 // note changes what is known of the live attempts from s's current epoch.
@@ -80,25 +82,33 @@ func received(x *runtimev1alpha1.MachineInstance) *runtimev1alpha1.InstanceMigra
 
 // goesLive says how x leaves its host: live, to a host of the group it returns, or
 // offline (""), as an attempt of central that nobody asked a mode for
-// (lifecycle.ChooseMode). blocked is why it does neither. The caller holds mu.
-func (r *Reconciler) goesLive(ctx context.Context, s *state, x *runtimev1alpha1.MachineInstance) (group, blocked string, err error) {
+// (lifecycle.ChooseMode). blocked is why it does neither.
+//
+// The Machine may have given up a disk or an interface that its host has not let go of. Its
+// target would lack what the guest's memory knows. So a live move waits for that (wait), for as
+// long as one to another cell does, and then the Machine moves offline. The caller holds mu.
+func (r *Reconciler) goesLive(ctx context.Context, s *state, x *runtimev1alpha1.MachineInstance) (group, blocked string, wait time.Duration, err error) {
 	host, err := r.host(ctx, x.Spec.HostRef)
 	if err != nil {
-		return "", "", err
+		return "", "", 0, err
 	}
 	if host == nil {
-		return "", "", fmt.Errorf("the host %s is gone", x.Spec.HostRef.Name)
+		return "", "", 0, fmt.Errorf("the host %s is gone", x.Spec.HostRef.Name)
 	}
 	// What central's agent says of an instance's host, the cell reads off the host.
 	inst, facts := x.DeepCopy(), cellagent.FactsOf(host)
 	inst.Status.Host, inst.Status.HostCapabilities, inst.Status.HostMigrationGroup = host.Name, facts.Capabilities, facts.MigrationGroup
 	var nets []runtimev1alpha1.NetworkAttachment
 	var vols []runtimev1alpha1.VolumeAttachment
+	leaves := ""
 	for _, e := range entries(s.record()) {
+		if !s.wanted(e) {
+			leaves = e.String()
+		}
 		// The providers in central know the classes, and the cell agent brings their word.
 		switch b := s.baseOf(e); {
 		case b == nil:
-			return "", "", fmt.Errorf("the copy of the assignment's grant of the recorded %s is missing", e.subject)
+			return "", "", 0, fmt.Errorf("the copy of the assignment's grant of the recorded %s is missing", e.subject)
 		case e.volume != "":
 			vols = append(vols, *b.Object.(*runtimev1alpha1.VolumeAttachment))
 		default:
@@ -109,16 +119,29 @@ func (r *Reconciler) goesLive(ctx context.Context, s *state, x *runtimev1alpha1.
 	if refusal == "" && s.nextEpoch() >= s.asg.Spec.Delegation.UpToEpoch {
 		refusal = "the cell has one epoch left, and none for a recovery while the guest is sent"
 	}
-	l := r.noteLocked(s, nil)
+	l := r.noteLocked(s, func(l *lives) {
+		switch {
+		case leaves == "" || refusal != "":
+			l.leaving = time.Time{}
+		case l.leaving.IsZero():
+			l.leaving = time.Now()
+		}
+	})
+	if !l.leaving.IsZero() {
+		if left := time.Until(l.leaving.Add(lifecycle.DetachTime)); left > 0 {
+			return "", "", left, nil
+		}
+		refusal = fmt.Sprintf("the Machine gave up the %s, and its host has not let go of it", leaves)
+	}
 	mode, why, blocked := lifecycle.ChooseMode(computev1alpha1.MigrationModeAuto, refusal, lifecycle.ModeAllowed(x, computev1alpha1.MigrationModeOffline),
 		l.unplaced || l.failed >= 2, lifecycle.Stopped(&computev1alpha1.Machine{}, x))
 	if mode == computev1alpha1.MigrationModeLive {
-		return facts.MigrationGroup, "", nil
+		return facts.MigrationGroup, "", 0, nil
 	}
 	if blocked == "" {
 		ctrl.LoggerFrom(ctx).Info("moving off a drained host without the guest's memory", "epoch", x.Spec.Epoch, "host", host.Name, "why", why)
 	}
-	return "", blocked, nil
+	return "", blocked, 0, nil
 }
 
 // begin puts the live migration to t, which has its place, on record.
