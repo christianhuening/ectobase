@@ -30,6 +30,8 @@ Two checks are required for a merge. `result`, of the workflow `ci`, passes if e
 
 A branch does not have to be up to date with `main`. If two changes break only together, the run on `main` finds it. A failure on `main` opens an issue with the label `ci-failure`.
 
+On `main`, a run that has started finishes. Of those that wait for a runner only the newest one stays, so a commit in between may have no run of its own.
+
 ## No test is left out
 
 - `unit` runs every Go package that no other group names. A new package is in it without a change of the script.
