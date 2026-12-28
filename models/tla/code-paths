@@ -74,7 +74,9 @@ pkg/computelet/instance.go                         Allocation AttachmentRelease 
 pkg/computelet/journal.go                          JournalResolution LiveDisk PowerOrder
 pkg/computelet/letgo.go                            AttachmentRelease WriterHandoff
 pkg/computelet/migration.go                        CellLive Handover LiveDisk Migration WriterHandoff
+pkg/computelet/ontheway.go                         LiveDisk
 pkg/computelet/options.go                          -
+pkg/computelet/plug.go                             Allocation JournalResolution LiveDisk
 pkg/computelet/receive.go                          Migration
 pkg/computelet/staging.go                          AttachmentRelease ByBinding
 pkg/networkprovider                                CellAnswers Delegation

@@ -34,6 +34,7 @@ import (
 	runtimev1alpha1 "github.com/ectobase/ectobase/api/runtime/v1alpha1"
 	storagev1alpha1 "github.com/ectobase/ectobase/api/storage/v1alpha1"
 	runtimeac "github.com/ectobase/ectobase/client-go/applyconfigurations/runtime/v1alpha1"
+	"github.com/ectobase/ectobase/eri/capability"
 	"github.com/ectobase/ectobase/eri/eristatus"
 	"github.com/ectobase/ectobase/eri/fake"
 	corev1alpha1 "github.com/ectobase/ectobase/eri/gen/ectobase/eri/core/v1alpha1"
@@ -1089,11 +1090,14 @@ func TestDisksDiffer(t *testing.T) {
 	}
 }
 
-// Nothing is plugged into a guest that runs. It says what it lacks, and does
-// not migrate live: its target would have a disk that its memory does not know.
+// Nothing is plugged into a guest that runs if its runtime does not promise that the call may
+// be repeated. The guest says what it lacks, and does not migrate live: its target would have
+// a disk that its memory does not know.
 func TestAGuestThatLacksADiskSaysSoAndDoesNotMigrateLive(t *testing.T) {
 	h := newHarness(t, boundInstance(withVolumes("root", "data")), boundGrant(withFinalizer), volumeGrant("root", connected), volumeGrant("data", connected))
 	h.running(t, "root")
+	h.machines.SetCapability(capability.SafeRetry, "CreateMachine,UpdatePower")
+	h.withSession(t)
 	h.reconcileOK(t)
 	if n := h.calls.count(machinev1alpha1.MachineRuntime_AttachVolume_FullMethodName); n != 0 {
 		t.Errorf("%d AttachVolume calls", n)
@@ -1109,7 +1113,7 @@ func TestAGuestThatLacksADiskSaysSoAndDoesNotMigrateLive(t *testing.T) {
 	}
 	report, _ := h.migrationReport()
 	if report == nil || *report.Phase != runtimev1alpha1.InstanceMigrationFailed || report.Durable == nil || !*report.Durable || report.TransferStarted != nil ||
-		!strings.Contains(*report.Message, "the guest has the disks [root (cv-web-root.1)], and its target would have [data (cv-web-data.1) root (cv-web-root.1)]") {
+		!strings.Contains(*report.Message, "its guest does not have volume data yet") {
 		t.Errorf("migration report %+v, want it refused for good, before any transfer", report)
 	}
 }

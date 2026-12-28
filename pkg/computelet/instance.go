@@ -276,7 +276,7 @@ func (r *instanceReconciler) reconcile(ctx context.Context, req ctrl.Request) (c
 	if err != nil {
 		return ctrl.Result{}, err
 	}
-	report, migrateErr := r.migrateSource(ctx, inst, machine, cmp.Or(disks.String(), disksDiffer(volumes, machine)))
+	report, migrateErr := r.migrateSource(ctx, inst, machine, cmp.Or(disks.String(), openPlug(r.openPlugs(machine.GetRef())), disksDiffer(volumes, machine)))
 	report = withDurableWrites(report, inst.Status.Migration, machine)
 	if res, ok := lagging(migrateErr, r.resync); ok {
 		return res, nil
@@ -435,8 +435,9 @@ func (r *instanceReconciler) clock() time.Time {
 // started, created or powered on, only with every volume staged under its
 // authorization in the same pass (see authorizeStart).
 //
-// What a new volume of a guest that runs waits for is noted in disks, and ends the pass
-// for no other (see onTheWay). Nothing is started in such a pass.
+// A guest that runs gets the volumes that it lacks (see plugRunning). What such a volume
+// waits for is noted in disks, and ends the pass for no other (see onTheWay). Nothing is
+// started in such a pass.
 func (r *instanceReconciler) realize(ctx context.Context, inst *runtimev1alpha1.MachineInstance, nets map[string]*runtimev1alpha1.NetworkAttachment, vols map[string]*runtimev1alpha1.VolumeAttachment, disks *onTheWay) (*machinev1alpha1.Machine, []string, error) {
 	ref, err := MachineRef(inst)
 	if err != nil {
@@ -638,6 +639,11 @@ func (r *instanceReconciler) realize(ctx context.Context, inst *runtimev1alpha1.
 			return nil, nil, err
 		}
 	}
+	if disks != nil {
+		if machine, err = r.plugRunning(ctx, g, inst, machine, create.Spec.Volumes, staged, vols, disks); err != nil {
+			return nil, nil, err
+		}
+	}
 	r.bind(ctx, inst, nets, attachedBy)
 	return machine, kept, nil
 }
@@ -735,8 +741,8 @@ func (r *instanceReconciler) setState(ctx context.Context, inst *runtimev1alpha1
 
 // plug gives machine, of ref, which is about to be powered on, those of volumes
 // that it lacks: a guest starts with every volume its instance names, or not at
-// all. That is how a volume reaches a machine the host has already; nothing is
-// plugged into a guest that runs, nor into a machine that still stops. A repeat
+// all. That is how a volume reaches a machine that is off; a guest that runs gets it by
+// plugRunning, and nothing is plugged into a machine that still stops. A repeat
 // after a lost answer, or by the next computelet, finds the volume plugged or
 // plugs it again, which is the same call. Under the quarantine that a lost answer
 // brings, only that call is made (repeatOf), and the start waits for its end.
@@ -748,7 +754,7 @@ func (r *instanceReconciler) plug(ctx context.Context, ref *machinev1alpha1.Mach
 	}
 	for _, v := range lacks {
 		if _, err := eriCall(repeatOf(ctx, JournalAttachVolume), r, endpointMachineRuntime, r.machines.AttachVolume, &machinev1alpha1.AttachVolumeRequest{Ref: ref, Volume: v}); err != nil {
-			return fmt.Errorf("plugging volume %s: %w", v.GetName(), err)
+			return fmt.Errorf("%w %s: %w", errPlug, v.GetName(), err)
 		}
 	}
 	return nil
@@ -1060,10 +1066,11 @@ func (r *instanceReconciler) waitForGrants(ctx context.Context, inst *runtimev1a
 
 // errCreateMachine and errStage mark an error of CreateMachine and of Stage, which
 // realize returns wrapped: a host that cannot fit a new machine, or a disk it makes
-// locally for one, rejects it (see fail).
+// locally for one, rejects it (see fail). errPlug marks one of AttachVolume.
 var (
 	errCreateMachine = errors.New("creating machine")
 	errStage         = errors.New("staging volume")
+	errPlug          = errors.New("plugging volume")
 )
 
 // fail reacts to an error of realize as its Outcome says (spec §7). A
@@ -1301,8 +1308,10 @@ func (r *instanceReconciler) deleteMachine(ctx context.Context, inst *runtimev1a
 // the cell agent the central grant and the Volume, stay held, so no other machine
 // can take the Volume while this one may still have the disk plugged.
 //
-// A volume that the machine does not list is unplugged as well, while an AttachVolume of
-// it has no known outcome: it may still come. If the runtime does not promise safe retry
+// A volume that the machine does not list is unplugged as well: an AttachVolume of it may
+// still come, and the runtime's record may lack what its hypervisor has. Only its OK says
+// that neither is so. One whose name another volume has was unplugged before that one got
+// the name (see plugRunning). If the runtime does not promise safe retry
 // of AttachVolume, a DetachVolume does not keep it from doing so, and the copy stays held
 // until the machine is deleted: nothing is unstaged that a guest may get.
 //
@@ -1417,12 +1426,16 @@ func (r *instanceReconciler) releaseRemovedVolumes(ctx context.Context, inst *ru
 				Message: fmt.Sprintf("the grant copy %s of volume %s is being deleted while the instance names it; the guest keeps the disk until its machine is powered off", va.Name, name)}
 			continue
 		}
-		var unplug []string
-		if isPlugged {
-			unplug = append(unplug, disk.GetAttachmentId())
-		}
 		attachment := va.BackendAttachmentID()
-		if open, _ := r.journal.openAttachVolume(ref, name, attachment); open && !slices.Contains(unplug, attachment) {
+		open, _ := r.journal.openAttachVolume(ref, name, attachment)
+		var unplug []string
+		switch has := disk.GetAttachmentId(); {
+		case isPlugged && has == "":
+			unplug = append(unplug, "")
+			if open {
+				unplug = append(unplug, attachment)
+			}
+		case open || got.GetMachine() != nil && (!isPlugged || has == attachment):
 			unplug = append(unplug, attachment)
 		}
 		var err error
@@ -1432,10 +1445,12 @@ func (r *instanceReconciler) releaseRemovedVolumes(ctx context.Context, inst *ru
 			}
 		}
 		if ignoreERINotFound(err) != nil {
+			disks.takes(name)
 			detachFailed(va, unplugError(name, err))
 			continue
 		}
 		if _, mayCome := r.journal.openAttachVolume(ref, name, attachment); mayCome {
+			disks.takes(name)
 			detachFailed(va, fmt.Errorf("volume %s may still be plugged by a call that the runtime did not answer; its grant copy %s stays held until the machine is deleted", name, va.Name))
 			continue
 		}

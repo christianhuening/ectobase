@@ -207,6 +207,15 @@ var _ = Describe("Volume handover", func() {
 			h := hostOf(a)
 			Expect(plugged(h, a)).To(Equal([]string{"boot", "data", "logs"}))
 			old := volumeGrant(Default, a, 1)
+			attachment := func(g Gomega) string {
+				for _, v := range machineAt(g, h, a, 1).GetVolumes() {
+					if v.GetName() == "data" {
+						return v.GetAttachmentId()
+					}
+				}
+				return ""
+			}
+			before := attachment(Default)
 
 			leave(func(mutate func(*computev1alpha1.Machine)) {
 				GinkgoHelper()
@@ -226,12 +235,14 @@ var _ = Describe("Volume handover", func() {
 				c := meta.FindStatusCondition(inst.Status.Conditions, runtimev1alpha1.ConditionReady)
 				g.Expect(c).NotTo(BeNil())
 				g.Expect(c.Status).To(Equal(metav1.ConditionTrue))
-				g.Expect(c.Reason).To(Equal(runtimev1alpha1.ReasonVolumeNotPlugged), c.Message)
+				g.Expect(c.Reason).To(Equal(runtimev1alpha1.ReasonReady), c.Message)
+				g.Expect(c.ObservedGeneration).To(Equal(inst.Generation))
+				g.Expect(attachment(g)).NotTo(Or(BeEmpty(), Equal(before)))
 			}).Should(Succeed())
-			Expect(plugged(h, a)).To(Equal([]string{"boot", "logs"}))
+			Expect(plugged(h, a)).To(Equal([]string{"boot", "data", "logs"}))
 			Expect(machineAt(Default, h, a, 1).GetState()).To(Equal(machinev1alpha1.MachineState_MACHINE_STATE_RUNNING), "the guest runs on")
 
-			By("powering it off and on, which plugs the volume in")
+			By("powering it off and on, which changes nothing about its volumes")
 			power(a, computev1alpha1.PowerOff)
 			waitState(a, 1, computev1alpha1.MachineStateStopped)
 			power(a, computev1alpha1.PowerOn)

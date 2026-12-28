@@ -52,27 +52,37 @@ func (r *instanceReconciler) authorizeAttach(ctx context.Context, inst *runtimev
 // volumes the pass staged, by name; current is the host's UID as the
 // allocation gate read it.
 func (r *instanceReconciler) authorizeStart(ctx context.Context, op gatedOp, inst *runtimev1alpha1.MachineInstance, staged map[string]*corev1alpha1.VolumeDevice, current types.UID) error {
-	wait := func(format string, args ...any) error {
-		return &gateRefusal{Reason: runtimev1alpha1.ReasonWaitingForAuthorization, Waits: true,
-			Message: fmt.Sprintf("%s is not made: ", op) + fmt.Sprintf(format, args...)}
-	}
-	host := &corev1alpha1.HostIncarnation{Name: r.host, Uid: string(current), Generation: inst.Spec.HostRef.Generation}
 	for _, v := range inst.Spec.Volumes {
-		if staged[v.Name] == nil {
-			return wait("volume %s is not staged under the authorization of this binding", v.Name)
-		}
-		live := &runtimev1alpha1.VolumeAttachment{}
-		switch err := r.reader.Get(ctx, client.ObjectKey{Namespace: inst.Namespace, Name: v.AttachmentName}, live); {
-		case apierrors.IsNotFound(err):
-			return wait("the grant copy of volume %s is gone", v.Name)
-		case err != nil:
-			return fmt.Errorf("reading the grant copy of volume %s: %w", v.Name, err)
-		case !volumeReadyFor(live, inst) || readyIsNotTrue(live.Status.Conditions) || !authorized(live, inst, host):
-			return wait("the grant of volume %s carries no authorization for this binding to host %s (%s)%s", v.Name, r.host, current, refusedFor(live))
+		if err := r.authorizeVolume(ctx, op, inst, v, staged, current); err != nil {
+			return err
 		}
 	}
 	if len(inst.Spec.Volumes) == 0 {
-		return wait("the execution has no volume")
+		return notAuthorized(op, "the execution has no volume")
 	}
 	return nil
+}
+
+// authorizeVolume is the evidence for op, which gives a guest of inst its volume v, as
+// authorizeStart has it for each.
+func (r *instanceReconciler) authorizeVolume(ctx context.Context, op gatedOp, inst *runtimev1alpha1.MachineInstance, v runtimev1alpha1.InstanceVolume, staged map[string]*corev1alpha1.VolumeDevice, current types.UID) error {
+	if staged[v.Name] == nil {
+		return notAuthorized(op, "volume %s is not staged under the authorization of this binding", v.Name)
+	}
+	host := &corev1alpha1.HostIncarnation{Name: r.host, Uid: string(current), Generation: inst.Spec.HostRef.Generation}
+	live := &runtimev1alpha1.VolumeAttachment{}
+	switch err := r.reader.Get(ctx, client.ObjectKey{Namespace: inst.Namespace, Name: v.AttachmentName}, live); {
+	case apierrors.IsNotFound(err):
+		return notAuthorized(op, "the grant copy of volume %s is gone", v.Name)
+	case err != nil:
+		return fmt.Errorf("reading the grant copy of volume %s: %w", v.Name, err)
+	case !volumeReadyFor(live, inst) || readyIsNotTrue(live.Status.Conditions) || !authorized(live, inst, host):
+		return notAuthorized(op, "the grant of volume %s carries no authorization for this binding to host %s (%s)%s", v.Name, r.host, current, refusedFor(live))
+	}
+	return nil
+}
+
+func notAuthorized(op gatedOp, format string, args ...any) error {
+	return &gateRefusal{Reason: runtimev1alpha1.ReasonWaitingForAuthorization, Waits: true,
+		Message: fmt.Sprintf("%s is not made: ", op) + fmt.Sprintf(format, args...)}
 }

@@ -152,6 +152,8 @@ const (
 	opStage
 	// opPowerOn: UpdatePower to POWER_ON of a machine that is off.
 	opPowerOn
+	// opPlug: AttachVolume of a volume that a guest gets while it runs.
+	opPlug
 	// opPrepare: a target's PrepareMigration.
 	opPrepare
 	// opPromote: a Promote (network, volume or runtime).
@@ -159,7 +161,7 @@ const (
 )
 
 func (o gatedOp) String() string {
-	return [...]string{"CreateMachine", "Attach", "Stage", "UpdatePower on", "PrepareMigration", "Promote"}[o]
+	return [...]string{"CreateMachine", "Attach", "Stage", "UpdatePower on", "AttachVolume", "PrepareMigration", "Promote"}[o]
 }
 
 // gateRefusal is a gated operation the gate refused: the instance reports
@@ -207,8 +209,8 @@ func (a allocation) check(inst *runtimev1alpha1.MachineInstance, op gatedOp, ifa
 //     the record is not restorePending, and the host's current, complete
 //     inventory of its incarnation reports no foreign machine: none of
 //     them gains a bypass;
-//   - only for an execution's Attach, Stage, CreateMachine
-//     or power-on: a migration target's calls belong to their attempt,
+//   - only for an execution's Attach, Stage, CreateMachine,
+//     AttachVolume or power-on: a migration target's calls belong to their attempt,
 //     and wait;
 //   - every other check (the entry, its epoch, the slot, Overcommitted)
 //     still applies: a repeat that may create what is absent is an
@@ -293,7 +295,7 @@ func (a allocation) reconciliation(inst *runtimev1alpha1.MachineInstance, op gat
 
 // retryOps are the gated operations an UnresolvedOperations quarantine
 // admits as the exact repeat of an unresolved one, with their journal op.
-var retryOps = map[gatedOp]JournalOp{opAttach: JournalAttach, opStage: JournalStage, opCreate: JournalCreateMachine, opPowerOn: JournalUpdatePower}
+var retryOps = map[gatedOp]JournalOp{opAttach: JournalAttach, opStage: JournalStage, opCreate: JournalCreateMachine, opPowerOn: JournalUpdatePower, opPlug: JournalAttachVolume}
 
 // reasonNames are reasons as strings.
 func reasonNames(reasons []runtimev1alpha1.QuarantineReason) []string {

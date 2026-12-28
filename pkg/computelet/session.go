@@ -174,6 +174,9 @@ func (c *sessionConn) Invoke(ctx context.Context, method string, args, reply any
 			return status.FromContextError(err).Err()
 		}
 	}
+	if promised == "" && ctx.Value(onlyPromisedKey{}) != nil {
+		return errNotPromised
+	}
 	id, err := c.s.journal.BeginPromised(op, key, promised)
 	if err != nil {
 		if !releases(op) {
@@ -329,6 +332,16 @@ func (c *sessionConn) retryOnly(ctx context.Context, op JournalOp, key JournalKe
 		"%s of %s is not made: the host's allocation record is quarantined (%s), which admits only the exact repeat of an unresolved operation, or of what this VM has on the way to one, at an endpoint promising its safe retry",
 		op, key.describe(), runtimev1alpha1.QuarantineUnresolvedOperations)}
 }
+
+// onlyPromised is ctx for a journaled call that is made only if the endpoint promises safe
+// retry of it: else it fails with errNotPromised, and nothing was called.
+func onlyPromised(ctx context.Context) context.Context {
+	return context.WithValue(ctx, onlyPromisedKey{}, true)
+}
+
+type onlyPromisedKey struct{}
+
+var errNotPromised = errors.New("the endpoint does not promise that the call may be repeated")
 
 // safeRetry is the provider (its Identity's) whose endpoint promises safe
 // retry of op, or (a release) of the attach op releases: it lists it in

@@ -32,6 +32,8 @@ type onTheWay struct {
 	late map[string]string
 	// leaving is what the disks wait for that the VM gave up.
 	leaving []string
+	// taken are the names of those that the machine may still have: no other gets the name.
+	taken map[string]bool
 	// newest is since when the last of them is on its way.
 	newest time.Time
 }
@@ -53,7 +55,7 @@ func disksOnTheWay(inst *runtimev1alpha1.MachineInstance, machine *machinev1alph
 	default:
 		return nil
 	}
-	return &onTheWay{machine: machine, late: map[string]string{}}
+	return &onTheWay{machine: machine, late: map[string]string{}, taken: map[string]bool{}}
 }
 
 func (d *onTheWay) any() bool { return d != nil && len(d.late)+len(d.leaving) > 0 }
@@ -74,22 +76,26 @@ func (d *onTheWay) waits(inst *runtimev1alpha1.MachineInstance, name string, va 
 	}) {
 		return false
 	}
+	d.note(name, va, err)
+	return true
+}
+
+func (d *onTheWay) note(name string, va *runtimev1alpha1.VolumeAttachment, err error) {
 	d.late[name] = err.Error()
 	if va != nil {
 		d.since(va.CreationTimestamp)
 	}
-	return true
 }
 
-// ofOneDisk reports whether err, of what a Stage needs or of the Stage, says something of
-// that disk only. That the epoch is over says something of the VM, and a journal that
+// ofOneDisk reports whether err, of what a Stage or an AttachVolume needs or of the call,
+// says something of that disk only. That the epoch is over says something of the VM, and a journal that
 // cannot be written, or a computelet that ends, something of the host.
 func ofOneDisk(err error) bool {
 	if _, refused := errors.AsType[*gateRefusal](err); refused ||
 		errors.Is(err, errPluginUnavailable) || errors.Is(err, errAmbiguousDriver) || errors.Is(err, ErrInvalid) {
 		return true
 	}
-	return errors.Is(err, errStage) && Classify(err) != Superseded && !sessionRefused(err) &&
+	return (errors.Is(err, errStage) || errors.Is(err, errPlug)) && Classify(err) != Superseded && !sessionRefused(err) &&
 		!errors.Is(err, ErrJournalUnwritable) && !errors.Is(err, ErrJournalUnverified)
 }
 
@@ -106,6 +112,13 @@ func (d *onTheWay) leaves(va *runtimev1alpha1.VolumeAttachment, err error) bool 
 	}
 	d.since(at)
 	return true
+}
+
+// takes notes that the machine may still have the volume that was called name.
+func (d *onTheWay) takes(name string) {
+	if d != nil {
+		d.taken[name] = true
+	}
 }
 
 // unplugError is the failure to unplug the volume name. UNAVAILABLE is how a runtime says
@@ -158,7 +171,7 @@ func (d *onTheWay) String() string {
 }
 
 // say has ready, of a guest that runs, tell of them, and of lacks: the disks that are
-// staged for the guest, and that it gets as it starts.
+// staged for the guest, and that it gets only as it starts, as its runtime cannot plug them.
 func (d *onTheWay) say(ready *metav1.Condition, lacks []*machinev1alpha1.Volume) {
 	if len(lacks) > 0 {
 		ready.Message += fmt.Sprintf("; its guest does not have %s, which arrives with the next power cycle", volumeNames(lacks))

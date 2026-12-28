@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
@@ -260,6 +261,11 @@ var _ = Describe("live-migration capability gating (§4.24)", func() {
 			}
 			return names
 		}
+		// The host's runtime cannot give a disk to a guest that runs.
+		h := hostNamed(hosts, m.Status.Host)
+		h.rt.SetCapability(capability.SafeRetry, strings.Join([]string{capability.SafeRetryCreateMachine, capability.SafeRetryUpdatePower, capability.SafeRetryAttachInterface}, ","))
+		DeferCleanup(h.rt.SetCapability, capability.SafeRetry, strings.Join([]string{capability.SafeRetryCreateMachine, capability.SafeRetryUpdatePower,
+			capability.SafeRetryAttachInterface, capability.SafeRetryAttachVolume}, ","))
 		before := disks(1)
 		Eventually(func(g Gomega) {
 			g.Expect(central.Get(ctx, client.ObjectKeyFromObject(m), m)).To(Succeed())
@@ -270,9 +276,11 @@ var _ = Describe("live-migration capability gating (§4.24)", func() {
 			c := meta.FindStatusCondition(runOf(g, m, 1).Status.Conditions, runtimev1alpha1.ConditionReady)
 			g.Expect(c).NotTo(BeNil())
 			g.Expect(c.Reason).To(Equal(runtimev1alpha1.ReasonVolumeNotPlugged), c.Message)
+			g.Expect(c.Message).To(ContainSubstring("arrives with the next power cycle"))
 		}).Should(Succeed())
 		Expect(disks(1)).To(ConsistOf(before), "nothing is plugged into the running guest")
 
+		// The refusal comes only after lifecycle.PlugTime.
 		blockedLive(m, "the target would have a disk the guest lacks: ")
 		m = movesOffline(m, vol, computev1alpha1.MachineStateRunning)
 		Expect(disks(2)).To(ConsistOf(append(before, "extra")))
