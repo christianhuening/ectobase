@@ -21,6 +21,8 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	runtimev1alpha1 "github.com/ectobase/ectobase/api/runtime/v1alpha1"
+	"github.com/ectobase/ectobase/eri/capability"
+	identityv1alpha1 "github.com/ectobase/ectobase/eri/gen/ectobase/eri/identity/v1alpha1"
 	machinev1alpha1 "github.com/ectobase/ectobase/eri/gen/ectobase/eri/machine/v1alpha1"
 	"github.com/ectobase/ectobase/eri/socket"
 	"github.com/ectobase/ectobase/internal/sim/wire"
@@ -80,6 +82,29 @@ func (h *Host) Reboot(ctx context.Context) error { return h.ask(ctx, wire.HostRe
 // PowerOff ends the host as the loss of its power does: nothing of it runs any more, neither
 // the computelet nor a machine. Start and Reboot boot it.
 func (h *Host) PowerOff(ctx context.Context) error { return h.ask(ctx, wire.HostPowerOff) }
+
+// SetMigrationGroup sets the migration group the simulated machine runtime
+// reports, also on the next boot. It returns the label value the computelet
+// will set. An empty group removes the label and rules out live moves.
+func (h *Host) SetMigrationGroup(ctx context.Context, group string) (string, error) {
+	answer, err := h.env.query(ctx, wire.Request{Do: wire.HostMigrationGroup, Name: h.name, Group: group})
+	return answer.GroupLabel, err
+}
+
+// MigrationGroup is the group the machine runtime reports, before the
+// computelet makes a label of it. Keep this value to undo SetMigrationGroup.
+func (h *Host) MigrationGroup(ctx context.Context) (string, error) {
+	conn, err := socket.Dial("unix://" + wire.RuntimeSocket(h.env.sockets, h.name))
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = conn.Close() }()
+	info, err := identityv1alpha1.NewIdentityClient(conn).GetInfo(ctx, &identityv1alpha1.GetInfoRequest{})
+	if err != nil {
+		return "", fmt.Errorf("the migration group of host %s: %w", h.name, err)
+	}
+	return info.GetCapabilities()[capability.MigrationGroup], nil
+}
 
 // LoseAnswers makes the host's machine runtime do what the next n calls of
 // method ask for, and answer UNAVAILABLE; with 0 it answers again. method is a
