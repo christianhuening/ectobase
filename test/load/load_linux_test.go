@@ -21,7 +21,7 @@
 //
 // The limits are those of the deployed binaries (internal/clientrate): 50 requests a second
 // for the cell agent, at central and in its cell, for the cell's controller manager and for each
-// provider in a cell, 100 for the cell's scheduler and 20 for a host. They hold for each kind
+// provider in a cell, 100 for the cell's scheduler and for a host. They hold for each kind
 // that a client asks for, not for all of them together. Central's controllers and the
 // providers' clients of central have none. A row says "LIMIT REACHED" for each client that
 // waited for a second or more. Whether a higher limit makes the row faster shows the same row

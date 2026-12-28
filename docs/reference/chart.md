@@ -325,8 +325,8 @@ The computelets of a cell: a Deployment for each of [`cell.hosts`](#cell-hosts).
     | Flag | Default | |
     | --- | --- | --- |
     | [`call-timeout`](cli/ectobase-computelet.md#call-timeout) | `30s` |  |
-    | [`cell-api-burst`](cli/ectobase-computelet.md#cell-api-burst) | `40` |  |
-    | [`cell-api-qps`](cli/ectobase-computelet.md#cell-api-qps) | `20` |  |
+    | [`cell-api-burst`](cli/ectobase-computelet.md#cell-api-burst) | `200` |  |
+    | [`cell-api-qps`](cli/ectobase-computelet.md#cell-api-qps) | `100` |  |
     | [`cpu`](cli/ectobase-computelet.md#cpu) | `""` |  |
     | [`host-labels`](cli/ectobase-computelet.md#host-labels) | `""` |  |
     | [`host-lock-file`](cli/ectobase-computelet.md#host-lock-file) | `/run/ectobase/computelet.lock` |  |

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	runtimev1alpha1 "github.com/ectobase/ectobase/api/runtime/v1alpha1"
+	"github.com/ectobase/ectobase/internal/clientrate"
 	"github.com/ectobase/ectobase/pkg/computelet"
 )
 
@@ -18,6 +19,7 @@ func TestParseFlags(t *testing.T) {
 		"--cell-kubeconfig=/etc/ectobase/cell-kubeconfig/kubeconfig",
 		"--host-name=host-1", "--cpu=32", "--memory=128Gi",
 		"--host-labels=zone=a,rack=r1",
+		"--cell-api-qps=20", "--cell-api-burst=40",
 		"--plugin-dir=/run/plugins",
 		"--lease-duration=20s",
 		"--call-timeout=5s",
@@ -34,6 +36,9 @@ func TestParseFlags(t *testing.T) {
 	}
 	if c.cellKubeconfig != "/etc/ectobase/cell-kubeconfig/kubeconfig" {
 		t.Errorf("cell kubeconfig %q", c.cellKubeconfig)
+	}
+	if c.cellAPI != (clientrate.Limit{QPS: 20, Burst: 40}) {
+		t.Errorf("cell API limit %+v, want the supplied limits", c.cellAPI)
 	}
 	o := c.options
 	if o.HostName != "host-1" {
@@ -102,6 +107,9 @@ func TestParseFlagsDefaults(t *testing.T) {
 	c, err := parseFlags([]string{"--cell-kubeconfig=/etc/cell", "--host-name=host-1", "--cpu=32", "--memory=128Gi"})
 	if err != nil {
 		t.Fatal(err)
+	}
+	if c.cellAPI != clientrate.Host {
+		t.Errorf("cell API limit %+v, want %+v by default", c.cellAPI, clientrate.Host)
 	}
 	if c.options.PluginDir != computelet.DefaultPluginDir {
 		t.Errorf("plugin directory %q, want %q by default", c.options.PluginDir, computelet.DefaultPluginDir)

@@ -50,7 +50,7 @@ func TestApplyAndDefault(t *testing.T) {
 	// client-go's default (QPS 0 means 5, burst 10) is replaced.
 	cfg = &rest.Config{}
 	Default(cfg, Host)
-	if cfg.QPS != 20 || cfg.Burst != 40 {
+	if cfg.QPS != 100 || cfg.Burst != 200 {
 		t.Errorf("defaulted: qps %v burst %v", cfg.QPS, cfg.Burst)
 	}
 	// A caller's own setting is kept.

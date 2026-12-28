@@ -24,16 +24,16 @@ type Limit struct {
 // Defaults, from the allocation measurements (design §4.11): a placement
 // costs the cell scheduler about 8 requests; at 100 requests per second it
 // placed 21 to 26 instances per second over 1 to 64 hosts, at 50 only 9
-// to 11, and unthrottled 32 to 42. A computelet writes for its own host
-// only.
+// to 11, and unthrottled 32 to 42.
 var (
 	// Scheduler is the default of the cell scheduler.
 	Scheduler = Limit{QPS: 100, Burst: 200}
 	// Controllers is the default of the cell controller manager, of the
 	// cell agent (both of its clients), and of a provider in each cell that it serves.
 	Controllers = Limit{QPS: 50, Burst: 100}
-	// Host is the default of a computelet.
-	Host = Limit{QPS: 20, Burst: 40}
+	// Host is the default of a computelet. A host with hundreds of disks
+	// needs room to read their grants while disks move between VMs.
+	Host = Limit{QPS: 100, Burst: 200}
 )
 
 // Register adds --<prefix>-qps and --<prefix>-burst to fs, defaulting to

@@ -319,8 +319,8 @@ computelet:
   # cpu and memory are required: what the host offers to VMs.
   flags:
     call-timeout: 30s
-    cell-api-burst: 40
-    cell-api-qps: 20
+    cell-api-burst: 200
+    cell-api-qps: 100
     cpu: ""
     host-labels: ""
     host-lock-file: /run/ectobase/computelet.lock
