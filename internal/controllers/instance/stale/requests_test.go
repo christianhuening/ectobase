@@ -164,6 +164,7 @@ var _ = Describe("a pass of the instance controller", func() {
 	ctx := context.Background()
 	var ns, pool, plugin string
 	var m *computev1alpha1.Machine
+	var d *testenv.Delegates
 
 	const w = int64(runtimev1alpha1.DelegatedEpochs)
 
@@ -287,7 +288,7 @@ var _ = Describe("a pass of the instance controller", func() {
 		DeferCleanup(k8sClient.Delete, ctx, n)
 		ns = n.Name
 		pool, plugin = "pool-"+ns, "net-"+ns
-		d := testenv.StartDelegates(ctx, k8sClient, testenv.CentralConfig(), "delegates-"+ns)
+		d = testenv.StartDelegates(ctx, k8sClient, testenv.CentralConfig(), "delegates-"+ns)
 		d.Pool(ctx, pool)
 		d.Plugin(ctx, plugin)
 		Expect(client.IgnoreAlreadyExists(k8sClient.Create(ctx, &computev1alpha1.MachineClass{ObjectMeta: metav1.ObjectMeta{Name: "small"},
@@ -483,6 +484,113 @@ var _ = Describe("a pass of the instance controller", func() {
 			Expect(k8sClient.Get(ctx, key("data"), vol)).To(Succeed())
 			return vol.Status.Holder
 		}
+
+		holdRelease := func() {
+			d.Hold(func(step testenv.DelegateStep, _ client.Object) bool { return step == testenv.StepRelease })
+		}
+
+		It("reads the grants once while the provider still holds a disk being released", func() {
+			activate()
+			namesData()
+			settle()
+			holdRelease()
+			change(func() { m.Spec.Volumes = m.Spec.Volumes[:1] })
+			before := holdBack(ctx, ns)
+			grantsThenAssignment := []string{"NetworkAttachment", "VolumeAttachment", "VolumeAttachment", "MachineInstance"}
+			once := slices.Concat([]string{"Volume", "NetworkAttachment"}, grantsThenAssignment)
+			twice := slices.Concat(once, grantsThenAssignment)
+
+			By("reading again after the first delete")
+			a, _, err := pass(ctx, ns, k8sClient, during{})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(a.writes).To(ContainElement("delete VolumeAttachment"))
+			Expect(a.reads).To(Equal(twice))
+			va, err := grantOf("web.e1.data")
+			Expect(err).NotTo(HaveOccurred())
+			Expect(va.DeletionTimestamp).NotTo(BeNil())
+			Expect(va.Finalizers).To(ContainElement(storagev1alpha1.FinalizerVolumeProvider))
+			Expect(assignment().Spec.Volumes).To(HaveLen(1))
+
+			By("reconciling again before the cache shows the deletion")
+			a, _, err = pass(ctx, ns, before, during{})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(a.reads).To(Equal(once))
+			Expect(instance.RecordOf(assignment())).To(HaveLen(3))
+			Expect(holder()).To(Equal(&storagev1alpha1.VolumeHolder{Name: "web", UID: m.UID}))
+			Expect(counter("data")).To(Equal(1 + w))
+
+			By("reading again after a write to the assignment")
+			change(func() { m.Spec.Power = computev1alpha1.PowerOff })
+			a, _, err = pass(ctx, ns, k8sClient, during{})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(a.writes).To(ContainElement("MachineInstance"))
+			Expect(a.reads).To(Equal(twice))
+
+			By("finishing the release once the provider lets go")
+			d.Hold(nil)
+			Eventually(func(g Gomega) {
+				va, err := grantOf("web.e1.data")
+				g.Expect(err).NotTo(HaveOccurred())
+				g.Expect(instance.Released(va)).To(BeTrue())
+			}).Should(Succeed())
+			settle()
+			Expect(instance.RecordOf(assignment())).To(HaveLen(2))
+			settle()
+			Expect(holder()).To(BeNil())
+		})
+
+		It("keeps the order of reported outages while a disk is being released", func() {
+			activate()
+			namesData()
+			settle()
+			holdRelease()
+			for _, name := range []string{"root", "data"} {
+				Eventually(func(g Gomega) {
+					va, err := grantOf("web.e1." + name)
+					g.Expect(err).NotTo(HaveOccurred())
+					meta.SetStatusCondition(&va.Status.Conditions, metav1.Condition{
+						Type: runtimev1alpha1.ConditionProviderAvailable, Status: metav1.ConditionFalse,
+						Reason: runtimev1alpha1.ReasonNoProvider, Message: "no provider",
+					})
+					g.Expect(k8sClient.Status().Update(ctx, va)).To(Succeed())
+				}).Should(Succeed())
+			}
+			change(func() { m.Spec.Volumes = m.Spec.Volumes[:1] })
+			settle()
+			first := volumesReady().Message
+			Expect(first).To(Equal("volume data: no provider; volume root: no provider"))
+
+			a, _, err := pass(ctx, ns, k8sClient, during{})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(volumesReady().Message).To(Equal(first))
+			Expect(a.writes).To(BeEmpty())
+		})
+
+		It("checks acceptance again before activation when two grants stand for the same entry", func() {
+			// A grant made for release is still going when the original create lands.
+			holdRelease()
+			root, err := grantOf("web.e1.root")
+			Expect(err).NotTo(HaveOccurred())
+			uid := root.Labels[storagev1alpha1.LabelVolumeUID]
+			extra := &runtimev1alpha1.VolumeAttachment{ObjectMeta: metav1.ObjectMeta{
+				Namespace: ns, Name: "web.e1." + uid, Labels: root.Labels,
+				OwnerReferences: root.OwnerReferences, Finalizers: root.Finalizers,
+			}, Spec: root.Spec}
+			extra.Spec.Volume = uid
+			Expect(k8sClient.Create(ctx, extra)).To(Succeed())
+			Expect(k8sClient.Delete(ctx, extra)).To(Succeed())
+
+			ended := false
+			_, _, err = pass(ctx, ns, k8sClient, during{read: func(kind string, n int) {
+				if kind == "MachineInstance" && n == 1 {
+					says(metav1.ConditionFalse)
+					ended = true
+				}
+			}})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(ended).To(BeTrue())
+			Expect(instance.DelegationPhaseOf(assignment())).To(Equal(runtimev1alpha1.DelegationPhasePreparing))
+		})
 
 		It("grants one range when two workers take the same free Volume together", func() {
 			activate()

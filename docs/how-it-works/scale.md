@@ -37,6 +37,12 @@ reads can be in flight together. When allocating a new range, the controller
 reads the Volume again and writes its holder and the last epoch of the range together, guarded by
 its resource version.
 
+While a provider finishes releasing a disk, the instance controller still reads the grants
+before the assignment, past its cache. On an active assignment a grant waiting for its
+provider does not by itself cause a second read. The controller checks again after a
+change and keeps the checks before activation and moves. The disk stays with its holder
+until the release finishes.
+
 Two Machines can ask for the same free Volume. One write wins and the other Machine waits.
 The holder keeps the disk even in the gap between taking the range and putting it on the
 assignment's record. Only a pass for that Machine can clear the holder. A worker that still
