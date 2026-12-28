@@ -890,8 +890,8 @@ func (r *Reconciler) SetupWithManager(mgr ctrl.Manager) error {
 	}
 	return ctrl.NewControllerManagedBy(mgr).
 		Named("lifecycle").
-		For(&computev1alpha1.Machine{}).
-		Watches(&runtimev1alpha1.MachineInstance{}, toMachine).
+		For(&computev1alpha1.Machine{}, instance.NotOnlyDisks()).
+		Watches(&runtimev1alpha1.MachineInstance{}, toMachine, instance.NotOnlyDisks()).
 		Watches(&runtimev1alpha1.Fence{}, toMachine).
 		Watches(&runtimev1alpha1.NetworkAttachment{}, toMachine).
 		Watches(&runtimev1alpha1.VolumeAttachment{}, toMachine).

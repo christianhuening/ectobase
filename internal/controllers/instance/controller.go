@@ -413,7 +413,7 @@ func (r *Reconciler) SetupWithManager(mgr ctrl.Manager) error {
 	return ctrl.NewControllerManagedBy(mgr).
 		Named("instance").
 		WithOptions(controller.Options{MaxConcurrentReconciles: workers}).
-		For(&computev1alpha1.Machine{}).
+		For(&computev1alpha1.Machine{}, NotOnlyDisks()).
 		Watches(&computev1alpha1.Machine{}, toWaiting, leaves).
 		Watches(&runtimev1alpha1.MachineInstance{}, toMachine).
 		Watches(&runtimev1alpha1.NetworkAttachment{}, toMachine).
