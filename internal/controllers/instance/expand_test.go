@@ -11,7 +11,6 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/runtime"
 
 	computev1alpha1 "github.com/ectobase/ectobase/api/compute/v1alpha1"
 	runtimev1alpha1 "github.com/ectobase/ectobase/api/runtime/v1alpha1"
@@ -30,8 +29,7 @@ func testMachine() *computev1alpha1.Machine {
 					Ref:       &computev1alpha1.TypedObjectReference{APIGroup: "evpn.ectobase.dev", Kind: "FabricNIC", Name: "web-0-eth0"},
 				}},
 				{Name: "eth1", Attachment: computev1alpha1.NetworkAttachmentSource{
-					ClassName:  "evpn",
-					Parameters: &runtime.RawExtension{Raw: []byte(`{"vni":42}`)},
+					ClassName: "evpn",
 				}},
 			},
 			Volumes: []computev1alpha1.MachineVolume{
@@ -188,7 +186,6 @@ func TestExpandGrants(t *testing.T) {
 		"instanceName": "web-0.e2",
 		"instanceUID": "i-uid",
 		"interface": "eth1",
-		"parameters": {"vni": 42},
 		"epoch": 2,
 		"mode": "Active",
 		"pluginRef": {"name": "evpn.ectobase.dev", "uid": "plugin-uid"},

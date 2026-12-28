@@ -98,7 +98,7 @@ func InstanceReplica(inst *runtimev1alpha1.MachineInstance) (*runtimeac.MachineI
 
 // NetworkAttachmentReplica returns the pool-cluster copy of a central
 // NetworkAttachment, owned by the pool-local instance, and the status to copy
-// onto it. backendRef and parameters are provider inputs that stay in central.
+// onto it. backendRef is an input of the provider that stays in central.
 func NetworkAttachmentReplica(na *runtimev1alpha1.NetworkAttachment, instanceUID types.UID) (obj, status *runtimeac.NetworkAttachmentApplyConfiguration, err error) {
 	spec := &runtimeac.NetworkAttachmentSpecApplyConfiguration{}
 	if err := applyutil.Convert(networkGrantSpec(na.Spec), spec); err != nil {
@@ -113,7 +113,7 @@ func NetworkAttachmentReplica(na *runtimev1alpha1.NetworkAttachment, instanceUID
 }
 
 func networkGrantSpec(spec runtimev1alpha1.NetworkAttachmentSpec) runtimev1alpha1.NetworkAttachmentSpec {
-	spec.BackendRef, spec.Parameters = nil, nil
+	spec.BackendRef = nil
 	return spec
 }
 

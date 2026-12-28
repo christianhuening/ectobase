@@ -109,7 +109,7 @@ etcd that is restored to an older state, and certificates that are renewed.
 
 | Area | Missing |
 |---|---|
-| Networks | a second network provider: evpn is the only one, and the next is planned on OVN. Versions of a class, and a schema for its `parameters`. A condition that says that packets arrive |
+| Networks | a second network provider: evpn is the only one, and the next is planned on OVN. Versions of a class. A condition that says that packets arrive |
 | Placement | GPUs and other devices, NUMA, hugepages, pinned CPUs. A reservation that central can ask a cell for before it assigns a Machine |
 | Availability | room kept free for recoveries, and rules for each VM about restart and recovery |
 | Changes to a running VM | plugging in disks and interfaces |

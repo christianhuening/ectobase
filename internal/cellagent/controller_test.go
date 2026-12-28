@@ -139,7 +139,6 @@ var _ = Describe("cell-agent", func() {
 			g.Expect(na.Status.Phase).To(Equal(runtimev1alpha1.GrantPhaseReady))
 		}).Should(Succeed())
 		Expect(na.Spec.BackendRef).To(BeNil(), "backendRef stays in central")
-		Expect(na.Spec.Parameters).To(BeNil(), "parameters stay in central")
 		Expect(string(na.Status.Context)).To(Equal("fake-context:" + servedCell))
 		Expect(metav1.IsControlledBy(na, replica)).To(BeTrue(), "grants are owned by the pool-local instance")
 

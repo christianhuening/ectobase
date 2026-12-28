@@ -1948,11 +1948,6 @@ func (in *NetworkAttachmentSpec) DeepCopyInto(out *NetworkAttachmentSpec) {
 		*out = new(TypedObjectReference)
 		**out = **in
 	}
-	if in.Parameters != nil {
-		in, out := &in.Parameters, &out.Parameters
-		*out = new(pkgruntime.RawExtension)
-		(*in).DeepCopyInto(*out)
-	}
 	if in.CellRef != nil {
 		in, out := &in.CellRef, &out.CellRef
 		*out = new(CellObjectReference)

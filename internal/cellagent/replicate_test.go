@@ -11,7 +11,6 @@ import (
 	"time"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/utils/ptr"
 
@@ -62,7 +61,6 @@ func grants(netPhase, volPhase runtimev1alpha1.GrantPhase) Grants {
 			Spec: runtimev1alpha1.NetworkAttachmentSpec{
 				ClassName: "evpn", InstanceName: "web.e1", InstanceUID: "central-inst-uid", Interface: "eth0", Epoch: 1, Mode: runtimev1alpha1.GrantModeActive,
 				BackendRef: &runtimev1alpha1.TypedObjectReference{Kind: "FabricNIC", Name: "nic"},
-				Parameters: &runtime.RawExtension{Raw: []byte(`{"vni":42}`)},
 				CellRef:    &runtimev1alpha1.CellObjectReference{Name: "cell-a", UID: "cell-uid"},
 			},
 			Status: runtimev1alpha1.NetworkAttachmentStatus{Phase: netPhase, Context: []byte("ctx")},

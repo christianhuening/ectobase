@@ -5,24 +5,17 @@
 
 package v1alpha1
 
-import (
-	runtime "k8s.io/apimachinery/pkg/runtime"
-)
-
 // NetworkAttachmentSourceApplyConfiguration represents a declarative configuration of the NetworkAttachmentSource type for use
 // with apply.
 //
-// NetworkAttachmentSource says which network an interface joins. Ref and parameters are
-// for the network provider alone: ectobase hands them on and does not read them.
+// NetworkAttachmentSource says which network an interface joins. Ref is for the network
+// provider alone: ectobase hands it on and does not read the object.
 type NetworkAttachmentSourceApplyConfiguration struct {
 	// ClassName names the NetworkAttachmentClass, which selects the network provider.
 	ClassName *string `json:"className,omitempty"`
 	// Ref names an object of the network provider in the Machine's namespace, a network
-	// for example.
+	// for example. What can be set for an interface is in the provider's objects.
 	Ref *TypedObjectReferenceApplyConfiguration `json:"ref,omitempty"`
-	// Parameters are further input for the network provider. Their form is up to the
-	// provider.
-	Parameters *runtime.RawExtension `json:"parameters,omitempty"`
 }
 
 // NetworkAttachmentSourceApplyConfiguration constructs a declarative configuration of the NetworkAttachmentSource type for use with
@@ -44,13 +37,5 @@ func (b *NetworkAttachmentSourceApplyConfiguration) WithClassName(value string) 
 // If called multiple times, the Ref field is set to the value of the last call.
 func (b *NetworkAttachmentSourceApplyConfiguration) WithRef(value *TypedObjectReferenceApplyConfiguration) *NetworkAttachmentSourceApplyConfiguration {
 	b.Ref = value
-	return b
-}
-
-// WithParameters sets the Parameters field in the declarative configuration to the given value
-// and returns the receiver, so that objects can be built by chaining "With" function invocations.
-// If called multiple times, the Parameters field is set to the value of the last call.
-func (b *NetworkAttachmentSourceApplyConfiguration) WithParameters(value runtime.RawExtension) *NetworkAttachmentSourceApplyConfiguration {
-	b.Parameters = &value
 	return b
 }

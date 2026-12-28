@@ -126,16 +126,13 @@ EvictionStrategy says who moves a Machine off a host or a cell that is drained.
 
 *In [`MachineInterface.attachment`](#machineinterface-attachment)*
 
-NetworkAttachmentSource says which network an interface joins. Ref and parameters are for the network provider alone: ectobase hands them on and does not read them.
+NetworkAttachmentSource says which network an interface joins. Ref is for the network provider alone: ectobase hands it on and does not read the object.
 
 `className`{ #networkattachmentsource-classname } string · **required**
 :   `className` names the NetworkAttachmentClass, which selects the network provider.
 
 `ref`{ #networkattachmentsource-ref } [TypedObjectReference](#typedobjectreference)
-:   `ref` names an object of the network provider in the Machine's namespace, a network for example.
-
-`parameters`{ #networkattachmentsource-parameters } object, any fields
-:   `parameters` are further input for the network provider. Their form is up to the provider.
+:   `ref` names an object of the network provider in the Machine's namespace, a network for example. What can be set for an interface is in the provider's objects.
 
 ### TypedObjectReference { #typedobjectreference }
 

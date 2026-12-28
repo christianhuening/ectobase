@@ -782,11 +782,6 @@ func (in *NetworkAttachmentSource) DeepCopyInto(out *NetworkAttachmentSource) {
 		*out = new(TypedObjectReference)
 		**out = **in
 	}
-	if in.Parameters != nil {
-		in, out := &in.Parameters, &out.Parameters
-		*out = new(runtime.RawExtension)
-		(*in).DeepCopyInto(*out)
-	}
 	return
 }
 

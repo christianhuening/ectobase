@@ -5,7 +5,6 @@ package v1alpha1
 
 import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
 
 	runtimeapi "github.com/ectobase/ectobase/api/runtime"
@@ -27,10 +26,6 @@ type NetworkAttachmentSpec struct {
 	// central only.
 	// +optional
 	BackendRef *TypedObjectReference `json:"backendRef,omitempty"`
-	// Parameters are for the provider alone, copied from the Machine unchanged. They are
-	// in central only.
-	// +optional
-	Parameters *runtime.RawExtension `json:"parameters,omitempty"`
 	// CellRef is the cell that the instance was placed on.
 	// +optional
 	CellRef *CellObjectReference `json:"cellRef,omitempty"`

@@ -5,7 +5,6 @@ package runtime
 
 import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	kruntime "k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
 )
 
@@ -22,9 +21,6 @@ type NetworkAttachmentSpec struct {
 	// BackendRef is the provider's own object that the Machine names, unchanged. It is in
 	// central only.
 	BackendRef *TypedObjectReference
-	// Parameters are for the provider alone, copied from the Machine unchanged. They are
-	// in central only.
-	Parameters *kruntime.RawExtension
 	CellRef    *CellObjectReference
 	Epoch      int64
 	Mode       GrantMode

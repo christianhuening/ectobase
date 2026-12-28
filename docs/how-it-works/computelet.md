@@ -220,16 +220,16 @@ For whoever writes a storage provider:
 ## How networks stay independent
 
 Networks differ more than disks: an EVPN network, a routed prefix and a port of a VPC have different fields,
-lifetimes and rules. So core has no network object of its own. A Machine's interface names three things:
+lifetimes and rules. So core has no network object of its own. A Machine's interface names two things:
 
 | Field of `attachment` | Meaning |
 |---|---|
 | `className` | the `NetworkAttachmentClass`, and by that the provider |
 | `ref` | an object of the provider in the Machine's namespace, by group, kind and name |
-| `parameters` | input for the provider that core does not read |
 
-The provider says which combinations are valid. Its own API holds what should live long: networks, addresses,
-policy and routes. For evpn that is
+The provider says which kinds it takes. What can be set for a network, or for one interface, belongs in the provider's
+own objects, as typed fields that its API checks. Core has no field that it only hands on. The provider's API also
+holds what should live long: networks, addresses, policy and routes. For evpn that is
 [`Network` of `evpn.ectobase.dev/v1alpha1`](https://github.com/ectobase/ectobase-provider-evpn#readme), with an
 IPv4 CIDR and an optional MTU. A Machine keeps its IP and MAC address there when it moves. A class can also offer
 interfaces without any object. A provider must look `ref` up in the namespace of the grant, remember the UID that

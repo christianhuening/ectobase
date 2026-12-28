@@ -7,7 +7,6 @@ package v1alpha1
 
 import (
 	runtimev1alpha1 "github.com/ectobase/ectobase/api/runtime/v1alpha1"
-	runtime "k8s.io/apimachinery/pkg/runtime"
 	types "k8s.io/apimachinery/pkg/types"
 )
 
@@ -29,9 +28,6 @@ type NetworkAttachmentSpecApplyConfiguration struct {
 	// BackendRef is the provider's own object that the Machine names, unchanged. It is in
 	// central only.
 	BackendRef *TypedObjectReferenceApplyConfiguration `json:"backendRef,omitempty"`
-	// Parameters are for the provider alone, copied from the Machine unchanged. They are
-	// in central only.
-	Parameters *runtime.RawExtension `json:"parameters,omitempty"`
 	// CellRef is the cell that the instance was placed on.
 	CellRef *CellObjectReferenceApplyConfiguration `json:"cellRef,omitempty"`
 	// Epoch is the Machine's epoch that the grant is for.
@@ -105,14 +101,6 @@ func (b *NetworkAttachmentSpecApplyConfiguration) WithInterface(value string) *N
 // If called multiple times, the BackendRef field is set to the value of the last call.
 func (b *NetworkAttachmentSpecApplyConfiguration) WithBackendRef(value *TypedObjectReferenceApplyConfiguration) *NetworkAttachmentSpecApplyConfiguration {
 	b.BackendRef = value
-	return b
-}
-
-// WithParameters sets the Parameters field in the declarative configuration to the given value
-// and returns the receiver, so that objects can be built by chaining "With" function invocations.
-// If called multiple times, the Parameters field is set to the value of the last call.
-func (b *NetworkAttachmentSpecApplyConfiguration) WithParameters(value runtime.RawExtension) *NetworkAttachmentSpecApplyConfiguration {
-	b.Parameters = &value
 	return b
 }
 

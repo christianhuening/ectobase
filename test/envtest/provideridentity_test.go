@@ -59,7 +59,7 @@ var _ = Describe("a provider's identity", func() {
 				as("vpool-golden"), map[string]client.Client{"another pool's": as(otherPool), "a network's": as("evpn")}},
 			{&storagev1alpha1.Volume{ObjectMeta: meta("data")}, storagev1alpha1.FinalizerVolumeProvider, phase, `{"spec":{"size":"2Gi"}}`,
 				as("vpool-golden"), map[string]client.Client{"another pool's": as(otherPool), "a network's": as("evpn")}},
-			{&runtimev1alpha1.NetworkAttachment{ObjectMeta: meta("web.e1.eth0")}, runtimev1alpha1.FinalizerNetworkProvider, phase, `{"spec":{"parameters":{"identity.test":"x"}}}`,
+			{&runtimev1alpha1.NetworkAttachment{ObjectMeta: meta("web.e1.eth0")}, runtimev1alpha1.FinalizerNetworkProvider, phase, `{"spec":{"backendRef":{"kind":"Network","name":"other"}}}`,
 				as("evpn"), map[string]client.Client{"another plugin's": as(otherPlugin), "a pool's": as("vpool-golden")}},
 		} {
 			Expect(central.Get(ctx, client.ObjectKeyFromObject(x.obj), x.obj)).To(Succeed())

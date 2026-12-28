@@ -30,7 +30,7 @@ import (
 var (
 	instanceSpecFields = []string{"machineRef", "epoch", "role", "power", "evictionStrategy", "class", "cellSelector", "cellRef", "previousCellRef", "avoidCells",
 		"migration", "migrationGroup", "targetHostRef", "reservation", "interfaces", "volumes", "delegation"} // not hostRef: the cell scheduler's; not assignmentRef: central has none
-	networkSpecFields = []string{"className", "instanceName", "instanceUID", "interface", "backendRef", "parameters", "cellRef",
+	networkSpecFields = []string{"className", "instanceName", "instanceUID", "interface", "backendRef", "cellRef",
 		"epoch", "mode", "pluginRef", "selectors", "deviceKinds", "liveMigration", "delegation"} // not assignmentRef: an execution's
 	volumeSpecFields = []string{"volumeRef", "instanceName", "instanceUID", "volume", "cellRef", "epoch", "mode", "storageProviderRef", "delegation"}
 	// No host has a copy: what a provider or a computelet says of one that has a grant

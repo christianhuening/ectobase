@@ -148,7 +148,7 @@ func reportRoom(ctx context.Context, cell string) {
 }
 
 // createMachine creates the Machine name of class "small" on cell, with a root volume and
-// the interface eth0, whose backendRef and parameters have to stay in central. Central makes
+// the interface eth0, whose backendRef has to stay in central. Central makes
 // the assignment <name>.e1 of it.
 func createMachine(ctx context.Context, namespace, name, cell string) *computev1alpha1.Machine {
 	GinkgoHelper()
@@ -170,9 +170,8 @@ func createMachine(ctx context.Context, namespace, name, cell string) *computev1
 			Interfaces: []computev1alpha1.MachineInterface{{
 				Name: "eth0",
 				Attachment: computev1alpha1.NetworkAttachmentSource{
-					ClassName:  "evpn",
-					Ref:        &computev1alpha1.TypedObjectReference{Kind: "FabricNIC", Name: name + "-nic"},
-					Parameters: &runtime.RawExtension{Raw: []byte(`{"vni":42}`)},
+					ClassName: "evpn",
+					Ref:       &computev1alpha1.TypedObjectReference{Kind: "FabricNIC", Name: name + "-nic"},
 				},
 			}},
 			Volumes: []computev1alpha1.MachineVolume{{Name: "root", VolumeRef: computev1alpha1.LocalObjectReference{Name: root}}},

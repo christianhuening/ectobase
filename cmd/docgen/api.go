@@ -76,7 +76,6 @@ var externalTypes = map[string]string{
 	"metav1.Time":          "[Time](" + kubernetesAPI + "time-v1-meta)",
 	"corev1.ResourceList":  "map of resource name to [Quantity](" + kubernetesAPI + "quantity-resource-core)",
 	"resource.Quantity":    "[Quantity](" + kubernetesAPI + "quantity-resource-core)",
-	"runtime.RawExtension": "object, any fields",
 	"types.UID":            "string, a UID",
 }
 

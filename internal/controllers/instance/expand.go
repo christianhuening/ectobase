@@ -174,9 +174,6 @@ func ExpandGrants(m *computev1alpha1.Machine, epoch int64, instanceUID types.UID
 				WithKind(ref.Kind).
 				WithName(ref.Name))
 		}
-		if params := iface.Attachment.Parameters; params != nil {
-			spec.WithParameters(*params.DeepCopy())
-		}
 
 		labels := Labels(m, epoch)
 		labels[runtimev1alpha1.LabelProvider] = res.PluginRef.Name

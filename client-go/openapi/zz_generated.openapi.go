@@ -2053,7 +2053,7 @@ func schema_ectobase_api_compute_v1alpha1_NetworkAttachmentSource(ref common.Ref
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "NetworkAttachmentSource says which network an interface joins. Ref and parameters are for the network provider alone: ectobase hands them on and does not read them.",
+				Description: "NetworkAttachmentSource says which network an interface joins. Ref is for the network provider alone: ectobase hands it on and does not read the object.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"className": {
@@ -2066,14 +2066,8 @@ func schema_ectobase_api_compute_v1alpha1_NetworkAttachmentSource(ref common.Ref
 					},
 					"ref": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Ref names an object of the network provider in the Machine's namespace, a network for example.",
+							Description: "Ref names an object of the network provider in the Machine's namespace, a network for example. What can be set for an interface is in the provider's objects.",
 							Ref:         ref(v1alpha1.TypedObjectReference{}.OpenAPIModelName()),
-						},
-					},
-					"parameters": {
-						SchemaProps: spec.SchemaProps{
-							Description: "Parameters are further input for the network provider. Their form is up to the provider.",
-							Ref:         ref(runtime.RawExtension{}.OpenAPIModelName()),
 						},
 					},
 				},
@@ -2081,7 +2075,7 @@ func schema_ectobase_api_compute_v1alpha1_NetworkAttachmentSource(ref common.Ref
 			},
 		},
 		Dependencies: []string{
-			v1alpha1.TypedObjectReference{}.OpenAPIModelName(), runtime.RawExtension{}.OpenAPIModelName()},
+			v1alpha1.TypedObjectReference{}.OpenAPIModelName()},
 	}
 }
 
@@ -6610,12 +6604,6 @@ func schema_ectobase_api_runtime_v1alpha1_NetworkAttachmentSpec(ref common.Refer
 							Ref:         ref(runtimev1alpha1.TypedObjectReference{}.OpenAPIModelName()),
 						},
 					},
-					"parameters": {
-						SchemaProps: spec.SchemaProps{
-							Description: "Parameters are for the provider alone, copied from the Machine unchanged. They are in central only.",
-							Ref:         ref(runtime.RawExtension{}.OpenAPIModelName()),
-						},
-					},
 					"cellRef": {
 						SchemaProps: spec.SchemaProps{
 							Description: "CellRef is the cell that the instance was placed on.",
@@ -6705,7 +6693,7 @@ func schema_ectobase_api_runtime_v1alpha1_NetworkAttachmentSpec(ref common.Refer
 			},
 		},
 		Dependencies: []string{
-			runtimev1alpha1.CellObjectReference{}.OpenAPIModelName(), runtimev1alpha1.EpochDelegation{}.OpenAPIModelName(), runtimev1alpha1.GrantAssignmentReference{}.OpenAPIModelName(), runtimev1alpha1.NetworkPluginReference{}.OpenAPIModelName(), runtimev1alpha1.NetworkPluginSelector{}.OpenAPIModelName(), runtimev1alpha1.TypedObjectReference{}.OpenAPIModelName(), runtime.RawExtension{}.OpenAPIModelName()},
+			runtimev1alpha1.CellObjectReference{}.OpenAPIModelName(), runtimev1alpha1.EpochDelegation{}.OpenAPIModelName(), runtimev1alpha1.GrantAssignmentReference{}.OpenAPIModelName(), runtimev1alpha1.NetworkPluginReference{}.OpenAPIModelName(), runtimev1alpha1.NetworkPluginSelector{}.OpenAPIModelName(), runtimev1alpha1.TypedObjectReference{}.OpenAPIModelName()},
 	}
 }
 

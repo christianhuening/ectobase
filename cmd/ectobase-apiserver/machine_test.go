@@ -4,12 +4,15 @@
 package main_test
 
 import (
+	"context"
 	"strings"
 
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/client-go/rest"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"go.opendefense.cloud/kit/envtest"
@@ -209,4 +212,48 @@ var _ = Describe("Machine", func() {
 		m.Labels = map[string]string{"touched": "yes"}
 		Expect(k8sClient.Update(ctx, m)).To(Succeed(), "a Machine whose class was deleted keeps being updatable")
 	})
+
+	It("tells the user of a field that an interface does not have, and never drops it without a word", func() {
+		machine := func(name string) *unstructured.Unstructured {
+			return &unstructured.Unstructured{Object: map[string]any{
+				"apiVersion": computev1alpha1.SchemeGroupVersion.String(), "kind": "Machine",
+				"metadata": map[string]any{"namespace": ns.Name, "name": name},
+				"spec": map[string]any{
+					"machineClassRef": map[string]any{"name": "small"},
+					"volumes":         []any{map[string]any{"name": "root", "volumeRef": map[string]any{"name": "root"}}},
+					"interfaces": []any{map[string]any{"name": "eth0", "attachment": map[string]any{
+						"className": "evpn", "parameters": map[string]any{"mtu": int64(9000)}}}},
+				},
+			}}
+		}
+		const field = "spec.interfaces[0].attachment.parameters"
+		cfg := rest.CopyConfig(testEnv.GetRESTConfig())
+		warned := &warnings{}
+		cfg.WarningHandlerWithContext = warned
+		c, err := client.New(cfg, client.Options{})
+		Expect(err).NotTo(HaveOccurred())
+
+		By("kubectl asks for a strict check: it is refused, as by create or by apply")
+		err = c.Create(ctx, machine("strict"), client.FieldValidation(metav1.FieldValidationStrict))
+		Expect(apierrors.IsBadRequest(err)).To(BeTrue(), "%v", err)
+		Expect(err).To(MatchError(ContainSubstring(`unknown field "` + field + `"`)))
+		err = c.Apply(ctx, client.ApplyConfigurationFromUnstructured(machine("applied")), client.FieldOwner("test"))
+		Expect(err).To(MatchError(ContainSubstring("attachment.parameters: field not declared in schema")))
+
+		By("a client that does not ask gets the Machine without it, and a warning")
+		Expect(warned.said).To(BeEmpty())
+		m := machine("default")
+		Expect(c.Create(ctx, m)).To(Succeed())
+		Expect(warned.said).To(ConsistOf(`unknown field "` + field + `"`))
+		interfaces, _, err := unstructured.NestedSlice(m.Object, "spec", "interfaces")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(interfaces).To(ConsistOf(map[string]any{"name": "eth0", "attachment": map[string]any{"className": "evpn"}}))
+	})
 })
+
+// warnings are those of the API server.
+type warnings struct{ said []string }
+
+func (w *warnings) HandleWarningHeaderWithContext(_ context.Context, _ int, _, text string) {
+	w.said = append(w.said, text)
+}

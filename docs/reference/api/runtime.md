@@ -1043,9 +1043,6 @@ The spec says which interface of which instance it is for, and which provider se
 `backendRef`{ #networkattachmentspec-backendref } [TypedObjectReference](#typedobjectreference)
 :   `backendRef` is the provider's own object that the Machine names, unchanged. It is in central only.
 
-`parameters`{ #networkattachmentspec-parameters } object, any fields
-:   `parameters` are for the provider alone, copied from the Machine unchanged. They are in central only.
-
 `cellRef`{ #networkattachmentspec-cellref } [CellObjectReference](#cellobjectreference)
 :   `cellRef` is the cell that the instance was placed on.
 

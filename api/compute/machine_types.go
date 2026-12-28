@@ -5,7 +5,6 @@ package compute
 
 import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/runtime"
 )
 
 // Power is whether a VM is to run.
@@ -64,17 +63,14 @@ type MachineInterface struct {
 	Attachment NetworkAttachmentSource
 }
 
-// NetworkAttachmentSource says which network an interface joins. Ref and parameters are
-// for the network provider alone: ectobase hands them on and does not read them.
+// NetworkAttachmentSource says which network an interface joins. Ref is for the network
+// provider alone: ectobase hands it on and does not read the object.
 type NetworkAttachmentSource struct {
 	// ClassName names the NetworkAttachmentClass, which selects the network provider.
 	ClassName string
 	// Ref names an object of the network provider in the Machine's namespace, a network
-	// for example.
+	// for example. What can be set for an interface is in the provider's objects.
 	Ref *TypedObjectReference
-	// Parameters are further input for the network provider. Their form is up to the
-	// provider.
-	Parameters *runtime.RawExtension
 }
 
 // TypedObjectReference names an object of any API group in the same namespace.
