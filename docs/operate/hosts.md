@@ -196,8 +196,8 @@ Limits to know:
   reports the Machine as not placed.
 - **Give a plugin no attribute that differs from host to host**, such as a host name or a serial number. Each
   host would then have a set of its own, and the ComputeCell's status would grow with the cell.
-- **An interface that is added to a running VM** arrives with the VM's next start. Its host is not checked
-  for it before that. The same goes for a volume.
+- **An interface that is added to a running VM** arrives with the VM's next epoch, for example when it moves.
+  Until then its host is asked for a slot only.
 - After a change of the scheduler's leader, a plugin's room can be given out twice for a short time, as can
   CPU and memory.
 
