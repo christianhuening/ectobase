@@ -12,6 +12,10 @@ import (
 	"time"
 
 	"k8s.io/apimachinery/pkg/types"
+
+	computev1alpha1 "github.com/ectobase/ectobase/api/compute/v1alpha1"
+	"github.com/ectobase/ectobase/internal/sim/wire"
+	"github.com/ectobase/ectobase/pkg/sim"
 )
 
 // The measured binary can still be made of the sources as they are.
@@ -39,6 +43,62 @@ func TestSizes(t *testing.T) {
 		if got, err := parseSizes(s); err == nil {
 			t.Errorf("%q: got %v, want an error", s, got)
 		}
+	}
+}
+
+// Two moves are due a second apart. The second has to wait for the first
+// and is still in flight when the two seconds are over.
+func TestDiskMoveTimes(t *testing.T) {
+	first := time.Unix(100, 0)
+	at := func(ms int) time.Time { return first.Add(time.Duration(ms) * time.Millisecond) }
+	samples := []diskMove{
+		{due: first, asked: first, released: at(250), staged: at(1250)},
+		{due: at(1000), asked: at(1250), released: at(2000), staged: at(2500)},
+	}
+	r := &result{}
+	r.diskTimes(samples, time.Second, 1)
+	got := r.Moves
+	if got.Wait.Max != 0.25 || got.Detach.Max != 0.75 || got.Attach.Max != 1 || got.Total.Max != 1.5 || got.Pending != 1 || got.Attach.N != 2 {
+		t.Errorf("the queue, detach and attach must count separately: %+v", got)
+	}
+}
+
+func TestDiskHandoff(t *testing.T) {
+	m := &computev1alpha1.Machine{Status: computev1alpha1.MachineStatus{Host: "host-a"}}
+	p := pair{from: m, attachmentID: "moving"}
+	backend := sim.Holdings{Part: wire.BackendPart(wire.VolumePool)}
+	host := sim.Holdings{Part: wire.VolumePluginPart("host-a")}
+	wrong := sim.Holdings{Part: wire.VolumePluginPart("host-b"), Attachments: []string{"moving"}}
+	const (
+		inProgress diskChange = ""
+		invalid    diskChange = "invalid"
+	)
+	check := func(done diskChange, parts ...sim.Holdings) {
+		t.Helper()
+		for _, action := range []diskChange{attach, detach} {
+			got, err := p.staged(parts, action)
+			if got != (done == action) || (err != nil) != (done == invalid) {
+				t.Errorf("parts %+v, %s: done=%t, err=%v, want %q", parts, action, got, err, done)
+			}
+		}
+	}
+	check(invalid, backend)
+	check(detach, host, backend)
+	backend.Attachments = []string{"moving"}
+	check(inProgress, host, backend)
+	host.Attachments = []string{"moving"}
+	check(attach, host, backend)
+	check(invalid, host, backend, wrong)
+	backend.Contested = []string{"disk"}
+	check(invalid, host, backend)
+}
+
+func TestDiskRequests(t *testing.T) {
+	r := &result{Counts: map[string]map[string]float64{centralAPI: {"reads": 100}}, Seconds: 10, VMs: 8}
+	r.diskTimes(make([]diskMove, 10), time.Second, 2)
+	got := r.rates(centralAPI)
+	if r.Affected != 4 || got.PerVM != 25 || got.PerMove != 10 {
+		t.Errorf("ten moves between two pairs of Machines: %d affected, %+v", r.Affected, got)
 	}
 }
 

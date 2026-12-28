@@ -44,6 +44,7 @@ type world struct {
 	ns      string
 	hosts   []*sim.Host
 	cellOf  map[string]*sim.Cell
+	disks   int // at least one, more for disk moves
 	// machines are the Machines, by UID, and when each was asked for.
 	machines map[types.UID]time.Time
 	view     *view
@@ -124,7 +125,12 @@ func (w *world) eventually(limit time.Duration, what string, check func() error)
 	}
 }
 
-// create makes Machines at once until there are n, each with a Volume and an interface,
+func (w *world) volume(name string) *storagev1alpha1.Volume {
+	return &storagev1alpha1.Volume{ObjectMeta: metav1.ObjectMeta{Namespace: w.ns, Name: name},
+		Spec: storagev1alpha1.VolumeSpec{VolumeClassRef: storagev1alpha1.LocalObjectReference{Name: sim.VolumeClass}, Size: resource.MustParse("1Gi")}}
+}
+
+// create makes Machines at once until there are n, each with disks and an interface,
 // from as many callers as a busy API has. It returns when each new one was asked for.
 func (w *world) create(n int) map[types.UID]time.Time {
 	w.t.Helper()
@@ -138,14 +144,22 @@ func (w *world) create(n int) map[types.UID]time.Time {
 			for i := range next {
 				name := fmt.Sprintf("vm-%04d", i)
 				om := metav1.ObjectMeta{Namespace: w.ns, Name: name}
-				err := w.central.Create(w.t.Context(), &storagev1alpha1.Volume{ObjectMeta: om,
-					Spec: storagev1alpha1.VolumeSpec{VolumeClassRef: storagev1alpha1.LocalObjectReference{Name: sim.VolumeClass}, Size: resource.MustParse("1Gi")}})
 				m := &computev1alpha1.Machine{ObjectMeta: om, Spec: computev1alpha1.MachineSpec{
 					Power:           computev1alpha1.PowerOn,
 					MachineClassRef: computev1alpha1.LocalObjectReference{Name: className},
 					Interfaces:      []computev1alpha1.MachineInterface{{Name: "eth0", Attachment: computev1alpha1.NetworkAttachmentSource{ClassName: sim.NetworkClass}}},
-					Volumes:         []computev1alpha1.MachineVolume{{Name: "data", VolumeRef: computev1alpha1.LocalObjectReference{Name: name}}},
 				}}
+				var err error
+				for j := range max(1, w.disks) {
+					slot, volume := "data", name
+					if j > 0 {
+						slot, volume = fmt.Sprintf("data-%d", j), fmt.Sprintf("%s-%d", name, j)
+					}
+					if err = w.central.Create(w.t.Context(), w.volume(volume)); err != nil {
+						break
+					}
+					m.Spec.Volumes = append(m.Spec.Volumes, computev1alpha1.MachineVolume{Name: slot, VolumeRef: computev1alpha1.LocalObjectReference{Name: volume}})
+				}
 				at := time.Now()
 				if err == nil {
 					err = w.central.Create(w.t.Context(), m)

@@ -41,12 +41,17 @@ var (
 func init() {
 	limitMetrics.MustRegister(limitRequests, limitWaited, limitReached, cellagent.LoadContact)
 	clientmetrics.RateLimiterLatency = &limitWaits{ends: map[string]time.Time{}}
-	if v := os.Getenv("ECTOBASE_LOAD_QPS"); v != "" {
+	override("ECTOBASE_LOAD_QPS", &clientrate.Controllers)
+	override("ECTOBASE_LOAD_HOST_QPS", &clientrate.Host)
+}
+
+func override(name string, limit *clientrate.Limit) {
+	if v := os.Getenv(name); v != "" {
 		n, err := strconv.Atoi(v)
 		if err != nil {
 			panic(err)
 		}
-		clientrate.Controllers = clientrate.Limit{QPS: float64(n), Burst: 2 * n}
+		*limit = clientrate.Limit{QPS: float64(n), Burst: 2 * n}
 	}
 }
 

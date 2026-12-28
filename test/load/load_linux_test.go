@@ -25,7 +25,7 @@
 // that a client asks for, not for all of them together. Central's controllers and the
 // providers' clients of central have none. A row says "LIMIT REACHED" for each client that
 // waited for a second or more. Whether a higher limit makes the row faster shows the same row
-// with -load.qps 200, which raises those of 50 only.
+// with -load.qps 200, which raises those of 50 only. -load.host-qps sets a host's limit.
 package load_test
 
 import (
@@ -61,6 +61,7 @@ var (
 	idle    = flag.Duration("load.idle", 0, "how long to count while nothing happens, instead of the measurement's own time")
 	away    = flag.Duration("load.away", 10*time.Minute, "how long central is away in TestCentralBack, at least")
 	qps     = flag.Int("load.qps", 0, "the requests a second, and twice that at once, of the clients that have the limit clientrate.Controllers, instead of its default")
+	hostQPS = flag.Int("load.host-qps", 0, "requests a second of each computelet, with twice that in a burst, instead of its default")
 	callers = flag.Bool("load.callers", false, "count the requests of central's controllers by who makes them, and their seconds, too")
 )
 
@@ -166,6 +167,7 @@ func TestCounters(t *testing.T) {
 
 // own are the measurements, and the sizes that each has without -load.sizes.
 var own = map[string]string{
+	"disk moves":   "1x2x2,2x2x4",
 	"growth":       "1x4x32,1x4x64,2x4x64,2x4x128,4x4x128,4x4x256,8x4x256,8x4x512",
 	"at once":      "4x8x32,4x8x512",
 	"steady":       "2x4x0,2x4x128,2x16x128",
@@ -534,10 +536,11 @@ type result struct {
 	Row, Phase        string
 	Cells, Hosts, VMs int
 	Seconds           float64
-	// Affected are the Machines that the phase started or recovered. Runs is how long each
+	// Affected are the Machines that the phase started, recovered or changed. Runs is how long each
 	// did not run, and Shown how long after its creation central showed it Running.
 	Affected    int
 	Runs, Shown times
+	Moves       *diskReport `json:",omitempty"`
 	// Stopped are those that did not run for a moment though nothing of theirs had failed.
 	Stopped int
 	// CaughtUp and Settled are the seconds since central's return until it was up to date,
@@ -610,7 +613,10 @@ func limits(counts map[string]float64) []limit {
 
 // rates are the requests of a phase by second, and for each Machine: of those affected in
 // all, or of all in a second if none was.
-type rates struct{ Requests, Writes, PerVM float64 }
+type rates struct {
+	Requests, Writes, PerVM float64
+	PerMove                 float64 `json:",omitempty"`
+}
 
 // phase measures f. awayBefore and awayAfter: central does not run then.
 func (w *world) phase(name string, awayBefore, awayAfter bool, f func(*result)) *result {
@@ -672,6 +678,9 @@ func (r *result) rates(parts ...string) rates {
 		writes += r.Counts[part]["writes"]
 	}
 	at := rates{Requests: all / r.Seconds, Writes: writes / r.Seconds}
+	if r.Moves != nil {
+		at.PerMove = all / float64(r.Moves.Total.N)
+	}
 	switch {
 	case r.Affected > 0:
 		at.PerVM = all / float64(r.Affected)
@@ -694,6 +703,14 @@ func (r *result) String() string {
 	}
 	if r.Shown.N > 0 {
 		p("  created until Running %v", r.Shown)
+	}
+	if d := r.Moves; d != nil {
+		p("  moves asked for       %.2f/s, %d still pending at the end of the load", d.Rate, d.Pending)
+		p("  until asked           %v", d.Wait)
+		p("  detach                %v", d.Detach)
+		p("  attach                %v", d.Attach)
+		p("  from due to staged    %v", d.Total)
+		p("  requests per move     %.1f central, %.1f busiest cell", r.Central.PerMove, r.Cell.PerMove)
 	}
 	if r.CaughtUp > 0 {
 		p("  central up to date after %.0f s, calm after %.0f s", r.CaughtUp, r.Settled)
