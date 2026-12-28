@@ -18,6 +18,7 @@ for B7.4b.10–.16. The randomized envtest simulator comes later and is not here
 | `SubjectRecord.tla` | the record of a delegation's or an execution's subjects against their grants: late creates, finalizers, releases, the freeze | the M5 plan 10.12, 10.13; contracts note 2, 6 |
 | `CellAnswers.tla` | what a backend answers to a cell's release or Fence, and what proves it done; when a network may drop its record | the M5 plan 10.14; contracts note 1.2, 2.5 |
 | `AttachmentRelease.tla` | the planned end of an attachment without a Fence: detach, offline move, withdrawal, late and repeated calls, a host lost in the middle, the deletion | M5 plan 10.20; contracts 13.15; the attachment retirement design 3.1 |
+| `VolumeClaims.tla` | two Machine keys ask for one Volume while central reads, takes ranges, records grants and clears the holder | instance controller |
 | `LiveDisk.tla` | a disk that comes to a guest while it runs, leaves it, is used elsewhere and comes back to the same run: calls without an answer and calls that arrive late, a live move asked for at any step, a lost host, the deletion | docs/specs/2026-12-28-live-disk-design.md, a proposal: the plug into a running guest is not built |
 | `PlannedMove.tla` | a planned move that reserves first: the attempt, the reservation, the release and the lost target; live, offline and a guest that stands still; several Machines after one place; the same course by a cell inside a delegated range | plan `2026-12-24-ectobase-sim-scenarios.md`, section 10 |
 | `PlannedMoveCells.tla` | the offline move of a delegated Machine to another cell: a reservation beside the loan, the end of the loan, the next loan and its first run in the reserved room; each cell cut off or lost at any step | plan `2026-12-24-ectobase-sim-scenarios.md`, section 10 |
@@ -136,6 +137,8 @@ TLC 2.18, 16 workers. "Distinct" is the number of distinct states.
 | `ReleaseDelete` | quick | the Machine is deleted in the end, on a host that lives, reboots or is lost; liveness: nothing is left | pass | 13,556 | 2 s |
 | `ReleaseStuck` | quick | the source never answers: the move waits and is taken back | pass | 16 | < 1 s |
 | `ReleaseOvertaken` | quick | the first `Unpublish` overtakes its `Publish` and stores nothing | fails (R3) | 108 (to the violation) | < 1 s |
+| `VolumeClaims` | quick | two workers, arbitrary changes of intent and stale holder indexes, delayed writes to either object, five ranges | pass | 210,604 | 3 s |
+| `VolumeClaimsReach` | quick | both read the same free Volume before either takes it and each in turn gets a grant | fails `NeverHandedOver` as expected | about 2,200 (to the violation) | < 1 s |
 | `LiveDisk` | quick | one volume that comes to a running guest four times; two live moves asked for at any step; calls get lost, another disk leaves, a move is taken back; liveness: every wait ends | pass | 58,429 | 2 s |
 | `LiveDiskEnds` | quick | the same with one move, a host that is lost and a Machine that is deleted, at any step | pass | 99,978 | 2 s |
 | `LiveDiskReach` | quick | reachability: a guest moves with a disk that came live, gives it back there and gets it again | fails (as it must) | 415 (to the violation) | < 1 s |
@@ -292,6 +295,11 @@ name the property; the table names the one the configuration checks.
 | `durableExcusesUnknown`: a runtime that writes through excuses a last writer that is not the source | contracts 13.7 | `HandoffSignedTwoSmall` | `NoLostAck` fails |
 | `stageByOldName`: a plugin stages an attachment of an earlier boot, which it forgot | contracts 13.17 | `ReleaseFaults` | `OnlyHolderWrites` fails |
 | `lostWithoutFence`: a release or a deletion on a lost host ends without a Fence | contracts 13.14 | `ReleaseHostLost`, `ReleaseDelete` | `OnlyHolderWrites` fails |
+| `ignoreConflict` lets the worker record a range after the guarded take failed | instance controller | `VolumeClaims` | `RecordedHasHolder` fails |
+| `foreignRelease` lets a previous holder's worker send a clear for the current holder | instance controller | `VolumeClaims` | `OnlyHolderClears` fails |
+| `noMark` leaves the assignment version unchanged when releasing the Volume | instance controller | `VolumeClaims` | `OneMachine` fails |
+| `lateRelease` clears without the Volume's resource version | instance controller | `VolumeClaims` | `RecordedHasHolder` fails |
+| `ignoresRecord` checks only for attachments when clearing a holder | instance controller | `VolumeClaims` | `RecordedHasHolder` fails |
 | `ignoresOrder`: the runtime takes an `AttachVolume` that was sent before its last `DetachVolume` | live disk design | `LiveDisk` | `DiskIsStaged` fails |
 | `detachByRecord`: `DetachVolume` answers by the runtime's record, not by what the machine has | live disk design | `LiveDisk` | `DiskIsStaged` fails |
 | `unstageWhileOpen`: the host lets go while an `AttachVolume` has no known outcome | live disk design | `LiveDisk` | `DiskIsStaged` fails |
@@ -1134,7 +1142,17 @@ was accepted (rule 14).
 
 ### Counterexample scenarios (regression fixtures)
 
-Each scenario has an event recorded in `ev` when it happens, and a property
+In `VolumeClaims` the starting state `Between` has the claim of `web` after `db` gave up
+the disk. The user has removed it from `web` and the assignment write is outstanding.
+Each scenario allows only one key to send a clear. Both pre-fix runs violate
+`OneMachine`. Both fixed runs check all three safety properties.
+
+| Who sends the clear | Unfixed | Fixed | Counterexample |
+|---|---|---|---|
+| The previous holder's worker | `ScnForeignReleasePreFix` | `ScnForeignReleaseFixed` | The cache still lists the disk under `db`. Its worker sends a clear for `web` without marking the assignment. The record and grant of `web` arrive before the clear, then `db` gets its own grant |
+| The current holder's next pass | `ScnLateRecordPreFix` | `ScnLateRecordFixed` | The pass sends the clear after an unanswered record write. The user adds the disk back and the record arrives. The grant of `web` appears, the delayed clear succeeds and `db` also gets a grant |
+
+Each migration scenario below has an event recorded in `ev` when it happens, and a property
 gated on it, so its counterexample must contain the scenario. The unfixed
 variant must fail, the fixed variant must pass (with every safety property,
 G1, G3 and liveness).
@@ -1396,6 +1414,21 @@ corrected wording.
   user that is gone stays gone: the next one has another name and another address, and its own obligation. What a purged OSD still does reaches nobody.
 - The model ends with its last secret. The real ones go on, so `Goes` counts from an N that
   the model can leave behind.
+
+**VolumeClaims.tla**
+
+- One Volume UID and two Machine keys with fixed UIDs. The work queue runs at most one pass for a
+  key at a time. A pass can stop after taking a range. Record writes and clears can still land later.
+  The model checks concurrency across keys, excluding overlapping leaders processing the same key.
+- The holder index may show any past holder. `OnlyHolderClears` checks that the worker that
+  sends a clear has the right key. The assignment mark protects against a record write that
+  outlives even that worker's own pass. All outstanding record writes for an assignment share
+  one version. A successful write or mark invalidates them. A second mark for the same claim
+  has nothing left to invalidate. Taking another range changes the epoch and the Volume version.
+- The model groups a Machine's assignments together. `grant` counts Machines with access. Ending
+  a grant includes the backend's confirmation. `SubjectRecord` covers late grant writes and
+  retirement of an entry. `LiveDisk` covers the host and guest. The checks here concern safety,
+  with a witness for a handover. They give no bound on how long either Machine waits.
 
 **LiveDisk.tla**
 
@@ -1725,6 +1758,16 @@ computelet; `ColdStart` central's recovery.
 | `StageBegin`, `StageEnd`, `Refuse`, `Flush`, `Unmap`, `Sign` | the node plugin's Stage and Unstage, 1.3 |
 | `Want`, `Leave`, `Cancel`, `Next1` | central's lifecycle, 3.1 |
 | `Lost` | the lost host's Fence of an epoch, also one that is being released or deleted |
+
+### VolumeClaims.tla
+
+| Model action | Code |
+|---|---|
+| `Change` | the user adds or removes a Volume in `Machine.spec.volumes` |
+| `Read`, `Take`, `Stop` | `instance.allocate`, `take` and the end of a pass on interruption or conflict |
+| `Book`, `Give` | `instance.grantSubjects` writes the entry with `Records.Update` before applying the grant |
+| `End`, `Forget` | the last grant is released and `Records.Settle` retires the subject |
+| `SendClear`, `Clear` | `instance.releaseVolumes` checks the holder found by the index and `holderDone`, then `closeRecords` marks the assignments and the Volume is cleared. Both writes use an optimistic lock |
 
 ### LiveDisk.tla
 

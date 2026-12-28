@@ -36,7 +36,7 @@ internal/celllifecycle/live.go                     CellLive Migration
 internal/celllifecycle/release.go                  AttachmentRelease HostLost
 internal/controllers/cell                          Delegation
 internal/controllers/cell/trust.go                 -
-internal/controllers/instance                      Delegation SubjectRecord
+internal/controllers/instance                      Delegation SubjectRecord VolumeClaims
 internal/controllers/instance/expand.go            -
 internal/controllers/instance/networks.go          -
 internal/controllers/instance/prepare.go           Handover

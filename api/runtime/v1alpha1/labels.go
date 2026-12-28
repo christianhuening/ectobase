@@ -38,6 +38,12 @@ const FinalizerGrants = "runtime.ectobase.dev/grants"
 // the volume.
 const FinalizerCellAgent = "runtime.ectobase.dev/cell-agent"
 
+// AnnotationClearingVolume, on an assignment in central, names the last Volume
+// whose holder the instance controller set out to clear, by UID and attachment
+// epoch. Writing it makes a late addition to the record lose. The Volume itself
+// says whether the holder was cleared.
+const AnnotationClearingVolume = "runtime.ectobase.dev/clearing-volume"
+
 // AnnotationReleaseStatement, followed by the revision of a host binding, has what the
 // host of that binding said when it let go of the volume. It is signed, so whoever passes
 // it on cannot forge it. Only the storage backend judges it.

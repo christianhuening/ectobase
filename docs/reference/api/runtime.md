@@ -2520,6 +2520,9 @@ The reasons of these conditions, by name. The message of a condition has the det
 
 ## Annotations { #annotations }
 
+`runtime.ectobase.dev/clearing-volume`{ #annotation-runtime-ectobase-dev-clearing-volume }
+:   `runtime.ectobase.dev/clearing-volume`, on an assignment in central, names the last Volume whose holder the instance controller set out to clear, by UID and attachment epoch. Writing it makes a late addition to the record lose. The Volume itself says whether the holder was cleared.
+
 `runtime.ectobase.dev/release-statement.`{ #annotation-runtime-ectobase-dev-release-statement }
 :   `runtime.ectobase.dev/release-statement.`, followed by the revision of a host binding, has what the host of that binding said when it let go of the volume. It is signed, so whoever passes it on cannot forge it. Only the storage backend judges it.
 
