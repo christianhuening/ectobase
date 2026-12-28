@@ -115,7 +115,7 @@ A guest that shuts down slowly keeps its turn. It is cut off after 10 minutes at
 drain gets past it by itself. To find the Machine that holds the turn:
 
 - **By the cell:** list the `LocalRecovery` conditions as [above](#where-to-look). Look for
-  `Stopping`, `Releasing` or `NoPlaceInCell`. A Machine that waits for its turn says nothing.
+  `WaitingForOfflineMove`, `Stopping`, `Releasing` or `NoPlaceInCell`. A Machine that waits for its turn says nothing.
 - **By central:** look for a Machine of the cell whose `Migration` is `Stopping`. A `Queued`
   message gives no names, as a tenant reads it and the others may be another tenant's.
 
@@ -428,7 +428,7 @@ waits for. **Most reasons end by themselves.** All of them are in the table of
 
 | Reason | What it means, and what to do |
 |---|---|
-| `NoPlaceInCell` | The host is drained, and no other host of the cell takes the Machine. Its VM is not touched, and central looks for a place in another cell. If there is none either, the Machine says `Migration=False/RolledBack`. Then check which cells its selector allows, make room, or end the drain. Several VMs without a place get this answer one after the other, about 30 seconds each |
+| `NoPlaceInCell` | The host is drained, and no other host of the cell takes the Machine. Its VM runs on. A cell usually waits about 30 seconds for room. If the VM can only go live and [no other host has its group](live-migration.md), the cell asks central at once. Central looks in other cells, one VM at a time, usually for about 30 seconds each. If none has a place, the Machine says `Migration=False/RolledBack`. Check which cells its selector allows, make room, or end the drain |
 | `Stopping` | The guest does not stop. The cell cuts it off after 10 minutes. To be faster, shut it down from inside. Or end the drain: until the epoch is released, that powers the VM on again |
 | `Releasing` | The host does not let go. The cell cuts it off after 10 minutes. Look at the host's computelet, and at the plugin of the volume or interface that the message names |
 | `AwaitingOperator` | The Machine is to leave a drained host, and may only move live, which is refused, or its guest stands still. The message says which. See [Paused](#a-machine-that-is-paused). If its class allows no offline move, end the drain or [order the recovery](#order-the-recovery-of-an-epoch) |

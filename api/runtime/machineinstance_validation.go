@@ -155,6 +155,9 @@ func validateMachineInstance(inst *MachineInstance) field.ErrorList {
 	}
 	if r := inst.Spec.Reservation; r != nil {
 		path := spec.Child("reservation")
+		if r.OfflineReason != "" && inst.Spec.Role != RoleExecution {
+			errs = append(errs, field.Invalid(path.Child("offlineReason"), r.OfflineReason, "only an execution can hold a place for an offline move"))
+		}
 		interfaces, volumes := sets.New[string](), sets.New[string]()
 		for _, f := range inst.Spec.Interfaces {
 			interfaces.Insert(f.Name)

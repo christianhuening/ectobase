@@ -235,6 +235,11 @@ func validateComputeCell(c *ComputeCell) field.ErrorList {
 			errs = append(errs, field.Duplicate(path.Child("name"), h.Name))
 		}
 		hostNames[h.Name] = true
+		if h.MigrationGroup != nil {
+			for _, msg := range validation.IsValidLabelValue(*h.MigrationGroup) {
+				errs = append(errs, field.Invalid(path.Child("migrationGroup"), *h.MigrationGroup, msg))
+			}
+		}
 		for j, a := range h.Addresses {
 			if net.ParseIP(a) == nil {
 				errs = append(errs, field.Invalid(path.Child("addresses").Index(j), a, "must be an IP address"))

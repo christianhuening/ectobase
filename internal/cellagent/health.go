@@ -21,6 +21,7 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/client-go/util/retry"
+	"k8s.io/utils/ptr"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
@@ -68,7 +69,7 @@ type HealthReport struct {
 	// cell agent's own report on its CellIdentity.
 	Delivery metav1.Condition
 	// Incarnations are the cell's current Host incarnations by name, with
-	// their storage-network addresses: ComputeCell status.hosts, from which
+	// their storage addresses and migration groups: ComputeCell status.hosts, from which
 	// central makes the cell's provider reports (design §4.26).
 	Incarnations []computev1alpha1.CellHost
 	// Serving are the providers whose Lease in the cell is live, by a renewal
@@ -504,6 +505,7 @@ func (r *HealthReporter) ListHost(ctx context.Context, name string) error {
 // listed is what central's list says of h.
 func listed(h *runtimev1alpha1.Host) computev1alpha1.CellHost {
 	c := computev1alpha1.CellHost{Name: h.Name, UID: h.UID, Addresses: slices.Clone(h.Status.Addresses), Lost: hosteligibility.Lost(h)}
+	c.MigrationGroup = ptr.To(h.Labels[runtimev1alpha1.LabelMigrationGroup])
 	if g := h.Status.HostGeneration; g != nil {
 		c.Generation = g.Name
 	}

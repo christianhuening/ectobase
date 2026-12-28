@@ -33,8 +33,8 @@ type lives struct {
 	uid    types.UID
 	epoch  int64
 	failed int // so many times the transfer failed
-	// unplaced: no host was there to receive the guest.
-	unplaced bool
+	// unplaced is why no host could receive the guest on this drain.
+	unplaced string
 	// leaving is since when a live move waits for what the guest is to let go of.
 	leaving time.Time
 }
@@ -134,7 +134,7 @@ func (r *Reconciler) goesLive(ctx context.Context, s *state, x *runtimev1alpha1.
 		refusal = fmt.Sprintf("the Machine gave up the %s, and its host has not let go of it", leaves)
 	}
 	mode, why, blocked := lifecycle.ChooseMode(computev1alpha1.MigrationModeAuto, refusal, lifecycle.ModeAllowed(x, computev1alpha1.MigrationModeOffline),
-		l.unplaced || l.failed >= 2, lifecycle.Stopped(&computev1alpha1.Machine{}, x))
+		l.unplaced != "" || l.failed >= 2, lifecycle.Stopped(&computev1alpha1.Machine{}, x))
 	if mode == computev1alpha1.MigrationModeLive {
 		return facts.MigrationGroup, "", 0, nil
 	}
@@ -197,7 +197,9 @@ func (r *Reconciler) live(ctx context.Context, s *state, x *runtimev1alpha1.Mach
 				if cause.MigrateFailed {
 					l.failed++
 				}
-				l.unplaced = l.unplaced || cause.TargetTimedOut
+				if cause.TargetTimedOut {
+					l.unplaced = cause.Message
+				}
 			})
 		}
 		return move{next: next}, err

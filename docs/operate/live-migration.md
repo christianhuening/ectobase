@@ -64,7 +64,20 @@ it after 10 seconds, that rules a live move out too
 | `Live` | the move is `Blocked`, and nothing starts. The message begins with `Live was asked for, but` and names every reason, for example `volume attachment <name>: the storage provider of volume pool <pool> does not support writer handoff (eri.ectobase.dev/volume-writer-handoff); request Offline` |
 | `Auto`, and the class allows `Offline` | the Machine moves offline, with `offlineReason: live refused: <reasons>` |
 | `Auto`, and the class does not | the move is `Blocked` |
+| `Auto`, and no other host has the migration group | if the class allows `Offline`, central looks for a place offline at once. The Machine's `status.migration.offlineReason` names the group |
 | a live move that no host can receive | the target says `HostScheduled=False`, and names each host and what it lacks. The Machine's `Migration` repeats that, and the move is taken back. A request for `Live` never turns into an offline move |
+
+**A missing group and a full host.** A cell draining a host checks the group when the scheduler finds no
+place for the guest. If only the source has that group, the cell can look for an offline place immediately.
+While it looks, the assignment says `LocalRecovery=False/WaitingForOfflineMove` and names the group.
+If the cell has already asked central for a place, `NoPlaceInCell` stays until a host takes the VM.
+If the class allows only live moves, the cell asks central for another cell and the VM runs on.
+
+Central checks the migration groups in each cell's `status.hosts` when an automatic move gets its turn.
+A host without a group reports the empty string. An omitted group is unknown. If a report is old,
+incomplete or unavailable, or a peer exists but is full, the usual wait for placement still applies. These reports
+can save a live attempt. The cell scheduler still checks every live target. The source keeps running until
+there is a place for the VM.
 
 [A planned move](machines.md#a-planned-move) says how to ask for a move, and what it waits for.
 

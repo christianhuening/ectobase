@@ -583,6 +583,9 @@ CellHost is a host of a cell.
 `generation`{ #cellhost-generation } string
 :   `generation` is the name of the host's present generation. Empty until its computelet took one.
 
+`migrationGroup`{ #cellhost-migrationgroup } string
+:   `migrationGroup` is the host's migration group, empty if it has none. If unset, the group is unknown. Central uses it only to tell whether another host of the group exists. The cell checks the host again before it takes a live migration.
+
 `lost`{ #cellhost-lost } boolean
 :   `lost` is set once the cell declared the host lost.
 

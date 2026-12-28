@@ -711,22 +711,32 @@ func TestLeaseOfAnotherIncarnation(t *testing.T) {
 }
 
 // TestReportNamesItsIncarnations (design §4.26): the report carries the
-// cell's Host incarnations, sorted by name, with their generation and storage-network
-// addresses, and a changed incarnation is written at once.
+// cell's Host incarnations, sorted by name, with their generation, storage
+// addresses and migration group. A change to the list brings a report forward.
 func TestReportNamesItsIncarnations(t *testing.T) {
 	now := time.Date(2026, 12, 21, 10, 0, 0, 0, time.UTC)
 	h2, h1 := host("h2", ready(true)), host("h1", ready(true))
 	h1.UID, h2.UID = "u1", "u2"
 	h1.Status.Addresses = []string{"192.0.2.1"}
+	h1.Labels[runtimev1alpha1.LabelMigrationGroup] = "g1"
 	live := func(*coordinationv1.Lease) bool { return true }
 	r := cellagent.Report([]runtimev1alpha1.Host{h2, h1}, map[string]*coordinationv1.Lease{}, nil, live, now, false, true, allLive)
-	want := []computev1alpha1.CellHost{{Name: "h1", UID: "u1", Generation: "x", Addresses: []string{"192.0.2.1"}}, {Name: "h2", UID: "u2", Generation: "x"}}
+	want := []computev1alpha1.CellHost{
+		{Name: "h1", UID: "u1", Generation: "x", Addresses: []string{"192.0.2.1"}, MigrationGroup: ptr.To("g1")},
+		{Name: "h2", UID: "u2", Generation: "x", MigrationGroup: ptr.To("")},
+	}
 	if !reflect.DeepEqual(r.Incarnations, want) {
 		t.Fatalf("incarnations %+v, want %+v", r.Incarnations, want)
 	}
-	replaced := r
-	replaced.Incarnations = []computev1alpha1.CellHost{{Name: "h1", UID: "u1-again", Generation: "x"}, {Name: "h2", UID: "u2", Generation: "x"}}
 	c := cellagent.Cadence{Interval: time.Hour, Cell: "cell-a"}
+	h1.Labels[runtimev1alpha1.LabelMigrationGroup] = "g2"
+	changed := cellagent.Report([]runtimev1alpha1.Host{h2, h1}, nil, nil, live, now, false, true, allLive)
+	if !c.Due(r, changed, cellagent.DefaultHealthMinSpacing) {
+		t.Fatal("a migration group change is a meaningful change")
+	}
+	replaced := r
+	replaced.Incarnations = want
+	replaced.Incarnations[0].UID = "u1-again"
 	if !c.Due(r, replaced, cellagent.DefaultHealthMinSpacing) {
 		t.Fatal("a host replaced is a meaningful change")
 	}

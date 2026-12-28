@@ -884,7 +884,7 @@ func (l *lab) schedule(ctx context.Context, m *labMachine) {
 			if (l.full || len(l.room(ctx, x.Spec.MigrationGroup)) == 0) && x.Spec.Reservation != nil {
 				if x.Status.Conditions == nil {
 					Expect(writeStatus(ctx, m.delegated, l.admin, x, func(x *runtimev1alpha1.MachineInstance) {
-						meta.SetStatusCondition(&x.Status.Conditions, metav1.Condition{Type: runtimev1alpha1.ConditionHostScheduled, Status: metav1.ConditionFalse, Reason: runtimev1alpha1.ReasonNoFit, Message: "no host has room"})
+						meta.SetStatusCondition(&x.Status.Conditions, metav1.Condition{Type: runtimev1alpha1.ConditionHostScheduled, Status: metav1.ConditionFalse, ObservedGeneration: x.Generation, Reason: runtimev1alpha1.ReasonNoFit, Message: "no host has room"})
 					})).To(Succeed())
 				}
 				continue

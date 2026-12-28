@@ -111,6 +111,9 @@ type CellHost struct {
 	// Generation is the name of the host's present generation. Empty until its computelet
 	// took one.
 	Generation string
+	// MigrationGroup is the host's migration group, empty if it has none.
+	// If unset, the group is unknown.
+	MigrationGroup *string
 	// Lost is set once the cell declared the host lost.
 	Lost bool
 }

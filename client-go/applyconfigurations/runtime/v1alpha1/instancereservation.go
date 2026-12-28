@@ -11,6 +11,9 @@ package v1alpha1
 // InstanceReservation says what the grants of an instance will need of its cell and its
 // host. It is taken from the grants of the Machine's current epoch.
 type InstanceReservationApplyConfiguration struct {
+	// OfflineReason says why a cell looks for an offline place after a live attempt
+	// found none. Only on an Execution. It explains the move and does not affect placement.
+	OfflineReason *string `json:"offlineReason,omitempty"`
 	// Interfaces are those of spec.interfaces, by name.
 	Interfaces []ReservedInterfaceApplyConfiguration `json:"interfaces,omitempty"`
 	// Volumes are those of spec.volumes that have a VolumeAttachment, by name.
@@ -21,6 +24,14 @@ type InstanceReservationApplyConfiguration struct {
 // apply.
 func InstanceReservation() *InstanceReservationApplyConfiguration {
 	return &InstanceReservationApplyConfiguration{}
+}
+
+// WithOfflineReason sets the OfflineReason field in the declarative configuration to the given value
+// and returns the receiver, so that objects can be built by chaining "With" function invocations.
+// If called multiple times, the OfflineReason field is set to the value of the last call.
+func (b *InstanceReservationApplyConfiguration) WithOfflineReason(value string) *InstanceReservationApplyConfiguration {
+	b.OfflineReason = &value
+	return b
 }
 
 // WithInterfaces adds the given value to the Interfaces field in the declarative configuration

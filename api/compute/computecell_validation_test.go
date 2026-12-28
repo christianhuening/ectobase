@@ -79,6 +79,13 @@ func TestComputeCellValidation(t *testing.T) {
 	if errs := hosted.Validate(context.Background()); len(errs) != 3 {
 		t.Errorf("hosts: %v, want a duplicate, a missing UID and a CIDR", errs)
 	}
+	for _, group := range []string{"", "g1", "invalid/group", strings.Repeat("x", 64)} {
+		hosted.Status.Hosts = []CellHost{{Name: "h1", UID: "u1", MigrationGroup: &group}}
+		errs := hosted.Validate(t.Context())
+		if valid := group == "" || group == "g1"; valid != (len(errs) == 0) {
+			t.Errorf("migration group %q: %v, want valid=%t", group, errs, valid)
+		}
+	}
 	provided := ok()
 	provided.Status.Providers = []CellProvider{{Kind: "VolumePool", Name: "ceph-a", UID: "u1"}, {Kind: "NetworkPlugin", Name: "evpn", UID: "u2"}}
 	if errs := provided.Validate(context.Background()); len(errs) > 0 {
