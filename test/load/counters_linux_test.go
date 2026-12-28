@@ -319,7 +319,7 @@ func count(ctx context.Context, env *sim.Env, away bool) (*counters, error) {
 		case "load_request_seconds_total":
 			c.add(controllers, fmt.Sprintf("waited %s: %s: %s", s.labels["controller"], s.labels["caller"], s.labels["request"]), s.value)
 		case "controller_runtime_reconcile_time_seconds_sum":
-			// With one worker, the seconds per second are how full the controller is.
+			// Worker seconds per second give the average number of busy workers.
 			c.add(controllers, "busy "+s.labels["controller"], s.value)
 		case "controller_runtime_reconcile_total":
 			c.add(controllers, "passes "+s.labels["controller"], s.value)

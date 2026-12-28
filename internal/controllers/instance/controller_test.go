@@ -223,6 +223,24 @@ var _ = Describe("instance controller", func() {
 		shows(computev1alpha1.MachineStateStopped, "")
 	})
 
+	It("grants a disk to another Machine while the first write is waiting", func() {
+		f.newVolume("web-root", f.pool)
+		f.newVolume("db-root", f.pool)
+		resume := writes.pause(f.key("web.e1.root"))
+		DeferCleanup(resume)
+		f.machine()
+		Eventually(writes.attempts).ShouldNot(BeZero())
+
+		f.machine(func(m *computev1alpha1.Machine) {
+			m.Name = "db"
+			m.Spec.Volumes = []computev1alpha1.MachineVolume{ref("root", "db-root")}
+		})
+		Eventually(hasAttachment).WithArguments("db", "root").Should(BeTrue())
+		Expect(hasAttachment("web", "root")).To(BeFalse())
+		resume()
+		Eventually(hasAttachment).WithArguments("web", "root").Should(BeTrue())
+	})
+
 	It("lets only one Machine attach a Volume, and the other once the holder's attachment is gone", func() {
 		f.newVolume("shared", f.pool)
 		named := func(name string) *computev1alpha1.Machine {
@@ -280,16 +298,16 @@ var _ = Describe("instance controller", func() {
 				})
 			}
 			writes.refuse(f.key("a.e1.data"))
-			DeferCleanup(writes.refuse, client.ObjectKey{})
+			DeferCleanup(writes.reset)
 			a = named("a")
-			Eventually(writes.refused).ShouldNot(BeZero())
+			Eventually(writes.attempts).ShouldNot(BeZero())
 			b = named("b")
 			volumesSay(b, computev1alpha1.ReasonVolumeInUse, "Machine a")
 			Expect(hasAttachment("b", "data")).To(BeFalse())
 		})
 
 		It("keeps the Volume, and attaches it with the epochs that it has", func() {
-			writes.refuse(client.ObjectKey{})
+			writes.reset()
 			volumesSay(a, computev1alpha1.ReasonVolumesReady, "")
 			Expect(attached(Default, "a", "data").Spec.Epoch).To(Equal(int64(1)))
 			Expect(f.holder("shared")).To(Equal("a"))
@@ -309,9 +327,9 @@ var _ = Describe("instance controller", func() {
 				})
 			}
 			writes.refuse(f.key("a.e1.data"))
-			DeferCleanup(writes.refuse, client.ObjectKey{})
+			DeferCleanup(writes.reset)
 			a = named("a")
-			Eventually(writes.refused).ShouldNot(BeZero())
+			Eventually(writes.attempts).ShouldNot(BeZero())
 			b = named("b")
 			volumesSay(b, computev1alpha1.ReasonVolumeInUse, "Machine a")
 			f.setHolder("shared", nil) // a has to give its range back first, so b gets the Volume
@@ -320,7 +338,7 @@ var _ = Describe("instance controller", func() {
 		})
 
 		It("leaves it to that one", func() {
-			writes.refuse(client.ObjectKey{})
+			writes.reset()
 			volumesSay(a, computev1alpha1.ReasonVolumeInUse, "Machine b")
 			Consistently(hasAttachment).WithArguments("a", "data").WithTimeout(holdsFor).Should(BeFalse())
 			Expect(attached(Default, "b", "data").DeletionTimestamp).To(BeNil())
@@ -334,7 +352,7 @@ var _ = Describe("instance controller", func() {
 			f.remove(b)
 			f.remove(grant)
 			f.remove(assignment)
-			writes.refuse(client.ObjectKey{})
+			writes.reset()
 			Eventually(func(g Gomega) {
 				va := attached(g, "a", "data")
 				g.Expect(va.Spec.Epoch).To(BeNumerically(">", grant.Spec.Epoch+w))

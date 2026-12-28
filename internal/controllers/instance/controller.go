@@ -17,6 +17,7 @@ import (
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/builder"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/controller"
 	"sigs.k8s.io/controller-runtime/pkg/event"
 	"sigs.k8s.io/controller-runtime/pkg/handler"
 	"sigs.k8s.io/controller-runtime/pkg/predicate"
@@ -32,6 +33,11 @@ import (
 
 // FieldManager is the server-side-apply field manager of the instance controller.
 const FieldManager = "ectobase-instance-controller"
+
+// workers bounds the Machines in progress. The queue runs a single pass per
+// namespace and name. Different Machines contend for a Volume by taking its
+// holder under a resource version check.
+const workers = 4
 
 // foreignRetry is how long to wait before re-checking an object that still
 // belongs to another Machine incarnation.
@@ -406,6 +412,7 @@ func (r *Reconciler) SetupWithManager(mgr ctrl.Manager) error {
 
 	return ctrl.NewControllerManagedBy(mgr).
 		Named("instance").
+		WithOptions(controller.Options{MaxConcurrentReconciles: workers}).
 		For(&computev1alpha1.Machine{}).
 		Watches(&computev1alpha1.Machine{}, toWaiting, leaves).
 		Watches(&runtimev1alpha1.MachineInstance{}, toMachine).

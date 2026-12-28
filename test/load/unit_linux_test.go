@@ -138,7 +138,7 @@ func TestResult(t *testing.T) {
 	after := &counters{at: at.Add(10 * time.Second), pids: map[string][]int{centralAPI: {9}, cellAPI: {2}, controllers: {3}},
 		total: map[string]map[string]float64{
 			centralAPI: {"reads": 60, "writes": 20, "cpu": 20, "code 429": 3}, cellAPI: {"writes": 40, "code 409": 5}, "cell-1": {"writes": 11}, "cell-2": {"writes": 29},
-			controllers: {"busy instance": 9, "busy scheduler": 2}, others: {"contact": 2}},
+			controllers: {"busy instance": 29, "busy scheduler": 2}, others: {"contact": 2}},
 		memory: map[string]float64{centralAPI: 130}, dbSize: 2}
 	r := &result{Affected: 4, VMs: 8}
 	r.fill(before, after, []string{"cell-1", "cell-2"})
@@ -151,8 +151,11 @@ func TestResult(t *testing.T) {
 	if want := map[string]float64{"central 429": 3, "cells 409": 4}; !maps.Equal(r.Errors, want) {
 		t.Errorf("errors: got %v, want %v", r.Errors, want)
 	}
-	if r.Busiest != "instance" || r.Busy != 0.8 || r.Cores[centralAPI] != 2 || r.Grown[centralAPI] != 30 || r.Database != 2 {
+	if r.Busiest != "instance" || r.Busy != 2.8 || r.Cores[centralAPI] != 2 || r.Grown[centralAPI] != 30 || r.Database != 2 {
 		t.Errorf("got %v", r)
+	}
+	if s := r.String(); !strings.Contains(s, "instance, 2.80 busy workers") {
+		t.Errorf("want the average number of busy workers, got %s", s)
 	}
 	idle := &result{VMs: 8}
 	idle.fill(before, after, nil)
