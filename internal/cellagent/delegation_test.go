@@ -335,7 +335,7 @@ func TestAssignmentStatus(t *testing.T) {
 			epoch: 7, addresses: []string{"10.0.0.1"}, conditions: map[string]metav1.ConditionStatus{}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			obj := cellagent.AssignmentStatus(tt.central, tt.copied, tt.runs, tt.facts, now)
+			obj := cellagent.AssignmentStatus(tt.central, tt.copied, tt.runs, tt.facts, "", now)
 			if (obj == nil) != tt.unchanged {
 				t.Fatalf("apply %v, unchanged %v", obj, tt.unchanged)
 			}
@@ -413,7 +413,7 @@ func TestReadyFollowsThePower(t *testing.T) {
 			copied := assignmentCopy(func(a *runtimev1alpha1.MachineInstance) { a.Spec.Power, a.Status.Execution.Epoch = tt.copied, 7 })
 			x := execution("x", "c-asg", 7)
 			x.Spec.Power, x.Status.State, x.Status.Conditions = tt.runs, runtimev1alpha1.InstanceStateStopped, ready(tt.seen)
-			raw, err := json.Marshal(cellagent.AssignmentStatus(central, copied, x, nil, now))
+			raw, err := json.Marshal(cellagent.AssignmentStatus(central, copied, x, nil, "", now))
 			if err != nil {
 				t.Fatal(err)
 			}

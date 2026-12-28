@@ -258,6 +258,57 @@ var _ = Describe("cell-agent", func() {
 		Eventually(replicaExists).WithArguments("web.e1").Should(BeTrue())
 	})
 
+	It("removes a grant label that central withdrew and keeps the cell's labels", func() {
+		newMachine("web", servedCell)
+		active("web.e1")
+		disk := &runtimev1alpha1.VolumeAttachment{}
+		k := key("web.e1.root")
+		Expect(pool.Get(ctx, k, disk)).To(Succeed())
+		uid := disk.UID
+		const local, copied = "test.ectobase.dev/local", "test.ectobase.dev/copied"
+		change := func(c client.Client, name, value string) {
+			GinkgoHelper()
+			grant := &runtimev1alpha1.VolumeAttachment{}
+			Expect(c.Get(ctx, k, grant)).To(Succeed())
+			patch := client.MergeFrom(grant.DeepCopy())
+			if value == "" {
+				delete(grant.Labels, name)
+			} else {
+				grant.Labels[name] = value
+			}
+			Expect(c.Patch(ctx, grant, patch, client.FieldOwner("test-writer"))).To(Succeed())
+		}
+		change(pool, local, "keep")
+		change(central, copied, "sent")
+		Eventually(func(g Gomega) {
+			g.Expect(pool.Get(ctx, k, disk)).To(Succeed())
+			g.Expect(disk.Labels).To(HaveKeyWithValue(copied, "sent"))
+		}).Should(Succeed())
+		change(central, copied, "")
+		Eventually(func(g Gomega) {
+			g.Expect(pool.Get(ctx, k, disk)).To(Succeed())
+			g.Expect(disk.UID).To(Equal(uid))
+			g.Expect(disk.Labels).NotTo(HaveKey(copied))
+			g.Expect(disk.Labels).To(HaveKeyWithValue(local, "keep"))
+		}).Should(Succeed())
+	})
+
+	It("rejects a status apply for the old grant UID", func() {
+		newMachine("web", servedCell)
+		active("web.e1")
+		disk := &runtimev1alpha1.VolumeAttachment{}
+		k := key("web.e1.root")
+		Expect(pool.Get(ctx, k, disk)).To(Succeed())
+		status := runtimeac.VolumeAttachment(k.Name, k.Namespace).WithUID("old-uid").
+			WithStatus(runtimeac.VolumeAttachmentStatus().WithPhase(disk.Status.Phase).WithContext([]byte("previous")...))
+		err := pool.Status().Apply(ctx, status, client.FieldOwner(cellagent.FieldManager), client.ForceOwnership)
+		Expect(err).To(HaveOccurred())
+		Expect(apierrors.IsConflict(err) || apierrors.IsInvalid(err)).To(BeTrue(), "expected UID rejection, got %v", err)
+		current := &runtimev1alpha1.VolumeAttachment{}
+		Expect(pool.Get(ctx, k, current)).To(Succeed())
+		Expect(current.Status.Context).To(Equal(disk.Status.Context))
+	})
+
 	It("never delivers an instance placed on a pool it does not serve", func() {
 		newMachine("web", otherCell)
 		Eventually(func(g Gomega) {

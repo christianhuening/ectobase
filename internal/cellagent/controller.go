@@ -240,46 +240,31 @@ func (r *Reconciler) syncPlace(ctx context.Context, inst, copied *runtimev1alpha
 	return 0, r.setStatus(ctx, inst, reflectedCopy(copied, replica))
 }
 
-// deliverGrants delivers the grants of the assignment inst for its copy replicaUID,
-// prunes the copies of grants it no longer names, and writes the cell agent's status on
-// central (copied is the copy as just delivered, see reflectedCopy).
-func (r *Reconciler) deliverGrants(ctx context.Context, inst, copied *runtimev1alpha1.MachineInstance, grants Grants, replicaUID types.UID) error {
-	keepNets, keepVols := sets.New[string](), sets.New[string]()
+// deliverGrants applies the grants of the assignment whose copy has replicaUID.
+func (r *Reconciler) deliverGrants(ctx context.Context, grants Grants, replicaUID types.UID) error {
 	for _, na := range grants.Network {
-		keepNets.Insert(na.Name)
-		if deliver, err := r.deliverable(ctx, na, &runtimev1alpha1.NetworkAttachment{}, replicaUID); err != nil {
+		grantCopy := &runtimev1alpha1.NetworkAttachment{}
+		if deliver, err := r.deliverable(ctx, na, grantCopy, replicaUID); err != nil {
 			return err
 		} else if !deliver {
 			continue
 		}
-		obj, status, err := NetworkAttachmentReplica(na, replicaUID)
-		if err != nil {
-			return err
-		}
-		if err := r.applyNetworkGrant(ctx, obj, status); err != nil {
+		if err := r.applyNetworkGrant(ctx, na, grantCopy, replicaUID); err != nil {
 			return fmt.Errorf("delivering network attachment %s: %w", na.Name, err)
 		}
 	}
 	for _, va := range grants.Volume {
-		keepVols.Insert(va.Name)
-		if deliver, err := r.deliverable(ctx, va, &runtimev1alpha1.VolumeAttachment{}, replicaUID); err != nil {
+		grantCopy := &runtimev1alpha1.VolumeAttachment{}
+		if deliver, err := r.deliverable(ctx, va, grantCopy, replicaUID); err != nil {
 			return err
 		} else if !deliver {
 			continue
 		}
-		obj, status, err := VolumeAttachmentReplica(va, replicaUID)
-		if err != nil {
-			return err
-		}
-		if err := r.applyVolumeGrant(ctx, obj, status); err != nil {
+		if err := r.applyVolumeGrant(ctx, va, grantCopy, replicaUID); err != nil {
 			return fmt.Errorf("delivering volume attachment %s: %w", va.Name, err)
 		}
 	}
-	// Central reads what the cell says of a volume before it gets the volume's grant back.
-	if err := r.setStatus(ctx, inst, copied); err != nil {
-		return err
-	}
-	return r.pruneGrants(ctx, inst.Namespace, inst.Name, keepNets, keepVols, r.pruneUnwanted)
+	return nil
 }
 
 // deliverable reports whether the copy of the central grant original may be
@@ -497,30 +482,49 @@ func (r *Reconciler) replaceStaleGrant(ctx context.Context, original, copied cli
 	return true, nil
 }
 
-// applyNetworkGrant applies a NetworkAttachment copy, then its status. The
-// status apply targets the copy just applied: its UID guards against
-// re-creating the copy should it be deleted in between.
-func (r *Reconciler) applyNetworkGrant(ctx context.Context, obj, status *runtimeac.NetworkAttachmentApplyConfiguration) error {
-	if err := r.applyCopy(ctx, obj); err != nil {
+func (r *Reconciler) applyNetworkGrant(ctx context.Context, na, copied *runtimev1alpha1.NetworkAttachment, owner types.UID) error {
+	changes := networkGrantChanges(na, copied, owner)
+	if changes == (grantChanges{}) {
+		return nil
+	}
+	obj, status, err := NetworkAttachmentReplica(na, owner)
+	if err != nil {
 		return err
 	}
-	return r.applyCopyStatus(ctx, status.WithUID(*obj.UID))
+	if copied.UID != "" {
+		obj.WithUID(copied.UID)
+	}
+	return changes.apply(ctx, r.Pool, obj, func() runtime.ApplyConfiguration { return status.WithUID(*obj.UID) })
 }
 
-// applyVolumeGrant is applyNetworkGrant for a VolumeAttachment copy.
-func (r *Reconciler) applyVolumeGrant(ctx context.Context, obj, status *runtimeac.VolumeAttachmentApplyConfiguration) error {
-	if err := r.applyCopy(ctx, obj); err != nil {
+func (r *Reconciler) applyVolumeGrant(ctx context.Context, va, copied *runtimev1alpha1.VolumeAttachment, owner types.UID) error {
+	changes := volumeGrantChanges(va, copied, owner)
+	if changes == (grantChanges{}) {
+		return nil
+	}
+	obj, status, err := VolumeAttachmentReplica(va, owner)
+	if err != nil {
 		return err
 	}
-	return r.applyCopyStatus(ctx, status.WithUID(*obj.UID))
+	if copied.UID != "" {
+		obj.WithUID(copied.UID)
+	}
+	return changes.apply(ctx, r.Pool, obj, func() runtime.ApplyConfiguration { return status.WithUID(*obj.UID) })
 }
 
-func (r *Reconciler) applyCopy(ctx context.Context, obj runtime.ApplyConfiguration) error {
-	return r.Pool.Apply(ctx, obj, client.FieldOwner(FieldManager), client.ForceOwnership)
-}
-
-func (r *Reconciler) applyCopyStatus(ctx context.Context, status runtime.ApplyConfiguration) error {
-	return r.Pool.Status().Apply(ctx, status, client.FieldOwner(FieldManager), client.ForceOwnership)
+// With only a status change, the UID comes from the copy that deliverable
+// read. Otherwise the server returns the UID on the main apply. Build the
+// status apply last so a replacement can never receive another copy's status.
+func (changes grantChanges) apply(ctx context.Context, pool client.Client, obj runtime.ApplyConfiguration, status func() runtime.ApplyConfiguration) error {
+	if changes.main {
+		if err := pool.Apply(ctx, obj, client.FieldOwner(FieldManager), client.ForceOwnership); err != nil {
+			return err
+		}
+	}
+	if changes.status {
+		return pool.Status().Apply(ctx, status(), client.FieldOwner(FieldManager), client.ForceOwnership)
+	}
+	return nil
 }
 
 // pruneGrants hands prune the copies of grants that belong to the instance
@@ -611,7 +615,11 @@ func (r *Reconciler) originalGone(ctx context.Context, copied, original client.O
 // removing it. The resourceVersion guard refuses such an apply, and the
 // status is then computed again from a live read of central.
 func (r *Reconciler) setStatus(ctx context.Context, inst, copied *runtimev1alpha1.MachineInstance) error {
-	err := r.applyStatus(ctx, inst, copied)
+	return r.reportDelivery(ctx, inst, copied, "")
+}
+
+func (r *Reconciler) reportDelivery(ctx context.Context, inst, copied *runtimev1alpha1.MachineInstance, waiting string) error {
+	err := r.applyStatus(ctx, inst, copied, waiting)
 	if !isStale(err) {
 		return ignoreGone(err)
 	}
@@ -625,10 +633,13 @@ func (r *Reconciler) setStatus(ctx context.Context, inst, copied *runtimev1alpha
 	if live.UID != inst.UID {
 		return nil // a new incarnation; its own events enqueue it
 	}
-	return ignoreGone(r.applyStatus(ctx, live, copied))
+	if isAssignment(inst) && live.Generation != inst.Generation {
+		return err // the newer assignment may name different grants
+	}
+	return ignoreGone(r.applyStatus(ctx, live, copied, waiting))
 }
 
-func (r *Reconciler) applyStatus(ctx context.Context, inst, copied *runtimev1alpha1.MachineInstance) error {
+func (r *Reconciler) applyStatus(ctx context.Context, inst, copied *runtimev1alpha1.MachineInstance, waiting string) error {
 	runs := copied
 	if isAssignment(inst) && copied != nil {
 		var err error
@@ -647,7 +658,7 @@ func (r *Reconciler) applyStatus(ctx context.Context, inst, copied *runtimev1alp
 				return err
 			}
 		}
-		obj = AssignmentStatus(inst, copied, runs, facts, metav1.Now())
+		obj = AssignmentStatus(inst, copied, runs, facts, waiting, metav1.Now())
 	} else {
 		obj = PlaceStatus(inst, copied, facts, metav1.Now())
 	}

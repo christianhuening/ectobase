@@ -6,12 +6,17 @@
 package cellagent
 
 import (
+	"bytes"
 	"fmt"
+	"slices"
 
+	apiequality "k8s.io/apimachinery/pkg/api/equality"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/apimachinery/pkg/util/sets"
 	metav1ac "k8s.io/client-go/applyconfigurations/meta/v1"
+	"sigs.k8s.io/structured-merge-diff/v6/fieldpath"
 
 	runtimev1alpha1 "github.com/ectobase/ectobase/api/runtime/v1alpha1"
 	runtimeac "github.com/ectobase/ectobase/client-go/applyconfigurations/runtime/v1alpha1"
@@ -96,15 +101,23 @@ func InstanceReplica(inst *runtimev1alpha1.MachineInstance) (*runtimeac.MachineI
 // onto it. backendRef and parameters are provider inputs that stay in central.
 func NetworkAttachmentReplica(na *runtimev1alpha1.NetworkAttachment, instanceUID types.UID) (obj, status *runtimeac.NetworkAttachmentApplyConfiguration, err error) {
 	spec := &runtimeac.NetworkAttachmentSpecApplyConfiguration{}
-	if err := applyutil.Convert(na.Spec, spec); err != nil {
+	if err := applyutil.Convert(networkGrantSpec(na.Spec), spec); err != nil {
 		return nil, nil, fmt.Errorf("copying network attachment spec: %w", err)
 	}
-	spec.BackendRef = nil
-	spec.Parameters = nil
 	obj = runtimeac.NetworkAttachment(na.Name, na.Namespace).
 		WithLabels(replicaLabels(na.Labels, na.UID)).
 		WithOwnerReferences(instanceOwner(na.Spec.InstanceName, instanceUID)).
 		WithSpec(spec)
+	status = runtimeac.NetworkAttachment(na.Name, na.Namespace).WithStatus(networkGrantStatus(na))
+	return obj, status, nil
+}
+
+func networkGrantSpec(spec runtimev1alpha1.NetworkAttachmentSpec) runtimev1alpha1.NetworkAttachmentSpec {
+	spec.BackendRef, spec.Parameters = nil, nil
+	return spec
+}
+
+func networkGrantStatus(na *runtimev1alpha1.NetworkAttachment) *runtimeac.NetworkAttachmentStatusApplyConfiguration {
 	st := runtimeac.NetworkAttachmentStatus().
 		WithPhase(na.Status.Phase).
 		WithContext(na.Status.Context...)
@@ -114,8 +127,7 @@ func NetworkAttachmentReplica(na *runtimev1alpha1.NetworkAttachment, instanceUID
 	if c := readyCondition(na.Status.Conditions); c != nil {
 		st.WithConditions(c)
 	}
-	status = runtimeac.NetworkAttachment(na.Name, na.Namespace).WithStatus(st)
-	return obj, status, nil
+	return st
 }
 
 // VolumeAttachmentReplica returns the pool-cluster copy of a central
@@ -133,6 +145,11 @@ func VolumeAttachmentReplica(va *runtimev1alpha1.VolumeAttachment, instanceUID t
 		WithOwnerReferences(instanceOwner(va.Spec.InstanceName, instanceUID)).
 		WithFinalizers(runtimev1alpha1.FinalizerCellAgent).
 		WithSpec(spec)
+	status = runtimeac.VolumeAttachment(va.Name, va.Namespace).WithStatus(volumeGrantStatus(va))
+	return obj, status, nil
+}
+
+func volumeGrantStatus(va *runtimev1alpha1.VolumeAttachment) *runtimeac.VolumeAttachmentStatusApplyConfiguration {
 	st := runtimeac.VolumeAttachmentStatus().
 		WithPhase(va.Status.Phase).
 		WithContext(va.Status.Context...)
@@ -146,8 +163,7 @@ func VolumeAttachmentReplica(va *runtimev1alpha1.VolumeAttachment, instanceUID t
 	if c := readyCondition(va.Status.Conditions); c != nil {
 		st.WithConditions(c)
 	}
-	status = runtimeac.VolumeAttachment(va.Name, va.Namespace).WithStatus(st)
-	return obj, status, nil
+	return st
 }
 
 // readyCondition is a grant's Ready condition as its provider wrote it in
@@ -159,6 +175,73 @@ func readyCondition(conds []metav1.Condition) *metav1ac.ConditionApplyConfigurat
 	}
 	return metav1ac.Condition().WithType(c.Type).WithStatus(c.Status).WithReason(c.Reason).WithMessage(c.Message).
 		WithObservedGeneration(c.ObservedGeneration).WithLastTransitionTime(c.LastTransitionTime)
+}
+
+// The apiserver writes a grant and its status separately.
+type grantChanges struct {
+	main, status bool
+}
+
+func networkGrantChanges(na, copied *runtimev1alpha1.NetworkAttachment, owner types.UID) grantChanges {
+	return grantChanges{
+		main:   !sameGrantMeta(copied, na, na.Spec.InstanceName, owner) || !sameNetworkSpec(copied.Spec, na.Spec),
+		status: copied.UID == "" || !apiequality.Semantic.DeepEqual(networkGrantStatus(copied), networkGrantStatus(na)),
+	}
+}
+
+func volumeGrantChanges(va, copied *runtimev1alpha1.VolumeAttachment, owner types.UID) grantChanges {
+	return grantChanges{
+		main: !sameGrantMeta(copied, va, va.Spec.InstanceName, owner) || !slices.Contains(copied.Finalizers, runtimev1alpha1.FinalizerCellAgent) ||
+			!apiequality.Semantic.DeepEqual(copied.Spec, va.Spec),
+		status: copied.UID == "" || !apiequality.Semantic.DeepEqual(volumeGrantStatus(copied), volumeGrantStatus(va)),
+	}
+}
+
+// Device kinds are a set, so their order can differ in the cell.
+func sameNetworkSpec(have, want runtimev1alpha1.NetworkAttachmentSpec) bool {
+	want = networkGrantSpec(want)
+	if !slices.Equal(have.DeviceKinds, want.DeviceKinds) && sets.New(have.DeviceKinds...).Equal(sets.New(want.DeviceKinds...)) {
+		want.DeviceKinds = have.DeviceKinds
+	}
+	return apiequality.Semantic.DeepEqual(have, want)
+}
+
+func sameGrantMeta(copied, original metav1.Object, instance string, owner types.UID) bool {
+	ref := metav1.GetControllerOfNoCopy(copied)
+	want := instanceOwner(instance, owner)
+	return copied.GetUID() != "" && ref != nil && ref.UID == *want.UID && ref.Name == *want.Name &&
+		ref.Kind == *want.Kind && ref.APIVersion == *want.APIVersion &&
+		ref.BlockOwnerDeletion != nil && *ref.BlockOwnerDeletion == *want.BlockOwnerDeletion &&
+		sameGrantLabels(copied, replicaLabels(original.GetLabels(), original.GetUID()))
+}
+
+// Other writers can add labels. An extra label the agent applied, though,
+// needs another apply to remove it when central no longer has it.
+func sameGrantLabels(copied metav1.Object, want map[string]string) bool {
+	have := copied.GetLabels()
+	for k, v := range want {
+		if got, ok := have[k]; !ok || got != v {
+			return false
+		}
+	}
+	if len(have) == len(want) {
+		return true
+	}
+	for _, entry := range copied.GetManagedFields() {
+		if entry.Manager != FieldManager || entry.Operation != metav1.ManagedFieldsOperationApply || entry.Subresource != "" {
+			continue
+		}
+		var owned fieldpath.Set
+		if entry.FieldsV1 == nil || owned.FromJSON(bytes.NewReader(entry.FieldsV1.GetRawBytes())) != nil {
+			return false
+		}
+		for k := range have {
+			if _, keep := want[k]; !keep && owned.Has(fieldpath.MakePathOrDie("metadata", "labels", k)) {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // Fate is what the cell agent does with an instance's pool-cluster copy.

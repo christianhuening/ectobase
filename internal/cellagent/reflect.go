@@ -78,7 +78,7 @@ func FactsOf(h *runtimev1alpha1.Host) *HostFacts {
 // It returns nil when central already shows exactly that. now is the
 // transition time of a Delivered condition central does not show as True yet.
 func PlaceStatus(central, copied *runtimev1alpha1.MachineInstance, facts *HostFacts, now metav1.Time) *runtimeac.MachineInstanceApplyConfiguration {
-	conditions := []metav1.Condition{deliveredCondition(central, now)}
+	conditions := []metav1.Condition{deliveredCondition(central, "", now)}
 
 	host, state := central.Status.Host, central.Status.State
 	if copied != nil {
@@ -118,7 +118,8 @@ var (
 
 // AssignmentStatus is PlaceStatus for an assignment (M5 contracts,
 // section 7). copied is its copy, nil while it is not known: central's last
-// report is then kept. runs is the copy's current execution, nil if there is
+// report is then kept. waiting names the grant holding up activation, if any.
+// runs is the copy's current execution, nil if there is
 // none, and facts are of the host that is bound to:
 //   - status.execution is the epoch, the host, the part in a live migration between
 //     cells, the release for want of room and the volumes that may lack their last writes, as
@@ -131,8 +132,8 @@ var (
 //     until then its state may change yet, whatever it is now;
 //   - LocalEpochsAvailable, LocalRecovery, MigrationRequested, VolumesAuthorized,
 //     EvictionRequested and StopOverdue are the copy's, and go when it no longer has them.
-func AssignmentStatus(central, copied, runs *runtimev1alpha1.MachineInstance, facts *HostFacts, now metav1.Time) *runtimeac.MachineInstanceApplyConfiguration {
-	conditions := []metav1.Condition{deliveredCondition(central, now)}
+func AssignmentStatus(central, copied, runs *runtimev1alpha1.MachineInstance, facts *HostFacts, waiting string, now metav1.Time) *runtimeac.MachineInstanceApplyConfiguration {
+	conditions := []metav1.Condition{deliveredCondition(central, waiting, now)}
 	host, state, execution := central.Status.Host, central.Status.State, central.Status.Execution
 	if copied == nil {
 		for _, t := range slices.Concat(executionConditions, assignmentConditions) {
@@ -204,7 +205,7 @@ func AssignmentStatus(central, copied, runs *runtimev1alpha1.MachineInstance, fa
 }
 
 // deliveredCondition is Delivered as central shows it from now on.
-func deliveredCondition(central *runtimev1alpha1.MachineInstance, now metav1.Time) metav1.Condition {
+func deliveredCondition(central *runtimev1alpha1.MachineInstance, waiting string, now metav1.Time) metav1.Condition {
 	delivered := metav1.Condition{
 		Type:               runtimev1alpha1.ConditionDelivered,
 		Status:             metav1.ConditionTrue,
@@ -213,7 +214,10 @@ func deliveredCondition(central *runtimev1alpha1.MachineInstance, now metav1.Tim
 		ObservedGeneration: central.Generation,
 		LastTransitionTime: now,
 	}
-	if c := meta.FindStatusCondition(central.Status.Conditions, runtimev1alpha1.ConditionDelivered); c != nil && c.Status == metav1.ConditionTrue {
+	if waiting != "" {
+		delivered.Status, delivered.Reason, delivered.Message = metav1.ConditionFalse, runtimev1alpha1.ReasonWaitingForGrants, waiting
+	}
+	if c := meta.FindStatusCondition(central.Status.Conditions, runtimev1alpha1.ConditionDelivered); c != nil && c.Status == delivered.Status {
 		delivered.LastTransitionTime = c.LastTransitionTime
 	}
 	return delivered
