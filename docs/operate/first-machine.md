@@ -56,6 +56,10 @@ has all formats.
     EOF
     ```
 
+    The host scheduler counts only `cpu` and `memory`. Both must be positive. If an older
+    class lists other resources, remove those keys when you update it. Changing the class
+    leaves the resources of existing instances as they are.
+
     `spec.migration` is not set, which allows live and offline moves. If the VM has to leave its host, it
     moves live where [everything involved supports that](live-migration.md), and offline otherwise. With
     `Live` alone it would never move offline.

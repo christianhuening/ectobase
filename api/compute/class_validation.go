@@ -7,12 +7,12 @@ import (
 	"context"
 	"slices"
 
-	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/util/sets"
 	"k8s.io/apimachinery/pkg/util/validation/field"
 
 	"github.com/ectobase/ectobase/api/internal/netplugin"
+	"github.com/ectobase/ectobase/api/internal/resources"
 	"github.com/ectobase/ectobase/eri/capability"
 )
 
@@ -27,17 +27,7 @@ func (o *MachineClass) ValidateUpdate(_ context.Context, _ runtime.Object) field
 }
 
 func validateMachineClass(c *MachineClass) field.ErrorList {
-	var errs field.ErrorList
-	p := field.NewPath("spec", "resources")
-	for _, name := range []corev1.ResourceName{corev1.ResourceCPU, corev1.ResourceMemory} {
-		q, ok := c.Spec.Resources[name]
-		switch {
-		case !ok:
-			errs = append(errs, field.Required(p.Key(string(name)), ""))
-		case q.Sign() <= 0:
-			errs = append(errs, field.Invalid(p.Key(string(name)), q.String(), "must be greater than zero"))
-		}
-	}
+	errs := resources.Validate(c.Spec.Resources, field.NewPath("spec", "resources"))
 	if mig := c.Spec.Migration; mig != nil {
 		modes, seen := []MigrationMode{MigrationModeLive, MigrationModeOffline}, sets.New[MigrationMode]()
 		for i, mode := range mig.Modes {
