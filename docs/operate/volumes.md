@@ -19,7 +19,7 @@ the latest. Look here for the ones that do not.
 | a deleted Volume that stays with `Ready=False/InUse` | [A Volume that cannot be deleted](#a-volume-that-cannot-be-deleted) |
 | `LastWritesMissing=True` on a Volume | [A host that is not sure of the last writes](machines.md#a-host-that-is-not-sure-of-the-last-writes) |
 | `VolumePluginsReady=False/PluginStateLost` on a Host | [A plugin that lost its state](#a-plugin-that-lost-its-state) |
-| `WaitingForGrants`, `BootVolumeInUse` or `VolumeNotPlugged` on an instance | [A guest and its disks do not match](#a-volume-grant-that-was-deleted-by-hand) |
+| `WaitingForGrants`, `BootVolumeInUse`, `VolumeNotPlugged` or `VolumeDetachFailed` on an instance | [A guest and its disks do not match](#a-volume-grant-that-was-deleted-by-hand) |
 
 A *grant* is the VolumeAttachment that gives one run of a Machine one volume. Central has it, and the
 cell has a copy or its own. To see what the grants of a Machine wait for, in central or in the cell:
@@ -174,19 +174,26 @@ and the volume does not move. **This does not end by itself: restart the host.**
 
 ## A guest and its disks do not match { #a-volume-grant-that-was-deleted-by-hand }
 
-Two rules are behind these cases:
+Three rules are behind these cases:
 
 - **A disk is never plugged into a guest that runs.** A new one arrives with the next power cycle.
 - **A guest that runs keeps every disk that its instance names**, also if the grant goes. A guest that lost
   one disk and ran on would go on writing to the others, and what it left on them would no longer be the
   state of one moment.
+- **The trouble of a disk that comes or goes stays with that disk while the guest runs.** The instance stays
+  `Ready=True` and says what the disk waits for. The VM can be powered off, moved offline and recovered as
+  without the disk. It does not move live until this is settled. **A guest that starts needs every disk.**
 
 The Machine shows what its instance waits for in `InstanceReady=False`, with the epoch at the start of the
-message. The condition is absent while the instance is Ready.
+message. The condition is absent while the instance is Ready, so look at the instance, or use `ectoctl status`, for the two
+cases with `Ready=True`.
 
 | Instance condition | Meaning | How it ends |
 |---|---|---|
-| `Ready=True/VolumeNotPlugged` | The Machine got a volume while it ran, new or in place of another. It is attached to the host, and the guest does not have it yet. Until then the Machine moves only offline | Power the Machine off and on |
+| `Ready=True/VolumeNotPlugged` | The Machine got a volume while it ran, new or in place of another. The message says "arrives with the next power cycle": it is attached to the host, and the guest does not have it yet. Until then the Machine moves only offline | Power the Machine off and on |
+| the same, and the message says what the volume waits for | Its host cannot stage it yet: the storage is away, the grant is not Ready or not authorized, the host has no room, or its volume plugin is out | By itself, once the cause is gone. The host looks again after 1 second at first, and later every 10 seconds. **Do not power the Machine off meanwhile:** it would not start without the volume. You can take the volume out of the spec again |
+| `Ready=True/VolumeDetachFailed` | A volume was taken from the Machine while it runs. The guest has not let go of the disk, or the host cannot unstage it. The message says which. The Volume stays held | By itself, once the guest or the storage lets go. If the guest never does, power the Machine off: its disk is then unplugged |
+| `Ready=False/VolumeDetachFailed` | The same, and the guest does not run. It starts only after that | By itself, once the host let go of the volume |
 | `Ready=False/WaitingForGrants`, the guest runs | The grant of a disk that the guest has was deleted by hand in the cell, or lost its finalizers by force in central. The guest runs on with the disk | Power the Machine off and on. The host lets the old grant go once the guest is stopped, and the guest starts with the volume again |
 | `Ready=False/WaitingForGrants`, the guest does not run | A volume that the Machine names is not Ready. Every volume is plugged before the guest starts, so this one holds the start back | By itself, once the grant is Ready |
 | `Ready=False/BootVolumeInUse` | The grant of the boot volume was removed | An offline move or a recovery. The grant stays until the epoch ends |

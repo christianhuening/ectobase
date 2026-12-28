@@ -257,7 +257,8 @@ Machine, the epoch, the resources and, for an interface, the plugin.
 |---|---|
 | `CreateMachine` of a machine that the host does not have, `Attach` of a new interface, `Stage` of a new volume, `UpdatePower` from off to on, `PrepareMigration`, every `Promote` | stopping a VM, `Detach`, `Unstage`, `DeleteMachine`, taking over what the host already has, a source's `Migrate` and `CancelMigration` |
 
-If the computelet refuses, the instance says so in `Ready=False`:
+If the computelet refuses, the instance says so in `Ready=False`. For a volume that was added to a VM that runs it
+says so in the message of `Ready=True/VolumeNotPlugged`:
 
 | Reason | Meaning | What to do |
 |---|---|---|

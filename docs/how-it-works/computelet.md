@@ -89,6 +89,9 @@ computelet reads its execution anew from the cell-apiserver, past every cache. I
   again right before the machine starts. Until then the execution says
   `Ready=False/WaitingForAuthorization`
 
+A volume that was added to a VM that runs needs the same before it is staged. If something is missing, only that
+volume waits, and the execution stays Ready ([a guest and its disks do not match](../operate/volumes.md#a-volume-grant-that-was-deleted-by-hand)).
+
 Central is not asked for any of this. To keep a VM that runs, to find it again and to clean up need no
 check, and a disk in use stays when its authorization goes.
 [Hosts and the computelet](../operate/hosts.md#activation-needs-an-allocation) has the reasons that a refused
