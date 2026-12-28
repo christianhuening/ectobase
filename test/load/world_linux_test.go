@@ -44,7 +44,7 @@ type world struct {
 	ns      string
 	hosts   []*sim.Host
 	cellOf  map[string]*sim.Cell
-	disks   int // at least one, more for disk moves
+	disks   int // at least one
 	// machines are the Machines, by UID, and when each was asked for.
 	machines map[types.UID]time.Time
 	view     *view
@@ -130,6 +130,26 @@ func (w *world) volume(name string) *storagev1alpha1.Volume {
 		Spec: storagev1alpha1.VolumeSpec{VolumeClassRef: storagev1alpha1.LocalObjectReference{Name: sim.VolumeClass}, Size: resource.MustParse("1Gi")}}
 }
 
+// prepare leaves Machine creation to the caller so the start timer excludes provisioning.
+func (w *world) prepare(name string, disks int) (*computev1alpha1.Machine, error) {
+	m := &computev1alpha1.Machine{ObjectMeta: metav1.ObjectMeta{Namespace: w.ns, Name: name}, Spec: computev1alpha1.MachineSpec{
+		Power:           computev1alpha1.PowerOn,
+		MachineClassRef: computev1alpha1.LocalObjectReference{Name: className},
+		Interfaces:      []computev1alpha1.MachineInterface{{Name: "eth0", Attachment: computev1alpha1.NetworkAttachmentSource{ClassName: sim.NetworkClass}}},
+	}}
+	for j := range max(1, disks) {
+		slot, volume := "data", name
+		if j > 0 {
+			slot, volume = fmt.Sprintf("data-%d", j), fmt.Sprintf("%s-%d", name, j)
+		}
+		if err := w.central.Create(w.t.Context(), w.volume(volume)); err != nil {
+			return nil, err
+		}
+		m.Spec.Volumes = append(m.Spec.Volumes, computev1alpha1.MachineVolume{Name: slot, VolumeRef: computev1alpha1.LocalObjectReference{Name: volume}})
+	}
+	return m, nil
+}
+
 // create makes Machines at once until there are n, each with disks and an interface,
 // from as many callers as a busy API has. It returns when each new one was asked for.
 func (w *world) create(n int) map[types.UID]time.Time {
@@ -142,24 +162,7 @@ func (w *world) create(n int) map[types.UID]time.Time {
 	for range callers {
 		wg.Go(func() {
 			for i := range next {
-				name := fmt.Sprintf("vm-%04d", i)
-				om := metav1.ObjectMeta{Namespace: w.ns, Name: name}
-				m := &computev1alpha1.Machine{ObjectMeta: om, Spec: computev1alpha1.MachineSpec{
-					Power:           computev1alpha1.PowerOn,
-					MachineClassRef: computev1alpha1.LocalObjectReference{Name: className},
-					Interfaces:      []computev1alpha1.MachineInterface{{Name: "eth0", Attachment: computev1alpha1.NetworkAttachmentSource{ClassName: sim.NetworkClass}}},
-				}}
-				var err error
-				for j := range max(1, w.disks) {
-					slot, volume := "data", name
-					if j > 0 {
-						slot, volume = fmt.Sprintf("data-%d", j), fmt.Sprintf("%s-%d", name, j)
-					}
-					if err = w.central.Create(w.t.Context(), w.volume(volume)); err != nil {
-						break
-					}
-					m.Spec.Volumes = append(m.Spec.Volumes, computev1alpha1.MachineVolume{Name: slot, VolumeRef: computev1alpha1.LocalObjectReference{Name: volume}})
-				}
+				m, err := w.prepare(fmt.Sprintf("vm-%04d", i), w.disks)
 				at := time.Now()
 				if err == nil {
 					err = w.central.Create(w.t.Context(), m)

@@ -93,6 +93,63 @@ func TestDiskHandoff(t *testing.T) {
 	check(invalid, host, backend)
 }
 
+// A live move can stage the target before the source lets go.
+func TestStartDuringDrainWindow(t *testing.T) {
+	source := sim.Holdings{Part: wire.VolumePluginPart("source"), Attachments: []string{"a", "b"}}
+	target := sim.Holdings{Part: wire.VolumePluginPart("target")}
+	backend := sim.Holdings{Part: wire.BackendPart(wire.VolumePool), Attachments: []string{"a", "b"}}
+	check := func(want bool) {
+		t.Helper()
+		got, err := countDisks([]sim.Holdings{backend, target, source}, "source", "target")
+		if err != nil || got.moving(2) != want {
+			t.Fatalf("source %v, target %v: got %+v, %v, want moving %t", source, target, got, err, want)
+		}
+	}
+	check(false)
+	target.Attachments = []string{"c"}
+	check(true)
+	target.Attachments, source.Attachments = nil, []string{"b"}
+	check(true)
+	source.Attachments = nil
+	check(false)
+	if _, err := countDisks([]sim.Holdings{source}, "source", "target"); err == nil {
+		t.Error("a missing host cannot answer for its disks")
+	}
+	backend.Contested = []string{"two writers"}
+	if _, err := countDisks([]sim.Holdings{source, target, backend}, "source", "target"); err == nil {
+		t.Error("the backend reported two writers")
+	}
+}
+
+// The probe can start before or after the last VM leaves the host.
+func TestStartDuringDrainTimes(t *testing.T) {
+	start := time.Unix(100, 0)
+	create := start.Add(time.Second)
+	for _, delay := range []time.Duration{500 * time.Millisecond, 3 * time.Second} {
+		r := &result{Drain: &drainReport{Source: "a"}}
+		r.observeStart(create, "b", create.Add(delay))
+		r.observeStart(create, "b", create.Add(4*time.Second))
+		r.observeDrain(start, create, start.Add(3*time.Second))
+		r.observeDrain(start, create, start.Add(5*time.Second))
+		if r.Runs.N != 1 || r.Runs.Max != delay.Seconds() || r.Drain.ProbeHost != "b" || r.Drain.Asked != 1 || r.Drain.Drained != 3 {
+			t.Errorf("probe took %s, drain took 3s: %v, %+v", delay, r.Runs, r.Drain)
+		}
+		if s := r.String(); strings.Contains(s, "peak 0") || strings.Contains(s, "stopped for no reason") {
+			t.Errorf("the probe reports samples it did not take: %s", s)
+		}
+	}
+}
+
+func TestStartDuringDrainOverlap(t *testing.T) {
+	d := drainReport{Source: "a"}
+	if d.overlap(map[types.UID]string{"new": "a", "old": "b"}, "new") {
+		t.Error("only the probe runs on the source")
+	}
+	if !d.overlap(map[types.UID]string{"new": "b", "old": "a"}, "new") {
+		t.Error("the first observation already saw the probe, while the source was busy")
+	}
+}
+
 func TestDiskRequests(t *testing.T) {
 	r := &result{Counts: map[string]map[string]float64{centralAPI: {"reads": 100}}, Seconds: 10, VMs: 8}
 	r.diskTimes(make([]diskMove, 10), time.Second, 2)
