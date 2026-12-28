@@ -50,6 +50,15 @@ func TestNetworkReady(t *testing.T) {
 	if c == nil || c.Reason != computev1alpha1.ReasonNoProvider || strings.Contains(c.Message, "eth4") {
 		t.Errorf("NoProvider wins over ProviderUnavailable: %+v", c)
 	}
+	unprepared := grant("eth5", runtimev1alpha1.ReasonAttachmentNotPrepared)
+	c = NetworkReady([]runtimev1alpha1.NetworkAttachment{grant("eth0", ""), unprepared})
+	if c == nil || c.Status != metav1.ConditionFalse || c.Reason != computev1alpha1.ReasonAttachmentNotPrepared || c.Message != "interface eth5: eth5 refused" {
+		t.Errorf("NetworkReady while an attachment is not prepared: %+v", c)
+	}
+	c = NetworkReady([]runtimev1alpha1.NetworkAttachment{unprepared, grant("eth1", runtimev1alpha1.ReasonBindingConflict)})
+	if c == nil || c.Reason != computev1alpha1.ReasonBindingConflict {
+		t.Errorf("BindingConflict wins over AttachmentNotPrepared: %+v", c)
+	}
 	// A grant of an earlier registration, which its plugin's provider refuses
 	// to serve, is told once, whatever ProviderAvailable says.
 	for _, available := range []metav1.ConditionStatus{metav1.ConditionTrue, metav1.ConditionFalse} {

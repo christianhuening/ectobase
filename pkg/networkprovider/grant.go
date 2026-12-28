@@ -320,7 +320,7 @@ func (r *grantReconciler) fail(ctx context.Context, na *runtimev1alpha1.NetworkA
 
 // hookFailed reacts to a failed hook: one wrapping computelet.ErrInvalid holds
 // the grant (Ready=False/Invalid) until its generation changes; any other is
-// retried with backoff.
+// retried with backoff (see delegate for ErrNotPrepared).
 func (r *grantReconciler) hookFailed(ctx context.Context, na *runtimev1alpha1.NetworkAttachment, what string, err error, facts grantFacts) (ctrl.Result, error) {
 	err = fmt.Errorf("%s the grant: %w", what, err)
 	if !errors.Is(err, computelet.ErrInvalid) {

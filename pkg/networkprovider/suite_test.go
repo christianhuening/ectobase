@@ -228,6 +228,8 @@ type testHooks struct {
 	mu       sync.Mutex
 	topology []metav1.LabelSelector
 	live     bool
+	// failing is what Prepare returns, if set.
+	failing  error
 	prepared map[types.UID]int
 	released []types.UID
 }
@@ -245,6 +247,9 @@ func (h *testHooks) Prepare(_ context.Context, na *runtimev1alpha1.NetworkAttach
 		h.prepared = map[types.UID]int{}
 	}
 	h.prepared[na.UID]++
+	if h.failing != nil {
+		return nil, h.failing
+	}
 	return []byte("ctx:" + string(na.UID)), nil
 }
 
@@ -253,6 +258,13 @@ func (h *testHooks) Release(_ context.Context, na *runtimev1alpha1.NetworkAttach
 	defer h.mu.Unlock()
 	h.released = append(h.released, na.UID)
 	return nil
+}
+
+// fail makes Prepare return err from now on, or succeed with nil.
+func (h *testHooks) fail(err error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.failing = err
 }
 
 // preparedCount is how often grant uid was prepared.

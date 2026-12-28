@@ -52,6 +52,10 @@ const (
 	// power cycle, as the machine runtime cannot plug it. Until then the VM does not
 	// migrate live: a move waits up to a minute for the volume.
 	ReasonVolumeNotPlugged = "VolumeNotPlugged"
+	// ReasonAttachmentNotPrepared (NetworkAttachment): the network provider cannot prepare
+	// the attachment yet. The message says what is in the way. It goes on by itself once
+	// that is gone.
+	ReasonAttachmentNotPrepared = "AttachmentNotPrepared"
 	// ReasonPending: the VM does not have the power state yet that it should have, or the
 	// grant waits to be placed.
 	ReasonPending = "Pending"

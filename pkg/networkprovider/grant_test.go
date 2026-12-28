@@ -4,6 +4,8 @@
 package networkprovider_test
 
 import (
+	"errors"
+	"fmt"
 	"time"
 
 	"google.golang.org/grpc/codes"
@@ -69,6 +71,40 @@ var _ = Describe("grants", func() {
 			g.Expect(b.hooks.preparedCount(na.UID)).To(Equal(1))
 			g.Expect(b.calls.count(delegateCall)).To(BeNumerically("<=", 2), "a pass behind the cache may repeat it, no more")
 		}).WithTimeout(3 * time.Second).Should(Succeed())
+	})
+
+	It("shows what an attachment waits for before it can be prepared, and goes on by itself", func() {
+		b := newBackend()
+		ns := newNamespace()
+		b.hooks.fail(errors.New("a fault that is not for the user"))
+		b.start()
+		na := b.newGrant(ns, "web", true)
+		Eventually(func() int { return b.hooks.preparedCount(na.UID) }).Should(BeNumerically(">", 1))
+		Expect(central.Get(ctx, client.ObjectKeyFromObject(na), na)).To(Succeed())
+		if c := meta.FindStatusCondition(na.Status.Conditions, runtimev1alpha1.ConditionReady); c != nil {
+			Expect(c.Message).NotTo(ContainSubstring("not for the user"))
+		}
+
+		b.hooks.fail(fmt.Errorf("%w: another Machine still has it", networkprovider.ErrNotPrepared))
+		Eventually(func(g Gomega) {
+			c := readyOf(g, na)
+			g.Expect(c.Status).To(Equal(metav1.ConditionFalse))
+			g.Expect(c.Reason).To(Equal(runtimev1alpha1.ReasonAttachmentNotPrepared))
+			g.Expect(c.Message).To(Equal("not prepared: another Machine still has it"))
+			g.Expect(na.Status.Phase).To(Equal(runtimev1alpha1.GrantPhaseConstrained))
+			g.Expect(b.calls.count(delegateCall)).To(BeZero())
+		}).Should(Succeed())
+		shown := na.ResourceVersion
+		Consistently(func(g Gomega) {
+			readyOf(g, na)
+			g.Expect(na.ResourceVersion).To(Equal(shown), "the same reason is written once")
+		}).WithTimeout(2 * time.Second).Should(Succeed())
+
+		b.hooks.fail(nil)
+		Eventually(func(g Gomega) {
+			g.Expect(readyOf(g, na).Status).To(Equal(metav1.ConditionTrue))
+			g.Expect(string(na.Status.Context)).To(Equal("ctx:" + string(na.UID)))
+		}).WithTimeout(20 * time.Second).Should(Succeed())
 	})
 
 	It("reconciles nothing while the endpoint fails its check", func() {

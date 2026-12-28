@@ -132,7 +132,8 @@ Three things can be true at different times:
 
 So a VM can run without a network for a while. Core repeats the same binding until the provider takes it. The
 Machine's `NetworkReady` is there only if something is wrong (`ClassNotFound`, `NoProvider`,
-`ProviderUnavailable`, `BindingConflict`). Nothing tells you yet that packets really arrive.
+`ProviderUnavailable`, `BindingConflict`) or if the network waits for something, such as another Machine that still has
+the interface (`AttachmentNotPrepared`). Nothing tells you yet that packets really arrive.
 
 Machines and instances are `Pending`, `Running`, `Stopped`, `Paused` or `Terminated`. The wanted power is `On` or
 `Off`. [Paused](../operate/machines.md#a-machine-that-is-paused) is a guest that stands still since a live move

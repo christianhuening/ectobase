@@ -65,9 +65,18 @@ type Hooks interface {
 	Release(ctx context.Context, grant *runtimev1alpha1.NetworkAttachment) error
 }
 
+// ErrNotPrepared marks an error of Prepare that is for the user: it says what
+// the attachment waits for, such as another Machine that still has the
+// interface. The grant shows it (Ready=False/AttachmentNotPrepared), and so
+// does the Machine (NetworkReady). Prepare is called again with backoff.
+//
+// The text names what is in the way, and stays the same while that does: a
+// text that changes with each call, by a time or a port, defeats the backoff.
+var ErrNotPrepared = errors.New("not prepared")
+
 // A hook error wrapping computelet.ErrInvalid holds the grant
-// (Ready=False/Invalid) until its generation changes; any other is retried
-// with backoff.
+// (Ready=False/Invalid) until its generation changes. Any other is retried
+// with backoff, and shown only if it wraps ErrNotPrepared.
 
 // Options configure one networkprovider, the agent of one network plugin.
 type Options struct {

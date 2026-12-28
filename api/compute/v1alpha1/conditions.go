@@ -24,7 +24,8 @@ const (
 	ReasonVolumeReleasing = "VolumeReleasing"
 	// ConditionNetworkReady is there only while it is False: an interface of the Machine's
 	// current epoch has no usable network grant. The reason is the first that holds of
-	// ClassNotFound, NoProvider, ProviderUnavailable, DelegationEnded and BindingConflict.
+	// ClassNotFound, NoProvider, ProviderUnavailable, DelegationEnded, BindingConflict and
+	// AttachmentNotPrepared.
 	//
 	// DelegationEnded: the interface was removed and added again under the same name. It
 	// gets no epochs until the Machine has its next assignment.
@@ -36,6 +37,10 @@ const (
 	// ReasonBindingConflict: the network backend refused the binding of a grant, because
 	// the attachment is committed with another one.
 	ReasonBindingConflict = "BindingConflict"
+	// ReasonAttachmentNotPrepared: the network provider cannot prepare the attachment of an
+	// interface yet. The message says what is in the way, such as another Machine that
+	// still has the interface. It goes on by itself once that is gone.
+	ReasonAttachmentNotPrepared = "AttachmentNotPrepared"
 	// ReasonNoProvider: a provider that the Machine needs does not run.
 	//
 	// On NetworkReady: nothing serves the plugin of an interface, or the interface's grant

@@ -5,6 +5,7 @@ package networkprovider
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"k8s.io/apimachinery/pkg/api/meta"
@@ -37,6 +38,11 @@ func (r *grantReconciler) delegate(ctx context.Context, na *runtimev1alpha1.Netw
 			return ctrl.Result{}, err
 		}
 		grantContext, err := r.hooks.Prepare(ctx, na)
+		if errors.Is(err, ErrNotPrepared) {
+			// Shown as the provider says it, and tried again with backoff.
+			return ctrl.Result{}, errors.Join(err, r.setStatus(ctx, na, runtimev1alpha1.GrantPhaseConstrained, topology, nil,
+				notReady(runtimev1alpha1.ReasonAttachmentNotPrepared, err.Error()), facts))
+		}
 		if err != nil {
 			return r.hookFailed(ctx, na, "preparing", err, facts)
 		}

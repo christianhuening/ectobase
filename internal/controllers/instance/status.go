@@ -192,19 +192,24 @@ func conditionApply(c metav1.Condition) *metav1ac.ConditionApplyConfiguration {
 //     again under its name, which gets no epochs until the next assignment
 //   - False/BindingConflict while a grant's provider reports that the
 //     backend refused its binding
+//   - False/AttachmentNotPrepared while a grant's provider says what it waits
+//     for before it can prepare it
 //
 // The interfaces are named, in the order given. The computelet asks for the
 // Machine's recovery when its host answers another binding
 // for an interface (RecoveryRequested=BindingChanged); this shows a conflict whatever caused
 // it.
 func NetworkReady(nets []runtimev1alpha1.NetworkAttachment) *metav1.Condition {
-	var conflicts, ended []string
+	var conflicts, ended, unprepared []string
 	var out outages
 	for i := range nets {
 		of := "interface " + nets[i].Spec.Interface
 		out.add(of, nets[i].Status.Conditions)
 		if c := failed(nets[i].Status.Conditions, runtimev1alpha1.ConditionReady, runtimev1alpha1.ReasonBindingConflict); c != nil {
 			conflicts = append(conflicts, of+": "+c.Message)
+		}
+		if c := failed(nets[i].Status.Conditions, runtimev1alpha1.ConditionReady, runtimev1alpha1.ReasonAttachmentNotPrepared); c != nil {
+			unprepared = append(unprepared, of+": "+c.Message)
 		}
 		if c := failed(nets[i].Status.Conditions, runtimev1alpha1.ConditionDelegated, runtimev1alpha1.ReasonDelegationEnded); c != nil && nets[i].DeletionTimestamp.IsZero() {
 			ended = append(ended, of+": "+c.Message)
@@ -220,6 +225,10 @@ func NetworkReady(nets []runtimev1alpha1.NetworkAttachment) *metav1.Condition {
 	if len(conflicts) > 0 {
 		return &metav1.Condition{Type: computev1alpha1.ConditionNetworkReady, Status: metav1.ConditionFalse,
 			Reason: computev1alpha1.ReasonBindingConflict, Message: strings.Join(conflicts, "; ")}
+	}
+	if len(unprepared) > 0 {
+		return &metav1.Condition{Type: computev1alpha1.ConditionNetworkReady, Status: metav1.ConditionFalse,
+			Reason: computev1alpha1.ReasonAttachmentNotPrepared, Message: strings.Join(unprepared, "; ")}
 	}
 	return nil
 }

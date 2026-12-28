@@ -2163,6 +2163,9 @@ The reasons of these conditions, by name. The message of a condition has the det
 `AssessmentUnimplemented`{ #reason-assessmentunimplemented }
 :   `Ready=False`: the provider does not implement the call by which it would report on hosts, so nothing says that it serves this one.
 
+`AttachmentNotPrepared`{ #reason-attachmentnotprepared }
+:   NetworkAttachment: the network provider cannot prepare the attachment yet. The message says what is in the way. It goes on by itself once that is gone.
+
 `Authorized`{ #reason-authorized }
 :   `True`: `status.authorization` belongs to the current binding.
 
