@@ -87,7 +87,7 @@ func TestProjectStatusWithNetwork(t *testing.T) {
 	}
 
 	shown := m.DeepCopy()
-	shown.Status.State = computev1alpha1.MachineStatePending
+	shown.Status.State, shown.Status.Volumes = computev1alpha1.MachineStatePending, volumeStatus(m, nil, nil)
 	meta.SetStatusCondition(&shown.Status.Conditions, metav1.Condition{Type: computev1alpha1.ConditionVolumesReady, Status: metav1.ConditionTrue,
 		Reason: computev1alpha1.ReasonVolumesReady, Message: VolumesReady(nil).Message, LastTransitionTime: now})
 	meta.SetStatusCondition(&shown.Status.Conditions, metav1.Condition{Type: computev1alpha1.ConditionNetworkReady, Status: metav1.ConditionFalse,
@@ -121,7 +121,7 @@ func TestProjectStatusHoldingVolumes(t *testing.T) {
 	earlier := metav1.NewTime(time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC))
 	missing := ClassNotFound(&ClassNotFoundError{Missing: []MissingClass{{Interface: "eth0", Class: "gone"}}})
 
-	got := projectStatus(m, nil, nil, missing.DeepCopy(), nil, now)
+	got := projectStatus(m, nil, nil, nil, missing.DeepCopy(), nil, now)
 	if got == nil || len(got.Status.Conditions) != 1 || *got.Status.Conditions[0].Type != computev1alpha1.ConditionNetworkReady ||
 		*got.Status.Conditions[0].Reason != computev1alpha1.ReasonClassNotFound {
 		t.Fatalf("projectStatus without VolumesReady on the Machine = %+v, want NetworkReady only", got)
@@ -131,7 +131,7 @@ func TestProjectStatusHoldingVolumes(t *testing.T) {
 	inUse := metav1.Condition{Type: computev1alpha1.ConditionVolumesReady, Status: metav1.ConditionFalse, Reason: computev1alpha1.ReasonVolumeInUse,
 		Message: "volume root: in use", ObservedGeneration: 2, LastTransitionTime: earlier}
 	meta.SetStatusCondition(&shown.Status.Conditions, inUse)
-	got = projectStatus(shown, nil, nil, missing.DeepCopy(), nil, now)
+	got = projectStatus(shown, nil, nil, nil, missing.DeepCopy(), nil, now)
 	if got == nil || len(got.Status.Conditions) != 2 {
 		t.Fatalf("projectStatus = %+v, want VolumesReady and NetworkReady", got)
 	}
@@ -141,10 +141,10 @@ func TestProjectStatusHoldingVolumes(t *testing.T) {
 		t.Errorf("VolumesReady = %+v, want it as the Machine shows it", v)
 	}
 
-	shown.Status.State = computev1alpha1.MachineStatePending
+	shown.Status.State, shown.Status.Volumes = computev1alpha1.MachineStatePending, volumeStatus(m, nil, nil)
 	meta.SetStatusCondition(&shown.Status.Conditions, metav1.Condition{Type: computev1alpha1.ConditionNetworkReady, Status: metav1.ConditionFalse,
 		Reason: computev1alpha1.ReasonClassNotFound, Message: missing.Message, ObservedGeneration: 3, LastTransitionTime: earlier})
-	if got := projectStatus(shown, nil, nil, missing.DeepCopy(), nil, now); got != nil {
+	if got := projectStatus(shown, nil, nil, nil, missing.DeepCopy(), nil, now); got != nil {
 		t.Errorf("projectStatus of a Machine showing it = %+v, want nil", got)
 	}
 }
@@ -173,7 +173,7 @@ func TestProjectStatusMirrorsHostScheduled(t *testing.T) {
 	}
 
 	shown := m.DeepCopy()
-	shown.Status.State = computev1alpha1.MachineStatePending
+	shown.Status.State, shown.Status.Volumes = computev1alpha1.MachineStatePending, volumeStatus(m, nil, nil)
 	for _, c := range got.Status.Conditions {
 		meta.SetStatusCondition(&shown.Status.Conditions, metav1.Condition{Type: *c.Type, Status: *c.Status, Reason: *c.Reason, Message: *c.Message,
 			ObservedGeneration: *c.ObservedGeneration, LastTransitionTime: now})

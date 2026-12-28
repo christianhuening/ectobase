@@ -345,7 +345,7 @@ func (r *instanceReconciler) reconcile(ctx context.Context, req ctrl.Request) (c
 	if state == runtimev1alpha1.InstanceStateRunning && ready.Status == metav1.ConditionTrue {
 		disks.say(&ready, lacking(machine, volumes))
 	}
-	return ctrl.Result{RequeueAfter: again}, r.setStatus(ctx, inst, state, ready)
+	return ctrl.Result{RequeueAfter: again}, r.setStatusAndVolumes(ctx, inst, state, ready, disks.volumeStatus(inst, vols, machine))
 }
 
 // watchTerminated asks central to recover inst once its machine has stayed
@@ -1389,14 +1389,14 @@ func (r *instanceReconciler) releaseRemovedVolumes(ctx context.Context, inst *ru
 	}
 	// boot goes before failed, and failed before kept.
 	var boot, failed, kept *metav1.Condition
-	detachFailed := func(va *runtimev1alpha1.VolumeAttachment, err error) {
-		if !disks.leaves(va, err) {
+	detachFailed := func(va *runtimev1alpha1.VolumeAttachment, has bool, err error) {
+		if !disks.leaves(va, has, err) {
 			failed = &metav1.Condition{Status: metav1.ConditionFalse, Reason: runtimev1alpha1.ReasonVolumeDetachFailed, Message: err.Error()}
 		}
 	}
 	got, err := eriCall(ctx, r, endpointMachineRuntime, r.machines.GetMachine, &machinev1alpha1.GetMachineRequest{Id: ref.GetId()})
 	if ignoreERINotFound(err) != nil {
-		detachFailed(gone[0], fmt.Errorf("reading the machine to unplug a removed volume: %w", err))
+		detachFailed(gone[0], true, fmt.Errorf("reading the machine to unplug a removed volume: %w", err))
 		return failed, nil
 	}
 	if disksOnTheWay(inst, got.GetMachine()) == nil {
@@ -1446,12 +1446,12 @@ func (r *instanceReconciler) releaseRemovedVolumes(ctx context.Context, inst *ru
 		}
 		if ignoreERINotFound(err) != nil {
 			disks.takes(name)
-			detachFailed(va, unplugError(name, err))
+			detachFailed(va, true, unplugError(name, err))
 			continue
 		}
 		if _, mayCome := r.journal.openAttachVolume(ref, name, attachment); mayCome {
 			disks.takes(name)
-			detachFailed(va, fmt.Errorf("volume %s may still be plugged by a call that the runtime did not answer; its grant copy %s stays held until the machine is deleted", name, va.Name))
+			detachFailed(va, true, fmt.Errorf("volume %s may still be plugged by a call that the runtime did not answer; its grant copy %s stays held until the machine is deleted", name, va.Name))
 			continue
 		}
 		err = r.releaseVolume(ctx, va, host)
@@ -1459,7 +1459,7 @@ func (r *instanceReconciler) releaseRemovedVolumes(ctx context.Context, inst *ru
 			continue // never staged: the copy changing enqueues the instance
 		}
 		if err != nil {
-			detachFailed(va, err)
+			detachFailed(va, false, err)
 		}
 	}
 	return cmp.Or(boot, failed, kept), nil
@@ -1783,14 +1783,22 @@ func (r *instanceReconciler) setFinalizer(ctx context.Context, obj client.Object
 
 // setStatus applies the status the computelet owns (see InstanceStatus), with
 // Ready's message redacted of the credentials of inst's volume connections
-// (see secrets): it often carries a host's error.
+// (see secrets): it often carries a host's error. The volumes stay as they were
+// reported last, for a pass that ends before it knows them.
 func (r *instanceReconciler) setStatus(ctx context.Context, inst *runtimev1alpha1.MachineInstance, state runtimev1alpha1.InstanceState, ready metav1.Condition) error {
+	return r.setStatusAndVolumes(ctx, inst, state, ready, inst.Status.Volumes)
+}
+
+func (r *instanceReconciler) setStatusAndVolumes(ctx context.Context, inst *runtimev1alpha1.MachineInstance, state runtimev1alpha1.InstanceState, ready metav1.Condition, volumes []runtimev1alpha1.InstanceVolumeStatus) error {
 	secrets, err := r.secrets(ctx, inst.Namespace, inst.Name)
 	if err != nil {
 		return err
 	}
 	ready.Message = secrets.String(ready.Message)
-	obj := InstanceStatus(inst, r.host, state, ready, metav1.Now())
+	for i := range volumes {
+		volumes[i].Message = secrets.String(volumes[i].Message)
+	}
+	obj := InstanceStatus(inst, r.host, state, volumes, ready, metav1.Now())
 	if obj == nil {
 		return nil
 	}

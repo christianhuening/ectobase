@@ -55,6 +55,7 @@ func GetOpenAPIDefinitions(ref common.ReferenceCallback) map[string]common.OpenA
 		v1alpha1.MachineSpec{}.OpenAPIModelName():                          schema_ectobase_api_compute_v1alpha1_MachineSpec(ref),
 		v1alpha1.MachineStatus{}.OpenAPIModelName():                        schema_ectobase_api_compute_v1alpha1_MachineStatus(ref),
 		v1alpha1.MachineVolume{}.OpenAPIModelName():                        schema_ectobase_api_compute_v1alpha1_MachineVolume(ref),
+		v1alpha1.MachineVolumeStatus{}.OpenAPIModelName():                  schema_ectobase_api_compute_v1alpha1_MachineVolumeStatus(ref),
 		v1alpha1.MigrationUnplaced{}.OpenAPIModelName():                    schema_ectobase_api_compute_v1alpha1_MigrationUnplaced(ref),
 		v1alpha1.NetworkAttachmentSource{}.OpenAPIModelName():              schema_ectobase_api_compute_v1alpha1_NetworkAttachmentSource(ref),
 		v1alpha1.NetworkPluginAttribute{}.OpenAPIModelName():               schema_ectobase_api_compute_v1alpha1_NetworkPluginAttribute(ref),
@@ -133,6 +134,7 @@ func GetOpenAPIDefinitions(ref common.ReferenceCallback) map[string]common.OpenA
 		runtimev1alpha1.InstanceMigrationStatus{}.OpenAPIModelName():       schema_ectobase_api_runtime_v1alpha1_InstanceMigrationStatus(ref),
 		runtimev1alpha1.InstanceReservation{}.OpenAPIModelName():           schema_ectobase_api_runtime_v1alpha1_InstanceReservation(ref),
 		runtimev1alpha1.InstanceVolume{}.OpenAPIModelName():                schema_ectobase_api_runtime_v1alpha1_InstanceVolume(ref),
+		runtimev1alpha1.InstanceVolumeStatus{}.OpenAPIModelName():          schema_ectobase_api_runtime_v1alpha1_InstanceVolumeStatus(ref),
 		runtimev1alpha1.InventoryJournal{}.OpenAPIModelName():              schema_ectobase_api_runtime_v1alpha1_InventoryJournal(ref),
 		runtimev1alpha1.InventoryResolution{}.OpenAPIModelName():           schema_ectobase_api_runtime_v1alpha1_InventoryResolution(ref),
 		runtimev1alpha1.LocalObjectReference{}.OpenAPIModelName():          schema_ectobase_api_runtime_v1alpha1_LocalObjectReference(ref),
@@ -1862,7 +1864,7 @@ func schema_ectobase_api_compute_v1alpha1_MachineSpec(ref common.ReferenceCallba
 							},
 						},
 						SchemaProps: spec.SchemaProps{
-							Description: "Volumes are the disks of the VM, at least one. Each names a Volume in the Machine's namespace.\n\nThe VM boots from the first one. That one cannot be removed, replaced or moved to another position.\n\nThe others can be added and removed. A running VM loses a removed disk at once, and gets an added one at once too, or with its next power cycle if the machine runtime of its host cannot plug it.",
+							Description: "Volumes are the disks of the VM, at least one. Each names a Volume in the Machine's namespace.\n\nThe VM boots from the first one. That one cannot be removed, replaced or moved to another position.\n\nThe others can be added and removed. A running VM loses a removed disk at once, and gets an added one at once too, or with its next power cycle if the machine runtime of its host cannot plug it. status.volumes says which ones it has.\n\nA Machine has at most 28 volumes and interfaces together.",
 							Type:        []string{"array"},
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
@@ -1955,6 +1957,24 @@ func schema_ectobase_api_compute_v1alpha1_MachineStatus(ref common.ReferenceCall
 							Ref:         ref(v1alpha1.MachineReschedule{}.OpenAPIModelName()),
 						},
 					},
+					"volumes": {
+						VendorExtensible: spec.VendorExtensible{
+							Extensions: spec.Extensions{
+								"x-kubernetes-list-type": "atomic",
+							},
+						},
+						SchemaProps: spec.SchemaProps{
+							Description: "Volumes are the disks of the VM, as its host reported them last: each of spec.volumes, and those that were removed there and that its host still has.",
+							Type:        []string{"array"},
+							Items: &spec.SchemaOrArray{
+								Schema: &spec.Schema{
+									SchemaProps: spec.SchemaProps{
+										Ref: ref(v1alpha1.MachineVolumeStatus{}.OpenAPIModelName()),
+									},
+								},
+							},
+						},
+					},
 					"conditions": {
 						VendorExtensible: spec.VendorExtensible{
 							Extensions: spec.Extensions{
@@ -1980,7 +2000,7 @@ func schema_ectobase_api_compute_v1alpha1_MachineStatus(ref common.ReferenceCall
 			},
 		},
 		Dependencies: []string{
-			v1alpha1.MachineMigrationStatus{}.OpenAPIModelName(), v1alpha1.MachineRecoveryRecord{}.OpenAPIModelName(), v1alpha1.MachineReschedule{}.OpenAPIModelName(), v1alpha1.MachineResponsibility{}.OpenAPIModelName(), metav1.Condition{}.OpenAPIModelName()},
+			v1alpha1.MachineMigrationStatus{}.OpenAPIModelName(), v1alpha1.MachineRecoveryRecord{}.OpenAPIModelName(), v1alpha1.MachineReschedule{}.OpenAPIModelName(), v1alpha1.MachineResponsibility{}.OpenAPIModelName(), v1alpha1.MachineVolumeStatus{}.OpenAPIModelName(), metav1.Condition{}.OpenAPIModelName()},
 	}
 }
 
@@ -2012,6 +2032,57 @@ func schema_ectobase_api_compute_v1alpha1_MachineVolume(ref common.ReferenceCall
 		},
 		Dependencies: []string{
 			v1alpha1.LocalObjectReference{}.OpenAPIModelName()},
+	}
+}
+
+func schema_ectobase_api_compute_v1alpha1_MachineVolumeStatus(ref common.ReferenceCallback) common.OpenAPIDefinition {
+	return common.OpenAPIDefinition{
+		Schema: spec.Schema{
+			SchemaProps: spec.SchemaProps{
+				Description: "MachineVolumeStatus is one disk of a Machine, and whether the VM has it.\n\nIt is about the present attachment: a disk that was removed and comes back starts anew with attached false.",
+				Type:        []string{"object"},
+				Properties: map[string]spec.Schema{
+					"name": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Name of the disk in the Machine.",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
+					"volumeUID": {
+						SchemaProps: spec.SchemaProps{
+							Description: "VolumeUID is the UID of its Volume. It is empty until the Machine has the Volume.",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
+					"serial": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Serial is the serial number that the guest sees: the first 20 characters of volumeUID. On Linux the disk is /dev/disk/by-id/virtio-<serial>.",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
+					"attached": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Attached is whether the VM has the disk, on or off. Whether its guest uses it, only the guest knows.",
+							Default:     false,
+							Type:        []string{"boolean"},
+							Format:      "",
+						},
+					},
+					"message": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Message says what the disk waits for: to come to the VM, or to leave it.",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
+				},
+				Required: []string{"name", "attached"},
+			},
+		},
 	}
 }
 
@@ -5881,6 +5952,59 @@ func schema_ectobase_api_runtime_v1alpha1_InstanceVolume(ref common.ReferenceCal
 	}
 }
 
+func schema_ectobase_api_runtime_v1alpha1_InstanceVolumeStatus(ref common.ReferenceCallback) common.OpenAPIDefinition {
+	return common.OpenAPIDefinition{
+		Schema: spec.Schema{
+			SchemaProps: spec.SchemaProps{
+				Description: "InstanceVolumeStatus is one disk of the VM. volumeUID and epoch say which attachment it is about: a volume that comes back has a higher epoch.",
+				Type:        []string{"object"},
+				Properties: map[string]spec.Schema{
+					"name": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Name of the volume in the Machine.",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
+					"volumeUID": {
+						SchemaProps: spec.SchemaProps{
+							Description: "VolumeUID is the UID of the Volume.",
+							Default:     "",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
+					"epoch": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Epoch is the epoch of the Volume that this VM has it at.",
+							Default:     0,
+							Type:        []string{"integer"},
+							Format:      "int64",
+						},
+					},
+					"attached": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Attached is whether the VM has the disk, on or off.",
+							Default:     false,
+							Type:        []string{"boolean"},
+							Format:      "",
+						},
+					},
+					"message": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Message says what the disk waits for: to come to the VM, or to leave it.",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
+				},
+				Required: []string{"name", "volumeUID", "epoch", "attached"},
+			},
+		},
+	}
+}
+
 func schema_ectobase_api_runtime_v1alpha1_InventoryJournal(ref common.ReferenceCallback) common.OpenAPIDefinition {
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
@@ -6300,6 +6424,24 @@ func schema_ectobase_api_runtime_v1alpha1_MachineInstanceStatus(ref common.Refer
 							Format:      "",
 						},
 					},
+					"volumes": {
+						VendorExtensible: spec.VendorExtensible{
+							Extensions: spec.Extensions{
+								"x-kubernetes-list-type": "atomic",
+							},
+						},
+						SchemaProps: spec.SchemaProps{
+							Description: "Volumes are the disks of the VM as its host knows them: those of spec.volumes, and those that are not there any more and that the host still has. The computelet writes it.",
+							Type:        []string{"array"},
+							Items: &spec.SchemaOrArray{
+								Schema: &spec.Schema{
+									SchemaProps: spec.SchemaProps{
+										Ref: ref(runtimev1alpha1.InstanceVolumeStatus{}.OpenAPIModelName()),
+									},
+								},
+							},
+						},
+					},
 					"migration": {
 						SchemaProps: spec.SchemaProps{
 							Description: "Migration is what the host reports of a live migration.",
@@ -6407,7 +6549,7 @@ func schema_ectobase_api_runtime_v1alpha1_MachineInstanceStatus(ref common.Refer
 			},
 		},
 		Dependencies: []string{
-			runtimev1alpha1.HostReference{}.OpenAPIModelName(), runtimev1alpha1.InstanceDelegationStatus{}.OpenAPIModelName(), runtimev1alpha1.InstanceExecution{}.OpenAPIModelName(), runtimev1alpha1.InstanceMigrationStatus{}.OpenAPIModelName(), runtimev1alpha1.Responsibility{}.OpenAPIModelName(), metav1.Condition{}.OpenAPIModelName()},
+			runtimev1alpha1.HostReference{}.OpenAPIModelName(), runtimev1alpha1.InstanceDelegationStatus{}.OpenAPIModelName(), runtimev1alpha1.InstanceExecution{}.OpenAPIModelName(), runtimev1alpha1.InstanceMigrationStatus{}.OpenAPIModelName(), runtimev1alpha1.InstanceVolumeStatus{}.OpenAPIModelName(), runtimev1alpha1.Responsibility{}.OpenAPIModelName(), metav1.Condition{}.OpenAPIModelName()},
 	}
 }
 

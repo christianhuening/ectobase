@@ -4,6 +4,7 @@
 package instance
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strings"
@@ -11,9 +12,11 @@ import (
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	metav1ac "k8s.io/client-go/applyconfigurations/meta/v1"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	computev1alpha1 "github.com/ectobase/ectobase/api/compute/v1alpha1"
 	runtimev1alpha1 "github.com/ectobase/ectobase/api/runtime/v1alpha1"
+	storagev1alpha1 "github.com/ectobase/ectobase/api/storage/v1alpha1"
 	computeac "github.com/ectobase/ectobase/client-go/applyconfigurations/compute/v1alpha1"
 )
 
@@ -21,6 +24,8 @@ import (
 //   - the state of the current epoch's assignment inst (nil while it does not
 //     exist), Pending until it reports one
 //   - its host
+//   - its volumes, by what the host says of those that grants, the assignment's, stand
+//     for (see volumeStatus)
 //   - HostScheduled, False while the assignment has no cell or no host that takes
 //     it (see hostUnscheduled), and absent otherwise
 //   - InstanceReady, the assignment's Ready while it is not True there, and
@@ -41,7 +46,7 @@ import (
 // resourceVersion, so a stale read of the Machine never overwrites a newer
 // projection. Every field is written, empty ones included, so a host the
 // assignment no longer reports is cleared on the Machine explicitly.
-func projectStatus(m *computev1alpha1.Machine, inst *runtimev1alpha1.MachineInstance, volumesReady, network, authorized *metav1.Condition, now metav1.Time, delegation ...*metav1.Condition) *computeac.MachineApplyConfiguration {
+func projectStatus(m *computev1alpha1.Machine, inst *runtimev1alpha1.MachineInstance, grants []client.Object, volumesReady, network, authorized *metav1.Condition, now metav1.Time, delegation ...*metav1.Condition) *computeac.MachineApplyConfiguration {
 	state, host := computev1alpha1.MachineStatePending, ""
 	if inst != nil {
 		if inst.Status.State != "" {
@@ -50,6 +55,7 @@ func projectStatus(m *computev1alpha1.Machine, inst *runtimev1alpha1.MachineInst
 		host = inst.Status.Host
 	}
 	unplaced, unready := hostUnscheduled(inst), instanceUnready(inst)
+	volumes := volumeStatus(m, inst, grants)
 
 	same := true
 	if volumesReady != nil {
@@ -85,13 +91,18 @@ func projectStatus(m *computev1alpha1.Machine, inst *runtimev1alpha1.MachineInst
 			delegationSame = stampCondition(c, m, now) && delegationSame
 		}
 	}
-	if same && networkSame && unplacedSame && unreadySame && authorizedSame && delegationSame && m.Status.State == state && m.Status.Host == host {
+	if same && networkSame && unplacedSame && unreadySame && authorizedSame && delegationSame && m.Status.State == state && m.Status.Host == host &&
+		slices.Equal(m.Status.Volumes, volumes) {
 		return nil
 	}
 
 	status := computeac.MachineStatus().
 		WithState(state).
 		WithHost(host)
+	for _, v := range volumes {
+		status.WithVolumes(computeac.MachineVolumeStatus().WithName(v.Name).WithVolumeUID(v.VolumeUID).WithSerial(v.Serial).
+			WithAttached(v.Attached).WithMessage(v.Message))
+	}
 	if volumesReady != nil {
 		status.WithConditions(conditionApply(*volumesReady))
 	}
@@ -115,6 +126,55 @@ func projectStatus(m *computev1alpha1.Machine, inst *runtimev1alpha1.MachineInst
 	return computeac.Machine(m.Name, m.Namespace).
 		WithResourceVersion(m.ResourceVersion).
 		WithStatus(status)
+}
+
+// volumeStatus is what becomes of each volume of m, and of those that it gave up and its
+// host has not let go of. What the host reports on inst (nil: nothing) counts only for the
+// attachment of now: that whose grant is among grants, by the Volume and its epoch. So what
+// it said of an earlier one never speaks for a Volume that came back.
+func volumeStatus(m *computev1alpha1.Machine, inst *runtimev1alpha1.MachineInstance, grants []client.Object) []computev1alpha1.MachineVolumeStatus {
+	reported := func(g *runtimev1alpha1.VolumeAttachment) *runtimev1alpha1.InstanceVolumeStatus {
+		last := g.Spec.Epoch
+		if g.Spec.Delegation != nil {
+			last = g.Spec.Delegation.UpToEpoch
+		}
+		for i := range inst.Status.Volumes {
+			if v := &inst.Status.Volumes[i]; v.VolumeUID == volumeOf(g) && g.Spec.Epoch <= v.Epoch && v.Epoch <= last {
+				return v
+			}
+		}
+		return nil
+	}
+	out := make([]computev1alpha1.MachineVolumeStatus, len(m.Spec.Volumes))
+	at := map[string]int{} // by the name of its grant
+	for i, v := range m.Spec.Volumes {
+		out[i] = computev1alpha1.MachineVolumeStatus{Name: v.Name, Message: "the VM's host does not have the volume yet"}
+		if inst != nil {
+			at[GrantName(m, inst.Spec.Epoch, v.Name)] = i
+		}
+	}
+	if inst == nil {
+		return out
+	}
+	for _, o := range grants {
+		g, ok := o.(*runtimev1alpha1.VolumeAttachment)
+		if !ok {
+			continue
+		}
+		says, uid := reported(g), volumeOf(g)
+		if i, ok := at[g.Name]; ok && g.DeletionTimestamp.IsZero() {
+			out[i].VolumeUID, out[i].Serial = uid, storagev1alpha1.Serial(uid)
+			if says != nil {
+				out[i].Attached, out[i].Message = says.Attached, says.Message
+			}
+			continue
+		}
+		if says != nil {
+			out = append(out, computev1alpha1.MachineVolumeStatus{Name: g.Spec.Volume, VolumeUID: uid, Serial: storagev1alpha1.Serial(uid),
+				Attached: says.Attached, Message: cmp.Or(says.Message, "the Machine gave the volume up, and its host has not let go of it yet")})
+		}
+	}
+	return out
 }
 
 // hostUnscheduled is HostScheduled=False for the Machine of inst while no host of

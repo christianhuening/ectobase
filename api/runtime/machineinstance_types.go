@@ -5,6 +5,7 @@ package runtime
 
 import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/types"
 )
 
 // MachineInstanceSpec says what is to run, and where it was placed.
@@ -105,6 +106,21 @@ type InstanceVolume struct {
 	AttachmentName string
 }
 
+// InstanceVolumeStatus is one disk of the VM. volumeUID and epoch say which attachment it
+// is about: a volume that comes back has a higher epoch.
+type InstanceVolumeStatus struct {
+	// Name of the volume in the Machine.
+	Name string
+	// VolumeUID is the UID of the Volume.
+	VolumeUID types.UID
+	// Epoch is the epoch of the Volume that this VM has it at.
+	Epoch int64
+	// Attached is whether the VM has the disk, on or off.
+	Attached bool
+	// Message says what the disk waits for: to come to the VM, or to leave it.
+	Message string
+}
+
 // MachineInstanceStatus is how far the instance is. In the cell the computelet, the host
 // scheduler and the cell controller manager write it. In central most of it is what the
 // agent of the cell reports.
@@ -114,6 +130,9 @@ type MachineInstanceStatus struct {
 	Host string
 	// State is what the VM does. The computelet writes it.
 	State InstanceState
+	// Volumes are the disks of the VM as its host knows them: those of spec.volumes, and
+	// those that are not there any more and that the host still has. The computelet writes it.
+	Volumes []InstanceVolumeStatus
 	// Migration is what the host reports of a live migration.
 	Migration *InstanceMigrationStatus
 	// HostCapabilities are, in central, what the host of the instance is capable of:

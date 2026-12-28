@@ -43,7 +43,7 @@ func TestInstanceStatus(t *testing.T) {
 	inst := testInstance()
 	running := runtimev1alpha1.InstanceStateRunning
 
-	first := InstanceStatus(inst, "host-1", running, ReadyFor(runtimev1alpha1.PowerOn, running), t0)
+	first := InstanceStatus(inst, "host-1", running, nil, ReadyFor(runtimev1alpha1.PowerOn, running), t0)
 	if first == nil {
 		t.Fatal("InstanceStatus = nil for an instance that shows nothing")
 	}
@@ -64,25 +64,25 @@ func TestInstanceStatus(t *testing.T) {
 			Message: ReadyFor(runtimev1alpha1.PowerOn, running).Message, ObservedGeneration: 4, LastTransitionTime: t0,
 		}},
 	}
-	if got := InstanceStatus(inst, "host-1", running, ReadyFor(runtimev1alpha1.PowerOn, running), t1); got != nil {
+	if got := InstanceStatus(inst, "host-1", running, nil, ReadyFor(runtimev1alpha1.PowerOn, running), t1); got != nil {
 		t.Fatalf("InstanceStatus = %+v for an unchanged status, want nil", got)
 	}
 
 	conflict := metav1.Condition{Status: metav1.ConditionFalse, Reason: runtimev1alpha1.ReasonConflict, Message: "taken"}
-	flipped := InstanceStatus(inst, "host-1", running, conflict, t1)
+	flipped := InstanceStatus(inst, "host-1", running, nil, conflict, t1)
 	if flipped == nil || !flipped.Status.Conditions[0].LastTransitionTime.Equal(&t1) {
 		t.Fatal("a status flip must move lastTransitionTime to now")
 	}
 
 	inst.Generation = 5
-	moved := InstanceStatus(inst, "host-1", running, ReadyFor(runtimev1alpha1.PowerOn, running), t1)
+	moved := InstanceStatus(inst, "host-1", running, nil, ReadyFor(runtimev1alpha1.PowerOn, running), t1)
 	if moved == nil || *moved.Status.Conditions[0].ObservedGeneration != 5 || !moved.Status.Conditions[0].LastTransitionTime.Equal(&t0) {
 		t.Fatal("a new generation with the same status must be written, keeping lastTransitionTime")
 	}
 
 	// Every owned field is written, empty ones included.
 	waiting := metav1.Condition{Status: metav1.ConditionFalse, Reason: runtimev1alpha1.ReasonWaitingForGrants}
-	empty := InstanceStatus(inst, "host-1", "", waiting, t1)
+	empty := InstanceStatus(inst, "host-1", "", nil, waiting, t1)
 	if empty == nil {
 		t.Fatal("InstanceStatus = nil for a changed status")
 	}

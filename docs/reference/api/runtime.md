@@ -425,6 +425,9 @@ The status is how far the instance is. In the cell the computelet, the host sche
 `state`{ #machineinstancestatus-state } [InstanceState](#instancestate)
 :   `state` is what the VM does. The computelet writes it.
 
+`volumes`{ #machineinstancestatus-volumes } list of [InstanceVolumeStatus](#instancevolumestatus)
+:   `volumes` are the disks of the VM as its host knows them: those of `spec.volumes`, and those that are not there any more and that the host still has. The computelet writes it.
+
 `migration`{ #machineinstancestatus-migration } [InstanceMigrationStatus](#instancemigrationstatus)
 :   `migration` is what the host reports of a live migration.
 
@@ -477,6 +480,27 @@ InstanceState is what the VM does, as its host reports it.
 
 `Paused`{ #instancestate-paused }
 :   The guest exists but stands still, since a live migration away from its host failed. The host keeps trying to resume it.
+
+### InstanceVolumeStatus { #instancevolumestatus }
+
+*In [`MachineInstance.status.volumes`](#machineinstancestatus-volumes)*
+
+InstanceVolumeStatus is one disk of the VM. `volumeUID` and epoch say which attachment it is about: a volume that comes back has a higher epoch.
+
+`name`{ #instancevolumestatus-name } string · **required**
+:   `name` of the volume in the Machine.
+
+`volumeUID`{ #instancevolumestatus-volumeuid } string, a UID · **required**
+:   `volumeUID` is the UID of the Volume.
+
+`epoch`{ #instancevolumestatus-epoch } integer · **required**
+:   `epoch` is the epoch of the Volume that this VM has it at.
+
+`attached`{ #instancevolumestatus-attached } boolean · **required**
+:   `attached` is whether the VM has the disk, on or off.
+
+`message`{ #instancevolumestatus-message } string
+:   `message` says what the disk waits for: to come to the VM, or to leave it.
 
 ### InstanceMigrationStatus { #instancemigrationstatus }
 

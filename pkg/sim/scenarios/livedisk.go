@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"k8s.io/apimachinery/pkg/api/meta"
@@ -17,6 +18,7 @@ import (
 
 	computev1alpha1 "github.com/ectobase/ectobase/api/compute/v1alpha1"
 	runtimev1alpha1 "github.com/ectobase/ectobase/api/runtime/v1alpha1"
+	storagev1alpha1 "github.com/ectobase/ectobase/api/storage/v1alpha1"
 	"github.com/ectobase/ectobase/pkg/sim"
 )
 
@@ -40,11 +42,17 @@ var liveDisk = scenario("live-disk",
 		if err := w.devices(ctx, m, from, []string{volumeName, extraVolume}, nil); err != nil {
 			return err
 		}
+		if err := w.showsDisk(ctx, m, true, ""); err != nil {
+			return err
+		}
 		to, err := w.drainedLive(ctx, c, m, from, stops)
 		if err != nil {
 			return err
 		}
 		if err := w.givesBack(ctx, m, to, extraVolume, true, &runtimev1alpha1.VolumeAttachment{}, withoutExtra); err != nil {
+			return err
+		}
+		if err := w.showsNoDisk(ctx, m); err != nil {
 			return err
 		}
 		if err := w.addsExtra(ctx, m); err != nil {
@@ -75,6 +83,9 @@ var diskWhileDrained = scenario("disk-while-drained",
 			return err
 		}
 		if err := w.diskSays(ctx, c, m, runtimev1alpha1.ReasonVolumeNotPlugged); err != nil {
+			return err
+		}
+		if err := w.showsDisk(ctx, m, false, "volume "+extraVolume); err != nil {
 			return err
 		}
 		w.atTheEnd(func(ctx context.Context) error { return w.setDrain(ctx, c, from, false) })
@@ -134,6 +145,9 @@ var stuckDiskWhileDrained = scenario("stuck-disk-while-drained",
 		if err := w.diskSays(ctx, c, m, runtimev1alpha1.ReasonVolumeDetachFailed); err != nil {
 			return err
 		}
+		if err := w.showsDisk(ctx, m, true, "waits for the guest"); err != nil {
+			return err
+		}
 		has := func() error {
 			have, err := from.Devices(ctx)
 			if err != nil {
@@ -165,6 +179,9 @@ var stuckDiskWhileDrained = scenario("stuck-disk-while-drained",
 			return w.unexpected("the VM runs on another host, and did not come there live, as its guest had a disk more", errors.New(line(x)), 0, w.in(c, "get machineinstances -o yaml"))
 		}
 		if err := w.devices(ctx, m, w.hostNamed(c, x.Spec.HostRef.Name), []string{volumeName}, nil); err != nil {
+			return err
+		}
+		if err := w.showsNoDisk(ctx, m); err != nil {
 			return err
 		}
 		if err := w.drained(ctx, c, from); err != nil {
@@ -219,6 +236,43 @@ func (w *world) diskSays(ctx context.Context, c *cell, m *computev1alpha1.Machin
 		}
 		return nil
 	}, w.in(c, "get machineinstances,volumeattachments -o yaml"))
+}
+
+// showsDisk waits until the Machine m itself says of the disk extra whether the VM has it,
+// under the serial number of its Volume, and what it waits for: nothing, or something with
+// says in it.
+func (w *world) showsDisk(ctx context.Context, m *computev1alpha1.Machine, attached bool, says string) error {
+	vol := &storagev1alpha1.Volume{}
+	if err := w.central.Get(ctx, w.key(extraVolume), vol); err != nil {
+		return err
+	}
+	return w.await(ctx, fmt.Sprintf("%s says that its VM has the disk %s: %t (%q)", m.Name, extraVolume, attached, says), func() error {
+		now := &computev1alpha1.Machine{}
+		if err := w.central.Get(ctx, w.key(m.Name), now); err != nil {
+			return err
+		}
+		for _, v := range now.Status.Volumes {
+			if v.Name == extraVolume && v.VolumeUID == vol.UID && v.Serial == storagev1alpha1.Serial(vol.UID) && v.Attached == attached &&
+				(v.Message == "") == (says == "") && strings.Contains(v.Message, says) {
+				return nil
+			}
+		}
+		return fmt.Errorf("status.volumes: %+v", now.Status.Volumes)
+	}, w.inCentral("get machines,machineinstances,volumeattachments -o yaml"))
+}
+
+// showsNoDisk waits until the Machine m says nothing of the disk extra any more.
+func (w *world) showsNoDisk(ctx context.Context, m *computev1alpha1.Machine) error {
+	return w.await(ctx, m.Name+" lists the disk "+extraVolume+" no longer", func() error {
+		now := &computev1alpha1.Machine{}
+		if err := w.central.Get(ctx, w.key(m.Name), now); err != nil {
+			return err
+		}
+		if slices.ContainsFunc(now.Status.Volumes, func(v computev1alpha1.MachineVolumeStatus) bool { return v.Name == extraVolume }) {
+			return fmt.Errorf("status.volumes: %+v", now.Status.Volumes)
+		}
+		return nil
+	}, w.inCentral("get machines,machineinstances,volumeattachments -o yaml"))
 }
 
 // drainedLive drains the host from, and checks that the VM of m goes live to the host it

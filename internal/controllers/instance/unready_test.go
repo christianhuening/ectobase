@@ -33,7 +33,7 @@ func TestAMachineSaysWhyItsInstanceIsNotReady(t *testing.T) {
 			t.Fatal("nothing is written")
 		}
 		shown := m.DeepCopy()
-		shown.Status = computev1alpha1.MachineStatus{State: *got.Status.State, Host: *got.Status.Host, Epoch: m.Status.Epoch}
+		shown.Status = computev1alpha1.MachineStatus{State: *got.Status.State, Host: *got.Status.Host, Epoch: m.Status.Epoch, Volumes: volumeStatus(m, nil, nil)}
 		for _, c := range got.Status.Conditions {
 			meta.SetStatusCondition(&shown.Status.Conditions, metav1.Condition{Type: *c.Type, Status: *c.Status, Reason: *c.Reason,
 				Message: *c.Message, ObservedGeneration: *c.ObservedGeneration, LastTransitionTime: now})

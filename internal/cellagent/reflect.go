@@ -102,7 +102,7 @@ func PlaceStatus(central, copied *runtimev1alpha1.MachineInstance, facts *HostFa
 		}
 	}
 
-	return statusApply(central, copied, host, state, facts, nil, conditions)
+	return statusApply(central, copied, host, state, central.Status.Volumes, facts, nil, conditions)
 }
 
 // The conditions the cell agent reports of an assignment: of the execution the
@@ -125,7 +125,7 @@ var (
 //     cells, the release for want of room and the volumes that may lack their last writes, as
 //     the cell recorded them, never the rest of its record. A cell that came back with an
 //     older record has an epoch central saw it pass: central keeps the later one;
-//   - host, state, HostScheduled and Ready are the execution's. Those of an
+//   - host, state, volumes, HostScheduled and Ready are the execution's. Those of an
 //     earlier epoch are not kept for the next. The addresses of the last host
 //     are, until there is another: a lost host stays fenceable. Ready is of
 //     central's present spec only once the execution has the power that asks for, and,
@@ -141,7 +141,7 @@ func AssignmentStatus(central, copied, runs *runtimev1alpha1.MachineInstance, fa
 				conditions = append(conditions, *c)
 			}
 		}
-		return statusApply(central, nil, host, state, facts, execution, conditions)
+		return statusApply(central, nil, host, state, central.Status.Volumes, facts, execution, conditions)
 	}
 	recorded, same := copied.Status.Execution, false
 	if recorded != nil {
@@ -155,8 +155,9 @@ func AssignmentStatus(central, copied, runs *runtimev1alpha1.MachineInstance, fa
 		}
 	}
 	host, state = "", ""
+	var volumes []runtimev1alpha1.InstanceVolumeStatus
 	if runs != nil {
-		host, state = runs.Status.Host, runs.Status.State
+		host, state, volumes = runs.Status.Host, runs.Status.State, runs.Status.Volumes
 	}
 	off := func(i *runtimev1alpha1.MachineInstance) bool { return i.Spec.Power == runtimev1alpha1.PowerOff }
 	follows := runs != nil && off(runs) == off(copied) && off(copied) == off(central) && (off(central) || hasVolumes(runs, copied) && hasVolumes(copied, central))
@@ -201,7 +202,7 @@ func AssignmentStatus(central, copied, runs *runtimev1alpha1.MachineInstance, fa
 		}
 		conditions = append(conditions, *c)
 	}
-	return statusApply(central, copied, host, state, facts, execution, conditions)
+	return statusApply(central, copied, host, state, volumes, facts, execution, conditions)
 }
 
 // hasVolumes: inst has every volume of spec, by the name that the VM knows it by.
@@ -245,7 +246,7 @@ func cutMessage(message string) string {
 // if central shows exactly that. facts nil keeps what central shows of the
 // host; execution is only an assignment's. Of copied (nil: unknown) it takes
 // who an assignment's cell says has the Machine.
-func statusApply(central, copied *runtimev1alpha1.MachineInstance, host string, state runtimev1alpha1.InstanceState,
+func statusApply(central, copied *runtimev1alpha1.MachineInstance, host string, state runtimev1alpha1.InstanceState, volumes []runtimev1alpha1.InstanceVolumeStatus,
 	facts *HostFacts, execution *runtimev1alpha1.InstanceExecution, conditions []metav1.Condition) *runtimeac.MachineInstanceApplyConfiguration {
 	if facts == nil {
 		facts = &HostFacts{
@@ -258,6 +259,10 @@ func statusApply(central, copied *runtimev1alpha1.MachineInstance, host string, 
 	for i := range conditions {
 		conditions[i].Message = cutMessage(conditions[i].Message)
 	}
+	volumes = slices.Clone(volumes)
+	for i := range volumes {
+		volumes[i].Message = cutMessage(volumes[i].Message)
+	}
 	if execution != nil && execution.Handover != nil {
 		execution = execution.DeepCopy()
 		execution.Handover.Message = cutMessage(execution.Handover.Message)
@@ -267,7 +272,7 @@ func statusApply(central, copied *runtimev1alpha1.MachineInstance, host string, 
 	if copied != nil && central.Spec.Role == runtimev1alpha1.RoleAssignment {
 		responsible = copied.Status.Responsible
 	}
-	if apiequality.Semantic.DeepEqual(responsible, central.Status.Responsible) && host == central.Status.Host && state == central.Status.State && shows(central.Status.Conditions, conditions) &&
+	if apiequality.Semantic.DeepEqual(responsible, central.Status.Responsible) && host == central.Status.Host && state == central.Status.State && slices.Equal(volumes, central.Status.Volumes) && shows(central.Status.Conditions, conditions) &&
 		len(conditions) == reflectedCount(central.Status.Conditions) &&
 		slices.Equal(facts.Capabilities, central.Status.HostCapabilities) &&
 		facts.MigrationGroup == central.Status.HostMigrationGroup && facts.Draining == central.Status.HostDraining &&
@@ -279,6 +284,10 @@ func statusApply(central, copied *runtimev1alpha1.MachineInstance, host string, 
 	// Host and state are written even when empty, so a cleared host is
 	// written as cleared.
 	status := runtimeac.MachineInstanceStatus().WithHost(host).WithState(state)
+	for _, v := range volumes {
+		status.WithVolumes(runtimeac.InstanceVolumeStatus().WithName(v.Name).WithVolumeUID(v.VolumeUID).WithEpoch(v.Epoch).
+			WithAttached(v.Attached).WithMessage(v.Message))
+	}
 	if execution != nil {
 		report := runtimeac.InstanceExecution().WithEpoch(execution.Epoch)
 		if execution.HostRef != nil {

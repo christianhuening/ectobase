@@ -38,9 +38,11 @@ import (
 	"google.golang.org/protobuf/proto"
 	"k8s.io/apimachinery/pkg/api/equality"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/apimachinery/pkg/util/validation"
 
 	runtimev1alpha1 "github.com/ectobase/ectobase/api/runtime/v1alpha1"
+	storagev1alpha1 "github.com/ectobase/ectobase/api/storage/v1alpha1"
 	runtimeac "github.com/ectobase/ectobase/client-go/applyconfigurations/runtime/v1alpha1"
 	"github.com/ectobase/ectobase/eri/capability"
 	corev1alpha1 "github.com/ectobase/ectobase/eri/gen/ectobase/eri/core/v1alpha1"
@@ -251,11 +253,8 @@ func Volumes(inst *runtimev1alpha1.MachineInstance, vols map[string]*runtimev1al
 // BootOrder is the ERI boot order of an instance's boot volume, its first.
 const BootOrder = 1
 
-// serialLen is the longest serial number that a disk can have (Volume.serial).
-const serialLen = 20
-
-// machineVolume is the machine volume of the instance volume v. Its serial number is the
-// beginning of its Volume's UID: the same on every host and in every instance.
+// machineVolume is the machine volume of the instance volume v. Its serial number is
+// its Volume's (storagev1alpha1.Serial).
 func machineVolume(v runtimev1alpha1.InstanceVolume, vols map[string]*runtimev1alpha1.VolumeAttachment) (*machinev1alpha1.Volume, error) {
 	va, ok := vols[v.AttachmentName]
 	if !ok {
@@ -269,7 +268,7 @@ func machineVolume(v runtimev1alpha1.InstanceVolume, vols map[string]*runtimev1a
 	if err != nil {
 		return nil, err
 	}
-	return &machinev1alpha1.Volume{Name: v.Name, AttachmentId: id, Serial: uid[:min(len(uid), serialLen)], Device: &corev1alpha1.VolumeDevice{
+	return &machinev1alpha1.Volume{Name: v.Name, AttachmentId: id, Serial: storagev1alpha1.Serial(types.UID(uid)), Device: &corev1alpha1.VolumeDevice{
 		Kind: &corev1alpha1.VolumeDevice_Connection{Connection: conn},
 	}}, nil
 }

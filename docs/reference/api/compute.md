@@ -59,7 +59,9 @@ The spec is what a user asks for.
 
     The VM boots from the first one. That one cannot be removed, replaced or moved to another position.
 
-    The others can be added and removed. A running VM loses a removed disk at once, and gets an added one at once too, or with its next power cycle if the machine runtime of its host cannot plug it.
+    The others can be added and removed. A running VM loses a removed disk at once, and gets an added one at once too, or with its next power cycle if the machine runtime of its host cannot plug it. `status.volumes` says which ones it has.
+
+    A Machine has at most 28 volumes and interfaces together.
 
 `evictionStrategy`{ #machinespec-evictionstrategy } [EvictionStrategy](#evictionstrategy)
 :   `evictionStrategy` says who moves the Machine when its host or its cell is drained. Empty: when its host is drained, ectobase moves it. When its cell is drained, it stays until somebody reschedules or deletes it.
@@ -179,6 +181,9 @@ The status is what became of the request.
 
 `reschedule`{ #machinestatus-reschedule } [MachineReschedule](#machinereschedule)
 :   `reschedule` is the last value of the annotation `compute.ectobase.dev/reschedule` that central took note of.
+
+`volumes`{ #machinestatus-volumes } list of [MachineVolumeStatus](#machinevolumestatus)
+:   `volumes` are the disks of the VM, as its host reported them last: each of `spec.volumes`, and those that were removed there and that its host still has.
 
 `conditions`{ #machinestatus-conditions } list of [Condition](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.33/#condition-v1-meta) · one per `type`
 :   `conditions` say what the Machine waits for, and what central does with it. `VolumesReady`, `DelegationReady` and `LocalEpochsAvailable` are there as a rule. `NetworkReady`, `HostScheduled`, `InstanceReady`, `VolumesAuthorized` and `EvictionRequested` are there only while something needs attention, and Migration and Recovery once there was one.
@@ -309,6 +314,29 @@ MachineReschedule is the value of the annotation `compute.ectobase.dev/reschedul
 
 `whileHeld`{ #machinereschedule-whileheld } boolean
 :   `whileHeld` is set if the Machine's host was lost and its cell held every recovery back (`HostsLost`) when central saw the value, and that is still so. Only then is the value the order to cut that host off. Otherwise it asks for a migration.
+
+### MachineVolumeStatus { #machinevolumestatus }
+
+*In [`Machine.status.volumes`](#machinestatus-volumes)*
+
+MachineVolumeStatus is one disk of a Machine, and whether the VM has it.
+
+It is about the present attachment: a disk that was removed and comes back starts anew with attached false.
+
+`name`{ #machinevolumestatus-name } string · **required**
+:   `name` of the disk in the Machine.
+
+`volumeUID`{ #machinevolumestatus-volumeuid } string, a UID
+:   `volumeUID` is the UID of its Volume. It is empty until the Machine has the Volume.
+
+`serial`{ #machinevolumestatus-serial } string
+:   `serial` is the serial number that the guest sees: the first 20 characters of `volumeUID`. On Linux the disk is `/dev/disk/by-id/virtio-<serial>`.
+
+`attached`{ #machinevolumestatus-attached } boolean · **required**
+:   `attached` is whether the VM has the disk, on or off. Whether its guest uses it, only the guest knows.
+
+`message`{ #machinevolumestatus-message } string
+:   `message` says what the disk waits for: to come to the VM, or to leave it.
 
 ### MigrationPhase { #migrationphase }
 

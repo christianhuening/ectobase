@@ -312,7 +312,7 @@ func instanceStatus(old, cur *runtimeapi.MachineInstance) error {
 	}
 	want := old.DeepCopy()
 	s := cur.Status.DeepCopy() // field by field: a status field added later is protected
-	want.Status.Host, want.Status.State = s.Host, s.State
+	want.Status.Host, want.Status.State, want.Status.Volumes = s.Host, s.State, s.Volumes
 	want.Status.HostCapabilities, want.Status.HostMigrationGroup = s.HostCapabilities, s.HostMigrationGroup
 	want.Status.HostDraining, want.Status.HostRef, want.Status.HostAddresses = s.HostDraining, s.HostRef, s.HostAddresses
 	conditions := instanceConditions
@@ -337,7 +337,7 @@ func instanceStatus(old, cur *runtimeapi.MachineInstance) error {
 	}
 	want.Status.Conditions = fieldallow.WithConditions(old.Status.Conditions, s.Conditions, conditions...)
 	return same(want, cur, old, append(append(fieldallow.ConditionPaths(conditions...), paths...),
-		fieldallow.Path("status", "host"), fieldallow.Path("status", "state"),
+		fieldallow.Path("status", "host"), fieldallow.Path("status", "state"), fieldallow.Path("status", "volumes"),
 		fieldallow.Path("status", "hostCapabilities"), fieldallow.Path("status", "hostMigrationGroup"),
 		fieldallow.Path("status", "hostDraining"), fieldallow.Path("status", "hostRef"), fieldallow.Path("status", "hostAddresses"))...)
 }
@@ -350,6 +350,9 @@ func reportedText(old, cur *runtimeapi.MachineInstance) error {
 	var endpoints, messages []string
 	if e := cur.Status.Execution; e != nil && e.Handover != nil {
 		endpoints, messages = append(endpoints, e.Handover.Endpoint), append(messages, e.Handover.Message)
+	}
+	for _, v := range cur.Status.Volumes {
+		messages = append(messages, v.Message)
 	}
 	for _, e := range endpoints {
 		if n := len(e); n > runtimeapi.MaxEndpointLength {

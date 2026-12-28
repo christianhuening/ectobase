@@ -22,6 +22,9 @@ type MachineInstanceStatusApplyConfiguration struct {
 	Host *string `json:"host,omitempty"`
 	// State is what the VM does. The computelet writes it.
 	State *runtimev1alpha1.InstanceState `json:"state,omitempty"`
+	// Volumes are the disks of the VM as its host knows them: those of spec.volumes, and
+	// those that are not there any more and that the host still has. The computelet writes it.
+	Volumes []InstanceVolumeStatusApplyConfiguration `json:"volumes,omitempty"`
 	// Migration is what the host reports of a live migration.
 	Migration *InstanceMigrationStatusApplyConfiguration `json:"migration,omitempty"`
 	// HostCapabilities are, in central, what the host of the instance is capable of:
@@ -77,6 +80,19 @@ func (b *MachineInstanceStatusApplyConfiguration) WithHost(value string) *Machin
 // If called multiple times, the State field is set to the value of the last call.
 func (b *MachineInstanceStatusApplyConfiguration) WithState(value runtimev1alpha1.InstanceState) *MachineInstanceStatusApplyConfiguration {
 	b.State = &value
+	return b
+}
+
+// WithVolumes adds the given value to the Volumes field in the declarative configuration
+// and returns the receiver, so that objects can be build by chaining "With" function invocations.
+// If called multiple times, values provided by each call will be appended to the Volumes field.
+func (b *MachineInstanceStatusApplyConfiguration) WithVolumes(values ...*InstanceVolumeStatusApplyConfiguration) *MachineInstanceStatusApplyConfiguration {
+	for i := range values {
+		if values[i] == nil {
+			panic("nil value passed to WithVolumes")
+		}
+		b.Volumes = append(b.Volumes, *values[i])
+	}
 	return b
 }
 

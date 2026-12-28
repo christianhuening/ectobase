@@ -14,8 +14,10 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/types"
 
 	runtimev1alpha1 "github.com/ectobase/ectobase/api/runtime/v1alpha1"
+	storagev1alpha1 "github.com/ectobase/ectobase/api/storage/v1alpha1"
 	machinev1alpha1 "github.com/ectobase/ectobase/eri/gen/ectobase/eri/machine/v1alpha1"
 )
 
@@ -30,12 +32,19 @@ type onTheWay struct {
 	machine *machinev1alpha1.Machine
 	// late is why the guest does not have a new disk yet, by the volume's name.
 	late map[string]string
-	// leaving is what the disks wait for that the VM gave up.
-	leaving []string
+	// leaving are those that the VM gave up.
+	leaving []leaving
 	// taken are the names of those that the machine may still have: no other gets the name.
 	taken map[string]bool
 	// newest is since when the last of them is on its way.
 	newest time.Time
+}
+
+// leaving is a disk that the VM gave up, by its grant copy, and what it waits for.
+type leaving struct {
+	va  *runtimev1alpha1.VolumeAttachment
+	why string
+	has bool // the machine may still have it
 }
 
 // disksOnTheWay is where the pass for inst notes them, nil if it may have to start
@@ -100,12 +109,12 @@ func ofOneDisk(err error) bool {
 }
 
 // leaves takes err as what the volume of the grant copy va, which the VM gave up, waits
-// for, and reports whether it did.
-func (d *onTheWay) leaves(va *runtimev1alpha1.VolumeAttachment, err error) bool {
+// for, and reports whether it did. has: the machine may still have it.
+func (d *onTheWay) leaves(va *runtimev1alpha1.VolumeAttachment, has bool, err error) bool {
 	if d == nil {
 		return false
 	}
-	d.leaving = append(d.leaving, err.Error())
+	d.leaving = append(d.leaving, leaving{va, err.Error(), has})
 	at := va.CreationTimestamp
 	if va.DeletionTimestamp != nil {
 		at = *va.DeletionTimestamp
@@ -167,14 +176,55 @@ func (d *onTheWay) String() string {
 	for _, name := range slices.Sorted(maps.Keys(d.late)) {
 		out = append(out, fmt.Sprintf("its guest does not have volume %s yet: %s", name, d.late[name]))
 	}
-	return strings.Join(append(out, d.leaving...), "; ")
+	for _, l := range d.leaving {
+		out = append(out, l.why)
+	}
+	return strings.Join(out, "; ")
 }
+
+// volumeStatus is what machine, inst's as the pass left it, has of the volumes of inst, whose
+// grant copies are vols, and of those that inst gave up. One whose AttachVolume has no known
+// outcome counts as not there, also if machine lists it.
+func (d *onTheWay) volumeStatus(inst *runtimev1alpha1.MachineInstance, vols map[string]*runtimev1alpha1.VolumeAttachment, machine *machinev1alpha1.Machine) []runtimev1alpha1.InstanceVolumeStatus {
+	var out []runtimev1alpha1.InstanceVolumeStatus
+	add := func(name string, va *runtimev1alpha1.VolumeAttachment, attached bool, message string) {
+		out = append(out, runtimev1alpha1.InstanceVolumeStatus{Name: name, VolumeUID: types.UID(va.Labels[storagev1alpha1.LabelVolumeUID]),
+			Epoch: va.Spec.Epoch, Attached: attached, Message: message})
+	}
+	for _, v := range inst.Spec.Volumes {
+		va := vols[v.AttachmentName]
+		if va == nil {
+			continue // nobody can say which volume it is
+		}
+		late := ""
+		if d != nil {
+			late = d.late[v.Name]
+		}
+		has := late == "" && keepsVolume(machine, machine.GetRef(), v.Name, va.BackendAttachmentID())
+		if late == "" && !has {
+			late = "it comes with the next start of the VM"
+			if machine.GetState() == machinev1alpha1.MachineState_MACHINE_STATE_RUNNING {
+				late = "it " + nextPowerCycle
+			}
+		}
+		add(v.Name, va, has, late)
+	}
+	if d != nil {
+		for _, l := range d.leaving {
+			add(l.va.Spec.Volume, l.va, l.has, l.why)
+		}
+	}
+	return out
+}
+
+// nextPowerCycle is when a volume comes to a guest whose runtime cannot plug it.
+const nextPowerCycle = "arrives with the next power cycle"
 
 // say has ready, of a guest that runs, tell of them, and of lacks: the disks that are
 // staged for the guest, and that it gets only as it starts, as its runtime cannot plug them.
 func (d *onTheWay) say(ready *metav1.Condition, lacks []*machinev1alpha1.Volume) {
 	if len(lacks) > 0 {
-		ready.Message += fmt.Sprintf("; its guest does not have %s, which arrives with the next power cycle", volumeNames(lacks))
+		ready.Message += fmt.Sprintf("; its guest does not have %s, which %s", volumeNames(lacks), nextPowerCycle)
 	}
 	if d.any() {
 		ready.Message += "; " + d.String()
