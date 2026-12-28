@@ -227,13 +227,13 @@ var centralAway = scenario("central-away",
 			return err
 		}
 
-		// Everything goes on as before.
+		// Everything goes on as before: the VM gets a disk while it runs, and keeps it.
 		if err := w.edit(ctx, m, func(s *computev1alpha1.MachineSpec) {
 			s.Volumes = append(s.Volumes, computev1alpha1.MachineVolume{Name: more, VolumeRef: computev1alpha1.LocalObjectReference{Name: more}})
 		}); err != nil {
 			return err
 		}
-		if err := w.devices(ctx, m, h, []string{volumeName, interfaceName}, []string{more}); err != nil {
+		if err := w.devices(ctx, m, h, []string{volumeName, more, interfaceName}, nil); err != nil {
 			return err
 		}
 		if err := w.power(ctx, m, computev1alpha1.PowerOff); err != nil {
