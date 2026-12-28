@@ -118,6 +118,8 @@ jobs:
     timeout-minutes: ${{ matrix.minutes }}
     permissions:
       contents: read
+      # Hestia checks which cached packs GitHub has evicted.
+      actions: read
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
@@ -127,10 +129,7 @@ jobs:
           persist-credentials: false
           # The base, for what changed, and the commit of eri/ that go.mod requires.
           fetch-depth: 0
-      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
-        with:
-          # The download server refuses connections at times.
-          extra_nix_config: download-attempts = 10
+      - uses: ./.github/actions/nix # zizmor: ignore[self-repository]
       # Go's modules and build cache. Only the group unit on main writes them.
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: ${{ !startsWith(matrix.name, 'models-') }}
@@ -189,6 +188,7 @@ jobs:
     timeout-minutes: 180
     permissions:
       contents: read
+      actions: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -199,10 +199,9 @@ jobs:
           repository: ectobase/ectobase-e2e
           persist-credentials: false
           path: ectobase-e2e
-      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+      - uses: ./.github/actions/nix # zizmor: ignore[self-repository]
         with:
-          # The download server refuses connections at times.
-          extra_nix_config: download-attempts = 10
+          read-only: true
       - name: Run the end-to-end tests
         run: |
           cd ectobase-e2e

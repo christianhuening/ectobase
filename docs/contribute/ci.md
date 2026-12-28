@@ -92,6 +92,17 @@ In core and in each provider, the workflow `images` builds all images on a push 
 
 Each Sunday the same workflow deletes those that are older than 30 days. The newest one stays, and so do releases and their signatures. `.github/scripts/old-images.sh` has the rule. By hand, with `list-old`, the workflow says what it would delete.
 
+## Binary cache { #cache }
+
+CI keeps what Nix builds in the cache of GitHub Actions, with [Hestia](https://github.com/Mic92/hestia). It needs no setup and no secret, and works alike in all repositories of ectobase:
+
+- **Each group reads and writes it.** What `cache.nixos.org` has stays out of it.
+- **A pull request reads what `main` built.** What it builds itself is only for that pull request, so it cannot change what `main` or a release gets.
+- **Jobs that publish, or that hold a key, only read it.** They build what is not in it.
+- **It has 10 GB for each repository**, together with the build cache of Go. `cache-gc.yml` deletes each day what no branch uses any more. GitHub deletes what nobody used for seven days. CI then builds it again.
+
+The cache is for CI alone: your computer cannot read it.
+
 ## The pull request { #the-pull-request }
 
 The workflow `pr` checks that
@@ -113,6 +124,7 @@ So leave that line of `go.mod` alone when you change `eri/`. In this repository 
 |---|---|
 | `release` | [the release](releasing.md) |
 | `images` | [the images of `main`](#images) |
+| `cache-gc` | [keeps the cache small](#cache) |
 | `renovate-fixup`, `update-flake` | [updates of dependencies](dependencies.md) |
 | `labels` | creates the labels of `.github/labels.yml` |
 | `scorecard` | [OpenSSF Scorecard](https://scorecard.dev), once a week and on `main` |
