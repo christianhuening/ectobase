@@ -14,6 +14,7 @@ section says so.
 |---|---|
 | `Migration=False` with `Queued`, `Stopping`, `RolledBack` or `RollingBack` | [A planned move](#a-planned-move) |
 | you want a Machine in another place, or in a certain cell | [A new place for Machines](#a-new-place-for-machines) |
+| `LiveMigratable=False` | [What a live move needs](live-migration.md#what-you-see-when-it-is-not-possible). The VM runs, and nothing is wrong with it |
 | `EvictionRequested=True`, or a drain that waits for a Machine with `evictionStrategy: External` | [Machines that their own controller replaces](#machines-that-their-own-controller-replaces) |
 | `Recovery=False/Releasing`, or a message that waits for a host "to let go" | [A Machine that waits for its last host to let go](#a-machine-that-waits-for-its-last-host-to-let-go) |
 | `StopOverdue=True` on a MachineInstance | [A VM that is only powered off](#a-vm-that-is-only-powered-off) |

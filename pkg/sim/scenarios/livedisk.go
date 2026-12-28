@@ -19,6 +19,7 @@ import (
 	computev1alpha1 "github.com/ectobase/ectobase/api/compute/v1alpha1"
 	runtimev1alpha1 "github.com/ectobase/ectobase/api/runtime/v1alpha1"
 	storagev1alpha1 "github.com/ectobase/ectobase/api/storage/v1alpha1"
+	"github.com/ectobase/ectobase/internal/sim/wire"
 	"github.com/ectobase/ectobase/pkg/sim"
 )
 
@@ -196,6 +197,99 @@ var stuckDiskWhileDrained = scenario("stuck-disk-while-drained",
 		}
 		return w.holds(ctx, next, extraVolume, 3)
 	}, TwoHosts)
+
+var moreDisksThanMoveLive = scenario("more-disks-than-move-live",
+	"A VM gets more disks than the operator lets move live. It gets them all, and its Machine says that it cannot move live. Its host is drained, and it moves without its memory. It gives one disk back, the Machine says nothing any more, and the next drain moves it live.",
+	func(ctx context.Context, w *world) error {
+		c, m, from, _, err := w.runsForDisks(ctx, "many")
+		if err != nil {
+			return err
+		}
+		names := []string{volumeName, extraVolume}
+		for i := len(names); i <= wire.MaxLiveVolumes; i++ {
+			name := fmt.Sprintf("more-%d", i)
+			if err := w.volume(ctx, name); err != nil {
+				return err
+			}
+			names = append(names, name)
+		}
+		if err := w.edit(ctx, m, func(s *computev1alpha1.MachineSpec) {
+			for _, name := range names[1:] {
+				s.Volumes = append(s.Volumes, computev1alpha1.MachineVolume{Name: name, VolumeRef: computev1alpha1.LocalObjectReference{Name: name}})
+			}
+		}); err != nil {
+			return err
+		}
+		if err := w.devices(ctx, m, from, names, nil); err != nil {
+			return err
+		}
+		if err := w.saysLiveMigratable(ctx, m, false); err != nil {
+			return err
+		}
+
+		w.atTheEnd(func(ctx context.Context) error { return w.setDrain(ctx, c, from, false) })
+		if err := w.setDrain(ctx, c, from, true); err != nil {
+			return err
+		}
+		if err := w.runsAt(ctx, m, 2); err != nil {
+			return fmt.Errorf("the host %s is drained:\n%w", from.Name(), err)
+		}
+		x, err := w.execution(ctx, c, m)
+		if err != nil {
+			return err
+		}
+		if x.Spec.HostRef.Name == from.Name() || x.Spec.Migration != nil && x.Spec.Migration.ReceiveAttemptID != "" {
+			return w.unexpected("the VM runs on another host, and did not come there live, as it has too many disks", errors.New(line(x)), 0, w.in(c, "get machineinstances -o yaml"))
+		}
+		to := w.hostNamed(c, x.Spec.HostRef.Name)
+		if err := w.devices(ctx, m, to, names, nil); err != nil {
+			return err
+		}
+		if err := errors.Join(w.drained(ctx, c, from), w.undrain(ctx, c, from)); err != nil {
+			return err
+		}
+		if err := w.saysLiveMigratable(ctx, m, false); err != nil {
+			return err
+		}
+
+		if err := w.edit(ctx, m, func(s *computev1alpha1.MachineSpec) { s.Volumes = s.Volumes[:len(s.Volumes)-1] }); err != nil {
+			return err
+		}
+		if err := w.devices(ctx, m, to, names[:len(names)-1], nil); err != nil {
+			return err
+		}
+		if err := w.saysLiveMigratable(ctx, m, true); err != nil {
+			return err
+		}
+		stops, err := w.watchStops(ctx, c.api)
+		if err != nil {
+			return err
+		}
+		w.atTheEnd(func(ctx context.Context) error { return w.setDrain(ctx, c, to, false) })
+		if err := w.setDrain(ctx, c, to, true); err != nil {
+			return err
+		}
+		if _, _, err := w.wentLive(ctx, c, m, to, stops); err != nil {
+			return fmt.Errorf("the host %s is drained:\n%w", to.Name(), err)
+		}
+		return nil
+	}, TwoHosts)
+
+// saysLiveMigratable waits until the Machine m says that its VM cannot move live, for the
+// number of its disks, or until it says nothing of that.
+func (w *world) saysLiveMigratable(ctx context.Context, m *computev1alpha1.Machine, can bool) error {
+	return w.await(ctx, fmt.Sprintf("%s says that its VM can move live: %t", m.Name, can), func() error {
+		now := &computev1alpha1.Machine{}
+		if err := w.central.Get(ctx, w.key(m.Name), now); err != nil {
+			return err
+		}
+		says := meta.FindStatusCondition(now.Status.Conditions, computev1alpha1.ConditionLiveMigratable)
+		if can && says == nil || !can && says != nil && says.Status == metav1.ConditionFalse && strings.Contains(says.Message, "volumes, and at most") {
+			return nil
+		}
+		return fmt.Errorf("LiveMigratable: %+v", says)
+	}, w.inCentral("get machines,machineinstances,volumeattachments -o yaml"))
+}
 
 // runsForDisks makes the Volumes disk and extra, and a Machine that runs with the first.
 func (w *world) runsForDisks(ctx context.Context, name string) (*cell, *computev1alpha1.Machine, *sim.Host, *stops, error) {

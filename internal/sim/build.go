@@ -286,7 +286,7 @@ func (b *builder) startCell(ctx context.Context, name string, index int) *simula
 	link := &testenv.Link{}
 	b.env.links[name], b.env.simulated[name] = link, c
 	bc := cellagent.Config{Cell: name, Credential: b.join(ctx, cc, link)}
-	releaseTimeout := hostwatch.DefaultReleaseTimeout
+	o := testenv.CellProcessOptions{ReleaseTimeout: hostwatch.DefaultReleaseTimeout, MaxLiveVolumes: wire.MaxLiveVolumes}
 	if b.fast() {
 		spec := testenv.DefaultCellConfiguration()
 		spec.HostGracePeriod.Duration = 2 * time.Second
@@ -294,7 +294,7 @@ func (b *builder) startCell(ctx context.Context, name string, index int) *simula
 		testenv.SetCellConfiguration(ctx, c.client, spec)
 		bc.HeartbeatDuration, bc.ContactDuration, bc.Health = 12*time.Second, 6*time.Second, cellagent.Cadence{Interval: 2 * time.Second}
 		bc.TrustPatience = 30 * time.Second
-		releaseTimeout = wire.FastReleaseTimeout
+		o.ReleaseTimeout = wire.FastReleaseTimeout
 	} else {
 		bc.HeartbeatDuration, bc.ContactDuration = cellagent.DefaultHeartbeatDuration, cellagent.DefaultContactDuration
 		bc.Health = cellagent.Cadence{Interval: cellagent.DefaultHealthInterval, Jitter: cellagent.DefaultHealthJitter}
@@ -302,7 +302,7 @@ func (b *builder) startCell(ctx context.Context, name string, index int) *simula
 		bc.TrustInterval = cellagent.DefaultTrustInterval
 	}
 	harness.DeferCleanup(testenv.StartCellAgent(c.env, b.scheme, bc))
-	harness.DeferCleanup(testenv.StartCellControllersWith(c.env, b.scheme, testenv.CellProcessOptions{ReleaseTimeout: releaseTimeout}))
+	harness.DeferCleanup(testenv.StartCellControllersWith(c.env, b.scheme, o))
 	return c
 }
 

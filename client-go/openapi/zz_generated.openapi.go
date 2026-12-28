@@ -1985,7 +1985,7 @@ func schema_ectobase_api_compute_v1alpha1_MachineStatus(ref common.ReferenceCall
 							},
 						},
 						SchemaProps: spec.SchemaProps{
-							Description: "Conditions say what the Machine waits for, and what central does with it. VolumesReady, DelegationReady and LocalEpochsAvailable are there as a rule. NetworkReady, HostScheduled, InstanceReady, VolumesAuthorized and EvictionRequested are there only while something needs attention, and Migration and Recovery once there was one.",
+							Description: "Conditions say what the Machine waits for, and what central does with it. VolumesReady, DelegationReady and LocalEpochsAvailable are there as a rule. NetworkReady, HostScheduled, InstanceReady, VolumesAuthorized, EvictionRequested and LiveMigratable are there only while there is something to say, and Migration and Recovery once there was one.",
 							Type:        []string{"array"},
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{

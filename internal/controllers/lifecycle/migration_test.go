@@ -4,6 +4,7 @@
 package lifecycle
 
 import (
+	"fmt"
 	"reflect"
 	"slices"
 	"strings"
@@ -12,6 +13,7 @@ import (
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/ectobase/ectobase/api/compute"
 	computev1alpha1 "github.com/ectobase/ectobase/api/compute/v1alpha1"
@@ -182,7 +184,7 @@ func TestLiveRefusal(t *testing.T) {
 		{name: "the host's capability", inst: noCapability, want: "host host-1 does not support live migration"},
 		{name: "the host's group", inst: noGroup, want: "host host-1 reports no migration group"},
 	} {
-		got, _ := LiveRefusal(tt.inst, tt.nets, tt.vols, time.Now())
+		got, _ := LiveRefusal(tt.inst, tt.nets, tt.vols, 0, time.Now())
 		if (tt.want == "") != (got == "") || !strings.Contains(got, tt.want) {
 			t.Errorf("%s: %q, want %q", tt.name, got, tt.want)
 		}
@@ -226,7 +228,7 @@ func TestALiveMoveWaitsForADisk(t *testing.T) {
 		"nothing moves off its host live":     {inst: noHost, vols: vols(time.Second), refuse: true},
 		"the guest lacks one that is refused": {inst: source(runtimev1alpha1.ReasonVolumeNotPlugged, 3), vols: append(vols(time.Second), runtimev1alpha1.VolumeAttachment{}), refuse: true},
 	} {
-		if refusal, wait := LiveRefusal(tt.inst, nil, tt.vols, now); wait != tt.wait || (refusal != "") != tt.refuse {
+		if refusal, wait := LiveRefusal(tt.inst, nil, tt.vols, 0, now); wait != tt.wait || (refusal != "") != tt.refuse {
 			t.Errorf("%s: %q, and a wait of %s; want it refused: %t, and %s", name, refusal, wait, tt.refuse, tt.wait)
 		}
 	}
@@ -262,24 +264,25 @@ func TestLiveEligibility(t *testing.T) {
 		"volume attachment web.e2.data: its VolumeClass does not allow live migration",
 		"volume attachment web.e2.logs: its volume pool is unknown, and so is its writer handoff (eri.ectobase.dev/volume-writer-handoff)",
 		"volume attachment web.e2.old cannot be held from two hosts",
+		"the VM has 5 volumes, and at most 4 move live",
 		"the target would have a disk the guest lacks: its guest does not have volume data",
 		"host host-1 does not support live migration: its MachineRuntime lacks eri.ectobase.dev/live-migration, " +
 			"eri.ectobase.dev/migration-durable-cancellation or eri.ectobase.dev/migration-paused-receive, or the newest CAs of its cell",
 		"host host-1 reports no migration group",
 	}
-	if got := LiveEligibility(inst, nets, vols); !slices.Equal(got, want) {
+	if got := LiveEligibility(inst, nets, vols, 4); !slices.Equal(got, want) {
 		t.Errorf("LiveEligibility:\n got %q\nwant %q", got, want)
 	}
-	if got, _ := LiveRefusal(inst, nets, vols, time.Now()); got != strings.Join(want, "; ") {
+	if got, _ := LiveRefusal(inst, nets, vols, 4, time.Now()); got != strings.Join(want, "; ") {
 		t.Errorf("LiveRefusal = %q", got)
 	}
-	if got := LiveEligibility(sourceInstance(nil), nil, vols[4:]); got != nil {
+	if got := LiveEligibility(sourceInstance(nil), nil, vols[4:], 1); got != nil {
 		t.Errorf("an eligible migration: %q", got)
 	}
 
 	// Explicit Live is Blocked with every reason; Auto goes Offline with
 	// them, or is Blocked with them when the class allows no Offline.
-	refusal, _ := LiveRefusal(sourceInstance(nil), nil, vols[:1], time.Now())
+	refusal, _ := LiveRefusal(sourceInstance(nil), nil, vols[:1], 1, time.Now())
 	if mode, _, blocked := ChooseMode(live, refusal, true, false, false); mode != "" || blocked != "Live was asked for, but "+refusal {
 		t.Errorf("explicit Live: %q, blocked %q", mode, blocked)
 	}
@@ -984,5 +987,57 @@ func TestUnplaced(t *testing.T) {
 	m.Status.Epoch++
 	if st := Start(m, Request{Mode: live}, live, "", "cell-a", "host-1", now); st.Unplaced != nil {
 		t.Errorf("carried over to another epoch: %+v", st.Unplaced)
+	}
+}
+
+// TestLiveMigratable: a VM that has all it was given says why it cannot move live, and only then:
+// what comes and goes on the way changes nothing. A Machine that nobody moves says nothing.
+func TestLiveMigratable(t *testing.T) {
+	ready := metav1.Condition{Type: runtimev1alpha1.ConditionReady, Status: metav1.ConditionTrue, Reason: "Ready"}
+	delegated := metav1.Condition{Type: runtimev1alpha1.ConditionDelegated, Status: metav1.ConditionTrue}
+	grants := func(n int, conditions ...metav1.Condition) (out []client.Object) {
+		for i := range n {
+			out = append(out, &runtimev1alpha1.VolumeAttachment{ObjectMeta: metav1.ObjectMeta{Name: fmt.Sprint("web.e2.", i)},
+				Status: runtimev1alpha1.VolumeAttachmentStatus{LiveMigration: true, Conditions: conditions}})
+		}
+		return out
+	}
+	refused := &metav1.Condition{Type: computev1alpha1.ConditionLiveMigratable, Status: metav1.ConditionFalse, Reason: computev1alpha1.ReasonLiveRefused,
+		Message: "the VM has 3 volumes, and at most 2 move live"}
+	leaving := grants(3, ready, delegated)
+	leaving[0].SetDeletionTimestamp(&metav1.Time{Time: time.Now()})
+	lacks := ready
+	lacks.Reason = runtimev1alpha1.ReasonVolumeNotPlugged
+	for _, tt := range []struct {
+		name     string
+		ready    metav1.Condition
+		grants   []client.Object
+		most     int
+		external bool
+		// says is what the Machine says before.
+		says, want *metav1.Condition
+	}{
+		{name: "as many as may", ready: ready, grants: grants(2, ready, delegated), most: 2},
+		{name: "one more", ready: ready, grants: grants(3, ready, delegated), most: 2, want: refused},
+		{name: "fewer again", ready: ready, grants: grants(2, ready, delegated), most: 2, says: refused},
+		{name: "without a limit", ready: ready, grants: grants(28, ready, delegated)},
+		{name: "nobody moves it", ready: ready, grants: grants(3, ready, delegated), most: 2, external: true, says: refused},
+		{name: "a grant that is not Ready", ready: ready, grants: grants(3, delegated), most: 2},
+		{name: "a volume on its way to the guest", ready: lacks, grants: grants(3, ready, delegated), most: 2},
+		{name: "a volume on its way out", ready: ready, grants: leaving, most: 2, says: refused, want: refused},
+		{name: "the VM does not run", grants: grants(3, ready, delegated), most: 2, says: refused, want: refused},
+	} {
+		m := &computev1alpha1.Machine{}
+		if tt.says != nil {
+			m.Status.Conditions = []metav1.Condition{*tt.says}
+		}
+		if tt.external {
+			m.Spec.EvictionStrategy = computev1alpha1.EvictionStrategyExternal
+		}
+		a := sourceInstance(nil)
+		a.Status.Conditions = []metav1.Condition{tt.ready}
+		if got := LiveMigratable(m, a, tt.grants, tt.most); !reflect.DeepEqual(got, tt.want) {
+			t.Errorf("%s: %+v, want %+v", tt.name, got, tt.want)
+		}
 	}
 }

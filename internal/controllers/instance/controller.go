@@ -13,6 +13,7 @@ import (
 
 	coordinationv1 "k8s.io/api/coordination/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/builder"
@@ -66,6 +67,9 @@ type Reconciler struct {
 	// LeaseNamespace holds the provider Leases, by which a provider runs.
 	// Default runtimev1alpha1.DefaultProviderLeaseNamespace.
 	LeaseNamespace string
+	// LiveMigratable is the condition that says why the VM of an assignment with grants
+	// cannot move live (lifecycle.LiveMigratable). Nil: no Machine says it.
+	LiveMigratable func(m *computev1alpha1.Machine, a *runtimev1alpha1.MachineInstance, grants []client.Object) *metav1.Condition
 
 	leases liveness.Observer
 }

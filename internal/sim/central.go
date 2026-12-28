@@ -44,6 +44,7 @@ func (b *builder) startCentral(ctx context.Context) {
 	b.env.central, b.central, b.config = c, c.api.Client, c.api.Config
 	succeed(writeKubeconfig(b.config, "central", c.kubeconfig))
 	testenv.SetConsoleCertificate(ctx, b.central, testenv.ProviderCA())
+	c.options.MaxLiveVolumes = wire.MaxLiveVolumes
 	if b.fast() {
 		o := &c.options
 		o.AdvanceBackoff, o.MaxAdvanceBackoff = 2*time.Second, 10*time.Second

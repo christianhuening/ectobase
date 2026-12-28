@@ -78,7 +78,10 @@ type Reconciler struct {
 	// NoFitTimeout how long one waits for a place once the scheduler said that there is
 	// none, and RetryDelay how long it then stays before it tries again. Zero means
 	// lifecycle's defaults.
-	DrainConcurrency         int
+	DrainConcurrency int
+	// MaxLiveVolumes is how many volumes a VM may have that moves live, 0 for any number
+	// (lifecycle.LiveEligibility).
+	MaxLiveVolumes           int
 	NoFitTimeout, RetryDelay time.Duration
 	// ReleaseTimeout is how long a host that is alive may take to stop a VM whose epoch is
 	// to end, and then to let go of that epoch, before that is cut off (see stopsBy and

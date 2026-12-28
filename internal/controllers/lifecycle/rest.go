@@ -41,7 +41,7 @@ func (r *Reconciler) rehearsing(c *rehearsal) *Reconciler {
 		Client: c, APIReader: pastCache{c},
 		AdvanceBackoff: r.AdvanceBackoff, MaxAdvanceBackoff: r.MaxAdvanceBackoff, Now: r.Now, LeaseNamespace: r.LeaseNamespace,
 		NoFitTimeout: r.NoFitTimeout, PrepareTimeout: r.PrepareTimeout, MigrationTimeout: r.MigrationTimeout, RetryDelay: r.RetryDelay,
-		DrainConcurrency: r.DrainConcurrency,
+		DrainConcurrency: r.DrainConcurrency, MaxLiveVolumes: r.MaxLiveVolumes,
 		ineligible: func(context.Context, *computev1alpha1.Machine, int64) (*metav1.Condition, error) {
 			return nil, c.stop()
 		},

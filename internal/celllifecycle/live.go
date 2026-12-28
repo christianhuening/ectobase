@@ -121,7 +121,7 @@ func (r *Reconciler) goesLive(ctx context.Context, s *state, x *runtimev1alpha1.
 		}
 	}
 	now := time.Now()
-	refusal, wait := lifecycle.LiveRefusal(inst, nets, vols, now)
+	refusal, wait := lifecycle.LiveRefusal(inst, nets, vols, r.MaxLiveVolumes, now)
 	if refusal == "" && wait == 0 && arrives != "" { // its host does not know of it yet
 		if wait = lifecycle.PlugLeft(vols, now); wait == 0 {
 			refusal = fmt.Sprintf("the target would have the %s, which the guest lacks", arrives)

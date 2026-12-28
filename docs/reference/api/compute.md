@@ -186,7 +186,7 @@ The status is what became of the request.
 :   `volumes` are the disks of the VM, as its host reported them last: each of `spec.volumes`, and those that were removed there and that its host still has.
 
 `conditions`{ #machinestatus-conditions } list of [Condition](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.33/#condition-v1-meta) · one per `type`
-:   `conditions` say what the Machine waits for, and what central does with it. `VolumesReady`, `DelegationReady` and `LocalEpochsAvailable` are there as a rule. `NetworkReady`, `HostScheduled`, `InstanceReady`, `VolumesAuthorized` and `EvictionRequested` are there only while something needs attention, and Migration and Recovery once there was one.
+:   `conditions` say what the Machine waits for, and what central does with it. `VolumesReady`, `DelegationReady` and `LocalEpochsAvailable` are there as a rule. `NetworkReady`, `HostScheduled`, `InstanceReady`, `VolumesAuthorized`, `EvictionRequested` and `LiveMigratable` are there only while there is something to say, and Migration and Recovery once there was one.
 
 ### MachineState { #machinestate }
 
@@ -730,6 +730,11 @@ The types in `status.conditions` of the kinds above.
 
     Nothing happens to the Machine by itself. Its controller makes a replacement and deletes it. The condition goes once the drain is taken back or the Machine runs elsewhere.
 
+`LiveMigratable`{ #condition-livemigratable }
+:   `LiveMigratable` is there only while it is False: the VM cannot move live, and the message says why: its class, a network, a volume or its host does not allow it, or it has more volumes than the operator lets move live. If its host is drained, it moves without its memory, if its class allows that.
+
+    It is judged while the VM is Ready with all its volumes and interfaces, and stays as it is meanwhile. A Machine whose `evictionStrategy` is External does not have it.
+
 `DelegationReady`{ #condition-delegationready }
 :   `DelegationReady` reports whether the Machine's current range of epochs is delegated to its cell. While it is False, the Machine does not start, or central is ending the delegation. The message names the volume or interface, and its provider.
 
@@ -886,6 +891,9 @@ The reasons of these conditions, by name. The message of a condition has the det
 
 `LeaseExpired`{ #reason-leaseexpired }
 :   `LeaseExpired` is not used: a ComputeCell is Lost with the reason `HeartbeatLost`, and a Host has a constant of its own.
+
+`LiveRefused`{ #reason-liverefused }
+:   `False`: something does not allow a live move.
 
 `Migrating`{ #reason-migrating }
 :   The source sends the guest to the target.

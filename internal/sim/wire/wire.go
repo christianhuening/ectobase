@@ -88,6 +88,10 @@ const (
 // over, with FastTimings (see --release-timeout of the cell controller manager).
 const FastReleaseTimeout = 15 * time.Second
 
+// MaxLiveVolumes is how many volumes a VM of a simulated environment may have that moves live
+// (see --live-migration-max-volumes of the two controller managers).
+const MaxLiveVolumes = 3
+
 // Config is the environment to start.
 type Config struct {
 	Dir string

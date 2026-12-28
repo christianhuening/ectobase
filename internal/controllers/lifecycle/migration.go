@@ -14,6 +14,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/apimachinery/pkg/util/uuid"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	computev1alpha1 "github.com/ectobase/ectobase/api/compute/v1alpha1"
 	runtimev1alpha1 "github.com/ectobase/ectobase/api/runtime/v1alpha1"
@@ -145,13 +146,15 @@ func ModeAllowed(inst *runtimev1alpha1.MachineInstance, mode computev1alpha1.Mig
 //   - each volume grant: status.liveMigration, which its provider sets to
 //     the VolumeClass's policy AND the pool's writer handoff, with
 //     status.liveMigrationRefusal saying which failed
+//   - the number of its volumes, if maxVolumes, above 0, is less: each makes the guest
+//     stand still longer. Those on their way in or out count
 //   - the disks of the guest, as its host compares them with the instance's
 //     (Ready with reason VolumeNotPlugged)
 //   - the source host's live-migration capability, as the cell agent reflects
 //     its label, which its computelet sets only for a runtime with the whole
 //     protocol (live migration, durable cancellation, paused receive)
 //   - the source host's migration group
-func LiveEligibility(inst *runtimev1alpha1.MachineInstance, nets []runtimev1alpha1.NetworkAttachment, vols []runtimev1alpha1.VolumeAttachment) []string {
+func LiveEligibility(inst *runtimev1alpha1.MachineInstance, nets []runtimev1alpha1.NetworkAttachment, vols []runtimev1alpha1.VolumeAttachment, maxVolumes int) []string {
 	var refused []string
 	if !ModeAllowed(inst, computev1alpha1.MigrationModeLive) {
 		refused = append(refused, fmt.Sprintf("class %s does not allow Live", inst.Spec.Class.Name))
@@ -168,6 +171,9 @@ func LiveEligibility(inst *runtimev1alpha1.MachineInstance, nets []runtimev1alph
 		if !vols[i].Status.LiveMigration {
 			refused = append(refused, volumeRefusal(&vols[i]))
 		}
+	}
+	if maxVolumes > 0 && len(vols) > maxVolumes {
+		refused = append(refused, fmt.Sprintf("the VM has %d volumes, and at most %d move live", len(vols), maxVolumes))
 	}
 	if lacks := lacksVolume(inst); lacks != nil {
 		refused = append(refused, "the target would have a disk the guest lacks: "+lacks.Message)
@@ -201,8 +207,8 @@ func volumeRefusal(va *runtimev1alpha1.VolumeAttachment) string {
 // possible: what ChooseMode takes. A volume that came a moment ago may be on its way to the
 // guest: its host says so, or has not answered inst's spec yet. A live move waits for it, wait
 // from now at most (PlugLeft), and it refuses nothing until then.
-func LiveRefusal(inst *runtimev1alpha1.MachineInstance, nets []runtimev1alpha1.NetworkAttachment, vols []runtimev1alpha1.VolumeAttachment, now time.Time) (refusal string, wait time.Duration) {
-	refused := LiveEligibility(inst, nets, vols)
+func LiveRefusal(inst *runtimev1alpha1.MachineInstance, nets []runtimev1alpha1.NetworkAttachment, vols []runtimev1alpha1.VolumeAttachment, maxVolumes int, now time.Time) (refusal string, wait time.Duration) {
+	refused := LiveEligibility(inst, nets, vols, maxVolumes)
 	ready := meta.FindStatusCondition(inst.Status.Conditions, runtimev1alpha1.ConditionReady)
 	unanswered := ready == nil || ready.ObservedGeneration != inst.Generation
 	if lacks := lacksVolume(inst) != nil; len(refused) == 1 && lacks || len(refused) == 0 && unanswered {
@@ -211,6 +217,39 @@ func LiveRefusal(inst *runtimev1alpha1.MachineInstance, nets []runtimev1alpha1.N
 		}
 	}
 	return strings.Join(refused, "; "), 0
+}
+
+// LiveMigratable is the condition of the Machine m that says why its VM, of the assignment a
+// with grants, cannot move live: nil if it can, or if nobody would move it.
+//
+// Only a VM that has all it was given is judged: until then the facts are not all there, and
+// m keeps what it says. So a Volume that comes or goes does not make it change twice. The
+// Machine's status.volumes says it if the guest lacks one.
+func LiveMigratable(m *computev1alpha1.Machine, a *runtimev1alpha1.MachineInstance, grants []client.Object, maxVolumes int) *metav1.Condition {
+	if m.Spec.EvictionStrategy == computev1alpha1.EvictionStrategyExternal {
+		return nil
+	}
+	var nets []runtimev1alpha1.NetworkAttachment
+	var vols []runtimev1alpha1.VolumeAttachment
+	settled := meta.IsStatusConditionTrue(a.Status.Conditions, runtimev1alpha1.ConditionReady) && lacksVolume(a) == nil && instance.Undelegated(a, grants) == ""
+	for _, g := range grants {
+		settled = settled && g.GetDeletionTimestamp().IsZero() && meta.IsStatusConditionTrue(instance.GrantConditions(g), runtimev1alpha1.ConditionReady)
+		switch g := g.(type) {
+		case *runtimev1alpha1.NetworkAttachment:
+			nets = append(nets, *g)
+		case *runtimev1alpha1.VolumeAttachment:
+			vols = append(vols, *g)
+		}
+	}
+	if !settled {
+		return meta.FindStatusCondition(m.Status.Conditions, computev1alpha1.ConditionLiveMigratable).DeepCopy()
+	}
+	refused := LiveEligibility(a, nets, vols, maxVolumes)
+	if len(refused) == 0 {
+		return nil
+	}
+	return &metav1.Condition{Type: computev1alpha1.ConditionLiveMigratable, Status: metav1.ConditionFalse,
+		Reason: computev1alpha1.ReasonLiveRefused, Message: strings.Join(refused, "; ")}
 }
 
 // PlugTime is within what a guest that runs gets a volume, from when its VM got it. A live

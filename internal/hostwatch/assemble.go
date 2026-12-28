@@ -40,6 +40,8 @@ type Options struct {
 	// DrainConcurrency is how many delegated Machines leave a drained host at once;
 	// zero means lifecycle.DefaultDrainConcurrency.
 	DrainConcurrency int
+	// MaxLiveVolumes is how many volumes a VM may have that moves live, 0 for any number.
+	MaxLiveVolumes int
 	// ReleaseTimeout is how long a host that is alive may take to stop a VM whose epoch is
 	// to end, and then to let go of that epoch, before the cell cuts that off; zero means
 	// without a limit.
@@ -81,7 +83,7 @@ func Assemble(mgr ctrl.Manager, o Options) error {
 		return fmt.Errorf("setting up the hostwatch: %w", err)
 	}
 	if err := (&celllifecycle.Reconciler{Client: mgr.GetClient(), APIReader: o.APIReader, Tracker: renewer.Tracker,
-		Brake: watch.Brake, DrainConcurrency: o.DrainConcurrency, ReleaseTimeout: o.ReleaseTimeout}).SetupWithManager(mgr); err != nil {
+		Brake: watch.Brake, DrainConcurrency: o.DrainConcurrency, MaxLiveVolumes: o.MaxLiveVolumes, ReleaseTimeout: o.ReleaseTimeout}).SetupWithManager(mgr); err != nil {
 		return fmt.Errorf("setting up the lifecycle of delegated Machines: %w", err)
 	}
 	if err := (&scheduler.ProviderReconciler{

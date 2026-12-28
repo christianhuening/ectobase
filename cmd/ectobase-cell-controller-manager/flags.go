@@ -22,6 +22,8 @@ const name = "ectobase-cell-controller-manager"
 type options struct {
 	// DrainConcurrency is --drain-concurrency.
 	DrainConcurrency int
+	// MaxLiveVolumes is --live-migration-max-volumes.
+	MaxLiveVolumes int
 	// ReleaseTimeout is --release-timeout.
 	ReleaseTimeout time.Duration
 }
@@ -29,11 +31,15 @@ type options struct {
 func (o *options) register(fs *flag.FlagSet) func() error {
 	fs.IntVar(&o.DrainConcurrency, "drain-concurrency", lifecycle.DefaultDrainConcurrency,
 		"How many delegated Machines of the cell leave a draining host at once; the draining hosts of the cell share it.")
+	fs.IntVar(&o.MaxLiveVolumes, "live-migration-max-volumes", 0, "How many volumes a VM may have that moves live. Each makes the guest stand still longer. A VM with more moves without its memory, and its Machine says so (LiveMigratable). 0 sets no limit. ectobase-controller-manager has the same flag; give both the same number.")
 	fs.DurationVar(&o.ReleaseTimeout, "release-timeout", hostwatch.DefaultReleaseTimeout,
 		"How long a host that is alive may take to stop a VM that is to leave it, and then to let go of it. Then the cell cuts that VM off at the storage and the network by itself, and the Machine goes on; the last writes may be missing. Keep it well above the grace period of the runtime provider. 0 waits without a limit.")
 	return func() error {
 		if o.DrainConcurrency <= 0 {
 			return errors.New("--drain-concurrency must be positive")
+		}
+		if o.MaxLiveVolumes < 0 {
+			return errors.New("--live-migration-max-volumes must not be negative")
 		}
 		if o.ReleaseTimeout < 0 {
 			return errors.New("--release-timeout must not be negative")

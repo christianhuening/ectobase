@@ -198,6 +198,9 @@ func (r *report) machine(m *computev1alpha1.Machine) {
 				r.WaitsFor = append(r.WaitsFor, explain(object, c))
 			}
 		case c.Status == metav1.ConditionTrue:
+		case c.Type == computev1alpha1.ConditionLiveMigratable:
+			// The VM runs, and needs nothing now.
+			r.Notes = append(r.Notes, explain(object, c))
 		case c.Type == computev1alpha1.ConditionMigration && c.Reason == computev1alpha1.ReasonRolledBack:
 			// It says how the last move ended, and stays.
 			r.Notes = append(r.Notes, explain(object, c))

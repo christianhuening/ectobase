@@ -98,6 +98,9 @@ type Reconciler struct {
 	// once. Zero means the Default* values.
 	NoFitTimeout, PrepareTimeout, MigrationTimeout, RetryDelay time.Duration
 	DrainConcurrency                                           int
+	// MaxLiveVolumes is how many volumes a VM may have that moves live, 0 for any number
+	// (LiveEligibility).
+	MaxLiveVolumes int
 
 	// mu guards what follows, by Machine UID. drainStarts are the drain attempts this
 	// controller started that its cache may not show yet (see pendingDrains), and

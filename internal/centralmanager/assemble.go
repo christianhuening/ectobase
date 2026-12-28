@@ -13,6 +13,7 @@ import (
 	coordinationv1 "k8s.io/api/coordination/v1"
 	corev1 "k8s.io/api/core/v1"
 	rbacv1 "k8s.io/api/rbac/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/fields"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/cache"
@@ -53,7 +54,7 @@ type Options struct {
 	AdvanceBackoff, MaxAdvanceBackoff         time.Duration
 	MigrationPrepareTimeout, MigrationTimeout time.Duration
 	RetryDelay                                time.Duration
-	DrainConcurrency                          int
+	DrainConcurrency, MaxLiveVolumes          int
 }
 
 func (o Options) providerLeaseNamespace() string {
@@ -84,7 +85,10 @@ func Assemble(mgr ctrl.Manager, o Options) error {
 		name  string
 		setup func(ctrl.Manager) error
 	}{
-		{"instance controller", (&instance.Reconciler{Client: c, LeaseNamespace: leases}).SetupWithManager},
+		{"instance controller", (&instance.Reconciler{Client: c, LeaseNamespace: leases,
+			LiveMigratable: func(m *computev1alpha1.Machine, a *runtimev1alpha1.MachineInstance, grants []client.Object) *metav1.Condition {
+				return lifecycle.LiveMigratable(m, a, grants, o.MaxLiveVolumes)
+			}}).SetupWithManager},
 		{"scheduler", (&scheduler.Reconciler{Client: c}).SetupWithManager},
 		{"network provider watch", (&scheduler.ProviderReconciler{Client: c, LeaseNamespace: leases}).SetupWithManager},
 		{"volume provider watch", (&scheduler.VolumeProviderReconciler{ProviderReconciler: scheduler.ProviderReconciler{Client: c, LeaseNamespace: leases}}).SetupWithManager},
@@ -97,6 +101,7 @@ func Assemble(mgr ctrl.Manager, o Options) error {
 			MigrationTimeout:  o.MigrationTimeout,
 			RetryDelay:        o.RetryDelay,
 			DrainConcurrency:  o.DrainConcurrency,
+			MaxLiveVolumes:    o.MaxLiveVolumes,
 			LeaseNamespace:    leases,
 		}).SetupWithManager},
 		{"cell controller", (&cell.Reconciler{

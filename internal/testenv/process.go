@@ -206,6 +206,8 @@ type CellProcessOptions struct {
 	// ReleaseTimeout, for a cell controller manager, is --release-timeout; zero means no
 	// limit, so that no spec is surprised by a Fence.
 	ReleaseTimeout time.Duration
+	// MaxLiveVolumes, for a cell controller manager, is --live-migration-max-volumes.
+	MaxLiveVolumes int
 }
 
 // RunCellScheduler runs what cmd/ectobase-cell-scheduler runs
@@ -239,7 +241,7 @@ func RunCellControllerManager(cellEnv *Cell, scheme *runtime.Scheme, o CellProce
 	}
 	return runCellProcess(scheme, o, policy.LeaseControllerManager, func(_ *Process, mgr manager.Manager, f *cellprocess.Flags, identity string) error {
 		return hostwatch.Assemble(mgr, hostwatch.Options{LeaseNamespace: f.LeaseNamespace, StallBound: f.ProgressStallBound, Holder: identity,
-			ReleaseTimeout: o.ReleaseTimeout})
+			ReleaseTimeout: o.ReleaseTimeout, MaxLiveVolumes: o.MaxLiveVolumes})
 	})
 }
 

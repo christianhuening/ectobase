@@ -34,7 +34,7 @@ import (
 //     none), for a pass that decided nothing about the volumes
 //   - network, the NetworkReady condition (see NetworkReady and ClassNotFound),
 //     and authorized, the VolumesAuthorized one (see refusedVolumes)
-//   - delegation, the conditions DelegationReady and LocalEpochsAvailable
+//   - more, the conditions DelegationReady, LocalEpochsAvailable and LiveMigratable
 //
 // A condition that is nil, or not given, is left out, which removes it. The
 // others are stamped with m's generation, and keep their lastTransitionTime
@@ -46,7 +46,7 @@ import (
 // resourceVersion, so a stale read of the Machine never overwrites a newer
 // projection. Every field is written, empty ones included, so a host the
 // assignment no longer reports is cleared on the Machine explicitly.
-func projectStatus(m *computev1alpha1.Machine, inst *runtimev1alpha1.MachineInstance, grants []client.Object, volumesReady, network, authorized *metav1.Condition, now metav1.Time, delegation ...*metav1.Condition) *computeac.MachineApplyConfiguration {
+func projectStatus(m *computev1alpha1.Machine, inst *runtimev1alpha1.MachineInstance, grants []client.Object, volumesReady, network, authorized *metav1.Condition, now metav1.Time, more ...*metav1.Condition) *computeac.MachineApplyConfiguration {
 	state, host := computev1alpha1.MachineStatePending, ""
 	if inst != nil {
 		if inst.Status.State != "" {
@@ -81,17 +81,17 @@ func projectStatus(m *computev1alpha1.Machine, inst *runtimev1alpha1.MachineInst
 	if authorized != nil {
 		authorizedSame = stampCondition(authorized, m, now)
 	}
-	delegationSame := true
-	for _, t := range []string{computev1alpha1.ConditionDelegationReady, computev1alpha1.ConditionLocalEpochsAvailable} {
-		given := slices.ContainsFunc(delegation, func(c *metav1.Condition) bool { return c != nil && c.Type == t })
-		delegationSame = delegationSame && (given || meta.FindStatusCondition(m.Status.Conditions, t) == nil)
+	moreSame := true
+	for _, t := range []string{computev1alpha1.ConditionDelegationReady, computev1alpha1.ConditionLocalEpochsAvailable, computev1alpha1.ConditionLiveMigratable} {
+		given := slices.ContainsFunc(more, func(c *metav1.Condition) bool { return c != nil && c.Type == t })
+		moreSame = moreSame && (given || meta.FindStatusCondition(m.Status.Conditions, t) == nil)
 	}
-	for _, c := range delegation {
+	for _, c := range more {
 		if c != nil {
-			delegationSame = stampCondition(c, m, now) && delegationSame
+			moreSame = stampCondition(c, m, now) && moreSame
 		}
 	}
-	if same && networkSame && unplacedSame && unreadySame && authorizedSame && delegationSame && m.Status.State == state && m.Status.Host == host &&
+	if same && networkSame && unplacedSame && unreadySame && authorizedSame && moreSame && m.Status.State == state && m.Status.Host == host &&
 		slices.Equal(m.Status.Volumes, volumes) {
 		return nil
 	}
@@ -118,7 +118,7 @@ func projectStatus(m *computev1alpha1.Machine, inst *runtimev1alpha1.MachineInst
 	if authorized != nil {
 		status.WithConditions(conditionApply(*authorized))
 	}
-	for _, c := range delegation {
+	for _, c := range more {
 		if c != nil {
 			status.WithConditions(conditionApply(*c))
 		}

@@ -55,10 +55,25 @@ Otherwise the move is `Blocked`. A wait for trust or room has a different outcom
 | Each VolumeClass allows live moves and its pool supports `eri.ectobase.dev/volume-writer-handoff`. | The volume provider sets the grant's `status.liveMigration`. | Live refusal. Look for `ClassDisallows`, `ProviderLacksWriterHandoff` or `PoolUnknown` in `status.liveMigrationRefusal`. |
 | Each NetworkAttachmentClass and the provider allow the transfer. | Central reads each grant's `spec.liveMigration` and `status.liveMigration`. | Live refusal naming the interface's grant and the class or provider. |
 | The guest and the Machine have [the same disks](volumes.md#a-volume-grant-that-was-deleted-by-hand). Removed grants must go. | Central or the cell handling a drain checks `VolumeNotPlugged` and the grants. The computelet compares the disks before sending. | If only a new disk is missing, a live move can wait up to one minute from the creation of the newest volume grant. A host has 10 seconds to let go of a removed disk or interface. A mismatch that lasts longer rules out the live move. |
+| The VM has at most as many volumes as the operator [lets move live](#limit-the-volumes). Without a limit any number may. | Central, or the cell handling a drain | Live refusal naming both numbers. |
 | The target has room and the right plugins and drivers. | The cell scheduler checks each candidate. | `HostScheduled=False` names what is missing. The source can keep running while the VM waits for a place. |
 | The runtime can transfer this VM's devices. | Cloud Hypervisor's provider checks for `vhost-user-blk` during `PrepareMigration`. There is no general test for a device passed through from the host. | With such a disk the provider refuses to prepare the target. Its instance can show `Ready=False/Invalid`, and the attempt can time out and roll back. |
 
+### Limit the volumes { #limit-the-volumes }
+
+The guest stands still at the end of a live move while its disks change hands, and each disk makes that longer.
+With `--live-migration-max-volumes` you say how many volumes a VM may have that moves live. It is 0 at first, which
+sets no limit. Give the same number to `ectobase-controller-manager`, for moves between cells, and to
+`ectobase-cell-controller-manager`, for those inside a cell.
+
+A VM still gets every disk that you add. With more than the limit it moves offline, or not at all if its class allows
+only live moves. With fewer again it can move live.
+
 ## What you see when it is not possible
+
+A Machine whose VM runs says it before anybody asks for a move: `LiveMigratable=False`, and the message names every
+reason. Without a reason the condition is not there, and neither is it with `evictionStrategy: External`. While a disk or
+an interface comes or goes, the condition stays as it is.
 
 **Central.** For a live refusal before the attempt, the Machine's `Migration` condition names the
 reasons. For example, if the pool lacks writer handoff, the message names the volume attachment,

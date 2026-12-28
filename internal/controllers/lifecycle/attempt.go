@@ -488,7 +488,7 @@ func (r *Reconciler) liveRefusal(ctx context.Context, m *computev1alpha1.Machine
 	if err := r.List(ctx, vols, client.InNamespace(m.Namespace), ofMachine, ofEpoch); err != nil {
 		return "", 0, fmt.Errorf("listing volume attachments: %w", err)
 	}
-	refusal, wait = LiveRefusal(inst, nets.Items, vols.Items, r.now())
+	refusal, wait = LiveRefusal(inst, nets.Items, vols.Items, r.MaxLiveVolumes, r.now())
 	return refusal, wait, nil
 }
 

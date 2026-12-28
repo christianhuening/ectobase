@@ -87,6 +87,16 @@ const (
 	ReasonHostDrain = "HostDrain"
 	// ReasonCellDrain: the Machine's cell is drained (spec.lifecycle of the ComputeCell).
 	ReasonCellDrain = "CellDrain"
+	// ConditionLiveMigratable is there only while it is False: the VM cannot move live, and
+	// the message says why: its class, a network, a volume or its host does not allow it,
+	// or it has more volumes than the operator lets move live. If its host is drained, it
+	// moves without its memory, if its class allows that.
+	//
+	// It is judged while the VM is Ready with all its volumes and interfaces, and stays as it
+	// is meanwhile. A Machine whose evictionStrategy is External does not have it.
+	ConditionLiveMigratable = "LiveMigratable"
+	// ReasonLiveRefused (False): something does not allow a live move.
+	ReasonLiveRefused = "LiveRefused"
 )
 
 const (

@@ -37,6 +37,7 @@ moves offline if its class allows that.
   [capabilities for it](../operate/live-migration.md#live-migration-capabilities), and another host of the same
   migration group has room
 - it is running, and has every volume plugged in
+- it has no more volumes than the operator [lets move live](../operate/live-migration.md#limit-the-volumes)
 - it has no `evictionStrategy: External`
 
 A live move to another cell also waits until the Machine's own cell is `Connected` and `Trusted`.

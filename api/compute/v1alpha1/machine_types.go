@@ -341,9 +341,9 @@ type MachineStatus struct {
 	Volumes []MachineVolumeStatus `json:"volumes,omitempty"`
 	// Conditions say what the Machine waits for, and what central does with it.
 	// VolumesReady, DelegationReady and LocalEpochsAvailable are there as a rule.
-	// NetworkReady, HostScheduled, InstanceReady, VolumesAuthorized and EvictionRequested
-	// are there only while something needs attention, and Migration and Recovery once
-	// there was one.
+	// NetworkReady, HostScheduled, InstanceReady, VolumesAuthorized, EvictionRequested and
+	// LiveMigratable are there only while there is something to say, and Migration and
+	// Recovery once there was one.
 	// +optional
 	// +listType=map
 	// +listMapKey=type

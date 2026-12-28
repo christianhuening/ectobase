@@ -178,7 +178,7 @@ func (r *Reconciler) delegated(ctx context.Context, m *computev1alpha1.Machine) 
 		}
 	}
 	volumesReady, networkReady := p.conditions()
-	res, err := r.applyStatus(ctx, projectStatus(m, a, p.grants, &volumesReady, networkReady, refusedVolumes(a), metav1.Now(), ready, localEpochs(a)))
+	res, err := r.applyStatus(ctx, projectStatus(m, a, p.grants, &volumesReady, networkReady, refusedVolumes(a), metav1.Now(), ready, localEpochs(a), r.liveMigratable(m, a, p.grants)))
 	if len(p.refused) > 0 || p.noClass != nil {
 		res = sooner(res, ineligibleRetry)
 	}
@@ -252,7 +252,7 @@ func (r *Reconciler) delegationEnding(ctx context.Context, m *computev1alpha1.Ma
 	if err != nil {
 		return ctrl.Result{}, err
 	}
-	res, err := r.applyStatus(ctx, projectStatus(m, a, grants, nil, network, refusedVolumes(a), metav1.Now(), ready, localEpochs(a)))
+	res, err := r.applyStatus(ctx, projectStatus(m, a, grants, nil, network, refusedVolumes(a), metav1.Now(), ready, localEpochs(a), r.liveMigratable(m, a, grants)))
 	if refused {
 		res = sooner(res, ineligibleRetry)
 	}
@@ -282,6 +282,13 @@ func localEpochs(a *runtimev1alpha1.MachineInstance) *metav1.Condition {
 // no volume of the epoch that its cell runs is refused.
 func refusedVolumes(a *runtimev1alpha1.MachineInstance) *metav1.Condition {
 	return passedOn(a, runtimev1alpha1.ConditionVolumesAuthorized, computev1alpha1.ConditionVolumesAuthorized)
+}
+
+func (r *Reconciler) liveMigratable(m *computev1alpha1.Machine, a *runtimev1alpha1.MachineInstance, grants []client.Object) *metav1.Condition {
+	if r.LiveMigratable == nil {
+		return nil
+	}
+	return r.LiveMigratable(m, a, grants)
 }
 
 // passedOn is a's condition of the type from as one of the type to, nil without it.

@@ -62,6 +62,7 @@ var meanings = map[string]words{
 
 	"VolumesAuthorized/*": {"the storage does not let its host at a disk", "wait. If it stays, " + operator},
 
+	"LiveMigratable/*":            {"if its host is to be emptied, the VM starts anew elsewhere: it cannot move live", "read the message. A disk or an interface that you take away no longer stands in the way."},
 	"EvictionRequested/HostDrain": {"its host is to be emptied, and this VM is not moved by itself (evictionStrategy: External)", "its controller, or you, make a replacement and delete it."},
 	"EvictionRequested/CellDrain": {"its cell is to be emptied, and this VM is not moved by itself (evictionStrategy: External)", "its controller, or you, make a replacement and delete it."},
 	"EvictionRequested/*":         {"it is to leave its place, and is not moved by itself (evictionStrategy: External)", "its controller, or you, make a replacement and delete it."},
