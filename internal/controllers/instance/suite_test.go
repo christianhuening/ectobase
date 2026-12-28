@@ -30,41 +30,68 @@ import (
 var (
 	k8sClient client.Client
 	// writes is what the controller writes with.
-	writes *refusing
+	writes *grantWriter
 )
 
-// refusing is a client whose applies of one VolumeAttachment can be made to fail.
-type refusing struct {
+// grantWriter can fail or delay applies of one VolumeAttachment.
+type grantWriter struct {
 	client.Client
-	mu    sync.Mutex
-	key   client.ObjectKey
-	tries int
+	mu     sync.Mutex
+	key    client.ObjectKey
+	tries  int
+	resume <-chan struct{}
 }
 
-// refuse has the applies of the VolumeAttachment key fail, of none if it is empty.
-func (r *refusing) refuse(key client.ObjectKey) {
+// refuse makes applies of the VolumeAttachment key fail.
+func (r *grantWriter) refuse(key client.ObjectKey) {
+	r.selectGrant(key, nil)
+}
+
+func (r *grantWriter) reset() {
+	r.selectGrant(client.ObjectKey{}, nil)
+}
+
+// pause holds the write until the spec calls the returned function.
+func (r *grantWriter) pause(key client.ObjectKey) func() {
+	resume := make(chan struct{})
+	r.selectGrant(key, resume)
+	return sync.OnceFunc(func() {
+		r.reset()
+		close(resume)
+	})
+}
+
+func (r *grantWriter) selectGrant(key client.ObjectKey, resume <-chan struct{}) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.key, r.tries = key, 0
+	r.key, r.tries, r.resume = key, 0, resume
 }
 
-// refused is how many failed since the last refuse.
-func (r *refusing) refused() int {
+// attempts counts applies of the selected grant since the last refuse or pause.
+func (r *grantWriter) attempts() int {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.tries
 }
 
-func (r *refusing) Apply(ctx context.Context, obj runtime.ApplyConfiguration, opts ...client.ApplyOption) error {
+func (r *grantWriter) Apply(ctx context.Context, obj runtime.ApplyConfiguration, opts ...client.ApplyOption) error {
 	if va, ok := obj.(*runtimeac.VolumeAttachmentApplyConfiguration); ok {
 		r.mu.Lock()
-		refused := r.key == client.ObjectKey{Namespace: ptr.Deref(va.Namespace, ""), Name: ptr.Deref(va.Name, "")}
-		if refused {
+		match := r.key == client.ObjectKey{Namespace: ptr.Deref(va.Namespace, ""), Name: ptr.Deref(va.Name, "")}
+		resume := r.resume
+		if match {
 			r.tries++
 		}
 		r.mu.Unlock()
-		if refused {
-			return errors.New("the spec has this write fail")
+		if match {
+			if resume == nil {
+				return errors.New("the spec has this write fail")
+			}
+			select {
+			case <-resume:
+			case <-ctx.Done():
+				return ctx.Err()
+			}
 		}
 	}
 	return r.Client.Apply(ctx, obj, opts...)
@@ -89,7 +116,7 @@ var _ = BeforeSuite(func() {
 		Metrics: metricsserver.Options{BindAddress: "0"},
 	})
 	Expect(err).NotTo(HaveOccurred())
-	writes = &refusing{Client: mgr.GetClient()}
+	writes = &grantWriter{Client: mgr.GetClient()}
 	Expect((&instance.Reconciler{Client: writes, APIReader: mgr.GetAPIReader()}).SetupWithManager(mgr)).To(Succeed())
 	testenv.RunManager(mgr)
 })

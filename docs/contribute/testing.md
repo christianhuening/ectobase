@@ -58,6 +58,10 @@ its pair that goes back and forth. With ten Machines on one host (`1x1x10`) ther
 fixed disks. To compare computelet rate limits, repeat with `-load.host-qps=100` for 100
 requests a second and a burst of 200 per kind. `-load.qps` changes the controllers instead.
 
+`Busiest` names the central controller with the most time in reconciliation. `Busy` is the
+average number of workers reconciling during the phase, including time waiting for the API.
+The instance controller has four workers and the lifecycle controller has one.
+
 The file gets one line of JSON per phase. Start, the first attach and the last detach are
 measured separately from the moves. A move is due every second here, even if its pair still
 has work. For a longer run at five a second use `-load.moves=18000 -load.move-every=200ms`

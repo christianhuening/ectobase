@@ -557,8 +557,8 @@ type result struct {
 	Contact float64
 	// Errors are the answers of central and the cells by status code, from 400.
 	Errors map[string]float64 `json:",omitempty"`
-	// Busiest is central's controller with the most to do, and Busy the share of the time.
-	// One with one worker is at its limit at 1.
+	// Busiest is central's controller with the most time in reconciliation.
+	// Busy is its average number of occupied workers over the phase.
 	Busiest string
 	Busy    float64
 	// Limits are the clients that waited for their own rate limit, those at it for the
@@ -733,7 +733,7 @@ func (r *result) String() string {
 		p("    does it answer?     %.2f requests/s, %.1f%% of these: what all cells ask to know that central can be reached", r.Contact, 100*r.Contact/r.Central.Requests)
 	}
 	p("  busiest cell          %.1f requests/s (%.1f writes), %.3f %s", r.Cell.Requests, r.Cell.Writes, r.Cell.PerVM, per)
-	p("  busiest controller    %s, %.0f%%", r.Busiest, 100*r.Busy)
+	p("  busiest controller    %s, %.2f busy workers", r.Busiest, r.Busy)
 	if len(r.Limits) == 0 {
 		p("  clients' limits       none reached")
 	}

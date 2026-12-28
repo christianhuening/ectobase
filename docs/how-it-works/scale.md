@@ -25,10 +25,15 @@ numbers for the room, however many hosts there are.
 What is not divided is the list of all Machines. There is one central with one etcd, and every member of an etcd holds
 all of the data.
 
+Central's instance controller can work on four Machines at once. A slow write for one Machine
+leaves three workers for others. The queue runs only one pass at a time for the same namespace
+and name, even if a new Machine has taken that name. The lifecycle controller still has one worker.
+
 The more disks a Machine has, the more reads of central it takes to change one. The instance
 controller reads up to four of its Volumes at once. It also reads up to four of the assignment's
 volume grants at once, finishing all those reads before it reads the assignment again. This saves
-round trips in series. It still costs one read per object. When allocating a new range, the controller
+round trips in series. It still costs one read per object. With four workers, up to 16 of these
+reads can be in flight together. When allocating a new range, the controller
 reads the Volume again and writes its holder and the last epoch of the range together, guarded by
 its resource version.
 
