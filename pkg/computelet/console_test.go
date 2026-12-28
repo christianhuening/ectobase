@@ -4,6 +4,7 @@
 package computelet
 
 import (
+	"bytes"
 	"context"
 	"crypto/tls"
 	"crypto/x509"
@@ -203,6 +204,48 @@ func TestConsole(t *testing.T) {
 }
 
 // Nobody but the API server of the host's cell opens a console at the host.
+// The last keys before the user leaves reach the VM, also while it prints.
+func TestConsoleKeepsTheLastKeys(t *testing.T) {
+	h := startConsoles(t)
+	got := make(chan string, 1)
+	h.runtime.session = func(_ *machinev1alpha1.MachineRef, stream machinev1alpha1.MachineRuntime_ConsoleServer) error {
+		if err := stream.SendHeader(nil); err != nil {
+			return err
+		}
+		all := ""
+		for {
+			m, err := stream.Recv()
+			if err != nil {
+				got <- all
+				return nil
+			}
+			all += string(m.GetStdin())
+			time.Sleep(100 * time.Microsecond)
+			_ = stream.Send(&machinev1alpha1.ConsoleResponse{Stdout: bytes.Repeat([]byte("x"), 100)})
+		}
+	}
+	want := strings.Repeat("k", 200)
+	for range 20 {
+		c, err := h.asCell(t, webConsole)
+		if err != nil {
+			t.Fatal(err)
+		}
+		go func() {
+			for err := error(nil); err == nil; _, err = c.Read() {
+			}
+		}()
+		for _, k := range []byte(want) {
+			if err := c.Write([]byte{k}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		c.Close(nil)
+		if s := <-got; s != want {
+			t.Errorf("the VM got %d of %d keys", len(s), len(want))
+		}
+	}
+}
+
 func TestConsoleTakesOnlyTheAPIServerOfItsCell(t *testing.T) {
 	h := startConsoles(t)
 	for who, cert := range map[string]func() (crt, key []byte, err error){

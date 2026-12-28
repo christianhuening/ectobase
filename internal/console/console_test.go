@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -110,6 +111,43 @@ func TestRelayRawBytes(t *testing.T) {
 	}
 	if !g.closed.Load() {
 		t.Error("the VM's side was not closed")
+	}
+}
+
+// What the user typed last arrives, also when they leave with something of the VM unread.
+func TestCloseKeepsWhatWasTyped(t *testing.T) {
+	user, server := pair(t)
+	if err := server.Write([]byte("unread")); err != nil {
+		t.Fatal(err)
+	}
+	// More than the server's side takes while it does not read, so the rest waits here.
+	if err := errors.Join(server.ws.NetConn().(*net.TCPConn).SetReadBuffer(32<<10), user.ws.NetConn().(*net.TCPConn).SetWriteBuffer(400<<10)); err != nil {
+		t.Fatal(err)
+	}
+	typed := make([]byte, 200<<10)
+	if err := user.Write(typed); err != nil {
+		t.Fatal(err)
+	}
+	const slow = 50 * time.Millisecond
+	got := make(chan int, 1)
+	time.AfterFunc(slow, func() {
+		n := 0
+		for {
+			b, err := server.Read()
+			if err != nil {
+				got <- n
+				return
+			}
+			n += len(b)
+		}
+	})
+	time.AfterFunc(slow, func() {
+		for err := error(nil); err == nil; _, err = user.Read() {
+		}
+	})
+	user.Close(nil)
+	if n := within(t, got, "end"); n != len(typed) {
+		t.Errorf("%d of %d bytes arrived", n, len(typed))
 	}
 }
 

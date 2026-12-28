@@ -154,8 +154,7 @@ func (c *consoles) attempt(ctx context.Context, conn *console.Conn, command, non
 			}
 			select {
 			case read <- b:
-			case <-stop:
-				return
+			case <-stop: // Close needs the rest read
 			}
 		}
 	}()

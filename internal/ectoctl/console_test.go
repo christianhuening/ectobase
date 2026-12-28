@@ -184,15 +184,32 @@ func refused(reason runtimev1alpha1.ConsoleReason, message string) answer {
 }
 
 func TestConsoleKeys(t *testing.T) {
-	a := start(t, false, []answer{echo("login: ", "", nil)}, "web")
+	got := make(chan string, 1)
+	a := start(t, false, []answer{{serve: func(c *console.Conn) {
+		_ = c.Write([]byte("login: "))
+		all := ""
+		for {
+			b, err := c.Read()
+			if err != nil {
+				got <- all
+				return
+			}
+			all += string(b)
+			_ = c.Write(b)
+		}
+	}}}, "web")
 	a.out.has(t, "login: \n") // it typed a newline first
 	a.keys("root\r\x03\x1b[A")
 	a.out.has(t, "root\r\x03\x1b[A")
+	for range 200 { // faster than they are sent
+		a.keys("x")
+	}
 	a.keys("bye\x1dnever")
 	a.ended(0, "ctrl-] leaves it", "left the console of web")
-	a.out.has(t, "bye")
-	if strings.Contains(a.out.String(), "never") {
-		t.Error("what came after ctrl-] was typed")
+	// The guest got all that was typed before ctrl-]. Its echo of the last keys may come after
+	// the session, and is not shown then.
+	if s := <-got; s != "\nroot\r\x03\x1b[A"+strings.Repeat("x", 200)+"bye" {
+		t.Errorf("the guest got %q", s)
 	}
 	if got := a.requests(); !slices.Equal(got, []string{"compute.ectobase.dev/v1alpha1/namespaces/shop/machines/web/console"}) {
 		t.Errorf("requests %q", got)

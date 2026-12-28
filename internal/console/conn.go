@@ -196,13 +196,11 @@ func (c *Conn) Close(end *End) {
 			frame = websocket.FormatCloseMessage(runtimev1alpha1.ConsoleCloseCode, cut(end.Error(), maxReason))
 		}
 		_ = c.ws.WriteControl(websocket.CloseMessage, frame, time.Now().Add(lastWords))
-		if end != nil {
-			// What the other side still sends would otherwise reset the connection before it
-			// has read the reason. Its answer ends Read.
-			select {
-			case <-c.gone:
-			case <-time.After(lastWords):
-			}
+		// To close a connection with something unread in it resets it: the other side would miss
+		// the reason, and what was written last. Its answer ends Read.
+		select {
+		case <-c.gone:
+		case <-time.After(lastWords):
 		}
 		close(c.closed)
 		_ = c.ws.Close()

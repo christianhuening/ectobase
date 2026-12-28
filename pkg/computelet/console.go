@@ -12,6 +12,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"sync"
 	"time"
 
 	"github.com/gorilla/websocket"
@@ -171,19 +172,23 @@ func (s *consoleServer) open(r *http.Request) (console.Side, error) {
 		}
 		return nil, end
 	}
-	return &runtimeConsole{stream: stream, cancel: cancel}, nil
+	return &runtimeConsole{stream: stream, cancel: cancel, gone: make(chan struct{})}, nil
 }
 
 // runtimeConsole is the machine runtime's side of a session.
 type runtimeConsole struct {
 	stream machinev1alpha1.MachineRuntime_ConsoleClient
 	cancel context.CancelFunc
+	gone   chan struct{} // closed when Read ended
+	once   sync.Once
+	send   sync.Mutex
 }
 
 func (c *runtimeConsole) Read() ([]byte, error) {
 	for {
 		m, err := c.stream.Recv()
 		if err != nil {
+			c.once.Do(func() { close(c.gone) })
 			return nil, consoleEnd(err)
 		}
 		if b := m.GetStdout(); len(b) > 0 {
@@ -193,10 +198,25 @@ func (c *runtimeConsole) Read() ([]byte, error) {
 }
 
 func (c *runtimeConsole) Write(b []byte) error {
+	c.send.Lock()
+	defer c.send.Unlock()
 	return c.stream.Send(&machinev1alpha1.ConsoleRequest{Input: &machinev1alpha1.ConsoleRequest_Stdin{Stdin: b}})
 }
 
-func (c *runtimeConsole) Close(*console.End) { c.cancel() }
+// Close lets the runtime take what was typed before: to cancel the call would drop it. A
+// Write that still waits means that the VM takes nothing.
+func (c *runtimeConsole) Close(*console.End) {
+	defer c.cancel()
+	if !c.send.TryLock() {
+		return
+	}
+	_ = c.stream.CloseSend()
+	c.send.Unlock()
+	select {
+	case <-c.gone:
+	case <-time.After(time.Second):
+	}
+}
 
 // consoleEnd is what the end of the runtime's session, err, means to the user. Whether the VM
 // is deleted or moved is for the records to say if the runtime only does not have it.
