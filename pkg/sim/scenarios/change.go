@@ -15,7 +15,6 @@ import (
 	"sync"
 
 	corev1 "k8s.io/api/core/v1"
-	"k8s.io/apimachinery/pkg/api/meta"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -28,7 +27,7 @@ import (
 )
 
 var change = scenario("change",
-	"A running Machine gets another volume, imported from an image, and another interface, and gives them back. The VM runs on and has both, the volume grown meanwhile, from its next start on. The volume that the Machine gives back leaves the VM first, then the host, then the provider, and only then its grant goes; the interface leaves the host and the provider, and the VM is left with one that leads nowhere.",
+	"A running Machine gets another volume, imported from an image, and another interface, and gives them back. The VM runs on and has the volume at once, and the interface with its next epoch, on another host. The volume that the Machine gives back leaves the VM first, then the host, then the provider, and only then its grant goes; the interface leaves the host and the provider, and the VM is left with one that leads nowhere.",
 	func(ctx context.Context, w *world) error {
 		const more, second = "more", "eth1"
 		c := w.cells[0]
@@ -38,7 +37,12 @@ var change = scenario("change",
 		if err := w.imported(ctx, "image"); err != nil {
 			return err
 		}
-		m := w.machine("changes", []*cell{c}, withVolume("disk"))
+		// It is moved without its memory: that is how an interface gets into a VM.
+		class, err := w.class(ctx, "offline", corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("1"), corev1.ResourceMemory: resource.MustParse("256Mi")}, computev1alpha1.MigrationModeOffline)
+		if err != nil {
+			return err
+		}
+		m := w.machine("changes", []*cell{c}, withVolume("disk"), ofClass(class))
 		if err := w.create(ctx, m); err != nil {
 			return err
 		}
@@ -51,28 +55,14 @@ var change = scenario("change",
 			return err
 		}
 
-		// It gets both. Nothing is plugged into a guest that runs.
+		// It gets both. Only a volume is plugged into a guest that runs.
 		if err := w.edit(ctx, m, func(s *computev1alpha1.MachineSpec) {
 			s.Volumes = append(s.Volumes, computev1alpha1.MachineVolume{Name: more, VolumeRef: computev1alpha1.LocalObjectReference{Name: "image"}})
 			s.Interfaces = append(s.Interfaces, computev1alpha1.MachineInterface{Name: second, Attachment: *w.network.DeepCopy()})
 		}); err != nil {
 			return err
 		}
-		// Central shows what the cell says of the execution.
-		if err := w.await(ctx, "central says of the Machine's epoch 1 that it runs without the volume "+more+" (Ready is VolumeNotPlugged)", func() error {
-			inst := &runtimev1alpha1.MachineInstance{}
-			if err := w.central.Get(ctx, w.key(copyName(m.Name, 1)), inst); err != nil {
-				return err
-			}
-			ready := meta.FindStatusCondition(inst.Status.Conditions, runtimev1alpha1.ConditionReady)
-			if !running(inst) || ready == nil || ready.Status != metav1.ConditionTrue || ready.Reason != runtimev1alpha1.ReasonVolumeNotPlugged || !strings.Contains(ready.Message, more) {
-				return errors.New(line(inst))
-			}
-			return nil
-		}, w.inCentral("get machineinstance "+copyName(m.Name, 1)+" -o yaml")); err != nil {
-			return err
-		}
-		if err := w.devices(ctx, m, h, []string{volumeName, interfaceName}, []string{more, second}); err != nil {
+		if err := w.devices(ctx, m, h, []string{volumeName, more, interfaceName}, []string{second}); err != nil {
 			return err
 		}
 
@@ -83,8 +73,7 @@ var change = scenario("change",
 			return err
 		}
 
-		// The next start brings both, here on another host, as this one is drained. The VM
-		// cannot move live, as it lacks a disk that it would have there.
+		// The next epoch brings the interface, here on another host, as this one is drained.
 		w.atTheEnd(func(ctx context.Context) error { return w.setDrain(ctx, c, h, false) })
 		from := h
 		if err := w.setDrain(ctx, c, from, true); err != nil {
@@ -92,11 +81,6 @@ var change = scenario("change",
 		}
 		if err := w.runsAt(ctx, m, 2); err != nil {
 			return fmt.Errorf("the host %s is drained:\n%w", from.Name(), err)
-		}
-		if x, err := w.execution(ctx, c, m); err != nil {
-			return err
-		} else if x.Spec.Migration != nil && x.Spec.Migration.ReceiveAttemptID != "" {
-			return w.unexpected("the VM does not come live, as its guest lacks a disk", errors.New(line(x)), 0, w.in(c, "get machineinstances -o yaml"))
 		}
 		if err := w.undrain(ctx, c, from); err != nil {
 			return err

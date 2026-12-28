@@ -32,9 +32,12 @@ type epochRange struct {
 }
 
 // class makes a MachineClass for this scenario and returns its name.
-func (w *world) class(ctx context.Context, name string, resources corev1.ResourceList) (string, error) {
+func (w *world) class(ctx context.Context, name string, resources corev1.ResourceList, modes ...computev1alpha1.MigrationMode) (string, error) {
 	c := &computev1alpha1.MachineClass{ObjectMeta: metav1.ObjectMeta{Name: w.ns + "-" + name},
 		Spec: computev1alpha1.MachineClassSpec{Resources: resources}}
+	if len(modes) > 0 {
+		c.Spec.Migration = &computev1alpha1.MachineClassMigration{Modes: modes}
+	}
 	if err := w.central.Create(ctx, c); err != nil {
 		return "", err
 	}
