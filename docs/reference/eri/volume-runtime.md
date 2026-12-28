@@ -133,7 +133,7 @@ Publish makes an attachment a holder of the volume and returns its per-attachmen
 
 ## AuthorizeHost { #authorizehost }
 
-AuthorizeHost permits a published attachment on the one host its cell committed it to, and answers the credential for that binding. It is called once the binding is recorded, and again at every resync, so it checks again each time.
+AuthorizeHost permits a published attachment on the one host its cell committed it to, and answers the credential for that binding. It is called once the binding is recorded and again on changes and periodic checks of the grant. It checks again each time. The interval can be longer for an active attachment whose host it authorized.
 
 **Domains.** Each identity and epoch of the request is compared with its own authority only: epoch with the volume's epochs, `machine_epoch` with nothing the backend orders (it is a different counter), and `binding_revision` with the earlier revisions of the same `attachment_id`. A `machine_epoch` below or above epoch means nothing.
 

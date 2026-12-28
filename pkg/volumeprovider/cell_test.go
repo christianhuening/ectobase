@@ -57,14 +57,15 @@ func (c clientOnly) GetAPIReader() client.Reader { return c.Client }
 func TestBothSidesGetTheOptions(t *testing.T) {
 	opts := Options{Pool: testPool, Provisioner: "p", Capacity: resource.MustParse("1Gi"), Config: &rest.Config{}, VolumeRuntime: fake.Serve(t, fake.NewVolumeRuntime().Register),
 		ReachableFrom:  &metav1.LabelSelector{MatchLabels: map[string]string{"a": "b"}},
-		ResyncInterval: 3 * time.Second, CallTimeout: 5 * time.Second, HandoverDeadline: 7 * time.Second}
+		ResyncInterval: 3 * time.Second, CallTimeout: 5 * time.Second, HandoverDeadline: 7 * time.Second,
+		GrantRefreshInterval: 2 * time.Minute}
 	if err := opts.complete(); err != nil {
 		t.Fatal(err)
 	}
 	mgr, backend := clientOnly{crfake.NewClientBuilder().Build()}, volumeruntimev1alpha1.NewVolumeRuntimeClient(opts.VolumeRuntime)
 	for _, inCell := range []bool{false, true} {
 		grants, fences := opts.grantReconciler(mgr, inCell, &endpoints{}, backend), opts.fenceReconciler(mgr, inCell, &endpoints{}, backend)
-		if grants.handoverDeadline != 7*time.Second || grants.resync != 3*time.Second || grants.callTimeout != 5*time.Second ||
+		if grants.handoverDeadline != 7*time.Second || grants.resync != 3*time.Second || grants.callTimeout != 5*time.Second || grants.refresh != 2*time.Minute ||
 			fences.resync != 3*time.Second || fences.callTimeout != 5*time.Second {
 			t.Errorf("in a cell %v: %+v and %+v", inCell, grants, fences)
 		}

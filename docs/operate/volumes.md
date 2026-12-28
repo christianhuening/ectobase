@@ -68,6 +68,18 @@ and the Machine's `InstanceReady=False` repeats that.
 yet. **ectobase asks again by itself, so most causes clear on their own.** A Machine that runs already
 keeps its volumes, whatever the condition says.
 
+Once the backend grants the host access to an active disk, the cell normally checks it
+again in five to six minutes. If you remove access by hand at the storage, it can take
+that long, plus the time in the queue and at the backend, to get it back. To check more
+often, set `--grant-refresh-interval` on `ectobase-volumeprovider`. Each wait adds
+up to 20 percent at random. For example, `10s` gives ten to twelve seconds.
+
+The cell still reacts to changes to the grant and to the host's storage addresses. After
+the cell side of the provider sees the endpoint fail a check, the first successful check
+queues the grants again, even if central is away. An outage between checks can go unseen.
+`--resync-interval` still sets the normal interval between endpoint checks and retries of
+temporary refusals. No wait releases a disk.
+
 | Reason | What to do |
 |---|---|
 | `ProviderNotReady` | Bring the storage provider's backend back |

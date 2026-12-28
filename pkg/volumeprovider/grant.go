@@ -14,12 +14,14 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/util/wait"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/controller"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 	"sigs.k8s.io/controller-runtime/pkg/handler"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
+	"sigs.k8s.io/controller-runtime/pkg/source"
 
 	runtimev1alpha1 "github.com/ectobase/ectobase/api/runtime/v1alpha1"
 	storagev1alpha1 "github.com/ectobase/ectobase/api/storage/v1alpha1"
@@ -56,6 +58,7 @@ type grantReconciler struct {
 	// reachableFrom is the grants' allowed topology.
 	reachableFrom metav1.LabelSelector
 	resync        time.Duration
+	refresh       time.Duration
 	callTimeout   time.Duration
 	eps           *endpoints
 	volumes       volumeruntimev1alpha1.VolumeRuntimeClient
@@ -253,12 +256,16 @@ func (r *grantReconciler) grant(ctx context.Context, va *runtimev1alpha1.VolumeA
 		ready = grantedAsTarget()
 	}
 	var unanswered error
-	facts.authorization, unanswered = r.authorize(ctx, va)
+	var grantedNow bool
+	facts.authorization, grantedNow, unanswered = r.authorize(ctx, va)
 	if err := errors.Join(r.setStatus(ctx, va, runtimev1alpha1.GrantPhaseReady, grantContext, ready, facts), unanswered); err != nil {
 		return ctrl.Result{}, err
 	}
-	// The ERI has no watch: publish again, and ask again for a refused
-	// authorization, after the resync interval.
+	// The ERI has no watch. Spread checks of healthy, active grants over
+	// several minutes. A retained authorization still needs a prompt retry.
+	if grantedNow && va.Spec.Mode == runtimev1alpha1.GrantModeActive {
+		return ctrl.Result{RequeueAfter: wait.Jitter(r.refresh, 0.2)}, nil
+	}
 	return ctrl.Result{RequeueAfter: r.resync}, nil
 }
 
@@ -586,9 +593,14 @@ func (r *grantReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		return nil
 	})
 	if r.inCell {
+		if err := mgr.GetFieldIndexer().IndexField(context.Background(), &runtimev1alpha1.VolumeAttachment{}, index.Host.Name, index.Host.Of); err != nil {
+			return fmt.Errorf("indexing the attachments by their host: %w", err)
+		}
 		return ctrl.NewControllerManagedBy(mgr).
 			Named("volumeprovider-grant").
 			For(&runtimev1alpha1.VolumeAttachment{}).
+			WatchesRawSource(source.Func(r.afterRecovery)).
+			WatchesRawSource(source.Kind(mgr.GetCache(), &runtimev1alpha1.HostProviderStatus{}, r.changedAddresses())).
 			Watches(&runtimev1alpha1.VolumeAttachment{}, endToLater).
 			Watches(&runtimev1alpha1.Fence{}, handler.EnqueueRequestsFromMapFunc(r.grantsOfFence)).
 			WithOptions(r.options()).

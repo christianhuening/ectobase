@@ -36,6 +36,9 @@ const (
 	// its status reported, and how soon a conflicting Volume or grant, or a
 	// Volume waiting for its grants to go, is looked at again.
 	DefaultResyncInterval = 10 * time.Second
+	// DefaultGrantRefreshInterval is the shortest wait before a periodic
+	// check of an active grant whose host was authorized.
+	DefaultGrantRefreshInterval = 5 * time.Minute
 	// DefaultCallTimeout bounds every ERI call.
 	DefaultCallTimeout = 30 * time.Second
 	// DefaultHandoverDeadline is Options.HandoverDeadline's default.
@@ -66,6 +69,11 @@ type Options struct {
 	VolumeRuntime grpc.ClientConnInterface
 	// ResyncInterval: see DefaultResyncInterval.
 	ResyncInterval time.Duration
+	// GrantRefreshInterval is how often a cell repeats Publish and
+	// AuthorizeHost for a healthy active grant, plus up to 20 percent
+	// jitter. Events can bring the check forward. Zero uses
+	// DefaultGrantRefreshInterval.
+	GrantRefreshInterval time.Duration
 	// CallTimeout bounds every ERI call. Default DefaultCallTimeout.
 	CallTimeout time.Duration
 	// HandoverDeadline is how long a live migration's target waits for the
@@ -136,6 +144,12 @@ func (o *Options) complete() error {
 	}
 	if o.ResyncInterval <= 0 {
 		o.ResyncInterval = DefaultResyncInterval
+	}
+	if o.GrantRefreshInterval < 0 {
+		return errors.New("volumeprovider options: GrantRefreshInterval must not be negative")
+	}
+	if o.GrantRefreshInterval == 0 {
+		o.GrantRefreshInterval = DefaultGrantRefreshInterval
 	}
 	if o.ReachableFrom == nil {
 		o.ReachableFrom = &metav1.LabelSelector{}

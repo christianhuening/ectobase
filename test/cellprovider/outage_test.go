@@ -4,8 +4,11 @@
 package cellprovider_test
 
 import (
+	"context"
+	"sync/atomic"
 	"time"
 
+	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
@@ -15,6 +18,7 @@ import (
 	runtimev1alpha1 "github.com/ectobase/ectobase/api/runtime/v1alpha1"
 	"github.com/ectobase/ectobase/eri/eristatus"
 	corev1alpha1 "github.com/ectobase/ectobase/eri/gen/ectobase/eri/core/v1alpha1"
+	identityv1alpha1 "github.com/ectobase/ectobase/eri/gen/ectobase/eri/identity/v1alpha1"
 	volumeruntimev1alpha1 "github.com/ectobase/ectobase/eri/gen/ectobase/eri/volumeruntime/v1alpha1"
 	"github.com/ectobase/ectobase/internal/testenv"
 
@@ -22,7 +26,65 @@ import (
 	. "github.com/onsi/gomega"
 )
 
+// probes tells a test when a provider has seen an outage.
+type probes struct {
+	grpc.ClientConnInterface
+	unready atomic.Int64
+}
+
+func (p *probes) Invoke(ctx context.Context, method string, args, reply any, opts ...grpc.CallOption) error {
+	err := p.ClientConnInterface.Invoke(ctx, method, args, reply, opts...)
+	if probe, ok := reply.(*identityv1alpha1.ProbeResponse); ok && err == nil && !probe.GetReady() {
+		p.unready.Add(1)
+	}
+	return err
+}
+
 var _ = Describe("connections that fail", func() {
+	It("refresh both cells' quiet grants as soon as the storage answers again, without central", func() {
+		b, a, other := newBackends(), newIDs(), newIDs()
+		b.delegate(a, siteA.uid)
+		b.delegate(other, siteB.uid)
+		seen := &probes{ClientConnInterface: b.volumeConn}
+		b.volumeConn = seen
+		b.start(newProxy(centralCfg, cut), reach(siteA, siteB)...)
+		for s, i := range map[*site]ids{siteA: a, siteB: other} {
+			// Hosts stay for the suite. A Fence needs its own host's address.
+			h := s.host(s.prefix + "8.1")
+			b.reports(s, h)
+			e := b.deliver(s, i).run(1)
+			e.bind(h)
+			e.serving()
+		}
+
+		calls := func() map[string]int {
+			got := map[string]int{}
+			for _, verb := range []string{"Publish", "AuthorizeHost"} {
+				for _, req := range b.calls.of(volumeRuntime, verb) {
+					got[delegationOf(req).GetCellUid()+"/"+verb]++
+				}
+			}
+			return got
+		}
+		for range 2 {
+			b.calls.quietGrants()
+			last := calls()
+			Expect(last).To(HaveLen(4))
+
+			before := seen.unready.Load()
+			b.volumes.SetUnready(true)
+			Eventually(seen.unready.Load).Should(BeNumerically(">", before))
+			Expect(calls()).To(Equal(last))
+			b.volumes.SetUnready(false)
+			Eventually(func(g Gomega) {
+				got := calls()
+				for key, n := range last {
+					g.Expect(got[key]).To(BeNumerically(">", n), key)
+				}
+			}).WithTimeout(12 * time.Second).Should(Succeed())
+		}
+	})
+
 	for name, mode := range map[string]proxyMode{"refuses connections": cut, "answers nothing": stalled} {
 		It("keep apart: a cell that "+name+" from the start, central that does later", func() {
 			b, inA, inB := newBackends(), newIDs(), newIDs()

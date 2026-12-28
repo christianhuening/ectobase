@@ -34,6 +34,9 @@ ectobase-volumeprovider --pool=POOL --provisioner=NAME --capacity=SIZE [flags]
 `--cell-certificate-dir`{ #cell-certificate-dir } string
 :   Directory with the provider's client certificate for the cells (`tls.crt`, `tls.key`), of the CA for providers; it is read again while the provider runs. With it the provider serves every cell that central knows also directly, and goes on, or starts, while central is unreachable. Empty: it connects to no cell.
 
+`--grant-refresh-interval`{ #grant-refresh-interval } duration · default `5m0s`
+:   How often a cell rechecks a healthy active grant at the backend, plus up to 20 percent jitter.
+
 `--handover-deadline`{ #handover-deadline } duration · default `5s`
 :   How long a live migration's target waits for the source's host to let go of a volume before the source is fenced.
 

@@ -45,6 +45,7 @@ func parseFlags(args []string) (*config, error) {
 	fs.StringVar(&reachableFrom, "reachable-from", "", "Label selector over ComputeCell labels: the cells from which the pool's volumes can be attached; empty means every cell.")
 	fs.StringVar(&c.volumeRuntime, "volume-runtime-endpoint", "unix:///run/ectobase/volume-runtime.sock", "VolumeRuntime ERI endpoint: unix:///abs/path or tcp://host:port.")
 	fs.DurationVar(&c.options.ResyncInterval, "resync-interval", volumeprovider.DefaultResyncInterval, "How often the endpoint is checked and the pool reported.")
+	fs.DurationVar(&c.options.GrantRefreshInterval, "grant-refresh-interval", volumeprovider.DefaultGrantRefreshInterval, "How often a cell rechecks a healthy active grant at the backend, plus up to 20 percent jitter.")
 	fs.DurationVar(&c.options.CallTimeout, "call-timeout", volumeprovider.DefaultCallTimeout, "How long one ERI call may take.")
 	fs.DurationVar(&c.options.HandoverDeadline, "handover-deadline", volumeprovider.DefaultHandoverDeadline, "How long a live migration's target waits for the source's host to let go of a volume before the source is fenced.")
 	// On by default: one volumeprovider is active per pool.
