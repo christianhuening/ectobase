@@ -411,7 +411,7 @@ func TestReportsCutLongMessages(t *testing.T) {
 		return a
 	}
 	central = assignment("")
-	if got := AssignmentStatus(central, assignment(long), nil, nil, later); got == nil || *got.Status.Execution.Handover.Message != cutMessage(long) {
+	if got := AssignmentStatus(central, assignment(long), nil, nil, "", later); got == nil || *got.Status.Execution.Handover.Message != cutMessage(long) {
 		t.Fatalf("AssignmentStatus = %+v, want the handover's message cut", got)
 	}
 }

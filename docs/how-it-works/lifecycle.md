@@ -157,6 +157,13 @@ sends, central's API server lets a cell read and write only what is in this tabl
 | HostProviderStatus | what central has for the cell's hosts, to read | nothing. Providers report to central themselves, and what the machine runtimes say stays in the cell |
 | the heartbeat Lease `ectobase-cells/cell-<cell>` | the mark of a loss | renewals: holder, time and duration |
 
+The cell agent compares each grant with its copy. A change to one disk leaves the other grants alone.
+If only a grant's status changes, the agent writes just the status, with the UID of that copy. Before it
+sets the assignment to `Active`, it reads the copies directly from the cell to check that each grant and its
+status arrived. While the cell waits, the assignment in central says `Delivered=False` with the reason
+`WaitingForGrants` and names the grant. The [checks for releasing a grant](cell.md#what-central-sees-of-it)
+still apply when a disk leaves.
+
 Two of these reports have an order. The cell agent says that a VM runs on another host only once the list of hosts in the
 `ComputeCell` is as new as that host is, and writes the list first if it is not. Central decides by the list whether the
 host of a VM is lost, so it does not take one that has just come back for lost.

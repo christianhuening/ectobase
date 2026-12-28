@@ -162,50 +162,72 @@ func (r *Reconciler) syncAssignment(ctx context.Context, inst, copied *runtimev1
 		}
 		return 0, fmt.Errorf("delivering assignment: %w", err)
 	}
-	if err := r.deliverGrants(ctx, inst, reflectedCopy(copied, replica), grants, *replica.UID); err != nil {
+	if err := r.deliverGrants(ctx, grants, *replica.UID); err != nil {
 		return 0, err
 	}
-	if copied != nil && !behind(phaseOf(copied), phaseOf(inst)) {
-		return 0, nil
+	activate := copied == nil || behind(phaseOf(copied), phaseOf(inst))
+	var waiting string
+	if activate {
+		waiting, err = r.waitingForGrant(ctx, inst, grants, *replica.UID)
+		if err != nil {
+			return 0, err
+		}
 	}
-	// The first execution takes what the assignment names: all of it is there
-	// before the cell may make one.
-	complete, err := r.delivered(ctx, inst, grants, *replica.UID)
-	if err != nil || !complete {
-		return 0, err // the copies' events bring the next pass
+	// Central reads what the cell says of a volume before it gets the volume's grant back.
+	if err := r.reportDelivery(ctx, inst, reflectedCopy(copied, replica), waiting); err != nil {
+		return 0, err
+	}
+	if err := r.pruneGrants(ctx, inst.Namespace, inst.Name, sets.KeySet(grants.Network), sets.KeySet(grants.Volume), r.pruneUnwanted); err != nil {
+		return 0, err
+	}
+	if !activate || waiting != "" {
+		return 0, nil // the copies' events bring the next pass
 	}
 	return 0, r.deliverPhase(ctx, inst, &runtimev1alpha1.MachineInstance{})
 }
 
-// delivered reports whether the cell has the copy, of the assignment's copy
-// owner, of every grant that inst names, read past the cache.
-func (r *Reconciler) delivered(ctx context.Context, inst *runtimev1alpha1.MachineInstance, grants Grants, owner types.UID) (bool, error) {
-	has := func(original, copied client.Object) (bool, error) {
-		if err := r.PoolReader.Get(ctx, client.ObjectKeyFromObject(original), copied); err != nil {
-			return false, client.IgnoreNotFound(err)
-		}
-		return copied.GetLabels()[runtimev1alpha1.LabelCentralUID] == string(original.GetUID()) && copied.GetDeletionTimestamp().IsZero() &&
-			slices.ContainsFunc(copied.GetOwnerReferences(), func(o metav1.OwnerReference) bool { return o.UID == owner }), nil
-	}
+// waitingForGrant reads past the cache before letting the assignment start.
+// A replacement can have the right owner and still lack its status.
+func (r *Reconciler) waitingForGrant(ctx context.Context, inst *runtimev1alpha1.MachineInstance, grants Grants, owner types.UID) (string, error) {
 	for _, i := range inst.Spec.Interfaces {
 		na := grants.Network[i.AttachmentName]
 		if na == nil {
-			return false, nil
+			return "waiting for network grant " + i.AttachmentName + " in central", nil
 		}
-		if ok, err := has(na, &runtimev1alpha1.NetworkAttachment{}); err != nil || !ok {
-			return false, err
+		live := &runtimev1alpha1.NetworkAttachment{}
+		if err := r.PoolReader.Get(ctx, client.ObjectKeyFromObject(na), live); err != nil {
+			return "waiting for network grant " + na.Name + " in the cell", client.IgnoreNotFound(err)
+		}
+		if wait := networkGrantChanges(na, live, owner).waitingFor(live); wait != "" {
+			return wait, nil
 		}
 	}
 	for _, v := range inst.Spec.Volumes {
 		va := grants.Volume[v.AttachmentName]
 		if va == nil {
-			return false, nil
+			return "waiting for volume grant " + v.AttachmentName + " in central", nil
 		}
-		if ok, err := has(va, &runtimev1alpha1.VolumeAttachment{}); err != nil || !ok {
-			return false, err
+		live := &runtimev1alpha1.VolumeAttachment{}
+		if err := r.PoolReader.Get(ctx, client.ObjectKeyFromObject(va), live); err != nil {
+			return "waiting for volume grant " + va.Name + " in the cell", client.IgnoreNotFound(err)
+		}
+		if wait := volumeGrantChanges(va, live, owner).waitingFor(live); wait != "" {
+			return wait, nil
 		}
 	}
-	return true, nil
+	return "", nil
+}
+
+func (changes grantChanges) waitingFor(grant client.Object) string {
+	switch {
+	case !grant.GetDeletionTimestamp().IsZero():
+		return "waiting for the cell to replace the deleting grant " + grant.GetName()
+	case changes.main:
+		return "waiting for the cell to have the current copy of grant " + grant.GetName()
+	case changes.status:
+		return "waiting for the status of grant " + grant.GetName() + " in the cell"
+	}
+	return ""
 }
 
 // deliverPhase writes the phase of inst's delegation to its copy, and nothing

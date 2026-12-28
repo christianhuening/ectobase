@@ -21,6 +21,33 @@ import (
 	runtimeac "github.com/ectobase/ectobase/client-go/applyconfigurations/runtime/v1alpha1"
 )
 
+func TestGrantWritesDoNotReportForANewerAssignment(t *testing.T) {
+	scheme := runtime.NewScheme()
+	if err := runtimev1alpha1.AddToScheme(scheme); err != nil {
+		t.Fatal(err)
+	}
+	cached := centralInstance(2)
+	cached.Spec.Role, cached.ResourceVersion = runtimev1alpha1.RoleAssignment, "7"
+	live := cached.DeepCopy()
+	live.ResourceVersion, live.Generation = "8", 3
+	live.Spec.Volumes = []runtimev1alpha1.InstanceVolume{{Name: "extra", AttachmentName: "web.e1.extra"}}
+	central := crfake.NewClientBuilder().WithScheme(scheme).WithObjects(live).WithInterceptorFuncs(interceptor.Funcs{
+		SubResourceApply: func(_ context.Context, _ client.Client, _ string, obj runtime.ApplyConfiguration, _ ...client.SubResourceApplyOption) error {
+			ac := obj.(*runtimeac.MachineInstanceApplyConfiguration)
+			if ac.ResourceVersion == nil || *ac.ResourceVersion != cached.ResourceVersion {
+				t.Fatal("reported delivery for a generation whose grants have not been checked")
+			}
+			return apierrors.NewConflict(runtimev1alpha1.Resource("machineinstances"), cached.Name, errors.New("the object has been modified"))
+		},
+	}).Build()
+	r := &Reconciler{Central: central, CentralReader: central}
+	for _, waiting := range []string{"", "waiting for the status of grant web.e1.disk"} {
+		if err := r.reportDelivery(t.Context(), cached, nil, waiting); !apierrors.IsConflict(err) {
+			t.Fatalf("want another reconciliation of the new assignment, got %v", err)
+		}
+	}
+}
+
 // TestSetStatusKeepsAReflectionTheCacheDoesNotShowYet pins the cell agent's
 // status write against a central cache that lags behind its own last write:
 // the cache does not show the HostScheduled it reflected, and the copy's HostScheduled is
