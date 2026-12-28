@@ -11,7 +11,7 @@ welcome and what not to count on. There are no dates. What works today is in
 
 ## Next: a network provider on OVN
 
-evpn is the only network provider today, and a simple one. The next is planned on OVN. It also shows whether the
+evpn is the only network provider today, and a simple one. The next is [planned on OVN](https://ovn.ectobase.dev/). It also shows whether the
 [contract for networks](../how-it-works/computelet.md#how-networks-stay-independent) holds for a second, different
 network, on the same hosts as evpn.
 

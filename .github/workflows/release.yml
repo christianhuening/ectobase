@@ -115,7 +115,7 @@ jobs:
     timeout-minutes: 10
     permissions: {}
     env:
-      REPOSITORIES: ectobase-provider-ceph,ectobase-provider-evpn,ectobase-provider-cloud-hypervisor,ectobase-provider-local-ephemeral,ectobase-e2e
+      REPOSITORIES: ectobase-provider-ceph,ectobase-provider-evpn,ectobase-provider-ovn,ectobase-provider-cloud-hypervisor,ectobase-provider-local-ephemeral,ectobase-e2e
     steps:
       - uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         id: app

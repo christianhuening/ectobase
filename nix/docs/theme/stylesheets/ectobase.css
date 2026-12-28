@@ -250,7 +250,7 @@
   box-shadow: var(--md-shadow-z2), inset 0 0 0 1px var(--md-default-fg-color--lightest);
 }
 
-/* Six sites and the search fit beside each other only in a wide header. */
+/* Seven sites and the search fit beside each other only in a wide header. */
 @media screen and (max-width: 76.2344em) {
   .ectobase-sites__pills {
     display: none;

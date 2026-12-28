@@ -70,8 +70,8 @@ Every repository needs these settings, `ectobase-e2e` without the packages.
 
 | Setting | Value |
 |---|---|
-| GitHub App | `ectobase-releaser`, without a webhook, installed on core, the four providers and `ectobase-e2e`. Repository permissions: contents, issues and pull requests, each read and write. `dispatch` fails if the App is missing in one of them |
-| Secret `RELEASE_APP_ID` | the client ID of the App. Both secrets can be secrets of the organisation, for these six repositories |
+| GitHub App | `ectobase-releaser`, without a webhook, installed on core, the five providers and `ectobase-e2e`. Repository permissions: contents, issues and pull requests, each read and write. `dispatch` fails if the App is missing in one of them |
+| Secret `RELEASE_APP_ID` | the client ID of the App. Both secrets can be secrets of the organisation, for these seven repositories |
 | Secret `RELEASE_APP_PRIVATE_KEY` | a private key of the App |
 | `.github/renovate.json5` | `gitIgnoredAuthors` has the user ID of the App's bot. Another App has another one: `gh api '/users/<app>[bot]' --jq .id` |
 | Actions, workflow permissions | read only. Each job asks for what it needs |

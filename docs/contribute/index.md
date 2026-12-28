@@ -16,6 +16,7 @@ pull requests are welcome.
 | [ectobase-provider-ceph](https://github.com/ectobase/ectobase-provider-ceph) | persistent disks |
 | [ectobase-provider-local-ephemeral](https://github.com/ectobase/ectobase-provider-local-ephemeral) | disks on the hosts |
 | [ectobase-provider-evpn](https://github.com/ectobase/ectobase-provider-evpn) | networks |
+| [ectobase-provider-ovn](https://github.com/ectobase/ectobase-provider-ovn) | networks with full VPCs. It is only beginning |
 | [ectobase-provider-cloud-hypervisor](https://github.com/ectobase/ectobase-provider-cloud-hypervisor) | virtual machines |
 | [ectobase-e2e](https://github.com/ectobase/ectobase-e2e) | the end-to-end tests and the demo |
 
