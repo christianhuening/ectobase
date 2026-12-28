@@ -52,7 +52,8 @@ with subtest("Each can do what a host does"):
         h.succeed(f"echo 0 $(blockdev --getsz $(cat /loop)) linear $(cat /loop) 0 | dmsetup create --noudevsync {name}")
         dm = "/dev/dm-" + h.succeed(f"dmsetup info -c --noheadings -o minor {name}").strip()
         h.succeed(f"echo {h.name} | dd of={dm} bs=4096 conv=sync oflag=direct && grep -a {h.name} /disk")
-        h.succeed(f"dmsetup remove --noudevsync {name} && losetup -d $(cat /loop)")
+        # The host's udev may be reading it just then.
+        h.succeed(f"dmsetup remove --retry --noudevsync {name} && losetup -d $(cat /loop)")
 
 with subtest("A module that a machine names is there"):
     # Ubuntu has some of them in the kernel itself. Those have no /sys/module unless they take parameters.
