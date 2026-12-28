@@ -75,6 +75,9 @@ ectobase-computelet --cell-kubeconfig=PATH --host-name=NAME --cpu=CPU
 `--probe-timeout`{ #probe-timeout } duration
 :   How long an endpoint may take to pass its probe. A machine runtime that fails one makes the host not Ready, a plugin only itself. 0: `--probe-period`. The period and twice the timeout must be shorter than `--lease-duration`.
 
+`--restage-interval`{ #restage-interval } duration · default `1m0s`
+:   After how long the next pass repeats Stage for unchanged disks of a running guest.
+
 `--resync-interval`{ #resync-interval } duration · default `10s`
 :   How often a bound instance's machine is observed.
 

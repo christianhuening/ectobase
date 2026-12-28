@@ -58,6 +58,7 @@ func newFlagSet() (*flag.FlagSet, func() (*config, error)) {
 	fs.StringVar(&c.machineRuntime, "machine-runtime-endpoint", "unix:///run/ectobase/machine-runtime.sock", "MachineRuntime ERI endpoint: unix:///abs/path.")
 	fs.StringVar(&c.options.PluginDir, "plugin-dir", computelet.DefaultPluginDir, "Directory of the host's network and volume plugin sockets, scanned at every heartbeat: each socket says itself which plugin it serves. An absolute path.")
 	fs.DurationVar(&c.options.ResyncInterval, "resync-interval", computelet.DefaultResyncInterval, "How often a bound instance's machine is observed.")
+	fs.DurationVar(&c.options.RestageInterval, "restage-interval", computelet.DefaultRestageInterval, "After how long the next pass repeats Stage for unchanged disks of a running guest.")
 	fs.DurationVar(&c.options.MigrationPollInterval, "migration-poll-interval", computelet.DefaultMigrationPollInterval, "How often a source's machine is observed while its live migration runs, instead of every resync; the switch-over waits for it. Capped at --resync-interval.")
 	fs.DurationVar(&c.options.LeaseDuration, "lease-duration", computelet.DefaultLeaseDuration, "Duration of the Host's Lease; it is renewed every --probe-period.")
 	fs.DurationVar(&c.options.ProbePeriod, "probe-period", 0, "How often the machine runtime and the plugins are probed, and the Host's Lease is renewed. 0: a quarter of --lease-duration.")

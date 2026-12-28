@@ -22,6 +22,7 @@ func TestParseFlags(t *testing.T) {
 		"--cell-api-qps=20", "--cell-api-burst=40",
 		"--plugin-dir=/run/plugins",
 		"--lease-duration=20s",
+		"--restage-interval=10s",
 		"--call-timeout=5s",
 		"--probe-period=4s",
 		"--probe-timeout=3s",
@@ -52,6 +53,9 @@ func TestParseFlags(t *testing.T) {
 	}
 	if o.LeaseDuration != 20*time.Second || o.ResyncInterval != computelet.DefaultResyncInterval {
 		t.Errorf("lease duration %v, resync %v", o.LeaseDuration, o.ResyncInterval)
+	}
+	if o.RestageInterval != 10*time.Second {
+		t.Errorf("restage interval %v, want 10s", o.RestageInterval)
 	}
 	if o.ProbePeriod != 4*time.Second || o.ProbeTimeout != 3*time.Second || o.RuntimeStallThreshold != 5 {
 		t.Errorf("probe period %v, timeout %v, stall threshold %d", o.ProbePeriod, o.ProbeTimeout, o.RuntimeStallThreshold)

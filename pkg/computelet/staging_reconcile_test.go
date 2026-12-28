@@ -5,6 +5,7 @@ package computelet
 
 import (
 	"context"
+	"errors"
 	"slices"
 
 	"testing"
@@ -15,10 +16,12 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	ctrl "sigs.k8s.io/controller-runtime"
 
 	runtimev1alpha1 "github.com/ectobase/ectobase/api/runtime/v1alpha1"
+	storagev1alpha1 "github.com/ectobase/ectobase/api/storage/v1alpha1"
 	"github.com/ectobase/ectobase/eri/eristatus"
 	"github.com/ectobase/ectobase/eri/fake"
 	corev1alpha1 "github.com/ectobase/ectobase/eri/gen/ectobase/eri/core/v1alpha1"
@@ -69,6 +72,293 @@ func TestVolumesAreStagedBeforeTheMachineIsCreated(t *testing.T) {
 	if ids := h.volumePlugin.AttachmentIDs(); !slices.Equal(ids, []string{"cv-web-root.1"}) {
 		t.Fatalf("the VolumePlugin stages %v, want cv-web-root", ids)
 	}
+}
+
+func TestAnUnchangedRunningGuestKeepsItsDisksBetweenFullPasses(t *testing.T) {
+	h := newHarness(t, boundInstance(withVolumes("root", "data")), boundGrant(withFinalizer),
+		volumeGrant("root", connected), volumeGrant("data", connected))
+	now := time.Now()
+	h.r.now = func() time.Time { return now }
+	h.reconcileOK(t)
+	for range 5 {
+		now = now.Add(10 * time.Second)
+		h.reconcileOK(t)
+	}
+	if n := h.calls.count(stageMethod); n != 2 {
+		t.Fatalf("%d Stage calls, want one per disk in the first minute", n)
+	}
+	if n := h.calls.count(createMachine); n != 1 {
+		t.Fatalf("%d CreateMachine calls, want just the one with both disks staged", n)
+	}
+	now = now.Add(10 * time.Second)
+	h.reconcileOK(t)
+	if n := h.calls.count(stageMethod); n != 4 {
+		t.Fatalf("%d Stage calls, want both disks checked again after one minute", n)
+	}
+}
+
+func TestAFenceSeenOnlyAtStageIsReportedWhenTheDiskIsDue(t *testing.T) {
+	h := newExecution(t)
+	start := time.Now()
+	now := start
+	h.r.now = func() time.Time { return now }
+	h.r.restage = 17 * time.Second
+	h.reconcileOK(t)
+	h.calls.failWith(stageMethod, eristatus.Fenced("cut off"))
+	now = start.Add(17*time.Second - time.Nanosecond)
+	h.reconcileOK(t)
+	h.expectReady(t)
+	h.expectCalls(t, map[string]int{stageMethod: 1})
+	now = now.Add(time.Nanosecond)
+	h.reconcileOK(t)
+	if reason := h.readyReason(); reason != runtimev1alpha1.ReasonSuperseded {
+		t.Fatalf("wanted Superseded from the plugin at the deadline, got %s", reason)
+	}
+	h.expectCalls(t, map[string]int{stageMethod: 2, createMachine: 1, unstageMethod: 0})
+}
+
+func TestAnUnrecordedAnswerStillNeedsTheFullSequence(t *testing.T) {
+	for _, op := range []JournalOp{JournalStage, JournalCreateMachine} {
+		t.Run(string(op), func(t *testing.T) {
+			h := newHarness(t, boundInstance(withVolumes("root")), boundGrant(withFinalizer), volumeGrant("root", connected))
+			h.withSession(t)
+			lost := false
+			h.r.journal.fault = func(step string, e *JournalEntry) error {
+				if step == faultOutcome && e.Op == op {
+					lost = true
+					return errors.New("the outcome was not recorded")
+				}
+				return nil
+			}
+			h.reconcileOK(t)
+			h.r.journal.fault = nil
+			if !lost || h.readyReason() != runtimev1alpha1.ReasonReady {
+				t.Fatal("wanted a running guest with an unanswered call in the journal")
+			}
+			h.reconcileOK(t)
+			h.expectCalls(t, map[string]int{stageMethod: 2, createMachine: 2})
+		})
+	}
+}
+
+func TestAnUnansweredCallRepeatsOnlyTheStagesOfItsGuest(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		key  JournalKey
+		want int
+	}{
+		{"this guest", webKey, 2},
+		{"another guest", JournalKey{Machine: "ci-db", MachineUID: "m-db", Epoch: 1}, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newHarness(t, boundInstance(withVolumes("root")), boundGrant(withFinalizer), volumeGrant("root", connected))
+			h.reconcileOK(t)
+			unanswered(t, h.r.journal, h.r.journal.boot, JournalCreateMachine, tc.key)
+			h.reconcileOK(t)
+			h.expectCalls(t, map[string]int{stageMethod: tc.want, createMachine: tc.want})
+		})
+	}
+}
+
+func TestARefusedCreateOfAnExistingGuestStaysRefused(t *testing.T) {
+	h := newExecution(t)
+	now := time.Now()
+	h.r.now = func() time.Time { return now }
+	h.reconcileOK(t)
+	h.expectReady(t)
+	now = now.Add(time.Minute)
+	h.calls.failWith(createMachine, eristatus.Conflict("different machine"))
+	for i := 1; i <= 2; i++ {
+		h.reconcileOK(t)
+		if got := h.readyReason(); got != runtimev1alpha1.ReasonConflict {
+			t.Fatalf("pass %d: want the conflict from CreateMachine, got %s", i, got)
+		}
+		h.expectCalls(t, map[string]int{stageMethod: i + 1, createMachine: i + 1})
+	}
+}
+
+func TestAPluginThatReturnsIsAskedToStageAgain(t *testing.T) {
+	h := newExecution(t)
+	h.reconcileOK(t)
+	p := h.r.eps.volumes[fakeVolumes]
+	h.r.serveVolumes()
+	h.reconcileOK(t)
+	h.expectCalls(t, map[string]int{stageMethod: 1})
+	h.r.serveVolumes(p)
+	h.reconcileOK(t)
+	h.expectCalls(t, map[string]int{stageMethod: 2})
+}
+
+func TestAChangeOfPluginBetweenPassesRepeatsStage(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		change func(*harness, *volumeConn)
+		want   int
+	}{
+		{"same probe", func(*harness, *volumeConn) {}, 1},
+		{"new process", func(_ *harness, p *volumeConn) { p.InstanceID = "after-restart" }, 2},
+		{"missed probe", func(h *harness, _ *volumeConn) { h.r.serveVolumes() }, 2},
+		{"another socket", func(_ *harness, p *volumeConn) { p.Endpoint = "new-socket" }, 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newExecution(t)
+			h.reconcileOK(t)
+			p := h.r.eps.volumes[fakeVolumes]
+			tc.change(h, &p)
+			h.r.serveVolumes(p)
+			h.reconcileOK(t)
+			h.expectCalls(t, map[string]int{stageMethod: tc.want})
+		})
+	}
+}
+
+func TestARecentlyStagedSourceChecksItsDisksBeforeMigration(t *testing.T) {
+	h := newHarness(t, boundInstance(withVolumes("root")), boundGrant(withFinalizer), volumeGrant("root", connected))
+	h.reconcileOK(t)
+	h.changed(t, migratingTo(testEndpoint))
+	h.machines.SetMigrationHook(func(*machinev1alpha1.MachineRef, string) fake.MigrationOutcome {
+		return fake.MigrationNeverFinishes
+	})
+	h.reconcileOK(t)
+	h.expectCalls(t, map[string]int{stageMethod: 2, migrateMethod: 1})
+}
+
+func TestAPromotedGuestKeepsAStageMadeInActiveMode(t *testing.T) {
+	inst := boundInstance(promotable, withVolumes("root"))
+	inst.Status.Conditions = append(inst.Status.Conditions, metav1.Condition{
+		Type: runtimev1alpha1.ConditionPromoted, Status: metav1.ConditionTrue, ObservedGeneration: inst.Generation,
+	})
+	h := newHarness(t, inst, boundGrant(atEpoch2, withFinalizer), volumeGrant("root", connected, ofPromotable))
+	h.reconcileOK(t)
+	h.expectReady(t)
+	h.reconcileOK(t)
+	h.expectCalls(t, map[string]int{stageMethod: 1})
+	if h.calls.lastRequest(stageMethod).(*volumepluginv1alpha1.StageRequest).GetMode() != corev1alpha1.GrantMode_GRANT_MODE_ACTIVE {
+		t.Fatal("wanted a stage by the execution after promotion")
+	}
+}
+
+func TestARecentlyStagedGuestNeedsItsDisksAgainBeforePowerOn(t *testing.T) {
+	h := newHarness(t, boundInstance(withVolumes("root")), boundGrant(withFinalizer), volumeGrant("root", connected))
+	h.reconcileOK(t)
+	h.power(t, machinev1alpha1.Power_POWER_OFF)
+	before := len(h.calls.methods())
+	h.reconcileOK(t)
+	h.expectReady(t)
+	methods := h.calls.methods()[before:]
+	stage, on := slices.Index(methods, stageMethod), slices.Index(methods, updatePower)
+	if stage < 0 || on <= stage {
+		t.Fatalf("calls %v, want Stage before UpdatePower", methods)
+	}
+}
+
+// unnamedAttachment reports the disk name only, as an older runtime may.
+type unnamedAttachment struct {
+	machinev1alpha1.MachineRuntimeClient
+}
+
+func (c unnamedAttachment) GetMachine(ctx context.Context, req *machinev1alpha1.GetMachineRequest, opts ...grpc.CallOption) (*machinev1alpha1.GetMachineResponse, error) {
+	got, err := c.MachineRuntimeClient.GetMachine(ctx, req, opts...)
+	for _, v := range got.GetMachine().GetVolumes() {
+		v.AttachmentId = ""
+	}
+	return got, err
+}
+
+func TestTheDiskNameAloneDoesNotSaveAStage(t *testing.T) {
+	h := newExecution(t)
+	h.reconcileOK(t)
+	h.r.machines = unnamedAttachment{h.r.machines}
+	h.reconcileOK(t)
+	h.expectCalls(t, map[string]int{stageMethod: 2})
+}
+
+func TestARecentlyStagedGuestStillSettlesALostCreateAnswer(t *testing.T) {
+	h := newExecution(t)
+	h.withSession(t)
+	h.machines.DropAnswers("CreateMachine", 1)
+	if _, err := h.reconcile(t); status.Code(err) != codes.Unavailable {
+		t.Fatalf("reconcile: %v, want the lost CreateMachine answer", err)
+	}
+	if got := unresolvedOps(h.r.journal); !slices.Equal(got, []JournalOp{JournalCreateMachine}) {
+		t.Fatalf("unresolved %v, want the CreateMachine", got)
+	}
+	h.reconcileOK(t)
+	h.expectReady(t)
+	h.expectCalls(t, map[string]int{stageMethod: 2, createMachine: 2})
+	if got := unresolvedOps(h.r.journal); len(got) > 0 {
+		t.Fatalf("still unresolved after the repeat: %v", got)
+	}
+}
+
+func TestGrantChangesKeepOneDeadlineForAllDisks(t *testing.T) {
+	h := newHarness(t, boundInstance(withVolumes("root", "data")), boundGrant(withFinalizer),
+		volumeGrant("root", connected), volumeGrant("data", connected))
+	start := time.Now()
+	now := start
+	h.r.now = func() time.Time { return now }
+	h.reconcileOK(t)
+	for i, disk := range []string{"root", "data"} {
+		now = now.Add(time.Second)
+		h.changeGrant(t, disk, func(va *runtimev1alpha1.VolumeAttachment) {
+			va.Annotations = map[string]string{"checked": "again"}
+		})
+		h.reconcileOK(t)
+		h.expectReady(t)
+		h.expectCalls(t, map[string]int{stageMethod: 3 + i, createMachine: 1})
+		req := h.calls.lastRequest(stageMethod).(*volumepluginv1alpha1.StageRequest)
+		if req.GetAttachmentId() != "cv-web-"+disk+".1" {
+			t.Fatalf("wanted a repeat of just %s, got %s", disk, req.GetAttachmentId())
+		}
+	}
+	now = start.Add(time.Minute)
+	h.reconcileOK(t)
+	h.expectCalls(t, map[string]int{stageMethod: 6, createMachine: 2})
+	now = start
+	h.reconcileOK(t)
+	h.expectCalls(t, map[string]int{stageMethod: 8, createMachine: 3})
+}
+
+func TestTheFirstStageWithAChangedVolumeIDIsNotSkippedWhenTheCacheCatchesUp(t *testing.T) {
+	h := newExecution(t)
+	h.reconcileOK(t)
+	// The host checks a newer grant before its cache sees the change.
+	// The credential it gets is current, the volume id on the request is not.
+	changed := func(va *runtimev1alpha1.VolumeAttachment) {
+		va.Labels[storagev1alpha1.LabelVolumeUID] = "different-volume"
+	}
+	cell := newExecution(t)
+	cell.setGrant(t, changed)
+	h.r.reader = cell.r.reader
+	h.reconcileOK(t)
+	h.expectReady(t)
+	h.setGrant(t, changed)
+	h.reconcileOK(t)
+	if reason := h.readyReason(); reason != runtimev1alpha1.ReasonConflict {
+		t.Fatalf("wanted the plugin's conflict for a changed volume id, got %s", reason)
+	}
+}
+
+func TestALiveGrantChangeReachesARunningGuestsPluginBeforeTheCache(t *testing.T) {
+	h := newExecution(t)
+	h.reconcileOK(t)
+	h.live(t, func(va *runtimev1alpha1.VolumeAttachment) {
+		va.ResourceVersion = "23456"
+		va.Status.Authorization.Credential = []byte("new-authorization")
+	})
+	h.reconcileOK(t)
+	h.expectCalls(t, map[string]int{stageMethod: 2})
+	req := h.calls.lastRequest(stageMethod).(*volumepluginv1alpha1.StageRequest)
+	if string(req.GetConnection().GetCredential()) != "new-authorization" {
+		t.Fatal("the current authorization did not reach the plugin")
+	}
+	// The plugin refuses different content for a disk it holds. The
+	// previous success must not hide that refusal or suppress its retry.
+	if h.readyReason() != runtimev1alpha1.ReasonConflict {
+		t.Fatalf("want the conflict from Stage, got %s", h.readyReason())
+	}
+	h.reconcileOK(t)
+	h.expectCalls(t, map[string]int{stageMethod: 3})
 }
 
 func TestATargetIsStagedAsAMigrationTarget(t *testing.T) {
