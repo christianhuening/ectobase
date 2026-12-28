@@ -78,6 +78,37 @@ background work. The observers watch the APIs and ask the simulated providers di
 check for competing writers at each handoff. This measures staging on a host. It cannot say
 how soon a guest can use the disk, or what a real storage backend will cost.
 
+## Start a VM while a host drains
+
+On Linux with the same simulator binaries, compare two fresh cells of two hosts each, one
+at a time. In each, ten Machines with twenty disks each start on one host. The measurement
+checks the placement and counts the disks at both hosts.
+
+```sh
+go test ./test/load -run '^TestStartDuringDrain$' -count=1 -v -timeout 1h \
+  -load.out starts.jsonl -load.sizes=1x2x10 -load.disks=20
+```
+
+In `idle` the host stays in service. In `draining` it drains. Once a disk has left the
+source or reached the other host, a new Machine asks to start. The test fails if the
+source has emptied by the time the request returns. The new Machine has one disk of
+its own, provisioned in advance in both runs. For a smaller trial use `1x2x4` and three
+disks. Use one size per run, with 2 to 31 background Machines.
+
+Each phase after setup measures **one start**. Repeat the command for more samples.
+`Runs` is the time from the creation request until the host runs the VM, checked every
+250 ms. `Shown` ends when central first shows it Running. Check `Drain.ProbeHost` against
+`Drain.Source`. The scheduler usually packs VMs on the busy host at rest. During the
+drain only the other host can take the new VM. This comparison includes that difference.
+
+`Drain.Disks` and `Drain.Remaining` count disks on the source at the start and just before
+the request. A live move can already be at work on the target while all disks are still
+on the source. `Drain.Asked` and `Drain.Drained` give seconds from the drain request to the
+probe's creation request and to the first observation of the host's `Drained` condition.
+Phase time and request counts include the whole drain and the wait until central shows
+every Machine running where the host reports it. These two phases leave `Stopped` and
+`Peak` at zero. They do not measure other stops or scrape metrics during the start.
+
 ## What a change needs
 
 - A fix has a test that fails without it.

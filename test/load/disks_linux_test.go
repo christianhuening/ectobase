@@ -36,7 +36,7 @@ import (
 )
 
 var (
-	fixedDisks = flag.Int("load.disks", 20, "number of disks each Machine keeps throughout TestDiskMoves")
+	fixedDisks = flag.Int("load.disks", 20, "disks per Machine in TestDiskMoves and per background Machine in TestStartDuringDrain")
 	moves      = flag.Int("load.moves", 1, "number of moves in TestDiskMoves")
 	moveEvery  = flag.Duration("load.move-every", time.Second, "time between moves asked for in TestDiskMoves")
 )

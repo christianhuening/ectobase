@@ -167,15 +167,16 @@ func TestCounters(t *testing.T) {
 
 // own are the measurements, and the sizes that each has without -load.sizes.
 var own = map[string]string{
-	"disk moves":   "1x2x2,2x2x4",
-	"growth":       "1x4x32,1x4x64,2x4x64,2x4x128,4x4x128,4x4x256,8x4x256,8x4x512",
-	"at once":      "4x8x32,4x8x512",
-	"steady":       "2x4x0,2x4x128,2x16x128",
-	"central back": "4x4x128",
-	"hosts lost":   "2x8x128",
-	"cell lost":    "2x8x128",
-	"cell back":    "2x8x128",
-	"counters":     "1x1x0",
+	"disk moves":         "1x2x2,2x2x4",
+	"start during drain": "1x2x10",
+	"growth":             "1x4x32,1x4x64,2x4x64,2x4x128,4x4x128,4x4x256,8x4x256,8x4x512",
+	"at once":            "4x8x32,4x8x512",
+	"steady":             "2x4x0,2x4x128,2x16x128",
+	"central back":       "4x4x128",
+	"hosts lost":         "2x8x128",
+	"cell lost":          "2x8x128",
+	"cell back":          "2x8x128",
+	"counters":           "1x1x0",
 }
 
 // inEach runs f in an environment of each size of the measurement row.
@@ -540,7 +541,8 @@ type result struct {
 	// did not run, and Shown how long after its creation central showed it Running.
 	Affected    int
 	Runs, Shown times
-	Moves       *diskReport `json:",omitempty"`
+	Moves       *diskReport  `json:",omitempty"`
+	Drain       *drainReport `json:",omitempty"`
 	// Stopped are those that did not run for a moment though nothing of theirs had failed.
 	Stopped int
 	// CaughtUp and Settled are the seconds since central's return until it was up to date,
@@ -704,6 +706,12 @@ func (r *result) String() string {
 	if r.Shown.N > 0 {
 		p("  created until Running %v", r.Shown)
 	}
+	if d := r.Drain; d != nil {
+		p("  probe started on %s, %d of %d disks on %s when asked", d.ProbeHost, d.Remaining, d.Disks, d.Source)
+		if d.Drained > 0 {
+			p("  probe requested %.2f s into the drain, drained after %.2f s", d.Asked, d.Drained)
+		}
+	}
 	if d := r.Moves; d != nil {
 		p("  moves asked for       %.2f/s, %d still pending at the end of the load", d.Rate, d.Pending)
 		p("  until asked           %v", d.Wait)
@@ -715,8 +723,12 @@ func (r *result) String() string {
 	if r.CaughtUp > 0 {
 		p("  central up to date after %.0f s, calm after %.0f s", r.CaughtUp, r.Settled)
 	}
-	p("  stopped for no reason %d", r.Stopped)
-	p("  central               %.1f requests/s (%.1f writes), peak %.0f, %.3f %s", r.Central.Requests, r.Central.Writes, r.Peak, r.Central.PerVM, per)
+	peak := ""
+	if r.Drain == nil {
+		p("  stopped for no reason %d", r.Stopped)
+		peak = fmt.Sprintf(", peak %.0f", r.Peak)
+	}
+	p("  central               %.1f requests/s (%.1f writes)%s, %.3f %s", r.Central.Requests, r.Central.Writes, peak, r.Central.PerVM, per)
 	if r.Affected == 0 && r.Central.Requests > 0 {
 		p("    does it answer?     %.2f requests/s, %.1f%% of these: what all cells ask to know that central can be reached", r.Contact, 100*r.Contact/r.Central.Requests)
 	}
