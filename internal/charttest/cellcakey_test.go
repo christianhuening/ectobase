@@ -5,8 +5,6 @@ package charttest_test
 
 import (
 	"context"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -17,7 +15,9 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/rest"
-	"sigs.k8s.io/controller-runtime/pkg/envtest"
+	crenvtest "sigs.k8s.io/controller-runtime/pkg/envtest"
+
+	"go.opendefense.cloud/kit/envtest"
 
 	"github.com/ectobase/ectobase/internal/charttest"
 	"github.com/ectobase/ectobase/internal/trust"
@@ -35,24 +35,12 @@ type cluster struct {
 
 func startCluster(t *testing.T, crds ...string) *cluster {
 	t.Helper()
-	env := &envtest.Environment{CRDDirectoryPaths: append(crds, "testdata/cert-manager.yaml"), ErrorIfCRDPathMissing: true}
-	cfg, err := env.Start()
+	env, err := envtest.Start(envtest.Options{CRDs: crenvtest.CRDInstallOptions{Paths: append(crds, "testdata/cert-manager.yaml"), ErrorIfPathMissing: true}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = env.Stop() })
-	user, err := env.AddUser(envtest.User{Name: "installer", Groups: []string{"system:masters"}}, cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	kubeconfig, err := user.KubeConfig()
-	if err != nil {
-		t.Fatal(err)
-	}
-	c := &cluster{t: t, kubernetes: kubernetes.NewForConfigOrDie(cfg), config: cfg, kubeconfig: filepath.Join(t.TempDir(), "kubeconfig"), cas: map[string]*issued{}}
-	if err := os.WriteFile(c.kubeconfig, kubeconfig, 0o600); err != nil {
-		t.Fatal(err)
-	}
+	c := &cluster{t: t, kubernetes: kubernetes.NewForConfigOrDie(env.Config), config: env.Config, kubeconfig: env.Kubeconfig, cas: map[string]*issued{}}
 	if _, err := c.kubernetes.CoreV1().Namespaces().Create(context.Background(), &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: charttest.Namespace}}, metav1.CreateOptions{}); err != nil {
 		t.Fatal(err)
 	}

@@ -14,7 +14,6 @@ import (
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
-	"github.com/onsi/gomega/gexec"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/rest"
@@ -45,10 +44,6 @@ func TestCellJoin(t *testing.T) {
 var _ = BeforeSuite(func(ctx context.Context) {
 	SetDefaultEventuallyTimeout(30 * time.Second)
 	SetDefaultEventuallyPollingInterval(100 * time.Millisecond)
-	server, err := gexec.Build("github.com/ectobase/ectobase/cmd/ectobase-apiserver")
-	Expect(err).NotTo(HaveOccurred())
-	DeferCleanup(gexec.CleanupBuildArtifacts)
-	testenv.UseAPIServer(server)
 	scheme := testenv.Scheme()
 	central = testenv.StartCentral(scheme)
 	admin = kubernetes.NewForConfigOrDie(central.Config)

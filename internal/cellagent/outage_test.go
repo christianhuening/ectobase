@@ -15,9 +15,10 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/cluster"
 	"sigs.k8s.io/controller-runtime/pkg/config"
-	"sigs.k8s.io/controller-runtime/pkg/envtest"
 	"sigs.k8s.io/controller-runtime/pkg/manager"
 	metricsserver "sigs.k8s.io/controller-runtime/pkg/metrics/server"
+
+	"go.opendefense.cloud/kit/envtest"
 
 	computev1alpha1 "github.com/ectobase/ectobase/api/compute/v1alpha1"
 	runtimev1alpha1 "github.com/ectobase/ectobase/api/runtime/v1alpha1"
@@ -34,10 +35,10 @@ import (
 // renews the heartbeat Lease through a plain client from the start.
 var _ = Describe("a cell agent whose central serves no ectobase API", func() {
 	It("cannot attach central, and still renews its heartbeat Lease", func(ctx SpecContext) {
-		env := &envtest.Environment{}
-		cfg, err := env.Start()
+		env, err := envtest.Start(envtest.Options{})
 		Expect(err).NotTo(HaveOccurred())
 		DeferCleanup(env.Stop)
+		cfg := env.Config
 
 		_, err = cellagent.NewCentralCluster(cfg, scheme, servedCell)
 		Expect(err).To(HaveOccurred(), "the central cluster's cache needs runtime.ectobase.dev; this is why the cell agent attaches it in the background")

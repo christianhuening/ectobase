@@ -29,7 +29,8 @@ import (
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
 	"k8s.io/client-go/rest"
 	"sigs.k8s.io/controller-runtime/pkg/client"
-	"sigs.k8s.io/controller-runtime/pkg/envtest"
+
+	"go.opendefense.cloud/kit/envtest"
 
 	runtimev1alpha1 "github.com/ectobase/ectobase/api/runtime/v1alpha1"
 	"github.com/ectobase/ectobase/internal/cellfaults"
@@ -56,7 +57,7 @@ type Cell struct {
 	base     []string // the flags every replica of the cell shares
 	args     []string // without --secure-port
 	port     int
-	session  *gexec.Session
+	process  *envtest.Process
 	cfg      cellConfig
 	// replicas are the other cell-apiservers StartCell started
 	// (WithAPIServerReplicas).
@@ -73,10 +74,25 @@ type Cell struct {
 // between choosing it and binding it.
 const startAttempts = 5
 
-var cellBinary = sync.OnceValues(func() (string, error) {
+// apiServer is the ectobase-apiserver every server is a process of; empty,
+// it is built from source.
+var apiServer string
+
+// UseAPIServer makes Start and StartCell run the ectobase-apiserver at path
+// instead of building one, for a program that has no source tree. The faults
+// build still needs the source. Call it before them.
+func UseAPIServer(path string) { apiServer = path }
+
+// apiServerBinary is the ectobase-apiserver of the central and the cells of a
+// suite, built once.
+func apiServerBinary() (string, error) {
 	if apiServer != "" {
 		return apiServer, nil
 	}
+	return builtBinary()
+}
+
+var builtBinary = sync.OnceValues(func() (string, error) {
 	return gexec.Build("github.com/ectobase/ectobase/cmd/ectobase-apiserver")
 })
 
@@ -122,7 +138,7 @@ func WithoutCellConfiguration() CellOption { return func(c *cellConfig) { c.bare
 // (WriteProviderCA).
 func NotJoined() CellOption { return func(c *cellConfig) { c.notJoined = true } }
 
-var cellFaultsBinary = sync.OnceValues(func() (string, error) {
+var faultsBinary = sync.OnceValues(func() (string, error) {
 	return gexec.Build("github.com/ectobase/ectobase/cmd/ectobase-apiserver", "-tags=cellfaults")
 })
 
@@ -141,8 +157,10 @@ func StartCell(opts ...CellOption) *Cell {
 	gomega.Expect(err).NotTo(gomega.HaveOccurred())
 	ginkgo.DeferCleanup(os.RemoveAll, dir)
 
-	etcd := &envtest.Etcd{Out: ginkgo.GinkgoWriter, Err: ginkgo.GinkgoWriter}
-	gomega.Expect(etcd.Start()).To(gomega.Succeed())
+	data := filepath.Join(dir, "etcd")
+	gomega.Expect(os.Mkdir(data, 0o700)).To(gomega.Succeed())
+	etcd, err := envtest.StartEtcd(data, ginkgo.GinkgoWriter)
+	gomega.Expect(err).NotTo(gomega.HaveOccurred())
 	ginkgo.DeferCleanup(etcd.Stop)
 
 	ca := NewCA("cell-ca")
@@ -154,9 +172,9 @@ func StartCell(opts ...CellOption) *Cell {
 		WriteSecret(trustDir, map[string][]byte{trust.KeyProviderCA: ProviderCA().PEM})
 	}
 
-	c := &Cell{CA: ca, dir: dir, tlsDir: tlsDir, trustDir: trustDir, EtcdURL: etcd.URL.String(), base: []string{
+	c := &Cell{CA: ca, dir: dir, tlsDir: tlsDir, trustDir: trustDir, EtcdURL: etcd.URL, base: []string{
 		"--mode=cell",
-		"--etcd-servers=" + etcd.URL.String(),
+		"--etcd-servers=" + etcd.URL,
 		"--bind-address=127.0.0.1",
 		"--tls-cert-file=" + filepath.Join(tlsDir, "tls.crt"),
 		"--tls-private-key-file=" + filepath.Join(tlsDir, "tls.key"),
@@ -217,7 +235,7 @@ func (c *Cell) launch() {
 	ginkgo.Fail(fmt.Sprintf("the cell-apiserver exited before it was ready, %d times", startAttempts))
 }
 
-// CleanupCellBinaries removes the apiserver binary StartCell built.
+// CleanupCellBinaries removes the apiserver binaries that were built.
 func CleanupCellBinaries() { gexec.CleanupBuildArtifacts() }
 
 func freePort() int {
@@ -231,9 +249,9 @@ func freePort() int {
 // NotWaitingForReady: /livez) answers
 // 200 (true) or the process exits (false).
 func (c *Cell) start() bool {
-	binary := cellBinary
+	binary := apiServerBinary
 	if c.cfg.faults {
-		binary = cellFaultsBinary
+		binary = faultsBinary
 	}
 	bin, err := binary()
 	gomega.Expect(err).NotTo(gomega.HaveOccurred())
@@ -248,12 +266,14 @@ func (c *Cell) start() bool {
 	if !c.cfg.waitReady {
 		probe = "/livez"
 	}
-	c.session, err = gexec.Start(cmd, ginkgo.GinkgoWriter, ginkgo.GinkgoWriter)
+	c.process, err = envtest.StartProcess(cmd, ginkgo.GinkgoWriter)
 	gomega.Expect(err).NotTo(gomega.HaveOccurred())
 	var ready bool
 	gomega.Eventually(func() bool {
-		if c.session.ExitCode() != -1 {
+		select {
+		case <-c.process.Exited():
 			return true
+		default:
 		}
 		code, err := HTTPStatus(c.AnonymousConfig(), http.MethodGet, probe)
 		ready = err == nil && code == http.StatusOK
@@ -266,14 +286,8 @@ func (c *Cell) start() bool {
 // later: a graceful shutdown waits up to a minute for open watch
 // connections, as a pod's does until its kill.
 func (c *Cell) stop() {
-	if c.session == nil {
-		return
-	}
-	c.session.Terminate()
-	select {
-	case <-c.session.Exited:
-	case <-time.After(10 * time.Second):
-		c.session.Kill().Wait(30 * time.Second)
+	if c.process != nil {
+		_ = c.process.Stop(10 * time.Second) // the error says that it was killed
 	}
 }
 

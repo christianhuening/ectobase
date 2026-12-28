@@ -4,13 +4,13 @@
 package main_test
 
 import (
+	"context"
+
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	metav1ac "k8s.io/client-go/applyconfigurations/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
-
-	"go.opendefense.cloud/kit/envtest"
 
 	runtimev1alpha1 "github.com/ectobase/ectobase/api/runtime/v1alpha1"
 	runtimeac "github.com/ectobase/ectobase/client-go/applyconfigurations/runtime/v1alpha1"
@@ -24,7 +24,7 @@ import (
 // request's managedFields and uid (see go.opendefense.cloud/kit's status
 // strategy). Every status writer relies on both.
 var _ = Describe("status applies", func() {
-	ctx := envtest.Context()
+	ctx := context.Background()
 	const manager = "test-status-writer"
 
 	var ns *corev1.Namespace

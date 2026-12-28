@@ -4,6 +4,7 @@
 package main_test
 
 import (
+	"context"
 	"strings"
 
 	corev1 "k8s.io/api/core/v1"
@@ -11,8 +12,6 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
-
-	"go.opendefense.cloud/kit/envtest"
 
 	computev1alpha1 "github.com/ectobase/ectobase/api/compute/v1alpha1"
 	computeac "github.com/ectobase/ectobase/client-go/applyconfigurations/compute/v1alpha1"
@@ -28,7 +27,7 @@ import (
 // one, removes the whole list, the entries nobody owns with it: the
 // foregroundDeletion and orphan finalizers the apiserver adds on delete.
 var _ = Describe("dropping a finalizer", func() {
-	ctx := envtest.Context()
+	ctx := context.Background()
 	const (
 		holder     = "test-finalizer-holder"
 		other      = "test-finalizer-other"

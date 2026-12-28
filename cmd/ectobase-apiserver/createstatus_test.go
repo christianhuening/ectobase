@@ -4,12 +4,12 @@
 package main_test
 
 import (
+	"context"
+
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
-
-	"go.opendefense.cloud/kit/envtest"
 
 	computev1alpha1 "github.com/ectobase/ectobase/api/compute/v1alpha1"
 	networkingv1alpha1 "github.com/ectobase/ectobase/api/networking/v1alpha1"
@@ -24,7 +24,7 @@ import (
 
 // The cell's kinds are in test/cell.
 var _ = Describe("a status that is sent with a create", func() {
-	ctx := envtest.Context()
+	ctx := context.Background()
 
 	var ns *corev1.Namespace
 	BeforeEach(func() {
@@ -88,7 +88,7 @@ var _ = Describe("a status that is sent with a create", func() {
 					ProviderRef: runtimev1alpha1.ProviderReference{Kind: runtimev1alpha1.ProviderVolumePool, Name: pool.Name, UID: pool.UID}},
 				Status: runtimev1alpha1.HostProviderStatusStatus{ObservedHostUID: ns.UID, ExclusionGuarantee: runtimev1alpha1.ExclusionProvided, Conditions: said}},
 		}
-		served := testenv.KindsWithStatus(testEnv.GetRESTConfig(), computev1alpha1.SchemeGroupVersion, storagev1alpha1.SchemeGroupVersion,
+		served := testenv.KindsWithStatus(admin, computev1alpha1.SchemeGroupVersion, storagev1alpha1.SchemeGroupVersion,
 			networkingv1alpha1.SchemeGroupVersion, runtimev1alpha1.SchemeGroupVersion)
 		for _, kind := range served {
 			Expect(kinds).To(HaveKey(kind), "the table lacks a kind")

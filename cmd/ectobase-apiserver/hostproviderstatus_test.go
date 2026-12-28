@@ -4,6 +4,8 @@
 package main_test
 
 import (
+	"context"
+
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -11,8 +13,6 @@ import (
 	"k8s.io/apimachinery/pkg/util/uuid"
 	metav1ac "k8s.io/client-go/applyconfigurations/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
-
-	"go.opendefense.cloud/kit/envtest"
 
 	runtimev1alpha1 "github.com/ectobase/ectobase/api/runtime/v1alpha1"
 	storagev1alpha1 "github.com/ectobase/ectobase/api/storage/v1alpha1"
@@ -27,7 +27,7 @@ import (
 // whose two conditions each writer applies under its own field manager,
 // and immutable references.
 var _ = Describe("host provider statuses", func() {
-	ctx := envtest.Context()
+	ctx := context.Background()
 
 	var report *runtimev1alpha1.HostProviderStatus
 	BeforeEach(func() {
@@ -89,7 +89,7 @@ var _ = Describe("host provider statuses", func() {
 // new objects: a report of the predecessor neither blocks nor stands in for
 // them (user decision 2026-12-20; plan B PR.1).
 var _ = Describe("a recreated provider's reports", func() {
-	ctx := envtest.Context()
+	ctx := context.Background()
 
 	It("never collide with its predecessor's", func() {
 		host := uuid.NewUUID()

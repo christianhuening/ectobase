@@ -4,11 +4,11 @@
 package main_test
 
 import (
+	"context"
+
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/discovery"
 	"sigs.k8s.io/controller-runtime/pkg/client"
-
-	"go.opendefense.cloud/kit/envtest"
 
 	computev1alpha1 "github.com/ectobase/ectobase/api/compute/v1alpha1"
 	runtimev1alpha1 "github.com/ectobase/ectobase/api/runtime/v1alpha1"
@@ -18,7 +18,7 @@ import (
 )
 
 var _ = Describe("a ComputeCell", func() {
-	ctx := envtest.Context()
+	ctx := context.Background()
 
 	It("is served by central, Active by default, with a status of its own", func() {
 		cc := &computev1alpha1.ComputeCell{ObjectMeta: metav1.ObjectMeta{Name: "cell-api"}}
@@ -35,7 +35,7 @@ var _ = Describe("a ComputeCell", func() {
 	})
 
 	It("is listed in central's discovery", func() {
-		dc := discovery.NewDiscoveryClientForConfigOrDie(testEnv.GetRESTConfig())
+		dc := discovery.NewDiscoveryClientForConfigOrDie(admin)
 		rl, err := dc.ServerResourcesForGroupVersion(computev1alpha1.SchemeGroupVersion.String())
 		Expect(err).NotTo(HaveOccurred())
 		Expect(rl.APIResources).To(ContainElement(HaveField("Name", "computecells")))
@@ -43,7 +43,7 @@ var _ = Describe("a ComputeCell", func() {
 	})
 
 	It("leaves a cell's CellIdentity, CellConfiguration, Hosts and HostAllocations out of central's runtime group", func() {
-		dc := discovery.NewDiscoveryClientForConfigOrDie(testEnv.GetRESTConfig())
+		dc := discovery.NewDiscoveryClientForConfigOrDie(admin)
 		rl, err := dc.ServerResourcesForGroupVersion(runtimev1alpha1.SchemeGroupVersion.String())
 		Expect(err).NotTo(HaveOccurred())
 		Expect(rl.APIResources).To(ContainElement(HaveField("Name", "fences")))

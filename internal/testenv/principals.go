@@ -5,8 +5,6 @@ package testenv
 
 import (
 	"context"
-	"os"
-	"strings"
 
 	"github.com/onsi/gomega"
 	certificatesv1 "k8s.io/api/certificates/v1"
@@ -18,36 +16,7 @@ import (
 
 	computev1alpha1 "github.com/ectobase/ectobase/api/compute/v1alpha1"
 	"github.com/ectobase/ectobase/internal/centralcell"
-	ginkgo "github.com/ectobase/ectobase/internal/harness"
 )
-
-// CentralOption configures Start.
-type CentralOption func()
-
-// WithCentralFaults builds central (and the replicas CentralReplica starts)
-// as the cellfaults variant, whose fault hooks a replica takes from its
-// environment (ECTOBASE_CENTRAL_*): GOFLAGS=-tags=cellfaults stays set in
-// the suite's process until it ends. Without fault variables the variant
-// behaves as the production build.
-func WithCentralFaults() CentralOption {
-	return func() {
-		prev, had := os.LookupEnv("GOFLAGS")
-		gomega.Expect(os.Setenv("GOFLAGS", strings.TrimSpace(prev+" -tags=cellfaults"))).To(gomega.Succeed())
-		ginkgo.DeferCleanup(func() {
-			if had {
-				_ = os.Setenv("GOFLAGS", prev)
-			} else {
-				_ = os.Unsetenv("GOFLAGS")
-			}
-		})
-	}
-}
-
-// CentralEtcdURL is the URL of the etcd central and its replicas share.
-func CentralEtcdURL() string {
-	gomega.Expect(centralEnv).NotTo(gomega.BeNil(), "testenv.Start has not run")
-	return centralEnv.EtcdURL()
-}
 
 // CellClusterRoleName is the cells' shared ClusterRole in the suites.
 const CellClusterRoleName = "ectobase-cell"

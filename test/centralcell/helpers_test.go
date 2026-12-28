@@ -65,7 +65,7 @@ func (f *cellFixture) Ref() *runtimev1alpha1.CellObjectReference {
 
 // On is the cell on replica r, reached directly with its user and groups (as
 // kube-apiserver's aggregator forwards them).
-func (f *cellFixture) On(r *envtest.Replica) *rest.Config {
+func (f *cellFixture) On(r *envtest.Server) *rest.Config {
 	return r.Config(f.User, "", testenv.PrincipalGroups...)
 }
 

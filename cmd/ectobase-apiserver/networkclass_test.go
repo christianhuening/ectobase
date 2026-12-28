@@ -4,11 +4,11 @@
 package main_test
 
 import (
+	"context"
+
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
-
-	"go.opendefense.cloud/kit/envtest"
 
 	networkingv1alpha1 "github.com/ectobase/ectobase/api/networking/v1alpha1"
 
@@ -17,7 +17,7 @@ import (
 )
 
 var _ = Describe("NetworkAttachmentClass", func() {
-	ctx := envtest.Context()
+	ctx := context.Background()
 
 	It("is served cluster-scoped, compiles its selectors, and keeps its plugin", func() {
 		c := &networkingv1alpha1.NetworkAttachmentClass{

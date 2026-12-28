@@ -24,8 +24,6 @@ import (
 	"k8s.io/client-go/rest"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
-	"go.opendefense.cloud/kit/envtest"
-
 	networkingv1alpha1 "github.com/ectobase/ectobase/api/networking/v1alpha1"
 	runtimev1alpha1 "github.com/ectobase/ectobase/api/runtime/v1alpha1"
 	storagev1alpha1 "github.com/ectobase/ectobase/api/storage/v1alpha1"
@@ -57,10 +55,9 @@ func (anyGrant) Release(context.Context, *runtimev1alpha1.NetworkAttachment) err
 // They suffice for both provider libraries, and give no provider another's
 // Lease, report or registration.
 var _ = Describe("provider rights", func() {
-	ctx := envtest.Context()
+	ctx := context.Background()
 
 	It("suffice for each provider's own facts, and reach no other provider's", func() {
-		admin := testEnv.GetRESTConfig()
 		n := providerSeq.Add(1)
 		poolA, pluginB := fmt.Sprintf("rights-a-%d", n), fmt.Sprintf("rights-b-%d", n)
 		const leaseNS = runtimev1alpha1.DefaultProviderLeaseNamespace

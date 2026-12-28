@@ -22,7 +22,8 @@ import (
 	"k8s.io/apiserver/pkg/storage/storagebackend"
 	"k8s.io/apiserver/pkg/storage/storagebackend/factory"
 	"k8s.io/client-go/tools/cache"
-	"sigs.k8s.io/controller-runtime/pkg/envtest"
+
+	"go.opendefense.cloud/kit/envtest"
 
 	"github.com/ectobase/ectobase/internal/cellserver/lease"
 )
@@ -69,8 +70,8 @@ func (s interrupted) Delete(ctx context.Context, key string, out runtime.Object,
 }
 
 func TestAnObjectThatGotAFinalizerStays(t *testing.T) {
-	server := &envtest.Etcd{}
-	if err := server.Start(); err != nil {
+	server, err := envtest.StartEtcd(t.TempDir(), t.Output())
+	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = server.Stop() })
@@ -89,7 +90,7 @@ func TestAnObjectThatGotAFinalizerStays(t *testing.T) {
 		name := map[bool]string{false: "etcd", true: "watch cache"}[cached]
 		t.Run(name, func(t *testing.T) {
 			config := storagebackend.NewDefaultConfig("/"+name, codecs.CodecForVersions(info.Serializer, codecs.UniversalDeserializer(), gv, gv))
-			config.Transport.ServerList = []string{server.URL.String()}
+			config.Transport.ServerList = []string{server.URL}
 			var meanwhile func()
 			store, err := lease.NewStore(scheme, Options(etcd{config, cached, &meanwhile}))
 			if err != nil {

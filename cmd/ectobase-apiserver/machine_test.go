@@ -15,8 +15,6 @@ import (
 	"k8s.io/client-go/rest"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
-	"go.opendefense.cloud/kit/envtest"
-
 	computev1alpha1 "github.com/ectobase/ectobase/api/compute/v1alpha1"
 	networkingv1alpha1 "github.com/ectobase/ectobase/api/networking/v1alpha1"
 	computeac "github.com/ectobase/ectobase/client-go/applyconfigurations/compute/v1alpha1"
@@ -26,7 +24,7 @@ import (
 )
 
 var _ = Describe("Machine", func() {
-	ctx := envtest.Context()
+	ctx := context.Background()
 
 	var ns *corev1.Namespace
 	BeforeEach(func() {
@@ -227,7 +225,7 @@ var _ = Describe("Machine", func() {
 			}}
 		}
 		const field = "spec.interfaces[0].attachment.parameters"
-		cfg := rest.CopyConfig(testEnv.GetRESTConfig())
+		cfg := rest.CopyConfig(admin)
 		warned := &warnings{}
 		cfg.WarningHandlerWithContext = warned
 		c, err := client.New(cfg, client.Options{})

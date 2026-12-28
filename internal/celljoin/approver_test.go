@@ -23,7 +23,6 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes"
 	"sigs.k8s.io/controller-runtime/pkg/client"
-	"sigs.k8s.io/controller-runtime/pkg/envtest"
 
 	computev1alpha1 "github.com/ectobase/ectobase/api/compute/v1alpha1"
 	"github.com/ectobase/ectobase/internal/celljoin"
@@ -78,7 +77,7 @@ var _ = Describe("The approver of the cells' certificates", func() {
 	})
 	// as is the cell with a certificate of user.
 	as := func(user string) kubernetes.Interface {
-		cfg, err := central.Clients.AddUser(envtest.User{Name: user, Groups: []string{computev1alpha1.CellsGroup}}, central.Config)
+		cfg, err := central.Clients.AddUser(central.Config, user, computev1alpha1.CellsGroup)
 		Expect(err).NotTo(HaveOccurred())
 		return kubernetes.NewForConfigOrDie(cfg)
 	}

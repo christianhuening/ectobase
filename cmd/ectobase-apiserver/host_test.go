@@ -4,12 +4,12 @@
 package main_test
 
 import (
+	"context"
+
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/meta"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-
-	"go.opendefense.cloud/kit/envtest"
 
 	runtimev1alpha1 "github.com/ectobase/ectobase/api/runtime/v1alpha1"
 
@@ -22,7 +22,7 @@ import (
 // (runtime.CellOnlyKinds); its API behaviour is the cell-apiserver's
 // (test/cell).
 var _ = Describe("Host", func() {
-	ctx := envtest.Context()
+	ctx := context.Background()
 
 	It("is not served by central", func() {
 		h := &runtimev1alpha1.Host{ObjectMeta: metav1.ObjectMeta{Name: "h1"},

@@ -75,8 +75,7 @@ func ensureCentral(ctx context.Context) {
 	GinkgoHelper()
 	if !central.up() {
 		central.seen()
-		Expect(central.env.ControlPlane.GetAPIServer().Start()).To(Succeed())
-		central.startAPI()
+		central.api.Restart()
 		central.startControllers()
 		expectConnected(ctx)
 	}

@@ -12,8 +12,6 @@ import (
 	"crypto/x509/pkix"
 	"encoding/pem"
 	"math/big"
-	"os"
-	"path/filepath"
 	"slices"
 	"time"
 
@@ -23,12 +21,10 @@ import (
 	"k8s.io/client-go/rest"
 	"k8s.io/client-go/util/cert"
 	"k8s.io/client-go/util/keyutil"
-	"sigs.k8s.io/controller-runtime/pkg/envtest"
 )
 
-// ClientCA is the CA of a kube-apiserver's clients whose key is known, unlike that of
-// envtest's own: so certificates can be signed for requests. It is an envtest.Authn, for
-// an API server's SecureServing.Authn before the start. CertFile and KeyFile are what
+// ClientCA is the CA of a kube-apiserver's clients whose key is known, so that
+// certificates can be signed for requests. CertFile and KeyFile are what
 // kube-controller-manager signs with.
 type ClientCA struct {
 	CertFile, KeyFile string
@@ -37,39 +33,19 @@ type ClientCA struct {
 	key  *ecdsa.PrivateKey
 }
 
-var _ envtest.Authn = (*ClientCA)(nil)
-
-// NewClientCA returns a new CA with its files in dir.
-func NewClientCA(dir string) *ClientCA {
-	key := must(ecdsa.GenerateKey(elliptic.P256(), rand.Reader))
-	ca := &ClientCA{CertFile: filepath.Join(dir, "clients-ca.crt"), KeyFile: filepath.Join(dir, "clients-ca.key"),
-		cert: must(cert.NewSelfSignedCACert(cert.Config{CommonName: "central's clients"}, key)), key: key}
-	for file, data := range map[string][]byte{ca.CertFile: certPEM(ca.cert.Raw), ca.KeyFile: must(keyutil.MarshalPrivateKeyToPEM(key))} {
-		if err := os.WriteFile(file, data, 0o600); err != nil {
-			panic(err)
-		}
-	}
-	return ca
+func readClientCA(certFile, keyFile string) *ClientCA {
+	return &ClientCA{CertFile: certFile, KeyFile: keyFile, cert: must(cert.CertsFromFile(certFile))[0],
+		key: must(keyutil.PrivateKeyFromFile(keyFile)).(*ecdsa.PrivateKey)}
 }
 
-// Configure has kube-apiserver trust the CA, and take join tokens.
-func (ca *ClientCA) Configure(_ string, args *envtest.Arguments) error {
-	args.Set("client-ca-file", ca.CertFile).Set("enable-bootstrap-token-auth", "true")
-	return nil
-}
-
-// Start and Stop have nothing to do.
-func (*ClientCA) Start() error { return nil }
-func (*ClientCA) Stop() error  { return nil }
-
-// AddUser is base with a certificate of user.
-func (ca *ClientCA) AddUser(user envtest.User, base *rest.Config) (*rest.Config, error) {
+// AddUser is base with a certificate of a user in groups.
+func (ca *ClientCA) AddUser(base *rest.Config, user string, groups ...string) (*rest.Config, error) {
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		return nil, err
 	}
 	cfg := rest.CopyConfig(base)
-	cfg.CertData = ca.sign(pkix.Name{CommonName: user.Name, Organization: user.Groups}, &key.PublicKey, 24*time.Hour)
+	cfg.CertData = ca.sign(pkix.Name{CommonName: user, Organization: groups}, &key.PublicKey, 24*time.Hour)
 	cfg.KeyData, err = keyutil.MarshalPrivateKeyToPEM(key)
 	return cfg, err
 }

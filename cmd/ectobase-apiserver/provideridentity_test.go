@@ -19,8 +19,6 @@ import (
 	"k8s.io/client-go/rest"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
-	"go.opendefense.cloud/kit/envtest"
-
 	networkingv1alpha1 "github.com/ectobase/ectobase/api/networking/v1alpha1"
 	runtimev1alpha1 "github.com/ectobase/ectobase/api/runtime/v1alpha1"
 	storagev1alpha1 "github.com/ectobase/ectobase/api/storage/v1alpha1"
@@ -37,7 +35,7 @@ var providerSeq atomic.Int64
 // the identity its provider object registers, by ServiceAccount name and
 // UID, while that object is the one the fact names.
 var _ = Describe("provider identities", func() {
-	ctx := envtest.Context()
+	ctx := context.Background()
 
 	var (
 		n                int64
@@ -76,7 +74,6 @@ var _ = Describe("provider identities", func() {
 		n = providerSeq.Add(1)
 		poolA, pluginB = fmt.Sprintf("pa-%d", n), fmt.Sprintf("pb-%d.test", n)
 		identA, identB = fmt.Sprintf("prov-a-%d", n), fmt.Sprintf("prov-b-%d", n)
-		admin := testEnv.GetRESTConfig()
 		cfgA = testenv.RegisterVolumePool(ctx, k8sClient, admin, poolA, identA)
 		cfgB = testenv.RegisterNetworkPlugin(ctx, k8sClient, admin, pluginB, identB)
 		asA, asB = testenv.ProviderClient(cfgA, scheme.Scheme), testenv.ProviderClient(cfgB, scheme.Scheme)
@@ -108,13 +105,13 @@ var _ = Describe("provider identities", func() {
 	})
 
 	It("refuses a ServiceAccount recreated under the provider's name", func() {
-		cs := kubernetes.NewForConfigOrDie(testEnv.GetRESTConfig())
+		cs := kubernetes.NewForConfigOrDie(admin)
 		Expect(cs.CoreV1().ServiceAccounts(runtimev1alpha1.ProviderNamespace).Delete(ctx, identA, metav1.DeleteOptions{})).To(Succeed())
 		Eventually(func() error {
 			_, err := cs.CoreV1().ServiceAccounts(runtimev1alpha1.ProviderNamespace).Get(ctx, identA, metav1.GetOptions{})
 			return err
 		}).Should(Satisfy(apierrors.IsNotFound))
-		again, againUID := testenv.ProviderIdentity(ctx, testEnv.GetRESTConfig(), identA)
+		again, againUID := testenv.ProviderIdentity(ctx, admin, identA)
 		asAgain := testenv.ProviderClient(again, scheme.Scheme)
 
 		err := write(asA, reportA, runtimev1alpha1.ExclusionProvided)
@@ -136,7 +133,7 @@ var _ = Describe("provider identities", func() {
 		err := write(asA, reportA, runtimev1alpha1.ExclusionProvided)
 		Expect(apierrors.IsForbidden(err)).To(BeTrue(), "the report of a deleted pool: %v", err)
 
-		testenv.RegisterVolumePool(ctx, k8sClient, testEnv.GetRESTConfig(), poolA, identA)
+		testenv.RegisterVolumePool(ctx, k8sClient, admin, poolA, identA)
 		recreated := uidOf(&storagev1alpha1.VolumePool{ObjectMeta: metav1.ObjectMeta{Name: poolA}})
 		Expect(recreated).NotTo(Equal(reportA.Spec.ProviderRef.UID))
 		err = write(asA, reportA, runtimev1alpha1.ExclusionProvided)

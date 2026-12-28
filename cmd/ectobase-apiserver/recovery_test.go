@@ -4,6 +4,8 @@
 package main_test
 
 import (
+	"context"
+
 	corev1 "k8s.io/api/core/v1"
 	rbacv1 "k8s.io/api/rbac/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -13,8 +15,6 @@ import (
 	metav1ac "k8s.io/client-go/applyconfigurations/meta/v1"
 	"k8s.io/client-go/rest"
 	"sigs.k8s.io/controller-runtime/pkg/client"
-
-	"go.opendefense.cloud/kit/envtest"
 
 	computev1alpha1 "github.com/ectobase/ectobase/api/compute/v1alpha1"
 	runtimev1alpha1 "github.com/ectobase/ectobase/api/runtime/v1alpha1"
@@ -26,7 +26,7 @@ import (
 )
 
 var _ = Describe("recovery fields", func() {
-	ctx := envtest.Context()
+	ctx := context.Background()
 
 	var ns *corev1.Namespace
 	BeforeEach(func() {
@@ -81,7 +81,7 @@ var _ = Describe("recovery fields", func() {
 			} {
 				Expect(k8sClient.Create(ctx, o)).To(Succeed())
 			}
-			cfg := rest.CopyConfig(testEnv.GetRESTConfig())
+			cfg := rest.CopyConfig(admin)
 			cfg.Impersonate = rest.ImpersonationConfig{UserName: "system:serviceaccount:" + ns.Name + ":" + name}
 			c, err := client.New(cfg, client.Options{Scheme: k8sClient.Scheme()})
 			Expect(err).NotTo(HaveOccurred())
@@ -144,7 +144,7 @@ var _ = Describe("recovery fields", func() {
 				Expect(k8sClient.Create(ctx, o)).To(Succeed())
 				DeferCleanup(k8sClient.Delete, ctx, o)
 			}
-			cfg := rest.CopyConfig(testEnv.GetRESTConfig())
+			cfg := rest.CopyConfig(admin)
 			cfg.Impersonate = rest.ImpersonationConfig{UserName: name}
 			c, err := client.New(cfg, client.Options{Scheme: k8sClient.Scheme()})
 			Expect(err).NotTo(HaveOccurred())

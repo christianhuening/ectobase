@@ -5,17 +5,15 @@ package main_test
 
 import (
 	"context"
-	"path/filepath"
 	"testing"
 	"time"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes/scheme"
+	"k8s.io/client-go/rest"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
 	"sigs.k8s.io/controller-runtime/pkg/log/zap"
-
-	"go.opendefense.cloud/kit/envtest"
 
 	computev1alpha1 "github.com/ectobase/ectobase/api/compute/v1alpha1"
 	networkingv1alpha1 "github.com/ectobase/ectobase/api/networking/v1alpha1"
@@ -30,12 +28,12 @@ import (
 const (
 	pollingInterval   = 50 * time.Millisecond
 	eventuallyTimeout = 3 * time.Second
-	apiServiceTimeout = 5 * time.Minute
 )
 
 var (
 	k8sClient client.Client
-	testEnv   *envtest.Environment
+	// admin is k8sClient's config.
+	admin *rest.Config
 	// provider acts as testenv.TestProvider, the provider identity VolumePools
 	// vpool-a and ceph-a and NetworkPlugin evpn register.
 	provider client.Client
@@ -51,7 +49,6 @@ func TestAPIServer(t *testing.T) {
 }
 
 var _ = BeforeSuite(func() {
-	var err error
 	logf.SetLogger(zap.New(zap.WriteTo(GinkgoWriter), zap.UseDevMode(true)))
 
 	By("bootstrapping test environment")
@@ -60,24 +57,9 @@ var _ = BeforeSuite(func() {
 	Expect(storagev1alpha1.AddToScheme(scheme.Scheme)).To(Succeed())
 	Expect(networkingv1alpha1.AddToScheme(scheme.Scheme)).To(Succeed())
 
-	testEnv, err = envtest.NewEnvironment(
-		"github.com/ectobase/ectobase/cmd/ectobase-apiserver",
-		[]string{},
-		[]string{filepath.Join("..", "..", "config", "apiservice")},
-	)
-	Expect(err).NotTo(HaveOccurred())
-	Expect(testEnv).NotTo(BeNil())
-	testEnv.SetAPIServerExtraArgs(envtest.ProcessArgs{"mode": {"central"}})
-	testEnv.SkipReadinessKinds(testenv.CellOnlyGVKs()...) // central serves no cell-only kinds
-
-	k8sClient, err = testEnv.Start(scheme.Scheme, GinkgoWriter)
-	Expect(err).NotTo(HaveOccurred())
-	DeferCleanup(testEnv.Stop)
-
-	Expect(testEnv.WaitUntilReadyWithTimeout(apiServiceTimeout)).To(Succeed())
+	k8sClient, admin = testenv.Start(scheme.Scheme)
 
 	// The provider identity the specs write provider facts as (design §4.26).
-	admin := testEnv.GetRESTConfig()
 	providerCfg := testenv.RegisterVolumePool(context.Background(), k8sClient, admin, "vpool-a", testenv.TestProvider)
 	testenv.RegisterVolumePool(context.Background(), k8sClient, admin, "ceph-a", testenv.TestProvider)
 	testenv.RegisterNetworkPlugin(context.Background(), k8sClient, admin, "evpn", testenv.TestProvider)

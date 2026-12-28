@@ -4,6 +4,7 @@
 package main_test
 
 import (
+	"context"
 	"fmt"
 
 	corev1 "k8s.io/api/core/v1"
@@ -17,8 +18,6 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 
-	"go.opendefense.cloud/kit/envtest"
-
 	runtimev1alpha1 "github.com/ectobase/ectobase/api/runtime/v1alpha1"
 	runtimeac "github.com/ectobase/ectobase/client-go/applyconfigurations/runtime/v1alpha1"
 
@@ -27,7 +26,7 @@ import (
 )
 
 var _ = Describe("fences", func() {
-	ctx := envtest.Context()
+	ctx := context.Background()
 
 	var (
 		ns    *corev1.Namespace
@@ -73,7 +72,7 @@ var _ = Describe("fences", func() {
 			RoleRef:  rbacv1.RoleRef{APIGroup: rbacv1.GroupName, Kind: "Role", Name: name}}} {
 			Expect(k8sClient.Create(ctx, o)).To(Succeed())
 		}
-		as := rest.CopyConfig(testEnv.GetRESTConfig())
+		as := rest.CopyConfig(admin)
 		as.Impersonate = rest.ImpersonationConfig{UserName: "system:serviceaccount:" + ns.Name + ":" + name}
 		manager, err := client.New(as, client.Options{Scheme: k8sClient.Scheme()})
 		Expect(err).NotTo(HaveOccurred())
