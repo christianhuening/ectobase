@@ -18,6 +18,7 @@ for B7.4b.10–.16. The randomized envtest simulator comes later and is not here
 | `SubjectRecord.tla` | the record of a delegation's or an execution's subjects against their grants: late creates, finalizers, releases, the freeze | the M5 plan 10.12, 10.13; contracts note 2, 6 |
 | `CellAnswers.tla` | what a backend answers to a cell's release or Fence, and what proves it done; when a network may drop its record | the M5 plan 10.14; contracts note 1.2, 2.5 |
 | `AttachmentRelease.tla` | the planned end of an attachment without a Fence: detach, offline move, withdrawal, late and repeated calls, a host lost in the middle, the deletion | M5 plan 10.20; contracts 13.15; the attachment retirement design 3.1 |
+| `LiveDisk.tla` | a disk that comes to a guest while it runs, leaves it, is used elsewhere and comes back to the same run: calls without an answer and calls that arrive late, a live move asked for at any step, a lost host, the deletion | docs/specs/2026-12-28-live-disk-design.md, a proposal: the plug into a running guest is not built |
 | `PlannedMove.tla` | a planned move that reserves first: the attempt, the reservation, the release and the lost target; live, offline and a guest that stands still; several Machines after one place; the same course by a cell inside a delegated range | plan `2026-12-24-ectobase-sim-scenarios.md`, section 10 |
 | `PlannedMoveCells.tla` | the offline move of a delegated Machine to another cell: a reservation beside the loan, the end of the loan, the next loan and its first run in the reserved room; each cell cut off or lost at any step | plan `2026-12-24-ectobase-sim-scenarios.md`, section 10 |
 | `CellLive.tla` | the live move of a delegated Machine inside its cell: the cell's record and its range, the backend's record, calls that arrive late, the loss of either host and the end of the loan at any step | plan `2026-12-24-ectobase-sim-scenarios.md`, section 10 |
@@ -135,6 +136,9 @@ TLC 2.18, 16 workers. "Distinct" is the number of distinct states.
 | `ReleaseDelete` | quick | the Machine is deleted in the end, on a host that lives, reboots or is lost; liveness: nothing is left | pass | 13,556 | 2 s |
 | `ReleaseStuck` | quick | the source never answers: the move waits and is taken back | pass | 16 | < 1 s |
 | `ReleaseOvertaken` | quick | the first `Unpublish` overtakes its `Publish` and stores nothing | fails (R3) | 108 (to the violation) | < 1 s |
+| `LiveDisk` | quick | one volume that comes to a running guest four times; two live moves asked for at any step; calls get lost, another disk leaves, a move is taken back; liveness: every wait ends | pass | 58,429 | 2 s |
+| `LiveDiskEnds` | quick | the same with one move, a host that is lost and a Machine that is deleted, at any step | pass | 99,978 | 2 s |
+| `LiveDiskReach` | quick | reachability: a guest moves with a disk that came live, gives it back there and gets it again | fails (as it must) | 415 (to the violation) | < 1 s |
 | `ReleaseRecord` | full | three epochs, two binding revisions: every call of a backend in any order | not run in full: 503,664,494 distinct states without a violation, stopped by a full disk | 39,328,467 were left in the queue | 3 h 2 min |
 | `ReleaseRecordSmall` | quick | the same with two epochs | pass | 552,905 | 3 s |
 | `ReleaseRecordReach` | quick | reachability: a rebind, the end of a range and a promotion in one run, and the last epoch writes without an exclusion | fails (as it must) | 1,022,342 | 4 s |
@@ -288,6 +292,18 @@ name the property; the table names the one the configuration checks.
 | `durableExcusesUnknown`: a runtime that writes through excuses a last writer that is not the source | contracts 13.7 | `HandoffSignedTwoSmall` | `NoLostAck` fails |
 | `stageByOldName`: a plugin stages an attachment of an earlier boot, which it forgot | contracts 13.17 | `ReleaseFaults` | `OnlyHolderWrites` fails |
 | `lostWithoutFence`: a release or a deletion on a lost host ends without a Fence | contracts 13.14 | `ReleaseHostLost`, `ReleaseDelete` | `OnlyHolderWrites` fails |
+| `ignoresOrder`: the runtime takes an `AttachVolume` that was sent before its last `DetachVolume` | live disk design | `LiveDisk` | `DiskIsStaged` fails |
+| `detachByRecord`: `DetachVolume` answers by the runtime's record, not by what the machine has | live disk design | `LiveDisk` | `DiskIsStaged` fails |
+| `unstageWhileOpen`: the host lets go while an `AttachVolume` has no known outcome | live disk design | `LiveDisk` | `DiskIsStaged` fails |
+| `sameAttachment`: a volume comes back under the attachment that was let go | live disk design | `LiveDisk` | `Settles` fails |
+| `noRepeat`: a lost `AttachVolume` is not sent again | live disk design | `LiveDisk` | `Settles` fails |
+| `waitsForPlug`: a host that cannot send the guest yet waits, and does not refuse the move | live disk design | `LiveDisk` | `Settles` fails |
+| `migrateUncompared`: the host does not compare the guest's disks with those that the target has | [af] §4.22, `disksDiffer` | `LiveDisk` | `KeepsItsDisks` fails |
+| `migrateWhileOpen`: the guest is sent while an `AttachVolume` has no known outcome | live disk design | `LiveDisk` | `KeepsItsDisks` fails |
+| `plugWhileMigrating`: a disk is plugged while a move is on record | live disk design | `LiveDisk` | passes (note N9; not in `make models-mutations`) |
+| `nextBeforeReleased`: the volume is given on before the last host let go of it | contracts 13.15 | `LiveDisk` | `OneWriter` fails |
+| `fenceWhatIsPlugged`: a Fence covers only a disk that the guest has | live disk design | `LiveDiskEnds` | `OneWriter` fails |
+| `fenceWhatIsNamed`: a Fence covers only a disk that the instance still names | live disk design | `LiveDiskEnds` | `OneWriter` fails |
 | `retryFlush`: a failed flush is repeated and the second answer believed | R4 | `HandoffSigned` | `NoLostAck` fails |
 | `releaseBlocks`: the release blocklists the client it released (today's `Unpublish`) | plan 10.20 | `HandoffSignedClean`, `Release` | `ZeroExclusions` fails |
 | `grantBeforeCommit`: the target is granted on the statement, without central's commit | [af] §4.24 | `HandoffSignedClean` | `MilestoneOrder` fails |
@@ -1260,6 +1276,10 @@ corrected wording.
   `breakAnyLock` still passes. The check guards against holders the model
   does not have (a third party, an old instance of an earlier hop that got
   its entry back out of band).
+- **N9. That no disk is plugged during a move is not load-bearing in the model.**
+  `plugWhileMigrating` passes: which disks the instance names does not change while a move is
+  on record, and the host sends a guest only once it has all of them and no call is open. So
+  nothing is left to plug. The rule keeps a host from trying.
 
 ## What the models abstract away
 
@@ -1376,6 +1396,25 @@ corrected wording.
   user that is gone stays gone: the next one has another name and another address, and its own obligation. What a purged OSD still does reaches nobody.
 - The model ends with its last secret. The real ones go on, so `Goes` counts from an N that
   the model can leave behind.
+
+**LiveDisk.tla**
+
+- **A proposal.** The number that orders `AttachVolume` and `DetachVolume`, and the plug into a guest that
+  runs, are not in the code. `Give`, `Take`, `Stage`, `Unstage` and the move are.
+- One volume and one Machine. Not covered: two volumes of one guest, whose names or slots
+  could collide; the count of disks; a host without a free slot.
+- What the host checks before a Stage and a plug (the grant, the binding, the allocation) is
+  one step here: `Allocation` and `Delegation` have it.
+- How an attachment ends at its backend is `AttachmentRelease`: `Unstage` is the host's word and the
+  release at once. A failed flush is not here.
+- A move is only its beginning, its end and the comparison. Its own faults are in `Migration`,
+  `CellLive` and `Handover`. The volume stays one attachment through a move: that it changes hands is
+  left out.
+- A guest lets go in the end (`WF(Eject)`), or is started anew. One that never does keeps its disk.
+- The numbers of the calls only rise. In the model a call is "late" once a `DetachVolume` with a higher
+  number reached the runtime; a `DetachVolume` that itself arrives late is left out.
+- `Land` and `Record` are two steps, and the runtime may die in between. That the VMM serves one
+  request after the other, and tells the truth about its disks, is an assumption.
 
 **AttachmentRelease.tla, ByBinding.tla**
 
@@ -1686,6 +1725,17 @@ computelet; `ColdStart` central's recovery.
 | `StageBegin`, `StageEnd`, `Refuse`, `Flush`, `Unmap`, `Sign` | the node plugin's Stage and Unstage, 1.3 |
 | `Want`, `Leave`, `Cancel`, `Next1` | central's lifecycle, 3.1 |
 | `Lost` | the lost host's Fence of an epoch, also one that is being released or deleted |
+
+### LiveDisk.tla
+
+| Model action | Code |
+|---|---|
+| `Give`, `Take`, `Elsewhere` | central: `Machine.spec.volumes`, the Volume's holder and its next epoch (`controllers/instance`); the cell's record (`celllifecycle`) |
+| `Stage`, `Unstage` | the computelet's `stage` and `releaseVolume` |
+| `Call`, `Answer`, `Detach` | the computelet's `plug` and `releaseRemovedVolumes`, with the journal. `Call` for a guest that runs is new |
+| `Land`, `Record`, `Eject` | the machine runtime: the VMM has the disk, the record has it, the guest let go |
+| `Ask`, `Check`, `Start`, `Move` | a live move of the cell or of central; `Check` is `migrateSource` with `disksDiffer` |
+| `Lost`, `Fence`, `Back`, `Delete`, `Gone` | the Fence of what the record has; the host that returns; `DeleteMachine` |
 
 ### ByBinding.tla
 

@@ -27,7 +27,7 @@ internal/cellserver/delegation                     Delegation SubjectRecord
 internal/cellserver/hvadmission                    Allocation Delegation
 internal/cellserver/hvadmission/lease.go           HostLost
 internal/cellserver/lease                          HostLost
-internal/celllifecycle                             AttachmentRelease CellLive Delegation Handover PlannedMove PlannedMoveCells
+internal/celllifecycle                             AttachmentRelease CellLive Delegation Handover LiveDisk PlannedMove PlannedMoveCells
 internal/celllifecycle/central.go                  Handover
 internal/celllifecycle/drain.go                    PlannedMove PlannedMoveCells
 internal/celllifecycle/fences.go                   Delegation HostLost
@@ -70,10 +70,10 @@ pkg/computelet/completion.go                       CellLive Handover Migration
 pkg/computelet/execution.go                        Allocation Delegation
 pkg/computelet/generation.go                       ByBinding PowerOrder
 pkg/computelet/heartbeat.go                        HostLost
-pkg/computelet/instance.go                         Allocation AttachmentRelease PowerOrder
+pkg/computelet/instance.go                         Allocation AttachmentRelease LiveDisk PowerOrder
 pkg/computelet/journal.go                          JournalResolution PowerOrder
 pkg/computelet/letgo.go                            AttachmentRelease WriterHandoff
-pkg/computelet/migration.go                        CellLive Handover Migration WriterHandoff
+pkg/computelet/migration.go                        CellLive Handover LiveDisk Migration WriterHandoff
 pkg/computelet/options.go                          -
 pkg/computelet/receive.go                          Migration
 pkg/computelet/staging.go                          AttachmentRelease ByBinding
@@ -94,9 +94,9 @@ eri/conformance/kms.go                             -
 eri/conformance/machine.go                         JournalResolution PowerOrder
 eri/conformance/migration.go                       Migration
 eri/conformance/pausedreceive.go                   Migration
-eri/conformance/saferetry.go                       JournalResolution
+eri/conformance/saferetry.go                       JournalResolution LiveDisk
 eri/eristatus                                      JournalResolution
-eri/proto/ectobase/eri/machine                     JournalResolution Migration PowerOrder
+eri/proto/ectobase/eri/machine                     JournalResolution LiveDisk Migration PowerOrder
 eri/proto/ectobase/eri/networkruntime              CellAnswers Delegation
 eri/proto/ectobase/eri/volumeplugin                AttachmentRelease ByBinding WriterHandoff
 eri/proto/ectobase/eri/volumeruntime               CellAnswers Delegation ReleaseRecord WriterHandoff
