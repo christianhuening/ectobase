@@ -68,7 +68,7 @@ GetInfoResponse describes the endpoint.
 
     What counts as a repeat depends on the call:
 
-    -   CreateMachine: the same ref, mode, `spec.resources` and `spec.user_data`. Other resources or different user data are a `CONFLICT`.
+    -   CreateMachine: the same ref, mode and `spec.resources`. Other resources are a `CONFLICT`. A repeat leaves the original user data in place.
     -   UpdatePower: the same ref, power and generation.
     -   AttachInterface: the same ref and the same `attachment_id` of the device. One that was detached is never attached to the machine again.
     -   AttachVolume: the same ref and the same `attachment_id` of the volume. A repeat has a higher order than the call before. One with a lower order than the last DetachVolume of the machine is refused.

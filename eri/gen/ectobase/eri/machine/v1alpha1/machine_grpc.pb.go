@@ -65,8 +65,9 @@ const (
 // as given, so a caller must not log or persist a Machine as is either.
 //
 // Guest user data. MachineSpec.user_data is secret too. The runtime presents
-// the bytes unchanged to the guest. The caller supplies the same bytes to
-// a migration target. A runtime removes its copy when it deletes the machine.
+// the bytes of the first creation unchanged to the guest. The caller supplies
+// those same bytes to a new migration target, even if a later request on the
+// source had different bytes. A runtime removes its copy on deletion.
 // Never log a CreateMachineRequest. The field is marked debug_redact for
 // tools that honour that option. protobuf-go (v1.36) does not redact String()
 // itself.
@@ -434,8 +435,9 @@ type MachineRuntime_ConsoleClient = grpc.BidiStreamingClient[ConsoleRequest, Con
 // as given, so a caller must not log or persist a Machine as is either.
 //
 // Guest user data. MachineSpec.user_data is secret too. The runtime presents
-// the bytes unchanged to the guest. The caller supplies the same bytes to
-// a migration target. A runtime removes its copy when it deletes the machine.
+// the bytes of the first creation unchanged to the guest. The caller supplies
+// those same bytes to a new migration target, even if a later request on the
+// source had different bytes. A runtime removes its copy on deletion.
 // Never log a CreateMachineRequest. The field is marked debug_redact for
 // tools that honour that option. protobuf-go (v1.36) does not redact String()
 // itself.

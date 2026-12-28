@@ -709,7 +709,8 @@ type MachineSpec struct {
 	// user_data carries the guest's first-boot user data, such as cloud-init or
 	// Ignition. The bytes may contain credentials. The runtime keeps them only
 	// where and as long as the machine needs them and never logs or echoes them
-	// in errors or migration messages. A repeat needs the exact same bytes.
+	// in errors or migration messages. Only the first creation sets the data.
+	// A repeat cannot add, replace or remove it.
 	// Core's computelet currently leaves it empty.
 	UserData []byte `protobuf:"bytes,3,opt,name=user_data,json=userData,proto3" json:"user_data,omitempty"`
 	// interfaces are its network interfaces.
@@ -1077,10 +1078,11 @@ func (x *Machine) GetVolumeOrder() uint64 {
 
 // CreateMachineRequest says which machine to create.
 //
-// A repeat is the same request if ref, mode, spec.resources and spec.user_data
-// are the same. If only spec.power, spec.interfaces or spec.volumes differ, it
-// succeeds and returns the machine as it is: those change only through
-// UpdatePower and by attaching and detaching.
+// A repeat with the same ref, mode and spec.resources succeeds and returns
+// the machine as it is. It ignores spec.user_data, even if different or
+// omitted. The original data stays in effect. It also ignores spec.power,
+// spec.interfaces and spec.volumes, which change only through UpdatePower
+// and by attaching and detaching.
 type CreateMachineRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// ref names the machine.

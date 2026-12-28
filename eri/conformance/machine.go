@@ -221,34 +221,28 @@ func MachineRuntime(t *testing.T, f MachineFixture) {
 	})
 
 	const cloudConfig = "#cloud-config\n# eri-conformance-secret\n"
-	t.Run("CreateMachine cannot add user data to an existing machine", func(t *testing.T) {
-		c := s.source(t)
-		req := s.createReq(t, unique("m"), unique("machine"), 1, active)
-		req.Spec.Power = machinev1alpha1.Power_POWER_OFF
-		req.Spec.UserData = nil
-		_, err := s.create(t, c, req)
-		expectOK(t, err, "CreateMachine without user data")
-		changed := proto.CloneOf(req)
-		changed.Spec.UserData = []byte(cloudConfig)
-		_, err = s.create(t, c, changed)
-		expectReason(t, err, eristatus.ReasonConflict, "CreateMachine with added user data")
-	})
-
-	for _, tc := range []struct{ format, data string }{
-		{"cloud-init", cloudConfig},
-		{"Ignition", "{\"ignition\":{\"version\":\"3.4.0\"}}\n"},
+	const ignition = "{\"ignition\":{\"version\":\"3.4.0\"}}\n"
+	for _, tc := range []struct{ format, data, other string }{
+		{"cloud-init", cloudConfig, ignition},
+		{"Ignition", ignition, cloudConfig},
+		{"empty", "", cloudConfig},
 	} {
-		t.Run("CreateMachine compares "+tc.format+" user data byte for byte", func(t *testing.T) {
+		t.Run("CreateMachine with "+tc.format+" user data ignores changes on a repeat", func(t *testing.T) {
 			c := s.source(t)
 			req := s.createReq(t, unique("m"), unique("machine"), 1, active)
 			// Exercise the runtime without booting a guest with the test data.
 			req.Spec.Power = machinev1alpha1.Power_POWER_OFF
 			req.Spec.UserData = []byte(tc.data)
-			_, err := s.create(t, c, req)
+			first, err := s.create(t, c, req)
 			expectOK(t, err, "CreateMachine")
-			repeated, err := s.create(t, c, proto.CloneOf(req))
-			expectOK(t, err, "CreateMachine with the same user data")
-			s.checkIdentity(t, repeated.GetMachine(), req, "repeated CreateMachine")
+			s.checkIdentity(t, first.GetMachine(), req, "CreateMachine")
+			for _, data := range []string{tc.data, tc.other, ""} {
+				again := proto.CloneOf(req)
+				again.Spec.UserData = []byte(data)
+				repeated, err := s.create(t, c, again)
+				expectOK(t, err, "repeated CreateMachine")
+				s.checkIdentity(t, repeated.GetMachine(), req, "repeated CreateMachine")
+			}
 
 			// A later observation must not echo the bytes either, even
 			// when NewSpec gives the other rows no user data to check.
@@ -261,14 +255,6 @@ func MachineRuntime(t *testing.T, f MachineFixture) {
 				return proto.Equal(m.GetRef(), req.GetRef())
 			}) {
 				t.Fatal("ListMachines did not return the machine with user data")
-			}
-
-			// Even a change of whitespace at the end must conflict.
-			for _, data := range []string{tc.data[:len(tc.data)-1] + " ", ""} {
-				changed := proto.CloneOf(req)
-				changed.Spec.UserData = []byte(data)
-				_, err = s.create(t, c, changed)
-				expectReason(t, err, eristatus.ReasonConflict, "CreateMachine with changed or missing user data")
 			}
 		})
 	}
@@ -905,6 +891,10 @@ func (s *machineSuite) prepared(t *testing.T) *machineMigration {
 		source: s.source(t), target: s.target(t),
 		src: s.createReq(t, unique("m"), mid, 1, active),
 		dst: s.createReq(t, unique("m"), mid, 2, target),
+	}
+	// Each host needs its own devices, but the same first-boot data.
+	if !slices.Equal(m.src.GetSpec().GetUserData(), m.dst.GetSpec().GetUserData()) {
+		t.Fatal("the migration target received different guest user data")
 	}
 	_, err := s.create(t, m.source, m.src)
 	expectOK(t, err, "CreateMachine of the source on Source")
