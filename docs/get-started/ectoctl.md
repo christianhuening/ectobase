@@ -66,6 +66,15 @@ It waits:
     for room.
 ```
 
+A VM that runs also shows the serial number of each disk, by which its guest finds it
+(`/dev/disk/by-id/virtio-<serial>` on Linux). A disk that the VM does not have yet, or that was removed and is still
+in it, says what it waits for:
+
+```console
+  Disks         root: volume web-root, Bound 10Gi, serial 0b7e4f2a-1c3d-4e5f-8
+                data: removed, serial 6f1c2b7a-0d5e-4a3b-9, still in the VM: volume data waits for the guest to let go of it
+```
+
 The line with `HostScheduled=False/Unschedulable` is the condition as the object has it. Look for its reason
 in [Machines that wait](../operate/machines.md) or [Volumes that wait](../operate/volumes.md) if you want
 to know more.

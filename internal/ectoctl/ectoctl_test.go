@@ -17,6 +17,7 @@ import (
 	"time"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/types"
 
 	computev1alpha1 "github.com/ectobase/ectobase/api/compute/v1alpha1"
 	"github.com/ectobase/ectobase/internal/controllers/cell"
@@ -217,5 +218,37 @@ func TestArrived(t *testing.T) {
 		if done != c.done || refusal != c.refusal || fresh != c.fresh {
 			t.Errorf("%s: %v, %q, %v", name, done, refusal, fresh)
 		}
+	}
+}
+
+// TestDisksInTheVM: each disk with what the VM has of it, and one that is not off its host
+// after them, also if another has its name.
+func TestDisksInTheVM(t *testing.T) {
+	m := &computev1alpha1.Machine{}
+	m.Spec.Volumes = []computev1alpha1.MachineVolume{{Name: "root"}, {Name: "data"}, {Name: "logs"}}
+	m.Status.Volumes = []computev1alpha1.MachineVolumeStatus{
+		{Name: "root", VolumeUID: "u-root", Serial: "s-root", Attached: true},
+		{Name: "data", VolumeUID: "u-old", Serial: "s-old", Attached: true, Message: "it waits for the guest"},
+		{Name: "gone", VolumeUID: "u-gone", Serial: "s-gone", Message: "no monitor answers"},
+		{Name: "never"},
+	}
+	r := &report{Disks: []disk{{Name: "root", Volume: "web-root", State: "Bound", Size: "10Gi"}, {Name: "data", Volume: "web-data", State: "Bound", Size: "1Gi"}, {Name: "logs", Volume: "web-logs", State: "?"}}}
+	r.inVM(m, []types.UID{"u-root", "u-data", ""})
+	var got []string
+	for _, d := range r.Disks {
+		got = append(got, d.line(true))
+	}
+	want := []string{
+		"root: volume web-root, Bound 10Gi, serial s-root",
+		"data: volume web-data, Bound 1Gi, not in the VM",
+		"logs: volume web-logs, ?, not in the VM",
+		"data: removed, serial s-old, still in the VM: it waits for the guest",
+		"gone: removed, serial s-gone, not off its host yet: no monitor answers",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	if got := r.Disks[1].line(false); got != "data: volume web-data, Bound 1Gi" {
+		t.Errorf("a VM without a host: %q", got)
 	}
 }
