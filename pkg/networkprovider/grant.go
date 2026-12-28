@@ -33,6 +33,13 @@ import (
 	"github.com/ectobase/ectobase/pkg/computelet"
 )
 
+// grantWorkers is how many grants are served at once, in central and in each cell. A Prepare
+// or a call may take long, and meanwhile other Machines wait for their network. Two grants of
+// one interface may be served at once: which of them holds it is the backend's to decide, and
+// one that comes too early is asked for again. What the provider allocates for them is up to
+// its Hooks.
+const grantWorkers = 16
+
 // grantReconciler drives the NetworkAttachments of one network plugin
 // through their lifecycle (network-provider spec §4).
 type grantReconciler struct {
@@ -368,7 +375,7 @@ func (r *grantReconciler) setStatus(ctx context.Context, na *runtimev1alpha1.Net
 
 // options cap the wait after a failed call at the resync interval.
 func (r *grantReconciler) options() controller.Options {
-	return controller.Options{RateLimiter: backoff.AtMost(r.resync)}
+	return controller.Options{MaxConcurrentReconciles: grantWorkers, RateLimiter: backoff.AtMost(r.resync)}
 }
 
 // SetupWithManager registers the reconciler. A Fence maps to the grants of

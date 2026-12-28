@@ -42,7 +42,8 @@ const (
 
 // Hooks are what a network provider implements: where a grant can live, what
 // it allocates for one, and how it frees that. Each is given the central
-// NetworkAttachment, and must not change it.
+// NetworkAttachment, and must not change it. Calls for different grants may come at the same
+// time, also for one interface.
 type Hooks interface {
 	// Constrain decides where the grant can live: the cells, as selectors
 	// over ComputeCell labels (none means any cell), and whether it can be
