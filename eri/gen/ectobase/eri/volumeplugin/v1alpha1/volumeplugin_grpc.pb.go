@@ -112,6 +112,14 @@ type VolumePluginClient interface {
 	//
 	// Repeated, it answers the same outcome while the host runs, signed again if the
 	// plugin's certificate changed. It never answers NotFound.
+	//
+	// Once a later epoch of the volume is staged on the host, the plugin may forget what
+	// ended there below it, so that its records do not grow with every attachment.
+	// Nobody needs its word then: a backend publishes an epoch only once each holder below
+	// it is released or fenced, but for the source of a migration. A forgotten
+	// attachment is still never staged again, and its Unstage is OK. A statement then
+	// says UNSURE without a reason, not settled, and never NEVER_STAGED: the plugin does
+	// not know that.
 	Unstage(ctx context.Context, in *UnstageRequest, opts ...grpc.CallOption) (*UnstageResponse, error)
 }
 
@@ -238,6 +246,14 @@ type VolumePluginServer interface {
 	//
 	// Repeated, it answers the same outcome while the host runs, signed again if the
 	// plugin's certificate changed. It never answers NotFound.
+	//
+	// Once a later epoch of the volume is staged on the host, the plugin may forget what
+	// ended there below it, so that its records do not grow with every attachment.
+	// Nobody needs its word then: a backend publishes an epoch only once each holder below
+	// it is released or fenced, but for the source of a migration. A forgotten
+	// attachment is still never staged again, and its Unstage is OK. A statement then
+	// says UNSURE without a reason, not settled, and never NEVER_STAGED: the plugin does
+	// not know that.
 	Unstage(context.Context, *UnstageRequest) (*UnstageResponse, error)
 	mustEmbedUnimplementedVolumePluginServer()
 }

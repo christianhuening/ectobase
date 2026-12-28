@@ -5,6 +5,7 @@ package conformance
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"strings"
 	"testing"
@@ -240,6 +241,39 @@ func VolumePlugin(t *testing.T, f VolumePluginFixture) {
 			}
 		}
 	})
+
+	for _, mode := range []corev1alpha1.GrantMode{active, target} {
+		t.Run(fmt.Sprintf("what ended here stays over once a later epoch is staged, %v", mode), func(t *testing.T) {
+			v := newVolume(t)
+			old := stageReq(t, v, unique("att"), 1, active)
+			_, err := stage(t, old)
+			expectOK(t, err, "Stage")
+			ended := []*volumepluginv1alpha1.StageRequest{old, stageReq(t, v, unique("att"), 2, active)}
+			for _, req := range ended {
+				_, err := stated.unstage(t, req, 7)
+				expectOK(t, err, "Unstage")
+			}
+			later := stageReq(t, v, unique("att"), 3, mode)
+			_, err = stage(t, later)
+			expectOK(t, err, "Stage of a later epoch")
+			for range 2 {
+				for _, req := range ended {
+					if _, err := stage(t, req); err == nil {
+						t.Fatalf("an attachment that ended at epoch %d was staged again", req.GetEpoch())
+					}
+				}
+				if f.Statements == nil {
+					_, err := stated.unstage(t, old, 7)
+					expectOK(t, err, "Unstage, once a later epoch is staged")
+				} else if st := stated.said(t, old, "once a later epoch is staged"); st.GetOutcome() != flushed && (st.GetOutcome() != unsure || st.GetUnsureReason() != noReason || st.GetSettled()) {
+					t.Fatalf("of an attachment that was staged and flushed the plugin says %v, %v, settled %v; want FLUSHED as before, or UNSURE without a reason and not settled", st.GetOutcome(), st.GetUnsureReason(), st.GetSettled())
+				}
+				restart(t)
+			}
+			_, err = stage(t, later)
+			expectOK(t, err, "the later Stage, repeated")
+		})
+	}
 
 	t.Run("without its records the plugin serves nothing", func(t *testing.T) {
 		staged := stated.staged(t)

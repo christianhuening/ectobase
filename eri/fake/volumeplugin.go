@@ -174,6 +174,11 @@ func (f *VolumePlugin) Stage(ctx context.Context, req *volumepluginv1alpha1.Stag
 			return nil, err
 		}
 	}
+	if !exists {
+		if err := f.forgetOver(req.GetVolumeId(), req.GetEpoch()); err != nil {
+			return nil, err
+		}
+	}
 	if err := f.tracker.Acquire(req.GetVolumeId(), req.GetAttachmentId(), req.GetEpoch(), mode); err != nil {
 		return nil, err
 	}
@@ -197,6 +202,27 @@ func (f *VolumePlugin) Stage(ctx context.Context, req *volumepluginv1alpha1.Stag
 	}
 	f.staged[req.GetAttachmentId()] = &volumeStage{req: proto.CloneOf(req), resp: resp, client: client, writable: mode == subject.Active && !req.GetReadOnly()}
 	return proto.CloneOf(resp), nil
+}
+
+// forgetOver forgets what ended here of volumeID below epoch, as a plugin may whose records
+// must not grow (Unstage in volumeplugin.proto). What stays is the highest epoch
+// forgotten, as the tracker's fence watermark: up to it nothing is staged again.
+func (f *VolumePlugin) forgetOver(volumeID string, epoch int64) error {
+	st, ok := f.tracker.Snapshot(volumeID)
+	if !ok {
+		return nil
+	}
+	for _, h := range st.Holders {
+		epoch = min(epoch, h.Epoch)
+	}
+	for id, r := range f.released {
+		if r.subject == volumeID && r.epoch < epoch && f.staged[id] == nil {
+			st.FencedUpTo = max(st.FencedUpTo, r.epoch)
+			delete(f.released, id)
+			delete(f.letGo, id)
+		}
+	}
+	return f.tracker.Restore(volumeID, st)
 }
 
 // live returns the volume and epoch attachment id stages.
@@ -292,6 +318,11 @@ func (f *VolumePlugin) Unstage(_ context.Context, req *volumepluginv1alpha1.Unst
 		// Of that boot the plugin knows nothing, so it calls nothing clean.
 		st.Outcome, st.Settled = corev1alpha1.ReleaseOutcome_RELEASE_OUTCOME_UNSURE, false
 		st.UnsureReason = corev1alpha1.UnsureReason_UNSURE_REASON_GENERATION_OVER
+	default:
+		if of, ok := f.tracker.Snapshot(volumeID); ok && req.GetEpoch() <= of.FencedUpTo {
+			// It may be one that is forgotten (forgetOver).
+			st.Outcome, st.Settled = corev1alpha1.ReleaseOutcome_RELEASE_OUTCOME_UNSURE, false
+		}
 	}
 	signed, err := f.Signer.Sign(st)
 	if err != nil {
