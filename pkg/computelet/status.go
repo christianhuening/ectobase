@@ -67,21 +67,21 @@ func HostReady(err error) metav1.Condition {
 }
 
 // InstanceStatus returns the status the computelet owns on inst: its host, its
-// state, and its Ready condition, all in one apply. Every owned field is set
+// state, its volumes, and its Ready condition, all in one apply. Every owned field is set
 // explicitly, empty ones included, so each apply states the whole status the
 // computelet owns.
 //
 // Ready is stamped with inst's generation. It keeps its lastTransitionTime
 // unless its status flips, in which case it becomes now. InstanceStatus
 // returns nil when inst already shows exactly that.
-func InstanceStatus(inst *runtimev1alpha1.MachineInstance, host string, state runtimev1alpha1.InstanceState, ready metav1.Condition, now metav1.Time) *runtimeac.MachineInstanceApplyConfiguration {
+func InstanceStatus(inst *runtimev1alpha1.MachineInstance, host string, state runtimev1alpha1.InstanceState, volumes []runtimev1alpha1.InstanceVolumeStatus, ready metav1.Condition, now metav1.Time) *runtimeac.MachineInstanceApplyConfiguration {
 	ready.Type = runtimev1alpha1.ConditionReady
 	ready.ObservedGeneration = inst.Generation
 	ready.LastTransitionTime = now
 	if prev := meta.FindStatusCondition(inst.Status.Conditions, runtimev1alpha1.ConditionReady); prev != nil && prev.Status == ready.Status {
 		ready.LastTransitionTime = prev.LastTransitionTime
 		if prev.Reason == ready.Reason && prev.Message == ready.Message && prev.ObservedGeneration == ready.ObservedGeneration &&
-			inst.Status.Host == host && inst.Status.State == state {
+			inst.Status.Host == host && inst.Status.State == state && slices.Equal(inst.Status.Volumes, volumes) {
 			return nil
 		}
 	}
@@ -95,6 +95,10 @@ func InstanceStatus(inst *runtimev1alpha1.MachineInstance, host string, state ru
 			WithMessage(ready.Message).
 			WithObservedGeneration(ready.ObservedGeneration).
 			WithLastTransitionTime(ready.LastTransitionTime))
+	for _, v := range volumes {
+		status.WithVolumes(runtimeac.InstanceVolumeStatus().WithName(v.Name).WithVolumeUID(v.VolumeUID).WithEpoch(v.Epoch).
+			WithAttached(v.Attached).WithMessage(v.Message))
+	}
 	return runtimeac.MachineInstance(inst.Name, inst.Namespace).
 		WithUID(inst.UID).
 		WithStatus(status)

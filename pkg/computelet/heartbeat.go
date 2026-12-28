@@ -59,6 +59,9 @@ type endpoints struct {
 	// HostPlugins), and volumes its volume plugins (see HostVolumePlugins).
 	plugins map[string]pluginConn
 	volumes map[string]volumeConn
+	// volumeRevision changes when the runtime fails its check or the
+	// observed volume plugins change, even between two passes of one VM.
+	volumeRevision uint64
 	// timeouts counts the lists of the MachineRuntime's machines that timed out since
 	// it last answered a call (see stalled).
 	timeouts int
@@ -111,6 +114,11 @@ func (e *endpoints) stalled(threshold int) error {
 func (e *endpoints) set(ready bool, kinds []corev1alpha1.DeviceKind, plugins map[string]pluginConn, volumes map[string]volumeConn) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	if !ready || !maps.EqualFunc(e.volumes, volumes, func(a, b volumeConn) bool {
+		return a.Ready == b.Ready && a.Endpoint == b.Endpoint && a.InstanceID == b.InstanceID
+	}) {
+		e.volumeRevision++
+	}
 	e.ready = ready
 	if ready {
 		e.deviceKinds, e.plugins, e.volumes = kinds, plugins, volumes
@@ -222,7 +230,8 @@ func (e *endpoints) Plugin(name string) (pluginConn, bool) {
 // its VolumePlugin service.
 type volumeConn struct {
 	HostVolumePlugin
-	client volumepluginv1alpha1.VolumePluginClient
+	client   volumepluginv1alpha1.VolumePluginClient
+	revision uint64
 }
 
 // VolumePlugin returns the volume plugin name, if the host has it and it
@@ -238,6 +247,7 @@ func (e *endpoints) VolumePlugin(name string) (volumeConn, error) {
 	case !p.Ready:
 		return volumeConn{}, fmt.Errorf("%w: volume plugin %q fails its check", errPluginUnavailable, name)
 	}
+	p.revision = e.volumeRevision
 	return p, nil
 }
 

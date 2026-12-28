@@ -198,8 +198,19 @@ Three rules are behind these cases:
   without the disk. A live move waits up to a minute for a disk that comes, and 10 seconds for one that goes.
   After that it is refused until this is settled. **A guest that starts needs every disk.**
 
+**`status.volumes` of the Machine says it for each disk:** whether the VM has it (`attached`), its serial number
+in the guest (`serial`), and what it waits for (`message`). A disk that was removed stays in the list until its host
+has let go of it, so one that does not leave the VM is seen there. `ectoctl status` shows the same.
+
+```sh
+kubectl -n <namespace> get machine <name> -o json | jq '.status.volumes'
+```
+
+On Linux the guest finds a disk as `/dev/disk/by-id/virtio-<serial>`. `attached` says that the VM has the disk, not
+that the guest uses it. While central does not hear from the cell, the list is as old as the rest of the status.
+
 The Machine shows what its instance waits for in `InstanceReady=False`, with the epoch at the start of the
-message. The condition is absent while the instance is Ready, so look at the instance, or use `ectoctl status`, for the two
+message. The condition is absent while the instance is Ready, so look at `status.volumes` or at the instance for the two
 cases with `Ready=True`.
 
 | Instance condition | Meaning | How it ends |

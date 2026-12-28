@@ -91,16 +91,17 @@ func (p *Plugin) instanceStatus(host string, old, cur *runtimeapi.MachineInstanc
 	want := old.DeepCopy()
 	want.Status.Host = cur.Status.Host
 	want.Status.State = cur.Status.State
+	want.Status.Volumes = cur.Status.Volumes
 	want.Status.Migration = cur.Status.Migration
 	want.Status.Conditions = fieldallow.WithConditions(old.Status.Conditions, cur.Status.Conditions,
 		runtimev1alpha1.ConditionReady, runtimev1alpha1.ConditionNetworkPluginsReady,
 		runtimev1alpha1.ConditionPromoted, runtimev1alpha1.ConditionRecoveryRequested, runtimev1alpha1.ConditionMigrationTargetReady)
 	if !fieldallow.SameAfter(want, cur) {
-		return errors.New("a host reports only status.host, state and migration, and the conditions Ready, NetworkPluginsReady, Promoted, MigrationTargetReady and its own RecoveryRequested")
+		return errors.New("a host reports only status.host, state, volumes and migration, and the conditions Ready, NetworkPluginsReady, Promoted, MigrationTargetReady and its own RecoveryRequested")
 	}
 	return ownership(old, cur, append(fieldallow.ConditionPaths(runtimev1alpha1.ConditionReady, runtimev1alpha1.ConditionNetworkPluginsReady,
 		runtimev1alpha1.ConditionPromoted, runtimev1alpha1.ConditionRecoveryRequested, runtimev1alpha1.ConditionMigrationTargetReady),
-		fieldallow.Path("status", "host"), fieldallow.Path("status", "state"), fieldallow.Path("status", "migration")))
+		fieldallow.Path("status", "host"), fieldallow.Path("status", "state"), fieldallow.Path("status", "volumes"), fieldallow.Path("status", "migration")))
 }
 
 // recoveryRequest: a host sets RecoveryRequested only with its own reasons,

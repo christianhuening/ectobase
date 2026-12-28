@@ -254,6 +254,12 @@ func (e *JournalEntry) pendingState() JournalState {
 // unresolved says whether e is an unresolved operation.
 func (e *JournalEntry) unresolved() bool { return e.State == JournalUncertain && e.Resolved == "" }
 
+// unanswered includes a call still in flight and one that needs its
+// completion confirmed, as well as an unresolved operation.
+func (e *JournalEntry) unanswered() bool {
+	return e.State == JournalPending || e.unresolved() || e.State == JournalCompletionPending && e.Resolved == ""
+}
+
 // closed says whether e may be dropped once old enough: neither open nor
 // unresolved, nor a completion still pending, nor retained until its
 // machine is retired.
@@ -261,7 +267,7 @@ func (e *JournalEntry) closed() bool {
 	if e.retainedUntilRetired() {
 		return false
 	}
-	return !e.Open && !e.unresolved() && e.State != JournalPending && (e.State != JournalCompletionPending || e.Resolved != "")
+	return !e.Open && !e.unanswered()
 }
 
 // answer is what an answered entry says: all that a reader of the journal looks at,
@@ -1376,6 +1382,23 @@ func (j *Journal) Entries() []JournalEntry {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	return j.select_(func(*JournalEntry) bool { return true })
+}
+
+// needsRetry reports whether omitting a repeat might keep an earlier
+// call of vm from being resolved. A call whose answer could not be recorded
+// can still be Pending in this session.
+func (j *Journal) needsRetry(vm vmCalls) bool {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	if j.usable() != nil {
+		return true
+	}
+	for _, e := range j.entries {
+		if e.unanswered() && vm.has(e.Key) {
+			return true
+		}
+	}
+	return false
 }
 
 // Unresolved are the uncertain entries no one resolved.

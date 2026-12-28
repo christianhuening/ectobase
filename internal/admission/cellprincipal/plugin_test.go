@@ -337,6 +337,9 @@ func TestAssignment(t *testing.T) {
 			i.Status.Execution.Handover = &runtimeapi.ExecutionHandover{AttemptID: "a", State: runtimeapi.HandoverReceiving}
 			return i
 		}, func(i *runtimeapi.MachineInstance) { i.Status.Execution.Handover = nil }, true},
+		{"what the VM has of its volumes", running, func(i *runtimeapi.MachineInstance) {
+			i.Status.Volumes = []runtimeapi.InstanceVolumeStatus{{Name: "data", VolumeUID: "v", Epoch: 3, Attached: true}}
+		}, true},
 		{"who has the Machine", running, func(i *runtimeapi.MachineInstance) {
 			i.Status.Responsible = &runtimeapi.Responsibility{Name: "a", SinceEpoch: 6}
 		}, true},
@@ -615,6 +618,9 @@ func TestReportedText(t *testing.T) {
 		}},
 		"the message of one": {1024, func(s *runtimeapi.MachineInstanceStatus, v string) {
 			s.Execution.Handover = &runtimeapi.ExecutionHandover{AttemptID: "a", State: runtimeapi.HandoverReceiving, Message: v}
+		}},
+		"what a disk waits for": {1024, func(s *runtimeapi.MachineInstanceStatus, v string) {
+			s.Volumes = []runtimeapi.InstanceVolumeStatus{{Name: "data", VolumeUID: "v", Epoch: 3, Message: v}}
 		}},
 		"a condition's message": {1024, func(s *runtimeapi.MachineInstanceStatus, v string) { s.Conditions[1].Message = v }},
 		"a condition's reason":  {128, func(s *runtimeapi.MachineInstanceStatus, v string) { s.Conditions[1].Reason = v }},

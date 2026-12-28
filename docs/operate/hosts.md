@@ -81,6 +81,15 @@ migration, it looks every `--migration-poll-interval` (500 milliseconds). The tr
 goes to the old host until the computelet has seen that the migration succeeded, so this interval decides
 how long that takes.
 
+**Disks in use.** On a running VM the computelet [repeats staging](../how-it-works/computelet.md#when-it-stages-a-disk-again)
+of unchanged disks on the first pass after `--restage-interval` (1 minute). This also sets when
+it can repeat `CreateMachine`. A failure that shows only in an answer to one of these calls, such
+as a disk cut off at the backend, can take that long plus the wait for the pass and the calls to
+show up. Fencing itself does not wait for this. Set `computelet.flags.restage-interval` in the
+chart to the resync interval to check on every regular observation. A shorter interval costs
+more plugin calls and writes to the host's journal. A change to a grant still gets checked at
+once, and the interval never gives up a disk.
+
 **Requests to the cell.** A computelet may send 100 requests a second with a burst of 200 for each kind of
 object. On hosts with hundreds of disks it has to read many grants when a disk moves. A low limit makes
 these reads wait. A higher limit on many hosts at once can put more load on the cell's API server.
@@ -196,8 +205,8 @@ Limits to know:
   reports the Machine as not placed.
 - **Give a plugin no attribute that differs from host to host**, such as a host name or a serial number. Each
   host would then have a set of its own, and the ComputeCell's status would grow with the cell.
-- **An interface that is added to a running VM** arrives with the VM's next start. Its host is not checked
-  for it before that. The same goes for a volume.
+- **An interface that is added to a running VM** arrives with the VM's next epoch, for example when it moves.
+  Until then its host is asked for a slot only.
 - After a change of the scheduler's leader, a plugin's room can be given out twice for a short time, as can
   CPU and memory.
 

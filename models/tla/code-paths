@@ -78,6 +78,7 @@ pkg/computelet/ontheway.go                         LiveDisk
 pkg/computelet/options.go                          -
 pkg/computelet/plug.go                             Allocation JournalResolution LiveDisk
 pkg/computelet/receive.go                          Migration
+pkg/computelet/repeated_stage.go                   Allocation JournalResolution LiveDisk PowerOrder
 pkg/computelet/staging.go                          AttachmentRelease ByBinding
 pkg/networkprovider                                CellAnswers Delegation
 pkg/networkprovider/registration.go                -

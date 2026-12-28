@@ -48,20 +48,29 @@ func Classify(err error) Outcome {
 	if errors.Is(err, ErrInvalid) {
 		return Invalid
 	}
-	switch eristatus.Reason(err) {
-	case eristatus.ReasonStaleEpoch, eristatus.ReasonFenced:
-		return Superseded
-	case eristatus.ReasonConflict, eristatus.ReasonModeConflict:
-		return Conflict
-	case eristatus.ReasonInsufficientCapacity:
-		return NoFit
-	case eristatus.ReasonUnsupported:
-		return Invalid
+	if outcome, known := reasonOutcome(eristatus.Reason(err)); known {
+		return outcome
 	}
 	if status.Code(err) == codes.InvalidArgument {
 		return Invalid
 	}
 	return Transient
+}
+
+// reasonOutcome names the ERI reasons used for deciding what happens
+// next. Only these may survive a withheld diagnostic (userDataError).
+func reasonOutcome(reason string) (Outcome, bool) {
+	switch reason {
+	case eristatus.ReasonStaleEpoch, eristatus.ReasonFenced:
+		return Superseded, true
+	case eristatus.ReasonConflict, eristatus.ReasonModeConflict:
+		return Conflict, true
+	case eristatus.ReasonInsufficientCapacity:
+		return NoFit, true
+	case eristatus.ReasonUnsupported:
+		return Invalid, true
+	}
+	return Transient, false
 }
 
 // Reason is the Ready condition reason an outcome sets; Transient sets none.

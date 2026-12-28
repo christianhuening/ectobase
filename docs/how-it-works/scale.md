@@ -51,6 +51,11 @@ record write needs. If the record arrived first, the mark fails and the holder s
 arrived first, a late record write fails. The annotation names only the last release attempted.
 Check the Volume's `status.holder` to see who has the disk.
 
+The host still reads one grant per disk when it checks a running VM. What it can save for
+an unchanged disk is the call to the volume plugin and its two journal writes. By default
+[it repeats that work](computelet.md#when-it-stages-a-disk-again) after a minute. A restart
+of the computelet makes all the disks due at once.
+
 ## How large the data gets
 
 etcd has a quota of 2 GiB by default, and its documentation suggests

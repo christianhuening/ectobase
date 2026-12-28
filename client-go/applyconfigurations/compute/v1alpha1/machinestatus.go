@@ -41,6 +41,9 @@ type MachineStatusApplyConfiguration struct {
 	// Reschedule is the last value of the annotation compute.ectobase.dev/reschedule that
 	// central took note of.
 	Reschedule *MachineRescheduleApplyConfiguration `json:"reschedule,omitempty"`
+	// Volumes are the disks of the VM, as its host reported them last: each of
+	// spec.volumes, and those that were removed there and that its host still has.
+	Volumes []MachineVolumeStatusApplyConfiguration `json:"volumes,omitempty"`
 	// Conditions say what the Machine waits for, and what central does with it.
 	// VolumesReady, DelegationReady and LocalEpochsAvailable are there as a rule.
 	// NetworkReady, HostScheduled, InstanceReady, VolumesAuthorized and EvictionRequested
@@ -124,6 +127,19 @@ func (b *MachineStatusApplyConfiguration) WithLastRecovery(value *MachineRecover
 // If called multiple times, the Reschedule field is set to the value of the last call.
 func (b *MachineStatusApplyConfiguration) WithReschedule(value *MachineRescheduleApplyConfiguration) *MachineStatusApplyConfiguration {
 	b.Reschedule = value
+	return b
+}
+
+// WithVolumes adds the given value to the Volumes field in the declarative configuration
+// and returns the receiver, so that objects can be build by chaining "With" function invocations.
+// If called multiple times, values provided by each call will be appended to the Volumes field.
+func (b *MachineStatusApplyConfiguration) WithVolumes(values ...*MachineVolumeStatusApplyConfiguration) *MachineStatusApplyConfiguration {
+	for i := range values {
+		if values[i] == nil {
+			panic("nil value passed to WithVolumes")
+		}
+		b.Volumes = append(b.Volumes, *values[i])
+	}
 	return b
 }
 

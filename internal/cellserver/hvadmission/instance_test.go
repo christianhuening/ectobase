@@ -145,6 +145,9 @@ func TestInstanceStatus(t *testing.T) {
 			i.Status.Host, i.Status.State = "a", runtimeapi.InstanceStateRunning
 			setCondition(condition(runtimev1alpha1.ConditionReady, metav1.ConditionTrue, runtimev1alpha1.ReasonReady))(i)
 		}, true},
+		{"what the VM has of its volumes", hypervisor("a"), boundInstance("a"), func(i *runtimeapi.MachineInstance) {
+			i.Status.Volumes = []runtimeapi.InstanceVolumeStatus{{Name: "data", VolumeUID: "v", Epoch: 3, Attached: true}}
+		}, true},
 		{"status.host names another host", hypervisor("a"), boundInstance("a"), func(i *runtimeapi.MachineInstance) { i.Status.Host = "b" }, false},
 		{"PluginsStatus", hypervisor("a"), boundInstance("a"),
 			setCondition(condition(runtimev1alpha1.ConditionNetworkPluginsReady, metav1.ConditionTrue, runtimev1alpha1.ReasonNetworkPluginsReady)), true},

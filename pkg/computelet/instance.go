@@ -47,9 +47,10 @@ const endpointsRetry = time.Second
 type instanceReconciler struct {
 	client.Client
 	// reader reads from the apiserver, past the cache.
-	reader client.Reader
-	host   string
-	resync time.Duration
+	reader  client.Reader
+	host    string
+	resync  time.Duration
+	restage time.Duration
 	// migrationPoll replaces resync while a source's migration runs (see
 	// Migrating).
 	migrationPoll time.Duration
@@ -64,6 +65,9 @@ type instanceReconciler struct {
 	terminatedGrace time.Duration
 	terminated      terminations
 	now             func() time.Time
+	// recent holds the last successful stages of each instance, under eps.pass.
+	recent map[types.UID]stageWindow
+	swept  time.Time
 	// journal records the migration calls (see Journal).
 	journal *Journal
 }
@@ -263,10 +267,13 @@ func (r *instanceReconciler) reconcile(ctx context.Context, req ctrl.Request) (c
 		return res, r.waitForGrants(ctx, inst, waits)
 	}
 	machine, kept, err := r.realize(ctx, inst, nets, vols, disks)
-	if errors.Is(err, errGone) {
-		return ctrl.Result{}, nil
-	}
 	if err != nil {
+		// Staging can have succeeded, but a refused CreateMachine
+		// must be tried again before this execution can become Ready.
+		delete(r.recent, inst.UID)
+		if errors.Is(err, errGone) {
+			return ctrl.Result{}, nil
+		}
 		return r.fail(ctx, inst, err)
 	}
 	if err := r.setPlugins(ctx, inst, append(gone, kept...)); err != nil {
@@ -345,7 +352,7 @@ func (r *instanceReconciler) reconcile(ctx context.Context, req ctrl.Request) (c
 	if state == runtimev1alpha1.InstanceStateRunning && ready.Status == metav1.ConditionTrue {
 		disks.say(&ready, lacking(machine, volumes))
 	}
-	return ctrl.Result{RequeueAfter: again}, r.setStatus(ctx, inst, state, ready)
+	return ctrl.Result{RequeueAfter: again}, r.setStatusAndVolumes(ctx, inst, state, ready, disks.volumeStatus(inst, vols, machine))
 }
 
 // watchTerminated asks central to recover inst once its machine has stayed
@@ -400,8 +407,8 @@ func (r *instanceReconciler) clock() time.Time {
 // realize runs the create sequence (spec §6). It builds everything it can
 // without calling the host first, so an invalid instance acquires nothing.
 // It then attaches every interface through its plugin's socket (see
-// pluginFor), stages every volume grant through its volume plugin (see
-// volumePluginFor), creates the machine, and corrects its power.
+// pluginFor), stages the volume grants through their plugins (see
+// volumePluginFor and previousStages), creates the machine, and corrects its power.
 // Every call is idempotent, so a reconcile after a partial failure simply
 // repeats the sequence. A MigrationTarget instance is acquired in
 // MIGRATION_TARGET mode (see InstanceGrantMode), and its power is not
@@ -566,7 +573,7 @@ func (r *instanceReconciler) realize(ctx context.Context, inst *runtimev1alpha1.
 	}
 	var staged map[string]*corev1alpha1.VolumeDevice
 	if len(stages) > 0 {
-		staged, err = r.stage(ctx, inst, ref, stages, disks, func(ctx context.Context, s volumeStage) (context.Context, error) {
+		staged, err = r.stage(ctx, g, ref, stages, disks, func(ctx context.Context, s *volumeStage) (context.Context, error) {
 			if s.held {
 				// The host may have lost the staging though it kept the
 				// machine (a stopped one, over a reboot), so the repeat
@@ -587,6 +594,8 @@ func (r *instanceReconciler) realize(ctx context.Context, inst *runtimev1alpha1.
 			return nil, nil, err
 		}
 		create.Spec.Volumes = StagedVolumes(create.Spec.Volumes, staged)
+	} else {
+		delete(r.recent, inst.UID)
 	}
 
 	machine := existing
@@ -921,6 +930,8 @@ type volumeStage struct {
 	// held: the instance's machine has the volume already, so its Stage is a
 	// repeat, and req has its credential. Any other Stage is gated.
 	held bool
+	// version is the grant version read past the cache by authorizeStage.
+	version string
 }
 
 // volumePluginFor is the volume plugin attachment is acted on through: the
@@ -981,19 +992,30 @@ func (r *instanceReconciler) stageRequests(inst *runtimev1alpha1.MachineInstance
 // repeated, and what the machine has stays as it is.
 var errStagingKept = errors.New("the volume stays as it is staged")
 
-// stage stages every volume of stages, in order, and returns the staged
-// devices by volume name, without those check left as they are
-// (errStagingKept). A source whose machine migrated away stages
+// stage stages the volumes in order, returning only devices staged in
+// this pass. A disk left as it is (errStagingKept or a recent repeat)
+// can never count towards a start. A source whose machine migrated away stages
 // nothing (see MigratedAway), and gets none.
-func (r *instanceReconciler) stage(ctx context.Context, inst *runtimev1alpha1.MachineInstance, ref *machinev1alpha1.MachineRef, stages []volumeStage, disks *onTheWay,
-	check func(ctx context.Context, s volumeStage) (context.Context, error)) (map[string]*corev1alpha1.VolumeDevice, error) {
+func (r *instanceReconciler) stage(ctx context.Context, g *gate, ref *machinev1alpha1.MachineRef, stages []volumeStage, disks *onTheWay,
+	check func(ctx context.Context, s *volumeStage) (context.Context, error)) (map[string]*corev1alpha1.VolumeDevice, error) {
+	inst := g.inst
 	away, err := r.migratedAway(ctx, inst, ref)
 	if err != nil || away {
 		return nil, err
 	}
 	staged := make(map[string]*corev1alpha1.VolumeDevice, len(stages))
+	before := r.previousStages(g, ref, disks)
+	next := stageWindow{at: before.at, versions: make(map[types.UID]stageVersion, len(stages))}
 	for _, s := range stages {
-		device, err := r.stageOne(ctx, s, check)
+		sctx, err := check(ctx, &s)
+		if err == nil && before.keeps(s, disks) {
+			next.versions[s.grant.UID] = s.checked()
+			continue
+		}
+		var device *corev1alpha1.VolumeDevice
+		if err == nil {
+			device, err = r.stageOne(sctx, s)
+		}
 		if errors.Is(err, errStagingKept) || err != nil && disks.waits(inst, s.name, s.grant, err) {
 			continue
 		}
@@ -1001,16 +1023,21 @@ func (r *instanceReconciler) stage(ctx context.Context, inst *runtimev1alpha1.Ma
 			return nil, err
 		}
 		staged[s.name] = device
+		// The live read supplies the credential, but the cached
+		// grant supplied the volume id. A success with an older
+		// copy says nothing about a request built from the new one.
+		if s.version == s.grant.ResourceVersion {
+			next.versions[s.grant.UID] = s.checked()
+		}
+	}
+	if settledExecution(inst) {
+		r.recent[inst.UID] = next
 	}
 	return staged, nil
 }
 
-func (r *instanceReconciler) stageOne(ctx context.Context, s volumeStage, check func(ctx context.Context, s volumeStage) (context.Context, error)) (*corev1alpha1.VolumeDevice, error) {
-	sctx, err := check(ctx, s)
-	if err != nil {
-		return nil, err
-	}
-	resp, err := eriCall(sctx, r, s.via.Endpoint, s.via.client.Stage, s.req)
+func (r *instanceReconciler) stageOne(ctx context.Context, s volumeStage) (*corev1alpha1.VolumeDevice, error) {
+	resp, err := eriCall(ctx, r, s.via.Endpoint, s.via.client.Stage, s.req)
 	if err != nil {
 		// The cache, which secrets reads, may not show this credential yet.
 		var echoed redact.Secrets
@@ -1186,6 +1213,7 @@ func (r *instanceReconciler) machineAbsent(ctx context.Context, inst *runtimev1a
 // then reports Ready=False/PluginUnavailable, unless its Ready already says
 // that it was superseded or rejected, which its host scheduler acts on.
 func (r *instanceReconciler) release(ctx context.Context, inst *runtimev1alpha1.MachineInstance) error {
+	delete(r.recent, inst.UID)
 	log := ctrl.LoggerFrom(ctx)
 	ref, err := r.deleteMachine(ctx, inst)
 	if err != nil {
@@ -1389,14 +1417,14 @@ func (r *instanceReconciler) releaseRemovedVolumes(ctx context.Context, inst *ru
 	}
 	// boot goes before failed, and failed before kept.
 	var boot, failed, kept *metav1.Condition
-	detachFailed := func(va *runtimev1alpha1.VolumeAttachment, err error) {
-		if !disks.leaves(va, err) {
+	detachFailed := func(va *runtimev1alpha1.VolumeAttachment, has bool, err error) {
+		if !disks.leaves(va, has, err) {
 			failed = &metav1.Condition{Status: metav1.ConditionFalse, Reason: runtimev1alpha1.ReasonVolumeDetachFailed, Message: err.Error()}
 		}
 	}
 	got, err := eriCall(ctx, r, endpointMachineRuntime, r.machines.GetMachine, &machinev1alpha1.GetMachineRequest{Id: ref.GetId()})
 	if ignoreERINotFound(err) != nil {
-		detachFailed(gone[0], fmt.Errorf("reading the machine to unplug a removed volume: %w", err))
+		detachFailed(gone[0], true, fmt.Errorf("reading the machine to unplug a removed volume: %w", err))
 		return failed, nil
 	}
 	if disksOnTheWay(inst, got.GetMachine()) == nil {
@@ -1446,12 +1474,12 @@ func (r *instanceReconciler) releaseRemovedVolumes(ctx context.Context, inst *ru
 		}
 		if ignoreERINotFound(err) != nil {
 			disks.takes(name)
-			detachFailed(va, unplugError(name, err))
+			detachFailed(va, true, unplugError(name, err))
 			continue
 		}
 		if _, mayCome := r.journal.openAttachVolume(ref, name, attachment); mayCome {
 			disks.takes(name)
-			detachFailed(va, fmt.Errorf("volume %s may still be plugged by a call that the runtime did not answer; its grant copy %s stays held until the machine is deleted", name, va.Name))
+			detachFailed(va, true, fmt.Errorf("volume %s may still be plugged by a call that the runtime did not answer; its grant copy %s stays held until the machine is deleted", name, va.Name))
 			continue
 		}
 		err = r.releaseVolume(ctx, va, host)
@@ -1459,7 +1487,7 @@ func (r *instanceReconciler) releaseRemovedVolumes(ctx context.Context, inst *ru
 			continue // never staged: the copy changing enqueues the instance
 		}
 		if err != nil {
-			detachFailed(va, err)
+			detachFailed(va, false, err)
 		}
 	}
 	return cmp.Or(boot, failed, kept), nil
@@ -1783,14 +1811,22 @@ func (r *instanceReconciler) setFinalizer(ctx context.Context, obj client.Object
 
 // setStatus applies the status the computelet owns (see InstanceStatus), with
 // Ready's message redacted of the credentials of inst's volume connections
-// (see secrets): it often carries a host's error.
+// (see secrets): it often carries a host's error. The volumes stay as they were
+// reported last, for a pass that ends before it knows them.
 func (r *instanceReconciler) setStatus(ctx context.Context, inst *runtimev1alpha1.MachineInstance, state runtimev1alpha1.InstanceState, ready metav1.Condition) error {
+	return r.setStatusAndVolumes(ctx, inst, state, ready, inst.Status.Volumes)
+}
+
+func (r *instanceReconciler) setStatusAndVolumes(ctx context.Context, inst *runtimev1alpha1.MachineInstance, state runtimev1alpha1.InstanceState, ready metav1.Condition, volumes []runtimev1alpha1.InstanceVolumeStatus) error {
 	secrets, err := r.secrets(ctx, inst.Namespace, inst.Name)
 	if err != nil {
 		return err
 	}
 	ready.Message = secrets.String(ready.Message)
-	obj := InstanceStatus(inst, r.host, state, ready, metav1.Now())
+	for i := range volumes {
+		volumes[i].Message = secrets.String(volumes[i].Message)
+	}
+	obj := InstanceStatus(inst, r.host, state, volumes, ready, metav1.Now())
 	if obj == nil {
 		return nil
 	}

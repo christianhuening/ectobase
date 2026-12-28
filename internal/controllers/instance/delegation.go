@@ -22,6 +22,7 @@ import (
 	storagev1alpha1 "github.com/ectobase/ectobase/api/storage/v1alpha1"
 	runtimeac "github.com/ectobase/ectobase/client-go/applyconfigurations/runtime/v1alpha1"
 	"github.com/ectobase/ectobase/internal/applyutil"
+	"github.com/ectobase/ectobase/internal/index"
 )
 
 // ineligibleRetry is how soon a Machine that cannot be delegated is looked at
@@ -44,7 +45,7 @@ func (r *Reconciler) start(ctx context.Context, m *computev1alpha1.Machine) (ctr
 		return ctrl.Result{}, false, err
 	}
 	if refused != nil {
-		res, err := r.applyStatus(ctx, projectStatus(m, nil, nil, nil, nil, metav1.Now(), refused))
+		res, err := r.applyStatus(ctx, projectStatus(m, nil, nil, nil, nil, nil, metav1.Now(), refused))
 		return sooner(res, ineligibleRetry), false, err
 	}
 	if held, err := r.hold(ctx, m); err != nil || !held {
@@ -176,7 +177,7 @@ func (r *Reconciler) delegated(ctx context.Context, m *computev1alpha1.Machine) 
 		}
 	}
 	volumesReady, networkReady := p.conditions()
-	res, err := r.applyStatus(ctx, projectStatus(m, a, &volumesReady, networkReady, refusedVolumes(a), metav1.Now(), ready, localEpochs(a)))
+	res, err := r.applyStatus(ctx, projectStatus(m, a, p.grants, &volumesReady, networkReady, refusedVolumes(a), metav1.Now(), ready, localEpochs(a)))
 	if len(p.refused) > 0 || p.noClass != nil {
 		res = sooner(res, ineligibleRetry)
 	}
@@ -246,7 +247,11 @@ func (r *Reconciler) delegationEnding(ctx context.Context, m *computev1alpha1.Ma
 			Reason: computev1alpha1.ReasonDelegationRevoking, Message: revokingMessage(a)}
 	}
 	network := meta.FindStatusCondition(m.Status.Conditions, computev1alpha1.ConditionNetworkReady).DeepCopy()
-	res, err := r.applyStatus(ctx, projectStatus(m, a, nil, network, refusedVolumes(a), metav1.Now(), ready, localEpochs(a)))
+	grants, err := baseGrants(ctx, r.Client, a, index.MachineUID.Is(string(m.UID)))
+	if err != nil {
+		return ctrl.Result{}, err
+	}
+	res, err := r.applyStatus(ctx, projectStatus(m, a, grants, nil, network, refusedVolumes(a), metav1.Now(), ready, localEpochs(a)))
 	if refused {
 		res = sooner(res, ineligibleRetry)
 	}

@@ -79,6 +79,8 @@ func ForKind(kind schema.GroupVersionKind) interface{} {
 		return &computev1alpha1.MachineStatusApplyConfiguration{}
 	case v1alpha1.SchemeGroupVersion.WithKind("MachineVolume"):
 		return &computev1alpha1.MachineVolumeApplyConfiguration{}
+	case v1alpha1.SchemeGroupVersion.WithKind("MachineVolumeStatus"):
+		return &computev1alpha1.MachineVolumeStatusApplyConfiguration{}
 	case v1alpha1.SchemeGroupVersion.WithKind("MigrationUnplaced"):
 		return &computev1alpha1.MigrationUnplacedApplyConfiguration{}
 	case v1alpha1.SchemeGroupVersion.WithKind("NetworkAttachmentSource"):
@@ -223,6 +225,8 @@ func ForKind(kind schema.GroupVersionKind) interface{} {
 		return &applyconfigurationsruntimev1alpha1.InstanceReservationApplyConfiguration{}
 	case runtimev1alpha1.SchemeGroupVersion.WithKind("InstanceVolume"):
 		return &applyconfigurationsruntimev1alpha1.InstanceVolumeApplyConfiguration{}
+	case runtimev1alpha1.SchemeGroupVersion.WithKind("InstanceVolumeStatus"):
+		return &applyconfigurationsruntimev1alpha1.InstanceVolumeStatusApplyConfiguration{}
 	case runtimev1alpha1.SchemeGroupVersion.WithKind("InventoryJournal"):
 		return &applyconfigurationsruntimev1alpha1.InventoryJournalApplyConfiguration{}
 	case runtimev1alpha1.SchemeGroupVersion.WithKind("InventoryResolution"):

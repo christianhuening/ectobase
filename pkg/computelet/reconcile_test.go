@@ -248,6 +248,7 @@ func newHarness(t *testing.T, objs ...client.Object) *harness {
 		reader:        c,
 		host:          testHost,
 		resync:        DefaultResyncInterval,
+		restage:       DefaultRestageInterval,
 		migrationPoll: DefaultMigrationPollInterval,
 		callTimeout:   DefaultCallTimeout,
 		eps:           eps,

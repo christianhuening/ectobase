@@ -5,15 +5,19 @@ package computelet
 
 import (
 	"context"
+	"fmt"
 	"maps"
 	"slices"
+	"strings"
 	"testing"
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+	metav1ac "k8s.io/client-go/applyconfigurations/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	runtimev1alpha1 "github.com/ectobase/ectobase/api/runtime/v1alpha1"
+	runtimeac "github.com/ectobase/ectobase/client-go/applyconfigurations/runtime/v1alpha1"
 	"github.com/ectobase/ectobase/eri/eristatus"
 	machinev1alpha1 "github.com/ectobase/ectobase/eri/gen/ectobase/eri/machine/v1alpha1"
 )
@@ -43,6 +47,36 @@ func (h *harness) expectDisks(t *testing.T, want ...string) {
 	}
 }
 
+// expectVolumes checks what the instance says of its volumes, each as "name attached" and a
+// part of the message.
+func (h *harness) expectVolumes(t *testing.T, want ...[2]string) {
+	t.Helper()
+	var got []string
+	h.mu.Lock()
+	for _, obj := range h.applied {
+		inst, ok := obj.(*runtimeac.MachineInstanceApplyConfiguration)
+		if !ok || inst.Status == nil || !slices.ContainsFunc(inst.Status.Conditions, func(c metav1ac.ConditionApplyConfiguration) bool { return *c.Type == runtimev1alpha1.ConditionReady }) {
+			continue
+		}
+		got = nil
+		for _, v := range inst.Status.Volumes {
+			if *v.VolumeUID == "" || *v.Epoch < 1 {
+				t.Errorf("status.volumes: %s has the UID %q and the epoch %d", *v.Name, *v.VolumeUID, *v.Epoch)
+			}
+			got = append(got, fmt.Sprintf("%s %t %s", *v.Name, *v.Attached, *v.Message))
+		}
+	}
+	h.mu.Unlock()
+	ok := len(got) == len(want)
+	for i := 0; ok && i < len(want); i++ {
+		message, is := strings.CutPrefix(got[i], want[i][0]+" ")
+		ok = is && (message == "") == (want[i][1] == "") && strings.Contains(message, want[i][1])
+	}
+	if !ok {
+		t.Errorf("status.volumes: %q, want %q", got, want)
+	}
+}
+
 func (h *harness) expectOpenCalls(t *testing.T, want int) {
 	t.Helper()
 	if got := h.r.journal.Unresolved(); len(got) != want {
@@ -69,6 +103,7 @@ func TestAGuestThatRunsGetsItsNewDisk(t *testing.T) {
 	}
 	h.reconcileOK(t)
 	h.expectCalls(t, map[string]int{attachVolumeMethod: 1, updatePower: 0})
+	h.expectVolumes(t, [2]string{"root true"}, [2]string{"data true"})
 
 	h.setInstance(t, boundInstance(withVolumes("root", "data"), migratingTo(testEndpoint)))
 	h.reconcileOK(t)
@@ -85,6 +120,7 @@ func TestADiskWithoutAnAnswerIsPluggedAgain(t *testing.T) {
 			h.reconcileOK(t)
 			h.expectReadyWith(t, runtimev1alpha1.ReasonVolumeNotPlugged, "volume data")
 			h.expectOpenCalls(t, 1)
+			h.expectVolumes(t, [2]string{"root true"}, [2]string{"data false", "volume data"})
 			if arrived {
 				conn.deliver(t)
 				h.expectDisks(t, "data", "root")
@@ -124,6 +160,7 @@ func TestADiskIsTakenAwayBeforeItWasPlugged(t *testing.T) {
 	h.calls.failWith(detachVolumeMethod, status.Error(codes.Unavailable, "no answer"))
 	h.reconcileOK(t)
 	h.expectReadyWith(t, runtimev1alpha1.ReasonVolumeDetachFailed, "volume data")
+	h.expectVolumes(t, [2]string{"root true"}, [2]string{"data true", "volume data"})
 	h.expectCalls(t, map[string]int{unstageMethod: 0})
 	h.setInstance(t, boundInstance(withVolumes("root"), migratingTo(testEndpoint)))
 	h.reconcileOK(t)
@@ -174,6 +211,7 @@ func TestAnotherDiskOfTheSameName(t *testing.T) {
 	h.calls.failWith(detachVolumeMethod, status.Error(codes.Unavailable, "the guest has not ejected it yet"))
 	h.reconcileOK(t)
 	h.expectReadyWith(t, runtimev1alpha1.ReasonVolumeNotPlugged, "had its name before", "waits for the guest")
+	h.expectVolumes(t, [2]string{"root true"}, [2]string{"data false", "had its name before"}, [2]string{"data true", "waits for the guest"})
 	h.expectCalls(t, map[string]int{attachVolumeMethod: 1, unstageMethod: 0})
 
 	h.calls.failWith(detachVolumeMethod, nil)
@@ -181,6 +219,7 @@ func TestAnotherDiskOfTheSameName(t *testing.T) {
 	for range 3 {
 		h.reconcileOK(t)
 		h.expectReadyWith(t, runtimev1alpha1.ReasonVolumeDetachFailed, "no monitor answers")
+		h.expectVolumes(t, [2]string{"root true"}, [2]string{"data true"}, [2]string{"data false", "no monitor answers"})
 		h.expectDisks(t, "data", "root")
 	}
 	h.expectCalls(t, map[string]int{attachVolumeMethod: 2, detachVolumeMethod: 2})

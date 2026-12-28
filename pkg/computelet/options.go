@@ -21,6 +21,9 @@ import (
 const (
 	// DefaultResyncInterval is how often a bound instance's machine is observed.
 	DefaultResyncInterval = 10 * time.Second
+	// DefaultRestageInterval is how often an unchanged disk of a running
+	// guest is due for another Stage.
+	DefaultRestageInterval = time.Minute
 	// DefaultLeaseDuration is how long a Host stays live without a renewal.
 	// The computelet renews it every ProbePeriod.
 	DefaultLeaseDuration = 40 * time.Second
@@ -71,6 +74,10 @@ type Options struct {
 	// ResyncInterval is how often a bound instance's machine is observed
 	// (the ERI has no watch). Default DefaultResyncInterval.
 	ResyncInterval time.Duration
+	// RestageInterval is how long a running execution can go without
+	// repeating Stage for its unchanged disks. The next pass repeats it.
+	// Default DefaultRestageInterval.
+	RestageInterval time.Duration
 	// MigrationPollInterval is how often a source's machine is observed
 	// instead, while its live migration runs (see Migrating): the
 	// lifecycle controller switches over, and the target's routes are
@@ -187,6 +194,12 @@ func (o *Options) complete() error {
 	}
 	if o.ResyncInterval == 0 {
 		o.ResyncInterval = DefaultResyncInterval
+	}
+	if o.RestageInterval < 0 {
+		return errors.New("computelet options: RestageInterval must not be negative")
+	}
+	if o.RestageInterval == 0 {
+		o.RestageInterval = DefaultRestageInterval
 	}
 	if o.MigrationPollInterval < 0 {
 		return errors.New("computelet options: MigrationPollInterval must not be negative")

@@ -1108,15 +1108,20 @@ var _ = Describe("instance reconciler", func() {
 
 	It("converges after a restart without duplicating anything", func() {
 		h := newFakeHost()
-		stop := h.start()
+		slow := func(o *computelet.Options) { o.ResyncInterval = time.Hour }
+		stop := h.start(slow)
 		newGrants(newInstance("web", h.name), fakes.VolumeContext)
 		expectState("web.e2", runtimev1alpha1.InstanceStateRunning)
 
 		stop()
 		before := len(h.calls.all())
-		h.start()
+		h.start(slow)
 		Eventually(func() []string { return h.calls.methods()[before:] }).
 			Should(ContainElement(machinev1alpha1.MachineRuntime_CreateMachine_FullMethodName))
+		methods := h.calls.methods()[before:]
+		staged := slices.Index(methods, volumepluginv1alpha1.VolumePlugin_Stage_FullMethodName)
+		Expect(staged).To(BeNumerically(">=", 0))
+		Expect(staged).To(BeNumerically("<", slices.Index(methods, machinev1alpha1.MachineRuntime_CreateMachine_FullMethodName)))
 		expectState("web.e2", runtimev1alpha1.InstanceStateRunning)
 		Expect(h.machineCount()).To(Equal(1))
 		Expect(h.network.AttachmentIDs()).To(ConsistOf("cn-web-eth0.2"))
@@ -1850,7 +1855,12 @@ var _ = Describe("instance reconciler", func() {
 	})
 
 	It("reports a running machine its host answers INSUFFICIENT_CAPACITY for in place, and keeps it", func() {
-		h, _ := running()
+		// The host gives this answer on the next repeat of CreateMachine,
+		// which needs a full pass over the disks.
+		h := newFakeHost()
+		h.start(func(o *computelet.Options) { o.RestageInterval = time.Second })
+		newGrants(newInstance("web", h.name), fakes.VolumeContext)
+		expectState("web.e2", runtimev1alpha1.InstanceStateRunning)
 		h.calls.failWith(machinev1alpha1.MachineRuntime_CreateMachine_FullMethodName, noRoom)
 		expectReason("web.e2", runtimev1alpha1.ReasonInsufficientCapacity)
 		Consistently(func(g Gomega) {
@@ -2100,7 +2110,7 @@ var _ = Describe("instance reconciler", func() {
 		before, start := made(), time.Now()
 		for range 4 {
 			time.Sleep(runs / 4)
-			say("after %v: %d passes over %d machines", time.Since(start).Round(time.Second), made()-before, vms)
+			say("after %v: %d CreateMachine calls for %d machines", time.Since(start).Round(time.Second), made()-before, vms)
 		}
 		report("at the end")
 

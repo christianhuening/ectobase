@@ -16,6 +16,7 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/apimachinery/pkg/util/duration"
 
 	computev1alpha1 "github.com/ectobase/ectobase/api/compute/v1alpha1"
@@ -63,6 +64,10 @@ type disk struct {
 	Volume string `json:"volume"`
 	State  string `json:"state"`
 	Size   string `json:"size,omitempty"`
+	// Serial is how the guest finds it.
+	Serial   string `json:"serial,omitempty"`
+	Attached bool   `json:"attached"`
+	Message  string `json:"message,omitempty"`
 }
 
 type networkLink struct {
@@ -220,7 +225,8 @@ func (r *report) assignment(inst *runtimev1alpha1.MachineInstance) {
 }
 
 func (t *target) disks(ctx context.Context, m *computev1alpha1.Machine, r *report) error {
-	for _, v := range m.Spec.Volumes {
+	uids := make([]types.UID, len(m.Spec.Volumes))
+	for i, v := range m.Spec.Volumes {
 		d := disk{Name: v.Name, Volume: v.VolumeRef.Name}
 		volume, err := t.client.StorageV1alpha1().Volumes(t.ns).Get(ctx, d.Volume, metav1.GetOptions{})
 		switch {
@@ -235,6 +241,7 @@ func (t *target) disks(ctx context.Context, m *computev1alpha1.Machine, r *repor
 		case err != nil:
 			return err
 		default:
+			uids[i] = volume.UID
 			d.State = string(volume.Status.Phase)
 			if d.State == "" {
 				d.State = string(storagev1alpha1.VolumePhasePending)
@@ -251,7 +258,54 @@ func (t *target) disks(ctx context.Context, m *computev1alpha1.Machine, r *repor
 		}
 		r.Disks = append(r.Disks, d)
 	}
+	r.inVM(m, uids)
 	return nil
+}
+
+// inVM adds to r.Disks, which are m's spec.volumes, what the VM has of them, and after them
+// those that m gave up and that are not off its host. uids are those of the Volumes, empty
+// where it is not known: the status may still be of another Volume of that name.
+func (r *report) inVM(m *computev1alpha1.Machine, uids []types.UID) {
+	known := make([]bool, len(r.Disks))
+	for _, v := range m.Status.Volumes {
+		i := slices.IndexFunc(m.Spec.Volumes, func(s computev1alpha1.MachineVolume) bool { return s.Name == v.Name })
+		if i >= 0 && !known[i] && (v.VolumeUID == "" || uids[i] == "" || uids[i] == v.VolumeUID) {
+			known[i] = true
+			r.Disks[i].Serial, r.Disks[i].Attached, r.Disks[i].Message = v.Serial, v.Attached, v.Message
+			continue
+		}
+		if v.VolumeUID != "" {
+			r.Disks = append(r.Disks, disk{Name: v.Name, State: diskRemoved, Serial: v.Serial, Attached: v.Attached, Message: v.Message})
+		}
+	}
+}
+
+// diskRemoved is the state of a disk that is not in spec.volumes any more.
+const diskRemoved = "removed"
+
+// line is d for a person. runs: the VM has a host, so a disk that it lacks is worth a word.
+func (d disk) line(runs bool) string {
+	text := d.Name + ": " + d.State
+	if d.Volume != "" {
+		text = strings.TrimSpace(fmt.Sprintf("%s: volume %s, %s %s", d.Name, d.Volume, d.State, d.Size))
+	}
+	if d.Serial != "" {
+		text += ", serial " + d.Serial
+	}
+	switch {
+	case d.State == diskRemoved && d.Attached:
+		text += ", still in the VM"
+	case d.State == diskRemoved:
+		text += ", not off its host yet"
+	case !d.Attached && runs:
+		text += ", not in the VM"
+	default:
+		return text
+	}
+	if d.Message != "" {
+		text += ": " + d.Message
+	}
+	return text
 }
 
 func (r *report) volume(v *storagev1alpha1.Volume) {
@@ -340,7 +394,7 @@ func (r *report) print(out io.Writer) {
 		line("Cells", "only with "+r.Selector)
 	}
 	for i, d := range r.Disks {
-		line(first(i, "Disks"), strings.TrimSpace(fmt.Sprintf("%s: volume %s, %s %s", d.Name, d.Volume, d.State, d.Size)))
+		line(first(i, "Disks"), d.line(r.Host != ""))
 	}
 	for i, n := range r.Networks {
 		text := n.Name + ": class " + n.Class

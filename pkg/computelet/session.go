@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -22,6 +23,7 @@ import (
 
 	runtimev1alpha1 "github.com/ectobase/ectobase/api/runtime/v1alpha1"
 	"github.com/ectobase/ectobase/eri/capability"
+	"github.com/ectobase/ectobase/eri/eristatus"
 	corev1alpha1 "github.com/ectobase/ectobase/eri/gen/ectobase/eri/core/v1alpha1"
 	identityv1alpha1 "github.com/ectobase/ectobase/eri/gen/ectobase/eri/identity/v1alpha1"
 	machinev1alpha1 "github.com/ectobase/ectobase/eri/gen/ectobase/eri/machine/v1alpha1"
@@ -198,6 +200,9 @@ func (c *sessionConn) Invoke(ctx context.Context, method string, args, reply any
 			return fmt.Errorf("%s of %s is not made: %w", op, key.describe(), err)
 		}
 	}
+	if req, ok := args.(*machinev1alpha1.CreateMachineRequest); ok && len(req.GetSpec().GetUserData()) != 0 {
+		conn = privateCreate{conn}
+	}
 	callErr := conn.Invoke(ctx, method, ordered(args, id), reply, opts...)
 	state, message := c.outcome(ctx, conn, op, key, callErr)
 	absent, lost := c.forgot(op, key, reply, callErr)
@@ -219,6 +224,51 @@ func (c *sessionConn) Invoke(ctx context.Context, method string, args, reply any
 		return lost
 	}
 	return callErr
+}
+
+// privateCreate covers a CreateMachine with user data and the GetMachine
+// that checks what it did. A runtime may quote just part of the user data
+// in its message or details. Keep what Classify needs, without passing
+// free text to the journal or caller.
+type privateCreate struct{ grpc.ClientConnInterface }
+
+func (c privateCreate) Invoke(ctx context.Context, method string, args, reply any, opts ...grpc.CallOption) error {
+	// gRPC calls OnFinish before Invoke returns. Wrap the callback too,
+	// without changing the caller's options for another call.
+	protected := func(f func(error)) func(error) {
+		return func(err error) { f(userDataError(err)) }
+	}
+	opts = slices.Clone(opts)
+	for i, opt := range opts {
+		switch finish := opt.(type) {
+		case grpc.OnFinishCallOption:
+			opts[i] = grpc.OnFinish(protected(finish.OnFinish))
+		case *grpc.OnFinishCallOption:
+			opts[i] = &grpc.OnFinishCallOption{OnFinish: protected(finish.OnFinish)}
+		}
+	}
+	return userDataError(c.ClientConnInterface.Invoke(ctx, method, args, reply, opts...))
+}
+
+func userDataError(err error) error {
+	if err == nil {
+		return nil
+	}
+	const withheld = "the runtime's message is withheld as it may include guest user data"
+	code := status.Code(err)
+	clean := status.Error(code, withheld)
+	reason := eristatus.Reason(err)
+	if _, known := reasonOutcome(reason); known {
+		clean = eristatus.New(code, reason, withheld)
+	}
+	// A call can carry a status and also a cancellation. Keep the
+	// sentinels used by answered and Classify, never the original error.
+	for _, cause := range []error{context.DeadlineExceeded, context.Canceled, ErrInvalid} {
+		if errors.Is(err, cause) {
+			clean = errors.Join(clean, cause)
+		}
+	}
+	return clean
 }
 
 // errPluginForgot marks an attachment that its plugin attached or staged, and now

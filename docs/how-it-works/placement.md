@@ -92,7 +92,8 @@ hosts report every 10 minutes (`--allocation-sweep-period`), and quarantines a h
 match ([Repair a host's records](../operate/repair-host.md)).
 
 A record belongs to one registration of a host and goes with it. It has at most 512 entries and 512 KiB,
-and an execution at most 16 interfaces.
+and an execution at most 16 interfaces. A Machine has at most 28 volumes and interfaces together, as each
+takes a slot of the VM's one PCI bus.
 
 ## What a cell reports
 

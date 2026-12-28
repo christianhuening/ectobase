@@ -53,7 +53,7 @@ func TestVolumesAuthorized(t *testing.T) {
 		t.Fatalf("projectStatus = %+v", got)
 	}
 	shown := m.DeepCopy()
-	shown.Status.State = computev1alpha1.MachineStatePending
+	shown.Status.State, shown.Status.Volumes = computev1alpha1.MachineStatePending, volumeStatus(m, nil, nil)
 	meta.SetStatusCondition(&shown.Status.Conditions, metav1.Condition{Type: computev1alpha1.ConditionVolumesReady, Status: metav1.ConditionTrue,
 		Reason: computev1alpha1.ReasonVolumesReady, Message: VolumesReady(nil).Message, LastTransitionTime: now})
 	meta.SetStatusCondition(&shown.Status.Conditions, *refused)

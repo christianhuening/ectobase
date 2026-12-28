@@ -30,7 +30,7 @@ func TestProjectStatus(t *testing.T) {
 	shows := func() *computev1alpha1.Machine {
 		shown := m.DeepCopy()
 		shown.Status = computev1alpha1.MachineStatus{
-			State: computev1alpha1.MachineStateRunning, Host: "host-1", Epoch: 1,
+			State: computev1alpha1.MachineStateRunning, Host: "host-1", Epoch: 1, Volumes: volumeStatus(m, nil, nil),
 			Conditions: []metav1.Condition{{
 				Type: computev1alpha1.ConditionVolumesReady, Status: metav1.ConditionTrue, Reason: computev1alpha1.ReasonVolumesReady,
 				Message: volumesReady.Message, LastTransitionTime: earlier,
@@ -46,6 +46,10 @@ func TestProjectStatus(t *testing.T) {
 			"metadata": {"name": "web-0", "namespace": "tenant-a", "resourceVersion": "7"},
 			"status": {
 				"state": "Pending", "host": "",
+				"volumes": [
+					{"name": "root", "volumeUID": "", "serial": "", "attached": false, "message": "the VM's host does not have the volume yet"},
+					{"name": "data", "volumeUID": "", "serial": "", "attached": false, "message": "the VM's host does not have the volume yet"}
+				],
 				"conditions": [{
 					"type": "VolumesReady", "status": "True", "reason": "VolumesReady",
 					"message": "every volume has its attachment",
@@ -154,5 +158,5 @@ func TestProjectStatus(t *testing.T) {
 
 // project is projectStatus with the condition of the volumes by value.
 func project(m *computev1alpha1.Machine, inst *runtimev1alpha1.MachineInstance, volumes metav1.Condition, network, authorized *metav1.Condition, now metav1.Time) *computeac.MachineApplyConfiguration {
-	return projectStatus(m, inst, &volumes, network, authorized, now)
+	return projectStatus(m, inst, nil, &volumes, network, authorized, now)
 }

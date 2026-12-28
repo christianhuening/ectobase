@@ -329,6 +329,11 @@ func (in InstanceVolume) OpenAPIModelName() string {
 }
 
 // OpenAPIModelName returns the OpenAPI model name for this type.
+func (in InstanceVolumeStatus) OpenAPIModelName() string {
+	return "dev.ectobase.runtime.v1alpha1.InstanceVolumeStatus"
+}
+
+// OpenAPIModelName returns the OpenAPI model name for this type.
 func (in InventoryJournal) OpenAPIModelName() string {
 	return "dev.ectobase.runtime.v1alpha1.InventoryJournal"
 }

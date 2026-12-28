@@ -5,6 +5,7 @@ package v1alpha1
 
 import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/types"
 )
 
 // Power is whether a VM is to run.
@@ -52,6 +53,9 @@ type MachineSpec struct {
 	// The others can be added and removed. A running VM loses a removed disk at once, and
 	// gets an added one at once too, or with its next power cycle if the machine runtime
 	// of its host cannot plug it.
+	// status.volumes says which ones it has.
+	//
+	// A Machine has at most 28 volumes and interfaces together.
 	// +optional
 	// +listType=map
 	// +listMapKey=name
@@ -330,6 +334,11 @@ type MachineStatus struct {
 	// central took note of.
 	// +optional
 	Reschedule *MachineReschedule `json:"reschedule,omitempty"`
+	// Volumes are the disks of the VM, as its host reported them last: each of
+	// spec.volumes, and those that were removed there and that its host still has.
+	// +optional
+	// +listType=atomic
+	Volumes []MachineVolumeStatus `json:"volumes,omitempty"`
 	// Conditions say what the Machine waits for, and what central does with it.
 	// VolumesReady, DelegationReady and LocalEpochsAvailable are there as a rule.
 	// NetworkReady, HostScheduled, InstanceReady, VolumesAuthorized and EvictionRequested
@@ -339,6 +348,28 @@ type MachineStatus struct {
 	// +listType=map
 	// +listMapKey=type
 	Conditions []metav1.Condition `json:"conditions,omitempty"`
+}
+
+// MachineVolumeStatus is one disk of a Machine, and whether the VM has it.
+//
+// It is about the present attachment: a disk that was removed and comes back starts anew with
+// attached false.
+type MachineVolumeStatus struct {
+	// Name of the disk in the Machine.
+	Name string `json:"name"`
+	// VolumeUID is the UID of its Volume. It is empty until the Machine has the Volume.
+	// +optional
+	VolumeUID types.UID `json:"volumeUID,omitempty"`
+	// Serial is the serial number that the guest sees: the first 20 characters of
+	// volumeUID. On Linux the disk is /dev/disk/by-id/virtio-<serial>.
+	// +optional
+	Serial string `json:"serial,omitempty"`
+	// Attached is whether the VM has the disk, on or off. Whether its guest uses it, only
+	// the guest knows.
+	Attached bool `json:"attached"`
+	// Message says what the disk waits for: to come to the VM, or to leave it.
+	// +optional
+	Message string `json:"message,omitempty"`
 }
 
 // MachineResponsibility says who has a Machine: who may start it, and recovers it.

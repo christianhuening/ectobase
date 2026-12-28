@@ -416,6 +416,43 @@ func TestReportsCutLongMessages(t *testing.T) {
 	}
 }
 
+// TestAssignmentStatusReportsTheDisks: central gets what the execution says of its disks, with
+// messages that it takes, and nothing twice. A new execution has said nothing yet, so what the
+// last one said goes. What is not known here stays.
+func TestAssignmentStatusReportsTheDisks(t *testing.T) {
+	disk := func(message string) []runtimev1alpha1.InstanceVolumeStatus {
+		return []runtimev1alpha1.InstanceVolumeStatus{{Name: "data", VolumeUID: "v", Epoch: 3, Attached: true, Message: message}}
+	}
+	central := poolCopy(1)
+	central.Spec.Role = runtimev1alpha1.RoleAssignment
+	central.Status.Execution = &runtimev1alpha1.InstanceExecution{Epoch: 2}
+	copied, runs := central.DeepCopy(), poolCopy(1)
+	long := strings.Repeat("x", 2*runtimev1alpha1.MaxReportedMessageLength)
+	runs.Status.Volumes = disk(long)
+	got := AssignmentStatus(central, copied, runs, nil, "", later)
+	if got == nil || len(got.Status.Volumes) != 1 {
+		t.Fatalf("AssignmentStatus = %+v, want the disk", got)
+	}
+	v := got.Status.Volumes[0]
+	if *v.Name != "data" || *v.VolumeUID != "v" || *v.Epoch != 3 || !*v.Attached || *v.Message != cutMessage(long) {
+		t.Errorf("the disk: %+v", v)
+	}
+	if runs.Status.Volumes[0].Message != long {
+		t.Error("the execution itself was changed")
+	}
+
+	central.Status.Volumes = disk(cutMessage(long))
+	if got := AssignmentStatus(central, copied, runs, nil, "", later); got != nil && len(got.Status.Volumes) != 1 {
+		t.Errorf("the disk is gone: %+v", got.Status)
+	}
+	if got := AssignmentStatus(central, copied, poolCopy(1), nil, "", later); got == nil || len(got.Status.Volumes) != 0 {
+		t.Errorf("a new execution: %+v, want no disk", got)
+	}
+	if got := AssignmentStatus(central, nil, nil, nil, "", later); got != nil && len(got.Status.Volumes) != 1 {
+		t.Errorf("a copy that is not known: %+v, want the disk kept", got)
+	}
+}
+
 // TestPlaceStatusReflectsAChangeOfHostAddresses: a change of the host's
 // addresses alone is reflected.
 func TestPlaceStatusReflectsAChangeOfHostAddresses(t *testing.T) {

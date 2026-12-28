@@ -334,6 +334,7 @@ computelet:
     plugin-dir: /run/ectobase/plugins  # under /run/ectobase, which the pod mounts; every socket in it is one plugin of the host
     probe-period: 0s  # 0s: a quarter of lease-duration
     probe-timeout: 0s  # 0s: probe-period. probe-period and twice probe-timeout must be shorter than lease-duration
+    restage-interval: 1m0s
     resync-interval: 10s
     runtime-stall-threshold: 3
     terminated-grace: 30s

@@ -19,7 +19,7 @@ for B7.4b.10–.16. The randomized envtest simulator comes later and is not here
 | `CellAnswers.tla` | what a backend answers to a cell's release or Fence, and what proves it done; when a network may drop its record | the M5 plan 10.14; contracts note 1.2, 2.5 |
 | `AttachmentRelease.tla` | the planned end of an attachment without a Fence: detach, offline move, withdrawal, late and repeated calls, a host lost in the middle, the deletion | M5 plan 10.20; contracts 13.15; the attachment retirement design 3.1 |
 | `VolumeClaims.tla` | two Machine keys ask for one Volume while central reads, takes ranges, records grants and clears the holder | instance controller |
-| `LiveDisk.tla` | a disk that comes to a guest while it runs, leaves it, is used elsewhere and comes back to the same run: calls without an answer and calls that arrive late, a live move asked for at any step, a lost host, the deletion | docs/specs/2026-12-28-live-disk-design.md, a proposal: the plug into a running guest is not built |
+| `LiveDisk.tla` | a disk that comes to a guest while it runs, leaves it, is used elsewhere and comes back to the same run, or gives its name to another disk: calls without an answer and calls that arrive late, a live move asked for at any step, a lost host, the deletion | docs/specs/2026-12-28-live-disk-design.md |
 | `PlannedMove.tla` | a planned move that reserves first: the attempt, the reservation, the release and the lost target; live, offline and a guest that stands still; several Machines after one place; the same course by a cell inside a delegated range | plan `2026-12-24-ectobase-sim-scenarios.md`, section 10 |
 | `PlannedMoveCells.tla` | the offline move of a delegated Machine to another cell: a reservation beside the loan, the end of the loan, the next loan and its first run in the reserved room; each cell cut off or lost at any step | plan `2026-12-24-ectobase-sim-scenarios.md`, section 10 |
 | `CellLive.tla` | the live move of a delegated Machine inside its cell: the cell's record and its range, the backend's record, calls that arrive late, the loss of either host and the end of the loan at any step | plan `2026-12-24-ectobase-sim-scenarios.md`, section 10 |
@@ -142,6 +142,8 @@ TLC 2.18, 16 workers. "Distinct" is the number of distinct states.
 | `LiveDisk` | quick | one volume that comes to a running guest four times; two live moves asked for at any step; calls get lost, another disk leaves, a move is taken back; liveness: every wait ends | pass | 58,429 | 2 s |
 | `LiveDiskEnds` | quick | the same with one move, a host that is lost and a Machine that is deleted, at any step | pass | 99,978 | 2 s |
 | `LiveDiskReach` | quick | reachability: a guest moves with a disk that came live, gives it back there and gets it again | fails (as it must) | 415 (to the violation) | < 1 s |
+| `LiveDiskSwap` | quick | two volumes in turns under one name, three times, while the host may still have the one before; one live move; every fault of the two above | pass | 657,380 | 14 s |
+| `LiveDiskSwapReach` | quick | reachability: the guest has the new volume of a name while the one before is still staged | fails (as it must) | 565 (to the violation) | < 1 s |
 | `ReleaseRecord` | full | three epochs, two binding revisions: every call of a backend in any order | not run in full: 503,664,494 distinct states without a violation, stopped by a full disk | 39,328,467 were left in the queue | 3 h 2 min |
 | `ReleaseRecordSmall` | quick | the same with two epochs | pass | 552,905 | 3 s |
 | `ReleaseRecordReach` | quick | reachability: a rebind, the end of a range and a promotion in one run, and the last epoch writes without an exclusion | fails (as it must) | 1,022,342 | 4 s |
@@ -312,6 +314,8 @@ name the property; the table names the one the configuration checks.
 | `nextBeforeReleased`: the volume is given on before the last host let go of it | contracts 13.15 | `LiveDisk` | `OneWriter` fails |
 | `fenceWhatIsPlugged`: a Fence covers only a disk that the guest has | live disk design | `LiveDiskEnds` | `OneWriter` fails |
 | `fenceWhatIsNamed`: a Fence covers only a disk that the instance still names | live disk design | `LiveDiskEnds` | `OneWriter` fails |
+| `detachByName`: while an `Unstage` fails, the host unplugs whatever has the name of the disk, which may be the next one | live disk design; core before the plug was built | `LiveDiskSwap` | `NamedStays` fails |
+| `plugWhileTaken`: a disk is plugged before the `DetachVolume` of the one that had its name was answered | live disk design | `LiveDiskSwap` | passes (note N9; not in `make models-mutations`) |
 | `retryFlush`: a failed flush is repeated and the second answer believed | R4 | `HandoffSigned` | `NoLostAck` fails |
 | `releaseBlocks`: the release blocklists the client it released (today's `Unpublish`) | plan 10.20 | `HandoffSignedClean`, `Release` | `ZeroExclusions` fails |
 | `grantBeforeCommit`: the target is granted on the statement, without central's commit | [af] §4.24 | `HandoffSignedClean` | `MilestoneOrder` fails |
@@ -1298,6 +1302,8 @@ corrected wording.
   `plugWhileMigrating` passes: which disks the instance names does not change while a move is
   on record, and the host sends a guest only once it has all of them and no call is open. So
   nothing is left to plug. The rule keeps a host from trying.
+  `plugWhileTaken` passes too: the machine takes no second disk of a name, and the
+  `DetachVolume` makes every call before it late. The wait spares a call that is refused.
 
 ## What the models abstract away
 

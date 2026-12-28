@@ -475,6 +475,9 @@ func (f *MachineRuntime) CreateMachine(_ context.Context, req *machinev1alpha1.C
 	if exists && stored.ref.GetMachineId() != ref.GetMachineId() {
 		return nil, eristatus.Conflict("machine %s already exists for machine_id %s", ref.GetId(), stored.ref.GetMachineId())
 	}
+	if !exists && len(req.GetSpec().GetUserData()) > 1<<20 {
+		return nil, status.Error(codes.InvalidArgument, "user_data exceeds one MiB")
+	}
 	if !exists && f.CreateHook != nil {
 		if err := f.CreateHook(proto.CloneOf(ref)); err != nil {
 			return nil, err

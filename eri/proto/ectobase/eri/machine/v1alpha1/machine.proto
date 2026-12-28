@@ -309,7 +309,11 @@ message MachineSpec {
   // power is whether it should run.
   Power power = 2;
   // user_data carries the guest's first-boot user data, such as cloud-init or
-  // Ignition. The bytes may contain credentials. The runtime keeps them only
+  // Ignition. On first creation the runtime accepts up to 1 MiB (1,048,576
+  // bytes before encoding). With more it answers INVALID_ARGUMENT without
+  // reserving capacity, taking the epoch or creating the machine. On a
+  // repeat that reaches the runtime it ignores the field, including its size.
+  // The bytes may contain credentials. The runtime keeps them only
   // where and as long as the machine needs them and never logs or echoes them
   // in errors or migration messages. Only the first creation sets the data.
   // A repeat cannot add, replace or remove it.

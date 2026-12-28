@@ -231,7 +231,7 @@ type testHooks struct {
 	// failing is what Prepare returns, if set.
 	failing  error
 	prepared map[types.UID]int
-	released []types.UID
+	released map[types.UID]int
 }
 
 func (h *testHooks) Constrain(_ context.Context, _ *runtimev1alpha1.NetworkAttachment) ([]metav1.LabelSelector, bool, error) {
@@ -256,7 +256,10 @@ func (h *testHooks) Prepare(_ context.Context, na *runtimev1alpha1.NetworkAttach
 func (h *testHooks) Release(_ context.Context, na *runtimev1alpha1.NetworkAttachment) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	h.released = append(h.released, na.UID)
+	if h.released == nil {
+		h.released = map[types.UID]int{}
+	}
+	h.released[na.UID]++
 	return nil
 }
 
@@ -274,17 +277,11 @@ func (h *testHooks) preparedCount(uid types.UID) int {
 	return h.prepared[uid]
 }
 
-// releasedOnce reports whether grant uid was released exactly once.
-func (h *testHooks) releasedOnce(uid types.UID) bool {
+// releasedCount includes retries of the same grant after a finalizer conflict.
+func (h *testHooks) releasedCount(uid types.UID) int {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	n := 0
-	for _, r := range h.released {
-		if r == uid {
-			n++
-		}
-	}
-	return n == 1
+	return h.released[uid]
 }
 
 // recorder is a client connection that records every call but Identity's,
