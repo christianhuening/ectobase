@@ -16,6 +16,7 @@ import (
 	"github.com/go-logr/logr"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/log"
 
@@ -65,7 +66,7 @@ func cellsGetTheCAs(ctx context.Context, w *world) error {
 	if err := w.liveNetwork(ctx); err != nil {
 		return err
 	}
-	sent, err := w.watchSent(ctx, m)
+	sent, err := w.watchSent(ctx, m.UID)
 	if err != nil {
 		return err
 	}
@@ -200,15 +201,17 @@ func (w *world) goesLiveTo(ctx context.Context, m *computev1alpha1.Machine, to *
 	if allowed == nil {
 		return w.moveTo(ctx, m, to, computev1alpha1.MigrationModeLive)
 	}
+	// moveTo reads responses into m while the observer runs.
+	key, epoch := w.key(m.Name), m.Status.Epoch
 	// The epoch after the range of the cell that has the Machine: it only holds the place.
-	epoch, target, done := m.Status.Epoch, copyName(m.Name, w.afterRange(m, false)), make(chan error, 1)
+	target, done := copyName(key.Name, w.afterRange(m, false)), make(chan error, 1)
 	begin, cancel := context.WithCancel(ctx)
 	defer cancel()
 	go func() {
 		done <- func() error {
-			if err := w.await(begin, "the Machine "+m.Name+" is to move", func() error {
+			if err := w.await(begin, "the Machine "+key.Name+" is to move", func() error {
 				now := &computev1alpha1.Machine{}
-				if err := w.central.Get(begin, w.key(m.Name), now); err != nil {
+				if err := w.central.Get(begin, key, now); err != nil {
 					return err
 				}
 				if now.Status.Epoch != epoch || !computev1alpha1.MigrationActive(now.Status.Migration) {
@@ -245,12 +248,12 @@ type sent struct {
 	attempts map[string]bool
 }
 
-func (w *world) watchSent(ctx context.Context, m *computev1alpha1.Machine) (*sent, error) {
+func (w *world) watchSent(ctx context.Context, uid types.UID) (*sent, error) {
 	s := &sent{attempts: map[string]bool{}}
 	ctx, stop := context.WithCancel(ctx)
 	w.atTheEnd(func(context.Context) error { stop(); return nil })
 	return s, w.follow(ctx, w.central, func() client.ObjectList { return &computev1alpha1.MachineList{} }, func(o client.Object) {
-		if st := o.(*computev1alpha1.Machine).Status.Migration; o.GetUID() == m.UID && st != nil && st.HandedOff != "" {
+		if st := o.(*computev1alpha1.Machine).Status.Migration; o.GetUID() == uid && st != nil && st.HandedOff != "" {
 			s.mu.Lock()
 			defer s.mu.Unlock()
 			s.attempts[st.AttemptID] = true
