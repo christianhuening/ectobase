@@ -16,6 +16,7 @@ import (
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/log/zap"
 
+	"github.com/ectobase/ectobase/internal/clientrate"
 	"github.com/ectobase/ectobase/pkg/computelet"
 )
 
@@ -31,7 +32,7 @@ func main() {
 	}
 	c, err := parseFlags(os.Args[1:])
 	if errors.Is(err, flag.ErrHelp) {
-		fmt.Fprintln(os.Stderr, "usage: ectobase-computelet --cell-kubeconfig=PATH --host-name=NAME --cpu=CPU --memory=MEMORY [--machine-runtime-endpoint=unix:///...] [--plugin-dir=/run/ectobase/plugins] [--cell-api-qps=20] [--cell-api-burst=40]")
+		fmt.Fprintf(os.Stderr, "usage: ectobase-computelet --cell-kubeconfig=PATH --host-name=NAME --cpu=CPU --memory=MEMORY [--machine-runtime-endpoint=unix:///...] [--plugin-dir=/run/ectobase/plugins] [--cell-api-qps=%g] [--cell-api-burst=%d]\n", clientrate.Host.QPS, clientrate.Host.Burst)
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(0)
 	}

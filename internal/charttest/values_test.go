@@ -109,6 +109,19 @@ func TestControllersHaveProbes(t *testing.T) {
 	}
 }
 
+func TestComputeletCellAPILimits(t *testing.T) {
+	objs := charttest.Render(t, chart, "-f", cellValues, "--set", "computelet.flags.cell-api-qps=20,computelet.flags.cell-api-burst=40")
+	for _, host := range []string{"host-1", "host-2"} {
+		d := charttest.Find(t, objs, "Deployment", charttest.Release+"-computelet-"+host)
+		args := charttest.ContainerArgs(t, d, "computelet")
+		for _, want := range []string{"--cell-api-qps=20", "--cell-api-burst=40"} {
+			if !slices.Contains(args, want) {
+				t.Errorf("%s: args %q lack %q", host, args, want)
+			}
+		}
+	}
+}
+
 // The computelets' priority class is a value.
 func TestComputeletPriorityClassName(t *testing.T) {
 	objs := charttest.Render(t, chart, "-f", cellValues, "--set", "computelet.priorityClassName=system-node-critical")

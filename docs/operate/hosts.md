@@ -81,6 +81,14 @@ migration, it looks every `--migration-poll-interval` (500 milliseconds). The tr
 goes to the old host until the computelet has seen that the migration succeeded, so this interval decides
 how long that takes.
 
+**Requests to the cell.** A computelet may send 100 requests a second with a burst of 200 for each kind of
+object. On hosts with hundreds of disks it has to read many grants when a disk moves. A low limit makes
+these reads wait. A higher limit on many hosts at once can put more load on the cell's API server.
+
+Set `computelet.flags.cell-api-qps` and `computelet.flags.cell-api-burst` together. The burst must be at
+least the rate. If you have set only the burst to less than 100, set the rate too before you upgrade. To
+keep the former limits, set the rate to 20 and the burst to 40.
+
 Set `computelet.priorityClassName`, for example to `system-node-critical`, so that Kubernetes does not evict
 the computelet before other pods on the host. [The reference](../reference/cli/ectobase-computelet.md) has all
 its flags.

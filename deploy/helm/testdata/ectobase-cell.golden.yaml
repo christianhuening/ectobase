@@ -731,8 +731,8 @@ spec:
           imagePullPolicy: IfNotPresent
           args:
             - "--call-timeout=30s"
-            - "--cell-api-burst=40"
-            - "--cell-api-qps=20"
+            - "--cell-api-burst=200"
+            - "--cell-api-qps=100"
             - "--cell-kubeconfig=/etc/ectobase/cell-kubeconfig/kubeconfig"
             - "--cpu=4"
             - "--host-lock-file=/run/ectobase/computelet.lock"
@@ -885,8 +885,8 @@ spec:
           imagePullPolicy: IfNotPresent
           args:
             - "--call-timeout=30s"
-            - "--cell-api-burst=40"
-            - "--cell-api-qps=20"
+            - "--cell-api-burst=200"
+            - "--cell-api-qps=100"
             - "--cell-kubeconfig=/etc/ectobase/cell-kubeconfig/kubeconfig"
             - "--cpu=4"
             - "--host-lock-file=/run/ectobase/computelet.lock"

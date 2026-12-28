@@ -21,10 +21,10 @@ ectobase-computelet --cell-kubeconfig=PATH --host-name=NAME --cpu=CPU
 `--call-timeout`{ #call-timeout } duration · default `30s`
 :   How long one ERI call about a VM, or ListMachines, may take.
 
-`--cell-api-burst`{ #cell-api-burst } int · default `40`
+`--cell-api-burst`{ #cell-api-burst } int · default `200`
 :   Requests this process's clients of the cell-apiserver may send in a burst above `--cell-api-qps`.
 
-`--cell-api-qps`{ #cell-api-qps } float · default `20`
+`--cell-api-qps`{ #cell-api-qps } float · default `100`
 :   Requests per second this process's clients of the cell-apiserver sustain (client-side rate limit).
 
 `--cell-kubeconfig`{ #cell-kubeconfig } string · **required**
