@@ -4,6 +4,7 @@
 package instance
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -425,9 +426,9 @@ func (r *Reconciler) grantSubjects(ctx context.Context, m *computev1alpha1.Machi
 		return nil, err
 	}
 
-	going := false // a subject, or a grant that no entry stands for
+	retiringOrUnrecorded := false
 	retire := func(s Subject, g client.Object) (out bool) {
-		defer func() { going = going || out }()
+		defer func() { retiringOrUnrecorded = retiringOrUnrecorded || out }()
 		if s.VolumeUID != "" {
 			name, wanted := names[s.VolumeUID]
 			return !wanted || (g != nil && g.GetName() != name) || (p.foreign[s.VolumeUID] && !accepted(g))
@@ -444,9 +445,11 @@ func (r *Reconciler) grantSubjects(ctx context.Context, m *computev1alpha1.Machi
 	// New subjects: the range of each, then the record of all, in one write.
 	record := RecordOf(a)
 	taken := map[string]bool{}
+	deletionPending := false
 	for _, g := range p.grants {
 		taken[g.GetName()] = true
-		going = going || !g.GetDeletionTimestamp().IsZero() || !slices.ContainsFunc(record, func(s Subject) bool { return s.Of(a, g) })
+		deletionPending = deletionPending || !g.GetDeletionTimestamp().IsZero()
+		retiringOrUnrecorded = retiringOrUnrecorded || !slices.ContainsFunc(record, func(s Subject) bool { return s.Of(a, g) })
 	}
 	entryOf := func(of func(Subject) bool) *Subject {
 		if i := slices.IndexFunc(record, of); i >= 0 {
@@ -562,9 +565,20 @@ func (r *Reconciler) grantSubjects(ctx context.Context, m *computev1alpha1.Machi
 	if err := r.applyBaseGrants(ctx, m, a, volumes, networks, p, from); err != nil {
 		return nil, err
 	}
-	if going {
-		// Settle deleted or let go of some of them, and they are to be shown so.
+	if retiringOrUnrecorded {
+		// Settle can change a retiring subject or a grant without an entry.
 		return p, r.readAgain(ctx, p)
+	}
+	if deletionPending {
+		// Settle reads the grants before the assignment, past the
+		// cache. Keep the second read after writes and before activation
+		// or a move. A second grant can stand for the entry being released.
+		if p.wrote || DelegationPhaseOf(a) != runtimev1alpha1.DelegationPhaseActive || computev1alpha1.MigrationActive(m.Status.Migration) {
+			return p, r.readAgain(ctx, p)
+		}
+		// Settle groups grants by record entry. Preserve the order by name
+		// of each kind in condition messages, as readAgain would.
+		slices.SortFunc(p.grants, func(x, y client.Object) int { return cmp.Compare(x.GetName(), y.GetName()) })
 	}
 	if DelegationEnding(a) {
 		p.assignment = nil
