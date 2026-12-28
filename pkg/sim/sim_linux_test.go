@@ -582,8 +582,8 @@ func TestImports(t *testing.T) {
 	// The protocol with the environment, and its kept logs. What the API types need: to
 	// validate, and to print themselves for kubectl; it has no dependency beyond apimachinery.
 	// And the rate limit of a provider's clients (pkg/providercell), which needs client-go/rest,
-	// as this package does.
-	allowed := []string{internal + "sim/wire", internal + "sim/logs", internal + "hostrange", internal + "cabundle", internal + "table", internal + "clientrate"}
+	// as this package does. And the web socket of a console, for the scenario of that name.
+	allowed := []string{internal + "sim/wire", internal + "sim/logs", internal + "hostrange", internal + "cabundle", internal + "table", internal + "clientrate", internal + "console"}
 	for _, dep := range strings.Fields(string(out)) {
 		if strings.HasPrefix(dep, "github.com/onsi/") || strings.HasPrefix(dep, internal) && !slices.Contains(allowed, dep) {
 			t.Errorf("it imports %s", dep)
