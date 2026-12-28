@@ -16,3 +16,6 @@ go.work.sum
 /site/
 /.cache/
 /ectobase-theme
+
+# The results of make sim-bench.
+/artifacts/

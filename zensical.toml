@@ -111,6 +111,7 @@ nav = [
     { "Conventions" = "contribute/conventions.md" },
     { "Testing" = "contribute/testing.md" },
     { "Tests with several machines" = "contribute/vm-tests.md" },
+    { "Benchmark of disks" = "contribute/benchmark.md" },
     { "CI" = "contribute/ci.md" },
     { "Dependencies" = "contribute/dependencies.md" },
     { "Releasing" = "contribute/releasing.md" },

@@ -53,6 +53,24 @@ tidy: ## Tidy every module
 test: ## Run tests in every module (under envtest)
 	@set -e; for m in $(MODULES); do echo ">> test $$m"; (cd $$m && $(GO) test ./... $(testargs)); done
 
+# What disks cost that running Machines get and lose, on the simulator (docs/contribute/benchmark.md).
+# SIM_BENCH_RUN is a pattern of the tests, SIM_BENCH_FLAGS other flags of ./test/load.
+SIM_BENCH_RUN ?= DiskMoves|DiskCost|DisksAtOnce|DiskBurst|DisksAfterCentral
+SIM_BENCH_FLAGS ?=
+SIM_BENCH_DIR ?= artifacts/bench/$(shell date +%Y%m%d-%H%M%S)
+
+.PHONY: sim-bench
+sim-bench: SIM_BENCH_DIR := $(SIM_BENCH_DIR)
+sim-bench: ## Measure disks that running Machines get and lose, on the simulator, into SIM_BENCH_DIR
+	@mkdir -p "$(SIM_BENCH_DIR)"
+	$(GO) test ./test/load -run '^Test($(SIM_BENCH_RUN))$$' -count=1 -v -timeout 3h -load.out "$(abspath $(SIM_BENCH_DIR))/results.jsonl" $(SIM_BENCH_FLAGS) \
+		> "$(SIM_BENCH_DIR)/results.txt" 2>&1 || { tail -20 "$(SIM_BENCH_DIR)/results.txt"; exit 1; }
+	@$(MAKE) --no-print-directory sim-bench-report SIM_BENCH_DIR="$(SIM_BENCH_DIR)"
+
+.PHONY: sim-bench-report
+sim-bench-report: ## The results in SIM_BENCH_DIR as a table; BASELINE=DIR compares them with those of DIR
+	@$(GO) run ./test/load/report "$(SIM_BENCH_DIR)/results.jsonl" $(if $(BASELINE),"$(BASELINE)/results.jsonl")
+
 .PHONY: test-vmtest
 test-vmtest: ## Run the test of lib/vmtest.nix, with VMs, or with VMTEST_MACHINES=containers (needs /dev/kvm, no root)
 	ECTOBASE_VMTEST_GREETING="two words" vmtest vm-library

@@ -47,6 +47,7 @@ make build test lint
 |---|---|
 | how code, comments and commits look | [Conventions](conventions.md) |
 | which test a change needs | [Testing](testing.md) |
+| how many disks a second ectobase keeps up with | [Benchmark of disks](benchmark.md) |
 | what CI runs, and why a job is red | [Continuous integration](ci.md) |
 | how a dependency is updated | [Dependencies](dependencies.md) |
 | how a release is made | [Release](releasing.md) |

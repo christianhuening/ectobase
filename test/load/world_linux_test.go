@@ -53,12 +53,15 @@ type world struct {
 // start starts an environment with the timings of the deployed binaries.
 func start(t *testing.T, row string, cells, hosts int) *world {
 	t.Helper()
+	if err := measured(); err != nil {
+		t.Fatal(err)
+	}
 	env, err := sim.Start(t.Context(), sim.Options{Cells: cells, HostsPerCell: hosts, Timings: sim.DefaultTimings, StartTimeout: 15 * time.Minute})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		if t.Failed() {
+		if t.Failed() && *out != "" {
 			if b, err := os.ReadFile(filepath.Join(env.Dir(), "sim.log")); err == nil {
 				_ = os.WriteFile(*out+".sim.log", b, 0o600)
 			}

@@ -40,6 +40,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -71,18 +72,16 @@ func TestMain(m *testing.M) {
 	os.Exit(run(m))
 }
 
+// measured builds what is measured, once and only if a test needs it.
+var measured func() error
+
 func run(m *testing.M) int {
-	if *out == "" {
-		return m.Run()
-	}
 	dir, err := os.MkdirTemp("", "ectobase-load-")
 	if err != nil {
 		panic(err)
 	}
 	defer func() { _ = os.RemoveAll(dir) }()
-	if err := build(dir, *callers); err != nil {
-		panic(err)
-	}
+	measured = sync.OnceValue(func() error { return build(dir, *callers) })
 	return m.Run()
 }
 
@@ -177,6 +176,11 @@ var own = map[string]string{
 	"cell lost":          "2x8x128",
 	"cell back":          "2x8x128",
 	"counters":           "1x1x0",
+
+	"disk cost":           "1x2x1",
+	"disks at once":       "1x2x1",
+	"disk burst":          "2x4x96",
+	"disks after central": "2x4x32",
 }
 
 // inEach runs f in an environment of each size of the measurement row.
@@ -568,6 +572,10 @@ type result struct {
 	Cores, Memory, Grown map[string]float64
 	// Database is what central's has at the end, in MiB.
 	Database float64
+	// Disks are changes of disks (diskruns_linux_test.go).
+	Disks *diskRun `json:",omitempty"`
+	// Machine is what it was measured on.
+	Machine machine
 	// Counts are the totals of the phase, by part.
 	Counts map[string]map[string]float64
 }
@@ -651,6 +659,10 @@ func (r *result) fill(before, after *counters, cells []string) {
 	}
 	r.Limits, r.Contact = limits(counts[others]), counts[others]["contact"]/r.Seconds
 	r.Central = r.rates(kubeAPI, centralAPI)
+	r.Machine = thisMachine()
+	if r.Disks != nil {
+		r.Disks.requests(counts)
+	}
 	for _, c := range cells {
 		if at := r.rates(c); at.Requests > r.Cell.Requests {
 			r.Cell = at
@@ -720,6 +732,15 @@ func (r *result) String() string {
 		p("  from due to staged    %v", d.Total)
 		p("  requests per move     %.1f central, %.1f busiest cell", r.Central.PerMove, r.Cell.PerMove)
 	}
+	if d := r.Disks; d != nil {
+		for _, what := range slices.Sorted(maps.Keys(d.Took)) {
+			p("  %-21s %v", what, d.Took[what])
+		}
+		if d.N > 0 {
+			p("  each of %-13d %.1f reads and %.1f writes at central, %.1f and %.1f at the cells", d.N,
+				d.Requests["central read"], d.Requests["central write"], d.Requests["cells read"], d.Requests["cells write"])
+		}
+	}
 	if r.CaughtUp > 0 {
 		p("  central up to date after %.0f s, calm after %.0f s", r.CaughtUp, r.Settled)
 	}
@@ -750,6 +771,7 @@ func (r *result) String() string {
 	}
 	p("  errors                %v", r.Errors)
 	p("  central's database    %.1f MiB", r.Database)
+	p("  on                    %s, %d cores, load average %s", r.Machine.CPU, r.Machine.Cores, r.Machine.Load)
 	for _, part := range []string{kubeAPI, centralAPI, centralEtcd, controllers, cellAPI, cellEtcd, others} {
 		p("  %-27s %5.2f cores %6.0f MiB (%+.0f)", part, r.Cores[part], r.Memory[part], r.Grown[part])
 	}
@@ -759,6 +781,9 @@ func (r *result) String() string {
 // write appends r, as one line of JSON, to the file of -load.out.
 func (r *result) write(t *testing.T) {
 	t.Helper()
+	if *out == "" {
+		return
+	}
 	b, err := json.Marshal(r)
 	if err != nil {
 		t.Fatal(err)
