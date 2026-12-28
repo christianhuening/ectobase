@@ -5,6 +5,7 @@ package celllifecycle
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"sync"
@@ -604,6 +605,74 @@ func TestWithMostHostsLostTheCellHasNoRoom(t *testing.T) {
 	}
 	if !r.brakeSince.IsZero() {
 		t.Error("the time goes on although the brake let go")
+	}
+}
+
+type noHostList struct{ client.Reader }
+
+func (r noHostList) List(ctx context.Context, list client.ObjectList, opts ...client.ListOption) error {
+	if _, ok := list.(*runtimev1alpha1.HostList); ok {
+		return errors.New("host list unavailable")
+	}
+	return r.Reader.List(ctx, list, opts...)
+}
+
+func noPlaceInGroup() (*runtimev1alpha1.Host, *runtimev1alpha1.MachineInstance) {
+	h := host(false)
+	h.Labels = map[string]string{runtimev1alpha1.LabelMigrationGroup: "g1", runtimev1alpha1.LabelLiveMigration: "true"}
+	place := holds("", time.Second, metav1.Condition{Type: runtimev1alpha1.ConditionHostScheduled, Status: metav1.ConditionFalse,
+		Reason: runtimev1alpha1.ReasonNoFit, Message: "no place", ObservedGeneration: 2})
+	place.Generation, place.Spec.Role, place.Spec.MigrationGroup = 2, runtimev1alpha1.RoleMigrationTarget, "g1"
+	return h, place
+}
+
+func TestDrainKeepsItsDeadlineWithoutTheHostList(t *testing.T) {
+	h, place := noPlaceInGroup()
+	r := reconciler(assignment(6), base(), drained(), readyGrant(6), h, place)
+	r.APIReader = noHostList{r.APIReader}
+	for _, timeout := range []time.Duration{time.Hour, time.Nanosecond} {
+		r.NoFitTimeout = timeout
+		pass(t, r)
+		got := &runtimev1alpha1.MachineInstance{}
+		if err := r.Get(t.Context(), client.ObjectKeyFromObject(place), got); err != nil {
+			t.Fatal(err)
+		}
+		if receives(got) != (timeout == time.Hour) {
+			t.Fatalf("with a %s wait the reservation has role %s", timeout, got.Spec.Role)
+		}
+	}
+}
+
+// Only the present source and the scheduler's answer for this reservation
+// can shorten the wait for room.
+func TestDrainWaitsForTheCurrentMigrationGroup(t *testing.T) {
+	for name, change := range map[string]func(*runtimev1alpha1.Host, *runtimev1alpha1.MachineInstance){
+		"source changed group": func(h *runtimev1alpha1.Host, _ *runtimev1alpha1.MachineInstance) {
+			h.Labels[runtimev1alpha1.LabelMigrationGroup] = "g2"
+		},
+		"source generation ended": func(h *runtimev1alpha1.Host, _ *runtimev1alpha1.MachineInstance) {
+			h.Status.EndedHostGeneration = h.Status.HostGeneration.Name
+		},
+		"scheduler saw an earlier generation": func(_ *runtimev1alpha1.Host, x *runtimev1alpha1.MachineInstance) {
+			x.Status.Conditions[0].ObservedGeneration--
+		},
+		"provider not ready": func(_ *runtimev1alpha1.Host, x *runtimev1alpha1.MachineInstance) {
+			x.Status.Conditions[0].Reason = runtimev1alpha1.ReasonProviderIneligible
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h, place := noPlaceInGroup()
+			change(h, place)
+			r := reconciler(assignment(6), base(), drained(), readyGrant(6), h, place)
+			pass(t, r)
+			got := &runtimev1alpha1.MachineInstance{}
+			if err := r.Get(t.Context(), client.ObjectKeyFromObject(place), got); err != nil {
+				t.Fatal(err)
+			}
+			if got.UID != place.UID || !got.DeletionTimestamp.IsZero() || !receives(got) {
+				t.Fatalf("the reservation %s was given up early: now %s, role %s", place.UID, got.UID, got.Spec.Role)
+			}
+		})
 	}
 }
 

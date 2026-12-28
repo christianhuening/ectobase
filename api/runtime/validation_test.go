@@ -915,6 +915,13 @@ func TestValidateMachineInstanceReservation(t *testing.T) {
 		{name: "a live target's", mutate: func(i *MachineInstance) {
 			i.Spec.Role, i.Spec.MigrationGroup, i.Spec.Migration = RoleMigrationTarget, "g", &InstanceMigration{ReceiveAttemptID: "a1"}
 		}},
+		{name: "an offline move", mutate: func(i *MachineInstance) {
+			i.Spec.Reservation.OfflineReason = "no host in the migration group"
+		}},
+		{name: "a live target with an offline reason", mutate: func(i *MachineInstance) {
+			i.Spec.Role, i.Spec.MigrationGroup, i.Spec.Migration = RoleMigrationTarget, "g", &InstanceMigration{ReceiveAttemptID: "a1"}
+			i.Spec.Reservation.OfflineReason = "no host in the migration group"
+		}, wantErr: "spec.reservation.offlineReason: Invalid value"},
 		{name: "an interface it does not name", mutate: func(i *MachineInstance) { i.Spec.Reservation.Interfaces = nil }, wantErr: "spec.reservation.interfaces: Invalid value"},
 		{name: "one that the instance does not have", mutate: func(i *MachineInstance) { i.Spec.Interfaces = nil }, wantErr: "spec.reservation.interfaces: Invalid value"},
 		{name: "a volume it does not name", mutate: func(i *MachineInstance) { i.Spec.Reservation.Volumes = nil }, wantErr: "spec.reservation.volumes: Invalid value"},

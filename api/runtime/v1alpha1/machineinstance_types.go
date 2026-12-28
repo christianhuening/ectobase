@@ -91,6 +91,10 @@ type MachineInstanceSpec struct {
 // InstanceReservation says what the grants of an instance will need of its cell and its
 // host. It is taken from the grants of the Machine's current epoch.
 type InstanceReservation struct {
+	// OfflineReason says why a cell looks for an offline place after a live attempt
+	// found none. Only on an Execution. It explains the move and does not affect placement.
+	// +optional
+	OfflineReason string `json:"offlineReason,omitempty"`
 	// Interfaces are those of spec.interfaces, by name.
 	// +optional
 	// +listType=map

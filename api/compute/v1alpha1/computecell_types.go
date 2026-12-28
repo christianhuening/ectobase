@@ -153,6 +153,12 @@ type CellHost struct {
 	// took one.
 	// +optional
 	Generation string `json:"generation,omitempty"`
+	// MigrationGroup is the host's migration group, empty if it has none.
+	// If unset, the group is unknown. Central uses it only to tell
+	// whether another host of the group exists. The cell checks the host
+	// again before it takes a live migration.
+	// +optional
+	MigrationGroup *string `json:"migrationGroup,omitempty"`
 	// Lost is set once the cell declared the host lost.
 	// +optional
 	Lost bool `json:"lost,omitempty"`

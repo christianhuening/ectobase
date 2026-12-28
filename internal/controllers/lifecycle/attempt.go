@@ -83,12 +83,66 @@ func (r *Reconciler) startAttempt(ctx context.Context, m *computev1alpha1.Machin
 			return ctrl.Result{RequeueAfter: queuedRetry}, nil
 		}
 	}
+	if mode == computev1alpha1.MigrationModeLive && req.Mode == computev1alpha1.MigrationModeAuto &&
+		ModeAllowed(inst, computev1alpha1.MigrationModeOffline) && r.aloneInGroup(ctx, inst) {
+		mode = computev1alpha1.MigrationModeOffline
+		offlineReason = fmt.Sprintf("no other host in migration group %q", inst.Status.HostMigrationGroup)
+	}
 	started := Start(m, req, mode, offlineReason, sourceCell, inst.Status.Host, metav1.Now().Rfc3339Copy())
 	res, err := r.setMigration(ctx, m, started, ptr.To(MigrationProgress(started)))
 	if err == nil && res.IsZero() && req.Trigger == computev1alpha1.MigrationTriggerDrain {
 		r.assumeDrain(m.UID, sourceCell)
 	}
 	return res, err
+}
+
+// aloneInGroup checks the host lists of all cells once, when an Auto move
+// gets its turn. A full host still counts. An incomplete report leaves
+// the decision to placement.
+// The reports can rule out a live attempt, never admit a target.
+func (r *Reconciler) aloneInGroup(ctx context.Context, a *runtimev1alpha1.MachineInstance) bool {
+	group := a.Status.HostMigrationGroup
+	if group == "" || a.Spec.CellRef == nil || a.Status.Execution == nil || a.Status.Execution.HostRef == nil {
+		return false
+	}
+	source := a.Status.Execution.HostRef
+	cells := &computev1alpha1.ComputeCellList{}
+	if err := r.APIReader.List(ctx, cells); err != nil {
+		ctrl.LoggerFrom(ctx).Error(err, "cannot list cells, waiting for live placement", "group", group)
+		return false
+	}
+	found := false
+	for i := range cells.Items {
+		c := &cells.Items[i]
+		if computev1alpha1.RetiredAndEmpty(c) {
+			continue
+		}
+		if !currentHostList(c) {
+			return false
+		}
+		for _, h := range c.Status.Hosts {
+			if h.MigrationGroup == nil || h.Generation == "" {
+				return false
+			}
+			if c.Name == a.Spec.CellRef.Name && h.Name == source.Name {
+				if c.UID != a.Spec.CellRef.UID || !listedAlive(a, c) || h.Name != a.Status.Host || *h.MigrationGroup != group {
+					return false
+				}
+				found = true
+			} else if *h.MigrationGroup == group {
+				return false
+			}
+		}
+	}
+	return found
+}
+
+// currentHostList reports whether the cell still sends complete reports.
+// The counts and the list come in one write.
+func currentHostList(c *computev1alpha1.ComputeCell) bool {
+	report := meta.FindStatusCondition(c.Status.Conditions, computev1alpha1.ConditionHealthReported)
+	return report != nil && report.Status == metav1.ConditionTrue && report.ObservedGeneration == c.Generation &&
+		SourceNotTrusted(c) == "" && c.Status.Health != nil && int(c.Status.Health.Hosts.Total) == len(c.Status.Hosts)
 }
 
 // cellName is the name of the cell inst is placed on, "" while it is not.

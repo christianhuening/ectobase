@@ -20,6 +20,7 @@ import (
 	runtimev1alpha1 "github.com/ectobase/ectobase/api/runtime/v1alpha1"
 	"github.com/ectobase/ectobase/internal/controllers/instance"
 	"github.com/ectobase/ectobase/internal/controllers/lifecycle"
+	"github.com/ectobase/ectobase/internal/hosteligibility"
 )
 
 // A drain of a host moves its Machines inside the cell. The execution of the next
@@ -131,16 +132,21 @@ func (r *Reconciler) drain(ctx context.Context, s *state, x *runtimev1alpha1.Mac
 	if !t.DeletionTimestamp.IsZero() {
 		return move{why: s.noPlace()}, nil // the next one takes its name
 	}
-	a, err := r.attempt(ctx, t)
+	a, err := r.attempt(ctx, x, t)
 	if err != nil {
 		return move{}, err
 	}
 	if cause, ok := lifecycle.RollbackCause(a); ok {
 		return r.noMove(ctx, s, x, t, cause)
 	}
+	offlineReason := t.Spec.Reservation.OfflineReason
 	if t.Spec.HostRef == nil {
 		// What was said of the attempt before stays until this one has a place.
-		return move{why: s.noPlace(), after: max(a.Deadline().Sub(a.Now), time.Second)}, nil
+		why := s.noPlace()
+		if why == nil && offlineReason != "" {
+			why = waiting(runtimev1alpha1.ReasonWaitingForOfflineMove, "looking for a place for an offline move from host %s: %s", x.Spec.HostRef.Name, offlineReason)
+		}
+		return move{why: why, after: max(a.Deadline().Sub(a.Now), time.Second)}, nil
 	}
 	if receives(t) {
 		return r.begin(ctx, s, t)
@@ -152,13 +158,17 @@ func (r *Reconciler) drain(ctx context.Context, s *state, x *runtimev1alpha1.Mac
 	if instance.GuestStopped(x) || expired(until) {
 		return move{off: true, leave: true}, nil
 	}
-	return move{off: true, why: waiting(runtimev1alpha1.ReasonStopping, "epoch %d is to move from host %s to host %s once its guest has stopped%s%s",
-		x.Spec.Epoch, x.Spec.HostRef.Name, t.Spec.HostRef.Name, s.wayOut(), s.cutsOffAt(until))}, nil
+	why := waiting(runtimev1alpha1.ReasonStopping, "epoch %d is to move from host %s to host %s once its guest has stopped%s%s",
+		x.Spec.Epoch, x.Spec.HostRef.Name, t.Spec.HostRef.Name, s.wayOut(), s.cutsOffAt(until))
+	if offlineReason != "" {
+		why.Message += ". Moving offline (" + offlineReason + ")"
+	}
+	return move{off: true, why: why}, nil
 }
 
-// attempt is what is known of the move to t, for the reasons to give it up that
+// attempt is what is known of the move from x to t, for the reasons to give it up that
 // central's moves have too (lifecycle.RollbackCause).
-func (r *Reconciler) attempt(ctx context.Context, t *runtimev1alpha1.MachineInstance) (lifecycle.Attempt, error) {
+func (r *Reconciler) attempt(ctx context.Context, x, t *runtimev1alpha1.MachineInstance) (lifecycle.Attempt, error) {
 	a := lifecycle.Attempt{
 		Phase:            computev1alpha1.MigrationPhasePreparing,
 		Mode:             computev1alpha1.MigrationModeOffline,
@@ -172,6 +182,10 @@ func (r *Reconciler) attempt(ctx context.Context, t *runtimev1alpha1.MachineInst
 		MigrationTimeout: lifecycle.DefaultMigrationTimeout,
 	}
 	if t.Spec.HostRef == nil {
+		if a.TargetNoFit != "" && a.Now.Before(a.Started.Add(a.NoFitTimeout)) && r.aloneInGroup(ctx, x.Spec.HostRef, t) {
+			a.NoFitTimeout = 0
+			a.TargetNoFit = fmt.Sprintf("no other host in migration group %q", t.Spec.MigrationGroup)
+		}
 		return a, nil
 	}
 	a.Phase = computev1alpha1.MigrationPhaseStopping
@@ -182,17 +196,40 @@ func (r *Reconciler) attempt(ctx context.Context, t *runtimev1alpha1.MachineInst
 	return a, err
 }
 
+// aloneInGroup checks the hosts themselves after the scheduler found no place.
+// Wait for room if a peer exists, even one that is full or temporarily unavailable.
+func (r *Reconciler) aloneInGroup(ctx context.Context, source *runtimev1alpha1.HostReference, t *runtimev1alpha1.MachineInstance) bool {
+	group := t.Spec.MigrationGroup
+	if !receives(t) || t.Spec.Reservation == nil || group == "" {
+		return false
+	}
+	scheduled := meta.FindStatusCondition(t.Status.Conditions, runtimev1alpha1.ConditionHostScheduled)
+	if scheduled == nil || scheduled.Reason != runtimev1alpha1.ReasonNoFit || scheduled.ObservedGeneration != t.Generation {
+		return false
+	}
+	hosts := &runtimev1alpha1.HostList{}
+	if err := r.APIReader.List(ctx, hosts, client.MatchingLabels{runtimev1alpha1.LabelMigrationGroup: group}); err != nil {
+		ctrl.LoggerFrom(ctx).Error(err, "cannot list hosts, waiting for live placement", "group", group)
+		return false
+	}
+	if len(hosts.Items) != 1 {
+		return false
+	}
+	h := &hosts.Items[0]
+	return h.Name == source.Name && !hosteligibility.Over(h, *source) && !hosteligibility.Lost(h)
+}
+
 // noMove ends the attempt to move x to t, for cause. If that is the want of a place,
 // it says so before t goes, and the word stays until there is one.
 func (r *Reconciler) noMove(ctx context.Context, s *state, x, t *runtimev1alpha1.MachineInstance, cause lifecycle.Cause) (move, error) {
 	unplaced := cause.Unplaced || cause.TargetTimedOut
 	if unplaced && receives(t) && lifecycle.ModeAllowed(x, computev1alpha1.MigrationModeOffline) {
 		// Any host that has room will do for a VM that stops. It looks for one now.
-		r.note(s, func(l *lives) { l.unplaced = true })
+		r.note(s, func(l *lives) { l.unplaced = cause.Message })
 		return r.giveUp(ctx, t)
 	}
 	if unplaced {
-		r.note(s, func(l *lives) { l.unplaced = false })
+		r.note(s, func(l *lives) { l.unplaced = "" })
 		why := stays(x, runtimev1alpha1.ReasonNoPlaceInCell, cause.Message)
 		if was := s.said(); was == nil || was.Reason != why.Reason || was.Message != why.Message {
 			next, err := r.write(ctx, s, s.kept(), why)
@@ -246,6 +283,10 @@ func (r *Reconciler) asksNoMore(s *state) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	delete(r.asking, s.uid())
+	// A later drain may find a place for a live move, even at this epoch.
+	if s.record() != nil && r.lives[s.key].unplaced != "" {
+		r.noteLocked(s, func(l *lives) { l.unplaced = "" })
+	}
 }
 
 // othersFirstLocked: another Machine asks too, and looked longer ago than s's, or never.
@@ -341,6 +382,11 @@ func (r *Reconciler) reserve(ctx context.Context, s *state, x *runtimev1alpha1.M
 	t, err := s.reservation(x, live)
 	if err != nil {
 		return move{}, err
+	}
+	if live == "" {
+		// Keep the explanation through a change of leaders while the reservation
+		// waits for room or the guest stops.
+		t.Spec.Reservation.OfflineReason = r.lives[s.key].unplaced
 	}
 	next, err := done(r.Create(ctx, t), "reserving a place for the execution "+t.Name)
 	return move{next: next, why: s.noPlace()}, err

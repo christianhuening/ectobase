@@ -667,6 +667,13 @@ func schema_ectobase_api_compute_v1alpha1_CellHost(ref common.ReferenceCallback)
 							Format:      "",
 						},
 					},
+					"migrationGroup": {
+						SchemaProps: spec.SchemaProps{
+							Description: "MigrationGroup is the host's migration group, empty if it has none. If unset, the group is unknown. Central uses it only to tell whether another host of the group exists. The cell checks the host again before it takes a live migration.",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
 					"lost": {
 						SchemaProps: spec.SchemaProps{
 							Description: "Lost is set once the cell declared the host lost.",
@@ -5787,6 +5794,13 @@ func schema_ectobase_api_runtime_v1alpha1_InstanceReservation(ref common.Referen
 				Description: "InstanceReservation says what the grants of an instance will need of its cell and its host. It is taken from the grants of the Machine's current epoch.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
+					"offlineReason": {
+						SchemaProps: spec.SchemaProps{
+							Description: "OfflineReason says why a cell looks for an offline place after a live attempt found none. Only on an Execution. It explains the move and does not affect placement.",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
 					"interfaces": {
 						VendorExtensible: spec.VendorExtensible{
 							Extensions: spec.Extensions{

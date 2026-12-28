@@ -232,14 +232,19 @@ var _ = Describe("the live migration of delegated Machines off a drained host", 
 	on := func(l *lab, x *runtimev1alpha1.MachineInstance) *labHost {
 		return l.hosts[slices.IndexFunc(l.hosts, func(h *labHost) bool { return h.uid == x.Spec.HostRef.UID })]
 	}
-	// target is the execution at epoch, which receives.
-	target := func(ctx context.Context, m *labMachine, epoch int64) *runtimev1alpha1.MachineInstance {
+	executionAt := func(ctx context.Context, m *labMachine, epoch int64) *runtimev1alpha1.MachineInstance {
 		GinkgoHelper()
 		all := m.executions(ctx)
 		i := slices.IndexFunc(all, func(x *runtimev1alpha1.MachineInstance) bool { return x.Spec.Epoch == epoch })
 		Expect(i).To(BeNumerically(">=", 0), "there is no execution at epoch %d", epoch)
-		Expect(all[i].Spec.Role).To(Equal(runtimev1alpha1.RoleMigrationTarget))
 		return all[i]
+	}
+	// target is the execution at epoch, which receives.
+	target := func(ctx context.Context, m *labMachine, epoch int64) *runtimev1alpha1.MachineInstance {
+		GinkgoHelper()
+		x := executionAt(ctx, m, epoch)
+		Expect(x.Spec.Role).To(Equal(runtimev1alpha1.RoleMigrationTarget))
+		return x
 	}
 
 	It("moves the guest without stopping it, there and back", func(ctx SpecContext) {
@@ -415,11 +420,79 @@ var _ = Describe("the live migration of delegated Machines off a drained host", 
 		Expect(stopped[0]).To(BeEquivalentTo(8), "two epochs were used up live")
 	})
 
-	It("moves it offline if no host can receive it live", func(ctx SpecContext) {
+	fullCell := func(ctx context.Context, otherGroup string) (*lab, *labMachine, *labHost) {
+		GinkgoHelper()
 		l, m, old := running(ctx, 2)
-		l.group(ctx, l.hosts[1-slices.Index(l.hosts, old)], "g2")
-		l.leader.NoFitTimeout = time.Nanosecond
+		l.group(ctx, l.hosts[1-slices.Index(l.hosts, old)], otherGroup)
+		l.leader.NoFitTimeout = time.Hour
+		l.full = true
+		neverOff(l)
 		l.drains(ctx, old, true)
+		l.settle(ctx)
+		Expect(l.runs(m, 6)).To(Equal(old))
+		Expect(m.executions(ctx)).To(HaveLen(2))
+		return l, m, old
+	}
+
+	namesTheGroup := func(ctx context.Context, m *labMachine, reason string) {
+		GinkgoHelper()
+		c := meta.FindStatusCondition(m.assignment(ctx).Status.Conditions, runtimev1alpha1.ConditionLocalRecovery)
+		Expect(c).NotTo(BeNil())
+		Expect(c.Status).To(Equal(metav1.ConditionFalse))
+		Expect(c.Reason).To(Equal(reason))
+		Expect(c.Message).To(ContainSubstring(`no other host in migration group "g1"`))
+	}
+
+	It("moves it offline without waiting for room if no other host has its migration group", func(ctx SpecContext) {
+		l, m, old := fullCell(ctx, "g2")
+		x := executionAt(ctx, m, 7)
+		Expect(x.Spec.Role).To(Equal(runtimev1alpha1.RoleExecution))
+		Expect(x.Spec.Reservation).NotTo(BeNil())
+		Expect(x.Spec.MigrationGroup).To(BeEmpty())
+		Expect(x.Spec.HostRef).To(BeNil())
+		namesTheGroup(ctx, m, runtimev1alpha1.ReasonWaitingForOfflineMove)
+		Expect(meta.IsStatusConditionTrue(m.assignment(ctx).Status.Conditions, runtimev1alpha1.ConditionMigrationRequested)).To(BeFalse())
+
+		By("a new leader taking over the reservation")
+		l.elect(ctx)
+		l.leader.NoFitTimeout = time.Hour
+		l.settle(ctx)
+		namesTheGroup(ctx, m, runtimev1alpha1.ReasonWaitingForOfflineMove)
+
+		By("finding a place for the offline move")
+		l.full, l.late = false, nil
+		old.stubborn = true
+		l.settle(ctx)
+		namesTheGroup(ctx, m, runtimev1alpha1.ReasonStopping)
+		l.elect(ctx)
+		l.settle(ctx)
+		namesTheGroup(ctx, m, runtimev1alpha1.ReasonStopping)
+		old.stubborn = false
+		l.starts(ctx, m, 7)
+		rests(ctx, l, m, 7)
+		Expect(m.why(ctx)).To(BeEmpty())
+	})
+
+	It("tries live again after a cancelled drain if a peer has joined the group", func(ctx SpecContext) {
+		l, m, old := fullCell(ctx, "g2")
+		Expect(executionAt(ctx, m, 7).Spec.Role).To(Equal(runtimev1alpha1.RoleExecution))
+		l.drains(ctx, old, false)
+		l.settle(ctx)
+		Expect(m.executions(ctx)).To(HaveLen(1))
+		Expect(m.why(ctx)).To(BeEmpty())
+
+		l.group(ctx, l.hosts[1-slices.Index(l.hosts, old)], "g1")
+		l.full = false
+		l.drains(ctx, old, true)
+		l.starts(ctx, m, 7)
+		rests(ctx, l, m, 7)
+	})
+
+	It("waits for room if another host of the group is full", func(ctx SpecContext) {
+		l, m, _ := fullCell(ctx, "g1")
+		Expect(target(ctx, m, 7).Spec.HostRef).To(BeNil())
+
+		l.full = false
 		l.starts(ctx, m, 7)
 		rests(ctx, l, m, 7)
 	})
@@ -431,11 +504,12 @@ var _ = Describe("the live migration of delegated Machines off a drained host", 
 		neverOff(l)
 		other := l.hosts[1-slices.Index(l.hosts, old)]
 		l.group(ctx, other, "g2")
-		l.leader.NoFitTimeout = time.Nanosecond
+		l.leader.NoFitTimeout = time.Hour
 		l.drains(ctx, old, true)
 		l.until(ctx, "it says that there is no place", func() bool { return m.why(ctx) == runtimev1alpha1.ReasonNoPlaceInCell })
 		l.settle(ctx)
 		Expect(l.runs(m, 6)).To(Equal(old))
+		namesTheGroup(ctx, m, runtimev1alpha1.ReasonNoPlaceInCell)
 
 		By("a host of its group")
 		l.group(ctx, other, "g1")

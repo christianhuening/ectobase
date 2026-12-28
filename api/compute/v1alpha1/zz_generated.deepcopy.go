@@ -93,6 +93,11 @@ func (in *CellHost) DeepCopyInto(out *CellHost) {
 		*out = make([]string, len(*in))
 		copy(*out, *in)
 	}
+	if in.MigrationGroup != nil {
+		in, out := &in.MigrationGroup, &out.MigrationGroup
+		*out = new(string)
+		**out = **in
+	}
 	return
 }
 

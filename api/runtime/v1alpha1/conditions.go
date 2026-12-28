@@ -426,6 +426,9 @@ const (
 	// ReasonNoPlaceInCell (False): the VM is to leave a drained host, and no other host of
 	// the cell takes it. The message says why. The VM runs on, and the cell tries again.
 	ReasonNoPlaceInCell = "NoPlaceInCell"
+	// ReasonWaitingForOfflineMove (False): no host could receive the running guest.
+	// The cell looks for a place for an offline move. The VM runs on meanwhile.
+	ReasonWaitingForOfflineMove = "WaitingForOfflineMove"
 	// ReasonCentralUnavailable (False): the VM does not run, no healthy host of the cell
 	// has room for it, and the cell cannot reach central, which would look for another
 	// cell. The cell keeps the Machine, and starts it once a host has room.

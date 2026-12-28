@@ -25,6 +25,11 @@ type CellHostApplyConfiguration struct {
 	// Generation is the name of the host's present generation. Empty until its computelet
 	// took one.
 	Generation *string `json:"generation,omitempty"`
+	// MigrationGroup is the host's migration group, empty if it has none.
+	// If unset, the group is unknown. Central uses it only to tell
+	// whether another host of the group exists. The cell checks the host
+	// again before it takes a live migration.
+	MigrationGroup *string `json:"migrationGroup,omitempty"`
 	// Lost is set once the cell declared the host lost.
 	Lost *bool `json:"lost,omitempty"`
 }
@@ -66,6 +71,14 @@ func (b *CellHostApplyConfiguration) WithAddresses(values ...string) *CellHostAp
 // If called multiple times, the Generation field is set to the value of the last call.
 func (b *CellHostApplyConfiguration) WithGeneration(value string) *CellHostApplyConfiguration {
 	b.Generation = &value
+	return b
+}
+
+// WithMigrationGroup sets the MigrationGroup field in the declarative configuration to the given value
+// and returns the receiver, so that objects can be built by chaining "With" function invocations.
+// If called multiple times, the MigrationGroup field is set to the value of the last call.
+func (b *CellHostApplyConfiguration) WithMigrationGroup(value string) *CellHostApplyConfiguration {
+	b.MigrationGroup = &value
 	return b
 }
 

@@ -220,6 +220,9 @@ LocalObjectReference names an object in the same namespace.
 
 InstanceReservation says what the grants of an instance will need of its cell and its host. It is taken from the grants of the Machine's current epoch.
 
+`offlineReason`{ #instancereservation-offlinereason } string
+:   `offlineReason` says why a cell looks for an offline place after a live attempt found none. Only on an Execution. It explains the move and does not affect placement.
+
 `interfaces`{ #instancereservation-interfaces } list of [ReservedInterface](#reservedinterface) · one per `name`
 :   `interfaces` are those of `spec.interfaces`, by name.
 
@@ -2482,6 +2485,9 @@ The reasons of these conditions, by name. The message of a condition has the det
 
 `WaitingForGrants`{ #reason-waitingforgrants }
 :   A grant that the instance needs is missing, not Ready, or of another epoch.
+
+`WaitingForOfflineMove`{ #reason-waitingforofflinemove }
+:   `False`: no host could receive the running guest. The cell looks for a place for an offline move. The VM runs on meanwhile.
 
 `WithinCapacity`{ #reason-withincapacity }
 :   `Overcommitted=False`: the entries fit.
