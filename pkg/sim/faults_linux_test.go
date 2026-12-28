@@ -6,6 +6,7 @@ package sim_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -17,6 +18,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/rest"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
@@ -124,6 +126,49 @@ func TestFaults(t *testing.T) {
 		refused(host.EndMachine(ctx, "missing"), `the Machine "missing" does not run on`)
 		must(host.Reboot(ctx))
 		renews(hostRenewed)
+	})
+
+	t.Run("the migration group the host reports, also after a reboot", func(t *testing.T) {
+		api := newClient(t, cell.Config())
+		reports := func(want string) {
+			t.Helper()
+			eventually(t, func() string {
+				h := &runtimev1alpha1.Host{}
+				if err := api.Get(ctx, client.ObjectKey{Name: host.Name()}, h); err != nil {
+					return err.Error()
+				}
+				got, present := h.Labels[runtimev1alpha1.LabelMigrationGroup]
+				if got != want || present != (want != "") {
+					return fmt.Sprintf("migration group %q (present %t), want %q", got, present, want)
+				}
+				return ""
+			})
+		}
+		reports("fake")
+		// The runtime's group may have to be shortened to fit a label.
+		const raw = "CPU rev. 2 / version 3"
+		label, err := host.SetMigrationGroup(ctx, raw)
+		must(err)
+		if !strings.HasPrefix(label, "h-") {
+			t.Fatalf("the group %q gives label %q", raw, label)
+		}
+		reports(label)
+		group, err := host.MigrationGroup(ctx)
+		must(err)
+		if group != raw {
+			t.Errorf("the runtime gives %q, want %q", group, raw)
+		}
+		_, err = host.SetMigrationGroup(ctx, "")
+		must(err)
+		reports("")
+		must(host.PowerOff(ctx))
+		_, err = host.SetMigrationGroup(ctx, "new")
+		must(err)
+		must(host.Start(ctx))
+		reports("new")
+		_, err = host.SetMigrationGroup(ctx, "fake")
+		must(err)
+		reports("fake")
 	})
 
 	t.Run("a crash at a point, and a start that waits for it", func(t *testing.T) {

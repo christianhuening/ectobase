@@ -45,6 +45,8 @@ type host struct {
 	options    computelet.Options
 	socketDir  string
 	migrations *fake.MigrationLink
+	// A group set by the caller survives a reboot. An empty group disables live moves.
+	group *string
 
 	machines *fake.MachineRuntime
 	network  *fake.NetworkPlugin
@@ -126,6 +128,9 @@ func (h *host) boot() {
 	succeed(os.WriteFile(h.bootIDFile, []byte(h.options.BootID), 0o600))
 	h.machines, h.runs, h.delayed = fake.NewMachineRuntime(), &runs{}, delayedCalls{}
 	h.machines.Link(h.migrations)
+	if h.group != nil {
+		h.machines.SetMigrationGroup(*h.group)
+	}
 	h.machines.MigrationHook = func(*machinev1alpha1.MachineRef, string) fake.MigrationOutcome {
 		if h.transfers.Load() == wire.TransfersGoOn {
 			return fake.MigrationNeverFinishes

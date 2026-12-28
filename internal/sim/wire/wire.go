@@ -133,6 +133,8 @@ type Status struct {
 	Runs []Run `json:",omitempty"`
 	// Devices answers HostDevices.
 	Devices []string `json:",omitempty"`
+	// GroupLabel is the label value to expect after HostMigrationGroup.
+	GroupLabel string `json:",omitempty"`
 	// EphemeralDisks answers HostEphemeralDisks.
 	EphemeralDisks []EphemeralDisk `json:",omitempty"`
 	// Holdings answers Holdings.
@@ -261,6 +263,7 @@ type Request struct {
 	Method string `json:",omitempty"` // HostLoseAnswers, HostDelaysCalls, HostFailsCheck
 	Count  int    `json:",omitempty"` // HostLoseAnswers
 	Point  string `json:",omitempty"` // HostCrashAt, HostTransfers
+	Group  string `json:",omitempty"` // HostMigrationGroup
 	On     bool   `json:",omitempty"` // HostDelaysCalls, HostIgnoreStops, HostLosesWrites, HostKeepsDisks, HostKeepsADisk, HostKeepsCAs, HostFailsCheck, HostLacksDriver, HostFullOfDisks, ProviderHalfPromotes, ProviderLosesBackend, ProviderReleases
 	// Delay is of HostLateStatements.
 	Delay time.Duration `json:",omitempty"`
@@ -288,16 +291,17 @@ const (
 	// Silences is answered with the silences since the environment started.
 	Silences = "silences"
 
-	HostKill        = "host kill"
-	HostStart       = "host start"
-	HostPause       = "host pause"
-	HostResume      = "host resume"
-	HostReboot      = "host reboot"
-	HostPowerOff    = "host power-off"
-	HostLoseAnswers = "host lose-answers"
-	HostDelaysCalls = "host delays-calls"
-	HostCrashAt     = "host crash-at"
-	HostIgnoreStops = "host ignore-stops"
+	HostKill           = "host kill"
+	HostStart          = "host start"
+	HostPause          = "host pause"
+	HostResume         = "host resume"
+	HostReboot         = "host reboot"
+	HostPowerOff       = "host power-off"
+	HostMigrationGroup = "host migration-group"
+	HostLoseAnswers    = "host lose-answers"
+	HostDelaysCalls    = "host delays-calls"
+	HostCrashAt        = "host crash-at"
+	HostIgnoreStops    = "host ignore-stops"
 	// HostLateStatements is Host.LateStatements of pkg/sim.
 	HostLateStatements = "host late-statements"
 	// HostLosesWrites and HostKeepsDisks are Host.LosesWrites and Host.KeepsDisks of pkg/sim.

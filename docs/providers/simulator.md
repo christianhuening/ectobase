@@ -114,6 +114,7 @@ environment that another process started. Some things can only be done from Go:
 | `Host.CrashAt` | ends the computelet between a call to a provider and the record of its result |
 | `Host.FullOfDisks`, `Host.EphemeralDisks` | leaves a host no room for another local ephemeral disk; lists those that it has |
 | `Host.Transfers` | keeps the live moves from a host under way, or has the guest arrive without the host ever learning it |
+| `Host.MigrationGroup`, `Host.SetMigrationGroup` | read or change the group the machine runtime reports. An empty group rules out live moves. The group survives a reboot |
 | `Host.KeepsCAs` | the host keeps the [CAs for live migration](../operate/live-migration.md#the-cas-that-the-hosts-need) that it has, whatever its cell gets |
 | `Cell.AddCA`, `Cell.UseNewCA` | change the CA of a cell |
 | `Provider.LosesBackend` | takes the backend away from a provider whose controller runs on |
@@ -227,10 +228,17 @@ them, which look only at the APIs of central and the cells. `run --list` says wh
 ```console
 $ ectoctl-sim run                          # all, in an environment of their own
 $ ectoctl-sim run host-loss --output=json
+$ ectoctl-sim run --cells=1 --hosts=2 mixed-groups
 $ ectoctl-sim run --attach /tmp/ectoctl-sim-1 lifecycle
 ```
 
 They need an environment without other Machines: they fill hosts, stop central and lose cells.
+
+`mixed-groups` changes the group of each idle host, as an update can. A drain moves the VM
+offline to a host of another group. After the last host gets the update a drain moves it live.
+During the next update the host of the VM is lost. The cell must fence the old execution
+before the VM starts on a host of the new group. This checks how a cell uses the groups.
+Only a test on the hardware can tell whether a provider chose them well.
 
 **With your own provider** run them from Go. A `Fixture` makes the network and the VolumeClass that the
 Machines use, and `run` has no flag for it. In a program use `scenarios.Run`:

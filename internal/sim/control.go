@@ -150,6 +150,8 @@ func (e *environment) serve(ctx context.Context, conn net.Conn, status wire.Stat
 			e.mu.Lock()
 			answer.Cells = e.cells[len(e.cells)-1:]
 			e.mu.Unlock()
+		} else if r.Do == wire.HostMigrationGroup {
+			answer.GroupLabel = computelet.GroupLabelValue(r.Group)
 		}
 		e.log.Info("fault", "do", r.Do, "name", r.Name, "error", answer.Error)
 	}
@@ -388,6 +390,11 @@ func (e *environment) fault(ctx context.Context, r wire.Request) (func(), error)
 		return h.reboot, nil
 	case wire.HostPowerOff:
 		return h.powerOff, nil
+	case wire.HostMigrationGroup:
+		return func() {
+			h.group = &r.Group
+			h.machines.SetMigrationGroup(r.Group)
+		}, nil
 	case wire.HostLoseAnswers:
 		if err := droppable(r.Method); err != nil {
 			return nil, err
