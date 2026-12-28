@@ -1862,7 +1862,7 @@ func schema_ectobase_api_compute_v1alpha1_MachineSpec(ref common.ReferenceCallba
 							},
 						},
 						SchemaProps: spec.SchemaProps{
-							Description: "Volumes are the disks of the VM, at least one. Each names a Volume in the Machine's namespace.\n\nThe VM boots from the first one. That one cannot be removed, replaced or moved to another position.\n\nThe others can be added and removed. A running VM loses a removed disk at once, and gets an added one with its next power cycle.",
+							Description: "Volumes are the disks of the VM, at least one. Each names a Volume in the Machine's namespace.\n\nThe VM boots from the first one. That one cannot be removed, replaced or moved to another position.\n\nThe others can be added and removed. A running VM loses a removed disk at once, and gets an added one at once too, or with its next power cycle if the machine runtime of its host cannot plug it.",
 							Type:        []string{"array"},
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{

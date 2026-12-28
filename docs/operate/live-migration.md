@@ -52,9 +52,9 @@ Everything involved has to support it. The settings of an operator can only take
 hosts of every cell know the CA of its hosts. Until then the Machine waits with `Migration=False`, reason
 `Queued`. A move to another cell needs that once more before the guest is sent.
 
-**The guest and the Machine need to have the same disks.** A disk that was added while the VM runs, and that the
-guest does not have yet, rules a live move out. One that was removed is waited for: if its host has not let go of
-it after 10 seconds, that rules a live move out too
+**The guest and the Machine need to have the same disks.** So a live move waits for a disk that was added or removed
+while the VM runs. If the guest does not have a new one a minute after it was added, or the host has not let go of a
+removed one after 10 seconds, that rules a live move out
 ([a guest and its disks do not match](volumes.md#a-volume-grant-that-was-deleted-by-hand)).
 
 ## What you see when it is not possible

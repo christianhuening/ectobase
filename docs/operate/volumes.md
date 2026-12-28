@@ -188,13 +188,15 @@ and the volume does not move. **This does not end by itself: restart the host.**
 
 Three rules are behind these cases:
 
-- **A disk is never plugged into a guest that runs.** A new one arrives with the next power cycle.
+- **A guest that runs gets a new disk within seconds**, if the machine runtime of its host lists `AttachVolume` in
+  `eri.ectobase.dev/safe-retry`. With another runtime the disk arrives with the next power cycle.
 - **A guest that runs keeps every disk that its instance names**, also if the grant goes. A guest that lost
   one disk and ran on would go on writing to the others, and what it left on them would no longer be the
   state of one moment.
 - **The trouble of a disk that comes or goes stays with that disk while the guest runs.** The instance stays
   `Ready=True` and says what the disk waits for. The VM can be powered off, moved offline and recovered as
-  without the disk. It does not move live until this is settled. **A guest that starts needs every disk.**
+  without the disk. A live move waits up to a minute for a disk that comes, and 10 seconds for one that goes.
+  After that it is refused until this is settled. **A guest that starts needs every disk.**
 
 The Machine shows what its instance waits for in `InstanceReady=False`, with the epoch at the start of the
 message. The condition is absent while the instance is Ready, so look at the instance, or use `ectoctl status`, for the two
@@ -202,8 +204,8 @@ cases with `Ready=True`.
 
 | Instance condition | Meaning | How it ends |
 |---|---|---|
-| `Ready=True/VolumeNotPlugged` | The Machine got a volume while it ran, new or in place of another. The message says "arrives with the next power cycle": it is attached to the host, and the guest does not have it yet. Until then the Machine moves only offline | Power the Machine off and on |
-| the same, and the message says what the volume waits for | Its host cannot stage it yet: the storage is away, the grant is not Ready or not authorized, the host has no room, or its volume plugin is out | By itself, once the cause is gone. The host looks again after 1 second at first, and later every 10 seconds. **Do not power the Machine off meanwhile:** it would not start without the volume. You can take the volume out of the spec again |
+| `Ready=True/VolumeNotPlugged`, and the message says "arrives with the next power cycle" | The Machine got a volume while it ran, and the machine runtime of its host cannot give it to a guest that runs. The volume is attached to the host. Until the guest has it the Machine moves only offline | Power the Machine off and on |
+| the same, and the message says what the volume waits for | Its host cannot stage it or plug it yet: the storage is away, the grant is not Ready or not authorized, the host has no room, its volume plugin is out, the VM has no free slot or migrates, or the guest still has another disk of that name | By itself, once the cause is gone. The host looks again after 1 second at first, and later every 10 seconds. **Do not power the Machine off meanwhile:** it would not start without the volume. You can take the volume out of the spec again |
 | `Ready=True/VolumeDetachFailed` | A volume was taken from the Machine while it runs. The guest has not let go of the disk, or the host cannot unstage it. The message says which. The Volume stays held | By itself, once the guest or the storage lets go. If the guest never does, power the Machine off: its disk is then unplugged |
 | `Ready=False/VolumeDetachFailed` | The same, and the guest does not run. It starts only after that | By itself, once the host let go of the volume |
 | `Ready=False/WaitingForGrants`, the guest runs | The grant of a disk that the guest has was deleted by hand in the cell, or lost its finalizers by force in central. The guest runs on with the disk | Power the Machine off and on. The host lets the old grant go once the guest is stopped, and the guest starts with the volume again |

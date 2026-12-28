@@ -48,8 +48,9 @@ const (
 	// ReasonReady: the condition holds, and there is nothing more to say.
 	ReasonReady = "Ready"
 	// ReasonVolumeNotPlugged (True): the VM runs, but its guest lacks a volume that was
-	// added. The guest gets it with the next power cycle, or the message says what the
-	// volume still waits for. Until then the VM does not migrate live.
+	// added. The message says what the volume waits for, or that it arrives with the next
+	// power cycle, as the machine runtime cannot plug it. Until then the VM does not
+	// migrate live: a move waits up to a minute for the volume.
 	ReasonVolumeNotPlugged = "VolumeNotPlugged"
 	// ReasonPending: the VM does not have the power state yet that it should have, or the
 	// grant waits to be placed.

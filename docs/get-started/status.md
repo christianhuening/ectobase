@@ -80,8 +80,9 @@ etcd that is restored to an older state, and certificates that are renewed.
   without such a host. The cell then gives the Machine back, and central tries another one.
 - **A message does not always name the provider.** If a provider answers but is ready for no host of a cell, central
   passes over the cell without saying which provider it is.
-- **Disks and interfaces are not plugged into a VM that runs.** A new disk arrives with the next power cycle. A new
-  interface arrives when the VM gets its next epoch, for example by a move.
+- **Interfaces are not plugged into a VM that runs.** A new one arrives when the VM gets its next epoch, for example by
+  a move. A new disk is plugged at once, but only by a machine runtime that promises that the call may be repeated.
+  With another one it arrives with the next power cycle.
 
 ### Providers and credentials
 

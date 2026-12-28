@@ -50,7 +50,8 @@ type MachineSpec struct {
 	// another position.
 	//
 	// The others can be added and removed. A running VM loses a removed disk at once, and
-	// gets an added one with its next power cycle.
+	// gets an added one at once too, or with its next power cycle if the machine runtime
+	// of its host cannot plug it.
 	// +optional
 	// +listType=map
 	// +listMapKey=name

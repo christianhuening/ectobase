@@ -59,7 +59,7 @@ The spec is what a user asks for.
 
     The VM boots from the first one. That one cannot be removed, replaced or moved to another position.
 
-    The others can be added and removed. A running VM loses a removed disk at once, and gets an added one with its next power cycle.
+    The others can be added and removed. A running VM loses a removed disk at once, and gets an added one at once too, or with its next power cycle if the machine runtime of its host cannot plug it.
 
 `evictionStrategy`{ #machinespec-evictionstrategy } [EvictionStrategy](#evictionstrategy)
 :   `evictionStrategy` says who moves the Machine when its host or its cell is drained. Empty: when its host is drained, ectobase moves it. When its cell is drained, it stays until somebody reschedules or deletes it.
