@@ -703,22 +703,35 @@ func TestObjectSize(t *testing.T) {
 	}
 }
 
-// An honest cell of 1000 hosts, with two IPv6 addresses each, is far below the limit.
+// The hosts leave room for the rest of the cell's status and its managed fields.
 func TestObjectSizeOfALargeCell(t *testing.T) {
 	old, c := cell(), cell()
+	// A group that does not fit in a label becomes h- and 20 hex digits.
+	group := "h-0123456789abcdef0123"
 	for i := range 1000 {
 		c.Status.Hosts = append(c.Status.Hosts, compute.CellHost{Name: fmt.Sprintf("rack-%03d-host-%04d.compute.example.org", i/40, i), UID: types.UID(fmt.Sprintf("6f1c2b7a-0d5e-4a3b-9c8d-%012d", i)),
 			Addresses:  []string{fmt.Sprintf("2001:0db8:85a3:0000:0000:8a2e:0370:%04x", i), fmt.Sprintf("2001:0db8:85a4:0000:0000:8a2e:0370:%04x", i)},
-			Generation: fmt.Sprintf("0b7e4f2a-1c3d-4e5f-8a9b-%012d", i)})
+			Generation: fmt.Sprintf("0b7e4f2a-1c3d-4e5f-8a9b-%012d", i), MigrationGroup: &group})
 	}
-	raw, err := json.Marshal(c.Status.Hosts)
+	// Budget the host list as stored, in the same version as the size check.
+	stored := &computev1alpha1.ComputeCell{}
+	if err := computev1alpha1.Convert_compute_ComputeCell_To_v1alpha1_ComputeCell(c, stored, nil); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := json.Marshal(stored.Status.Hosts)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Logf("%d hosts take %d bytes of %d", len(c.Status.Hosts), len(raw), cellprincipal.MaxObjectBytes)
-	if 2*len(raw) > cellprincipal.MaxObjectBytes {
-		t.Errorf("1000 hosts take %d bytes, more than half of the limit", len(raw))
+	if len(raw) > cellprincipal.MaxObjectBytes*60/100 {
+		t.Errorf("1000 hosts take %d bytes, more than 60%% of the limit", len(raw))
 	}
+	if err := validate(plugin(valid), attrs(cellA, "status", c, old)); err != nil {
+		t.Error(err)
+	}
+	// A group that fits in a label can be longer than a digest.
+	// Even at full length, the whole cell must pass admission.
+	group = strings.Repeat("x", 63)
 	if err := validate(plugin(valid), attrs(cellA, "status", c, old)); err != nil {
 		t.Error(err)
 	}
