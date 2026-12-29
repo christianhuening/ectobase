@@ -19,6 +19,103 @@ import (
 	machinev1alpha1 "github.com/ectobase/ectobase/eri/gen/ectobase/eri/machine/v1alpha1"
 )
 
+// The source sends the guest while the target sees retries and then
+// a new attempt. Either the transfer or the new attempt wins, never both.
+func TestPrepareAgainstTransfer(t *testing.T) {
+	for _, tc := range []struct {
+		first string
+		runs  int
+	}{
+		{"prepare", 1},
+		{"transfer", 1},
+		{"either", 256},
+	} {
+		t.Run(tc.first, func(t *testing.T) {
+			for range tc.runs {
+				checkPrepareAgainstTransfer(t, tc.first)
+			}
+		})
+	}
+}
+
+func checkPrepareAgainstTransfer(t *testing.T, first string) {
+	ctx := t.Context()
+	source, dest := linked()
+	src := createMachine("src", "m", 1, active, machinev1alpha1.Power_POWER_ON)
+	dst := createMachine("dst", "m", 2, target, machinev1alpha1.Power_POWER_ON)
+	if err := source.Preload(src); err != nil {
+		t.Fatal(err)
+	}
+	if err := dest.Preload(dst); err != nil {
+		t.Fatal(err)
+	}
+	prepare := func(id string) (string, error) {
+		reply, err := dest.PrepareMigration(ctx, &machinev1alpha1.PrepareMigrationRequest{Ref: dst.Ref, AttemptId: id})
+		return reply.GetEndpoint(), err
+	}
+	endpoint, err := prepare("a1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	prepareNext := func() error {
+		for range 16 {
+			if got, err := prepare("a1"); err != nil || got != endpoint {
+				t.Errorf("repeated prepare got %q, %v, want %q and success", got, err, endpoint)
+			}
+		}
+		_, err := prepare("a2")
+		return err
+	}
+	transfer := func() (*machinev1alpha1.MigrateResponse, error) {
+		return source.Migrate(ctx, &machinev1alpha1.MigrateRequest{
+			Ref: src.Ref, AttemptId: "a1", TargetEndpoint: endpoint,
+		})
+	}
+	var reply *machinev1alpha1.MigrateResponse
+	var secondPrepareErr error
+	switch first {
+	case "prepare":
+		secondPrepareErr = prepareNext()
+		reply, err = transfer()
+	case "transfer":
+		reply, err = transfer()
+		secondPrepareErr = prepareNext()
+	case "either":
+		start := make(chan struct{})
+		done := make(chan error, 1)
+		go func() {
+			close(start)
+			done <- prepareNext()
+		}()
+		<-start
+		reply, err = transfer()
+		secondPrepareErr = <-done
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := dest.GetMachine(ctx, &machinev1alpha1.GetMachineRequest{Id: "dst"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := got.GetMachine().GetReceive()
+	m := reply.GetMigration()
+	switch {
+	case eristatus.Reason(secondPrepareErr) == eristatus.ReasonConflict:
+		if first == "prepare" || m.GetPhase() != machinev1alpha1.MigrationPhase_MIGRATION_PHASE_SUCCEEDED ||
+			r.GetAttemptId() != "a1" || r.GetState() != machinev1alpha1.MigrationReceiveState_MIGRATION_RECEIVE_STATE_RECEIVED_PAUSED {
+			t.Fatalf("second prepare conflicts, source %v, target %s %v", m.GetPhase(), r.GetAttemptId(), r.GetState())
+		}
+	case secondPrepareErr == nil:
+		if first == "transfer" || m.GetPhase() != machinev1alpha1.MigrationPhase_MIGRATION_PHASE_FAILED || m.GetTransferStarted() ||
+			r.GetAttemptId() != "a2" || r.GetState() != machinev1alpha1.MigrationReceiveState_MIGRATION_RECEIVE_STATE_PREPARING {
+			t.Fatalf("second prepare succeeds, source %v, target %s %v", m.GetPhase(), r.GetAttemptId(), r.GetState())
+		}
+	default:
+		t.Fatal(secondPrepareErr)
+	}
+}
+
 // TestMachineRuntimeConformanceSlowCancel runs the suite against fakes whose
 // cancelled transfers stop only a while later, as a real transfer does:
 // CancelMigration answers CANCEL_REQUESTED meanwhile, and the attempt ends
