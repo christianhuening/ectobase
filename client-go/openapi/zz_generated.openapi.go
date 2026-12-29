@@ -1632,7 +1632,7 @@ func schema_ectobase_api_compute_v1alpha1_MachineMigrationStatus(ref common.Refe
 					},
 					"message": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Message says what the attempt waits for, or why it is given up.",
+							Description: "Message says what the attempt waits for, or why it is given up. It stays after a live attempt that failed.",
 							Type:        []string{"string"},
 							Format:      "",
 						},
@@ -1985,7 +1985,7 @@ func schema_ectobase_api_compute_v1alpha1_MachineStatus(ref common.ReferenceCall
 							},
 						},
 						SchemaProps: spec.SchemaProps{
-							Description: "Conditions say what the Machine waits for, and what central does with it. VolumesReady, DelegationReady and LocalEpochsAvailable are there as a rule. NetworkReady, HostScheduled, InstanceReady, VolumesAuthorized, EvictionRequested and LiveMigratable are there only while there is something to say, and Migration and Recovery once there was one.",
+							Description: "Conditions say what the Machine waits for, and what central does with it. VolumesReady, DelegationReady and LocalEpochsAvailable are there as a rule. NetworkReady, HostScheduled, InstanceReady, VolumesAuthorized, EvictionRequested, NetworkChangePending and LiveMigratable are there only while there is something to say, and Migration and Recovery once there was one.",
 							Type:        []string{"array"},
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
@@ -2024,6 +2024,13 @@ func schema_ectobase_api_compute_v1alpha1_MachineVolume(ref common.ReferenceCall
 							Description: "VolumeRef names the Volume.",
 							Default:     map[string]interface{}{},
 							Ref:         ref(v1alpha1.LocalObjectReference{}.OpenAPIModelName()),
+						},
+					},
+					"volumeUID": {
+						SchemaProps: spec.SchemaProps{
+							Description: "VolumeUID is the UID of the Volume that is meant, from its metadata.uid. A Volume of that name with another UID, such as one that was deleted and made again, counts as one that is not there, and the Machine says VolumeUIDMismatch. Without this the Machine takes whichever Volume has the name. It can be set, changed and removed, but for the boot volume, whose entry is fixed.",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 				},
@@ -2144,7 +2151,7 @@ func schema_ectobase_api_compute_v1alpha1_NetworkAttachmentSource(ref common.Ref
 					},
 					"ref": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Ref names an object of the network provider in the Machine's namespace, a network for example. What can be set for an interface is in the provider's objects.",
+							Description: "Ref names an object of the network provider in the Machine's namespace, a network for example. What can be set for an interface is in the provider's objects.\n\nA VM that runs keeps the network that it has. Another one comes with its next offline move, and the Machine says NetworkChangePending until then.",
 							Ref:         ref(v1alpha1.TypedObjectReference{}.OpenAPIModelName()),
 						},
 					},

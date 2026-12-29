@@ -326,6 +326,29 @@ var _ = Describe("a delegated Machine", func() {
 		movedOn(m, vol, 1)
 	})
 
+	It("waits there too once its boot disk was made again, if it expects the one before", func() {
+		m, vol := machineNamed("web", "small", func(m *computev1alpha1.Machine) {
+			root := &storagev1alpha1.Volume{}
+			Expect(k8sClient.Get(ctx, key("web-root"), root)).To(Succeed())
+			m.Spec.Volumes[0].VolumeUID = root.UID
+		})
+		active(1)
+		Expect(k8sClient.Delete(ctx, vol)).To(Succeed())
+		again := newVolume("web-root")
+		annotate(m, "1")
+		inPhase(1, runtimev1alpha1.DelegationPhaseRevoked)
+		Eventually(func(g Gomega) {
+			c := recoveryOf(g, m)
+			g.Expect(c.Reason).To(Equal(computev1alpha1.ReasonVolumeUIDMismatch))
+			g.Expect(c.Message).To(And(ContainSubstring(string(again.UID)), ContainSubstring(string(vol.UID))))
+		}).Should(Succeed())
+		Consistently(func(g Gomega) {
+			g.Expect(epochOf(g, m)).To(Equal(int64(1)))
+			g.Expect(k8sClient.Get(ctx, key("web-root"), again)).To(Succeed())
+			g.Expect(again.Status.Holder).To(BeNil())
+		}).WithTimeout(time.Second).Should(Succeed())
+	})
+
 	It("goes by a Fence made by hand that ends above its record, and by no other", func() {
 		m, vol := machine()
 		a := active(1)
@@ -568,6 +591,37 @@ var _ = Describe("a delegated Machine", func() {
 				Eventually(func(g Gomega) { g.Expect(recoveryOf(g, m).Reason).To(Equal(computev1alpha1.ReasonRecovered)) }).Should(Succeed())
 			}
 		})
+	})
+
+	It("starts anew with the network that the user corrected, if nothing ran yet, and leaves a VM that may run alone", func() {
+		to := func(name string) *computev1alpha1.TypedObjectReference {
+			return &computev1alpha1.TypedObjectReference{APIGroup: "test", Kind: "Network", Name: name}
+		}
+		names := func(m *computev1alpha1.Machine, network string) {
+			GinkgoHelper()
+			Eventually(func() error {
+				if err := k8sClient.Get(ctx, client.ObjectKeyFromObject(m), m); err != nil {
+					return err
+				}
+				m.Spec.Interfaces[0].Attachment.Ref = to(network)
+				return k8sClient.Update(ctx, m)
+			}).Should(Succeed())
+		}
+		mine := ns.Name
+		delegates.Hold(func(s testenv.DelegateStep, obj client.Object) bool {
+			return s == testenv.StepDelegate && obj.GetNamespace() == mine && obj.GetName() == "web.e1.eth0"
+		})
+		m, vol := machine()
+		Eventually(k8sClient.Get).WithArguments(ctx, key("web.e1.eth0"), &runtimev1alpha1.NetworkAttachment{}).Should(Succeed())
+		names(m, "right")
+		movedOn(m, vol, 1)
+		noFence(Default, "web.e1")
+		na := &runtimev1alpha1.NetworkAttachment{}
+		Expect(k8sClient.Get(ctx, key("web.e1002.eth0"), na)).To(Succeed())
+		Expect(na.Spec.BackendRef.Name).To(Equal("right"))
+
+		names(m, "other")
+		Consistently(func(g Gomega) { g.Expect(epochOf(g, m)).To(Equal(2 + w)) }).WithTimeout(time.Second).Should(Succeed())
 	})
 
 	Describe("a planned move", func() {

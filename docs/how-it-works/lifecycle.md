@@ -74,6 +74,21 @@ spec:
 A Machine has at least one Volume and boots from the first one, which cannot be replaced or moved to another
 position.
 
+`volumeRef` is only a name. If it has to be one exact Volume, add its `metadata.uid` as `volumeUID`:
+
+```yaml
+  volumes:
+    - name: root
+      volumeRef: {name: web-root}
+      volumeUID: 6c1f0f6e-2f7b-4f0a-9d3e-8a4f5b6c7d8e   # optional
+```
+
+Central then treats a Volume of that name with another UID as one that is not there, each time it looks the name up:
+before the first start, for a disk that is added, and before a move or a recovery through central. A move or a
+recovery inside the cell goes on with the same volume and looks nothing up. For a program that creates a Volume and
+then a Machine this closes the gap between the two
+([what the Machine says](../operate/volumes.md#another-volume-under-the-name)).
+
 ```mermaid
 sequenceDiagram
   participant R as Central's controllers
@@ -188,6 +203,7 @@ for the way down, and `reflect.go`, `health.go` and `capacity.go` for the way up
 | **A volume is added** | It is staged at once, and plugged into a VM that runs. Until the guest has it, the instance is `Ready=True` with the reason `VolumeNotPlugged`. The message says what the volume waits for, and nothing else of the VM waits for it. `status.volumes` of the Machine says the same for each disk. If the machine runtime cannot plug it, it arrives with the next power cycle |
 | **An interface is added** | A slot on the host is reserved for it, and the VM gets it with its next epoch, for example when it moves. A power cycle is not enough. Until then the VM runs on without it and does not move live, only offline. The instance says so with `InterfacesPlugged=False` and the reason `InterfaceNotPlugged` |
 | **An interface is removed** | If the VM runs, its host unplugs the card first, then takes the interface off the network, and then the grant is released. If the guest keeps the card for 10 seconds, the interface goes off the network all the same, and the guest sees a card without a connection. The host asks for the card again until it is out, at the latest when the VM is off. Meanwhile the VM does not move live, and the instance says `InterfacesPlugged=False` with the reason `InterfaceStillPlugged` |
+| **An interface names another network** (`attachment.ref`) | The VM keeps the network that it has: in its cell, whatever happens to its host, and in a live move to another cell. The Machine says `NetworkChangePending=True` and names both networks. The new one comes with the next offline move, or when central recovers the VM. If the VM never ran, as with a network that does not exist, it starts anew with the new one by itself |
 | **The Machine is deleted** | The host ends the VM and lets go of disks and interfaces, and the backends withdraw them. The Machine stays until all of that is done. If the host cannot be reached, it is cut off first. Volumes and networks that you made stay |
 | **The VM ends by itself**, or its host reports another network binding than before (`BindingChanged`) | The cell releases the epoch and starts the next one ([how a run ends](cell.md#how-one-run-ends-and-the-next-begins)) |
 | **The host is lost** | The cell has it cut off with a Fence, and starts the VM elsewhere ([what happens when a host is lost](failure.md#what-happens-when-a-host-is-lost)) |

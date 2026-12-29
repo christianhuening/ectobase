@@ -96,6 +96,9 @@ type NetworkAttachmentSource struct {
 	ClassName string `json:"className"`
 	// Ref names an object of the network provider in the Machine's namespace, a network
 	// for example. What can be set for an interface is in the provider's objects.
+	//
+	// A VM that runs keeps the network that it has. Another one comes with its next offline
+	// move, and the Machine says NetworkChangePending until then.
 	// +optional
 	Ref *TypedObjectReference `json:"ref,omitempty"`
 }
@@ -118,6 +121,13 @@ type MachineVolume struct {
 	Name string `json:"name"`
 	// VolumeRef names the Volume.
 	VolumeRef LocalObjectReference `json:"volumeRef"`
+	// VolumeUID is the UID of the Volume that is meant, from its metadata.uid. A Volume of
+	// that name with another UID, such as one that was deleted and made again, counts as one
+	// that is not there, and the Machine says VolumeUIDMismatch. Without this the Machine
+	// takes whichever Volume has the name. It can be set, changed and removed, but for the
+	// boot volume, whose entry is fixed.
+	// +optional
+	VolumeUID types.UID `json:"volumeUID,omitempty"`
 }
 
 // LocalObjectReference names an object in the same namespace.
@@ -225,7 +235,8 @@ type MachineMigrationStatus struct {
 	// StartTime is when the attempt started.
 	// +optional
 	StartTime *metav1.Time `json:"startTime,omitempty"`
-	// Message says what the attempt waits for, or why it is given up.
+	// Message says what the attempt waits for, or why it is given up. It stays after a live
+	// attempt that failed.
 	// +optional
 	Message string `json:"message,omitempty"`
 	// AttemptID names a live attempt: a UUID that is never used again. What the hosts
@@ -346,9 +357,9 @@ type MachineStatus struct {
 	Volumes []MachineVolumeStatus `json:"volumes,omitempty"`
 	// Conditions say what the Machine waits for, and what central does with it.
 	// VolumesReady, DelegationReady and LocalEpochsAvailable are there as a rule.
-	// NetworkReady, HostScheduled, InstanceReady, VolumesAuthorized, EvictionRequested and
-	// LiveMigratable are there only while there is something to say, and Migration and
-	// Recovery once there was one.
+	// NetworkReady, HostScheduled, InstanceReady, VolumesAuthorized, EvictionRequested,
+	// NetworkChangePending and LiveMigratable are there only while there is something to
+	// say, and Migration and Recovery once there was one.
 	// +optional
 	// +listType=map
 	// +listMapKey=type

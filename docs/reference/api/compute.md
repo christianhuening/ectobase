@@ -119,6 +119,9 @@ MachineVolume is one disk of a Machine. A local disk that is lost with each run 
 `volumeRef`{ #machinevolume-volumeref } [LocalObjectReference](#localobjectreference) · **required**
 :   `volumeRef` names the Volume.
 
+`volumeUID`{ #machinevolume-volumeuid } string, a UID
+:   `volumeUID` is the UID of the Volume that is meant, from its `metadata.uid`. A Volume of that name with another UID, such as one that was deleted and made again, counts as one that is not there, and the Machine says `VolumeUIDMismatch`. Without this the Machine takes whichever Volume has the name. It can be set, changed and removed, but for the boot volume, whose entry is fixed.
+
 ### EvictionStrategy { #evictionstrategy }
 
 *In [`Machine.spec.evictionStrategy`](#machinespec-evictionstrategy)*
@@ -139,6 +142,8 @@ NetworkAttachmentSource says which network an interface joins. Ref is for the ne
 
 `ref`{ #networkattachmentsource-ref } [TypedObjectReference](#typedobjectreference)
 :   `ref` names an object of the network provider in the Machine's namespace, a network for example. What can be set for an interface is in the provider's objects.
+
+    A VM that runs keeps the network that it has. Another one comes with its next offline move, and the Machine says `NetworkChangePending` until then.
 
 ### TypedObjectReference { #typedobjectreference }
 
@@ -190,7 +195,7 @@ The status is what became of the request.
 :   `volumes` are the disks of the VM, as its host reported them last: each of `spec.volumes`, and those that were removed there and that its host still has.
 
 `conditions`{ #machinestatus-conditions } list of [Condition](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.33/#condition-v1-meta) · one per `type`
-:   `conditions` say what the Machine waits for, and what central does with it. `VolumesReady`, `DelegationReady` and `LocalEpochsAvailable` are there as a rule. `NetworkReady`, `HostScheduled`, `InstanceReady`, `VolumesAuthorized`, `EvictionRequested` and `LiveMigratable` are there only while there is something to say, and Migration and Recovery once there was one.
+:   `conditions` say what the Machine waits for, and what central does with it. `VolumesReady`, `DelegationReady` and `LocalEpochsAvailable` are there as a rule. `NetworkReady`, `HostScheduled`, `InstanceReady`, `VolumesAuthorized`, `EvictionRequested`, `NetworkChangePending` and `LiveMigratable` are there only while there is something to say, and Migration and Recovery once there was one.
 
 ### MachineState { #machinestate }
 
@@ -264,7 +269,7 @@ When it ends, `targetEpoch`, phase, mode, `offlineReason`, trigger, `sourceCell`
 :   `startTime` is when the attempt started.
 
 `message`{ #machinemigrationstatus-message } string
-:   `message` says what the attempt waits for, or why it is given up.
+:   `message` says what the attempt waits for, or why it is given up. It stays after a live attempt that failed.
 
 `attemptID`{ #machinemigrationstatus-attemptid } string
 :   `attemptID` names a live attempt: a UUID that is never used again. What the hosts report of the migration names it too.
@@ -714,7 +719,7 @@ The types in `status.conditions` of the kinds above.
 `NetworkReady`{ #condition-networkready }
 :   `NetworkReady` is there only while it is False: an interface of the Machine's current epoch has no usable network grant. The reason is the first that holds of `ClassNotFound`, `NoProvider`, `ProviderUnavailable`, `DelegationEnded`, `BindingConflict` and `AttachmentNotPrepared`.
 
-    `DelegationEnded`: the interface was removed and added again under the same name. It gets no epochs until the Machine has its next assignment.
+    `DelegationEnded`: the interface was removed and added again under the same name. It gets no epochs until the Machine has its next assignment, which an offline move brings.
 
 `HostScheduled`{ #condition-hostscheduled }
 :   `HostScheduled` is there only while it is False: the Machine's current epoch has no host. Either no cell takes it, or no host of its cell does. Reason and message are those of the assignment.
@@ -733,6 +738,11 @@ The types in `status.conditions` of the kinds above.
 :   `EvictionRequested` is there only while it is True: a Machine whose `evictionStrategy` is External is to leave its host or its cell, because an operator drains it.
 
     Nothing happens to the Machine by itself. Its controller makes a replacement and deletes it. The condition goes once the drain is taken back or the Machine runs elsewhere.
+
+`NetworkChangePending`{ #condition-networkchangepending }
+:   `NetworkChangePending` is there only while it is True: an interface of the Machine names another network or class than the one that the VM has. A VM keeps the network that it started with: in its cell, whatever happens to its host, and when it moves live to another cell.
+
+    The new one comes with the next offline move, to its own cell too, or with a recovery by central. If nothing of the Machine could run yet, it starts anew with the new network by itself.
 
 `LiveMigratable`{ #condition-livemigratable }
 :   `LiveMigratable` is there only while it is False: the VM cannot move live, and the message says why: its class, a network, a volume or its host does not allow it, or it has more volumes than the operator lets move live. If its host is drained, it moves without its memory, if its class allows that.
@@ -930,6 +940,9 @@ The reasons of these conditions, by name. The message of a condition has the det
 `Observing`{ #reason-observing }
 :   Connected, `HealthReported=Unknown`: central's controller started a moment ago, and has not seen the heartbeat or the health report change yet.
 
+`OfflineMoveNeeded`{ #reason-offlinemoveneeded }
+:   The message names each interface, the network that the VM has and the one that waits.
+
 `Preparing`{ #reason-preparing }
 :   A place at the target is looked for. For a live move its grants are made ready too.
 
@@ -1000,10 +1013,13 @@ The reasons of these conditions, by name. The message of a condition has the det
 :   Another Machine holds a Volume the Machine names.
 
 `VolumeNotFound`{ #reason-volumenotfound }
-:   A Volume the Machine names does not exist, or is being deleted.
+:   A Volume the Machine names does not exist, or is being deleted and the Machine does not have it.
 
 `VolumeReleasing`{ #reason-volumereleasing }
 :   An earlier attachment under the same name is still being released.
+
+`VolumeUIDMismatch`{ #reason-volumeuidmismatch }
+:   A Volume of the name that the Machine names exists, but has another UID than the Machine expects (`volumeUID`). It is not attached. The message has both UIDs. On `DelegationReady` and Recovery it keeps the Machine from its next epoch.
 
 `VolumesReady`{ #reason-volumesready }
 :   Every volume has its attachment.

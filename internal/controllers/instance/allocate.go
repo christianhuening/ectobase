@@ -43,10 +43,14 @@ func (r *Reconciler) storageProviders(ctx context.Context, grants map[string]Vol
 	return nil
 }
 
-// allocate gives m a new attachment of the Volume at key. Past the cache, it
-// checks that the Volume exists, is not being deleted, and has no other Machine
-// as its holder. Then it takes the Volume's next attachment epoch, and the
-// Volume, by one status apply guarded by the resourceVersion it read (take).
+// allocate gives m a new attachment of the Volume that mv names. Past the cache, it
+// checks that the Volume exists, is the one that mv means, and has no other Machine as
+// its holder. Then it takes the Volume's next attachment epoch, and the Volume, by one
+// status apply guarded by the resourceVersion it read (take).
+//
+// One that is being deleted is for its holder only: it stays until that Machine has let
+// it go, and until then the Machine moves and is recovered with it. Without a holder
+// it is nobody's any more, and the provider deletes it.
 //
 // A Volume that changed in between returns errEpochRace. An epoch whose
 // attachment is never created stays a gap, which ERI §7.2 allows: the
@@ -55,23 +59,26 @@ func (r *Reconciler) storageProviders(ctx context.Context, grants map[string]Vol
 //
 // The epochs after the attachment's own that go to a cell (DelegatedEpochs) are
 // taken by the same write, so none is handed out again.
-func (r *Reconciler) allocate(ctx context.Context, m *computev1alpha1.Machine, key client.ObjectKey) (VolumeGrant, *VolumeIssue, error) {
-	vol := &storagev1alpha1.Volume{}
+func (r *Reconciler) allocate(ctx context.Context, m *computev1alpha1.Machine, mv computev1alpha1.MachineVolume) (VolumeGrant, *VolumeIssue, error) {
+	key, vol := client.ObjectKey{Namespace: m.Namespace, Name: mv.VolumeRef.Name}, &storagev1alpha1.Volume{}
 	if err := r.APIReader.Get(ctx, key, vol); err != nil {
 		if apierrors.IsNotFound(err) {
-			return VolumeGrant{}, volumeNotFound(key.Name), nil
+			return VolumeGrant{}, notThere(mv, nil), nil
 		}
 		return VolumeGrant{}, nil, fmt.Errorf("reading volume %s: %w", key.Name, err)
 	}
-	if !vol.DeletionTimestamp.IsZero() {
-		return VolumeGrant{}, volumeNotFound(key.Name), nil
+	if is := notThere(mv, vol); is != nil {
+		return VolumeGrant{}, is, nil
+	}
+	if !vol.DeletionTimestamp.IsZero() && !holds(m, vol) {
+		return VolumeGrant{}, &VolumeIssue{Reason: computev1alpha1.ReasonVolumeNotFound, Message: fmt.Sprintf("Volume %s is being deleted", key.Name)}, nil
 	}
 
 	// Read after the Volume, whose resourceVersion guards the write below: an epoch
 	// that m's next epoch took is either in the counter read above, and then m is
 	// past this one, or it changes the Volume. So a volume's epochs are in the
 	// order of its Machine's, also if this pass is of a deposed controller.
-	if ok, err := r.expandable(ctx, m); err != nil {
+	if ok, err := r.expandable(ctx, m, vol); err != nil {
 		return VolumeGrant{}, nil, err
 	} else if !ok {
 		return VolumeGrant{}, nil, fmt.Errorf("volume %s: %w", key.Name, errEpochRace)
@@ -91,8 +98,4 @@ func (r *Reconciler) allocate(ctx context.Context, m *computev1alpha1.Machine, k
 		return VolumeGrant{}, nil, err
 	}
 	return VolumeGrant{Epoch: next, VolumeUID: vol.UID, Pool: PlacedPool(vol)}, nil, nil
-}
-
-func volumeNotFound(volume string) *VolumeIssue {
-	return &VolumeIssue{Reason: computev1alpha1.ReasonVolumeNotFound, Message: fmt.Sprintf("Volume %s does not exist", volume)}
 }

@@ -178,7 +178,7 @@ func (r *Reconciler) delegated(ctx context.Context, m *computev1alpha1.Machine) 
 		}
 	}
 	volumesReady, networkReady := p.conditions()
-	res, err := r.applyStatus(ctx, projectStatus(m, a, p.grants, &volumesReady, networkReady, refusedVolumes(a), metav1.Now(), ready, localEpochs(a), r.liveMigratable(m, a, p.grants)))
+	res, err := r.applyStatus(ctx, projectStatus(m, a, p.grants, &volumesReady, networkReady, refusedVolumes(a), metav1.Now(), ready, localEpochs(a), r.liveMigratable(m, a, p.grants), networkChangePending(m, p.grants)))
 	if len(p.refused) > 0 || p.noClass != nil {
 		res = sooner(res, ineligibleRetry)
 	}
@@ -252,7 +252,7 @@ func (r *Reconciler) delegationEnding(ctx context.Context, m *computev1alpha1.Ma
 	if err != nil {
 		return ctrl.Result{}, err
 	}
-	res, err := r.applyStatus(ctx, projectStatus(m, a, grants, nil, network, refusedVolumes(a), metav1.Now(), ready, localEpochs(a), r.liveMigratable(m, a, grants)))
+	res, err := r.applyStatus(ctx, projectStatus(m, a, grants, nil, network, refusedVolumes(a), metav1.Now(), ready, localEpochs(a), r.liveMigratable(m, a, grants), networkChangePending(m, grants)))
 	if refused {
 		res = sooner(res, ineligibleRetry)
 	}
@@ -416,14 +416,14 @@ func (p *subjectsPass) conditions() (volumes metav1.Condition, network *metav1.C
 // The grants of a range that is prepared name those of from that they take over from.
 func (r *Reconciler) grantSubjects(ctx context.Context, m *computev1alpha1.Machine, a *runtimev1alpha1.MachineInstance, from *source) (*subjectsPass, error) {
 	p := &subjectsPass{refused: refusals{}, networks: refusals{}, foreign: map[types.UID]bool{}}
-	volumes := map[string]*storagev1alpha1.Volume{} // by machine volume, those that exist
+	volumes := map[string]*storagev1alpha1.Volume{} // by machine volume, those that are there
 	names := map[types.UID]string{}                 // the grant each Volume wants
 	current, err := r.machineVolumes(ctx, m)
 	if err != nil {
 		return nil, err
 	}
 	for i, mv := range m.Spec.Volumes {
-		if vol := current[i]; vol != nil {
+		if vol := current[i]; notThere(mv, vol) == nil {
 			volumes[mv.Name], names[vol.UID] = vol, GrantName(m, a.Spec.Epoch, mv.Name)
 			p.foreign[vol.UID] = !holds(m, vol)
 		}
@@ -465,13 +465,13 @@ func (r *Reconciler) grantSubjects(ctx context.Context, m *computev1alpha1.Machi
 		return nil
 	}
 	added := false
-	for _, mv := range m.Spec.Volumes {
+	for i, mv := range m.Spec.Volumes {
 		issue := func(reason, format string, args ...any) {
 			p.issues = append(p.issues, VolumeIssue{Volume: mv.Name, Reason: reason, Message: fmt.Sprintf(format, args...)})
 		}
 		vol := volumes[mv.Name]
-		if vol == nil {
-			issue(computev1alpha1.ReasonVolumeNotFound, "%s", volumeNotFound(mv.VolumeRef.Name).Message)
+		if is := notThere(mv, current[i]); is != nil {
+			p.issues = append(p.issues, *is)
 			continue
 		}
 		name := names[vol.UID]
@@ -506,7 +506,7 @@ func (r *Reconciler) grantSubjects(ctx context.Context, m *computev1alpha1.Machi
 			issue(reason, "%s", message)
 			continue
 		}
-		g, unavailable, err := r.allocate(ctx, m, client.ObjectKeyFromObject(vol))
+		g, unavailable, err := r.allocate(ctx, m, mv)
 		if err != nil {
 			return nil, err
 		}
@@ -659,9 +659,19 @@ func (r *Reconciler) applyBaseGrants(ctx context.Context, m *computev1alpha1.Mac
 	nets := map[string]NetworkResolution{}
 	for name, res := range networks {
 		i := slices.IndexFunc(record, func(s Subject) bool { return s.Interface == name })
-		if i >= 0 && record[i].Plugin == res.PluginRef.Name && free(record[i], GrantName(m, a.Spec.Epoch, name)) {
-			nets[name] = res
+		if i < 0 || record[i].Plugin != res.PluginRef.Name || !free(record[i], GrantName(m, a.Spec.Epoch, name)) {
+			continue
 		}
+		// One that stands keeps what it was made with, and a guest that moves live has the
+		// network of its source.
+		made := existing[GrantName(m, a.Spec.Epoch, name)]
+		if made == nil {
+			made = from.grantFrom(record[i])
+		}
+		if na, ok := made.(*runtimev1alpha1.NetworkAttachment); ok && na.Spec.PluginRef != nil {
+			res = ResolutionOfGrant(na)
+		}
+		nets[name] = res
 	}
 	// delegation is the range of the grant called name, for s, and what it takes over
 	// from, which is set with the grant and stays.
@@ -670,8 +680,10 @@ func (r *Reconciler) applyBaseGrants(ctx context.Context, m *computev1alpha1.Mac
 		var takes *runtimev1alpha1.DelegationSource
 		if g := existing[name]; g != nil {
 			takes = sourceOf(g)
-		} else if i := slices.IndexFunc(record, of); i >= 0 && from.grantFrom(record[i]) != "" {
-			takes = &runtimev1alpha1.DelegationSource{AssignmentUID: from.assignment.UID, GrantUID: from.grantFrom(record[i])}
+		} else if i := slices.IndexFunc(record, of); i >= 0 {
+			if g := from.grantFrom(record[i]); g != nil {
+				takes = &runtimev1alpha1.DelegationSource{AssignmentUID: from.assignment.UID, GrantUID: g.GetUID()}
+			}
 		}
 		if takes != nil {
 			d.WithFrom(runtimeac.DelegationSource().WithAssignmentUID(takes.AssignmentUID).WithGrantUID(takes.GrantUID))

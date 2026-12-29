@@ -592,6 +592,105 @@ var _ = Describe("a pass of the instance controller", func() {
 			Expect(instance.DelegationPhaseOf(assignment())).To(Equal(runtimev1alpha1.DelegationPhasePreparing))
 		})
 
+		// swapped takes the Volume data away by force and makes it again.
+		swapped := func() {
+			GinkgoHelper()
+			forced(&storagev1alpha1.Volume{ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: "data"}})
+			newVolume("data")
+		}
+		expectsData := func(uid types.UID) {
+			GinkgoHelper()
+			change(func() {
+				v := volume("data")
+				v.VolumeUID = uid
+				m.Spec.Volumes = append(m.Spec.Volumes[:1:1], v)
+			})
+		}
+		uidOfData := func() types.UID {
+			GinkgoHelper()
+			vol := &storagev1alpha1.Volume{}
+			Expect(k8sClient.Get(ctx, key("data"), vol)).To(Succeed())
+			return vol.UID
+		}
+		// dataUntaken checks that web never was the holder of the Volume data.
+		dataUntaken := func() {
+			GinkgoHelper()
+			Expect(counter("data")).To(BeZero())
+			Expect(holder()).To(BeNil())
+			_, err := grantOf("web.e1.data")
+			Expect(err).To(Satisfy(apierrors.IsNotFound))
+			Expect(instance.RecordOf(assignment())).To(HaveLen(2))
+		}
+
+		It("does not take a Volume that was made again before the read that guards the write", func() {
+			activate()
+			expectsData(uidOfData())
+			// Both disks are read first, and then data alone, to take it.
+			a, _, err := pass(ctx, ns, k8sClient, during{read: func(kind string, n int) {
+				if kind == "Volume" && n == 2 {
+					swapped()
+				}
+			}})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(a.writes).NotTo(ContainElement("Volume/status"))
+			dataUntaken()
+			Expect(volumesReady().Reason).To(Equal(computev1alpha1.ReasonVolumeUIDMismatch))
+		})
+
+		It("does not take a Volume that was made again between that read and the write", func() {
+			activate()
+			expectsData(uidOfData())
+			a, res, err := pass(ctx, ns, k8sClient, during{read: func(kind string, n int) {
+				if kind == "Volume" && n == 3 {
+					swapped()
+				}
+			}})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(res.RequeueAfter).To(BeNumerically(">", 0))
+			Expect(a.writes).To(ContainElement("Volume/status"), "it was tried, and refused")
+			dataUntaken()
+			settle()
+			dataUntaken()
+			Expect(volumesReady().Reason).To(Equal(computev1alpha1.ReasonVolumeUIDMismatch))
+		})
+
+		It("does not take a Volume that the Machine expects no longer, though the cache says so", func() {
+			activate()
+			expectsData(uidOfData())
+			before := holdBack(ctx, ns)
+			expectsData("0f7e6a52-3c1d-4b8e-9a60-5d2c8b1e4f73")
+			_, res, err := pass(ctx, ns, before, during{})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(res.RequeueAfter).To(BeNumerically(">", 0))
+			dataUntaken()
+		})
+
+		It("does not take a Volume that is being deleted and was let go after the cache showed web as its holder", func() {
+			activate()
+			vol := &storagev1alpha1.Volume{}
+			Expect(k8sClient.Get(ctx, key("data"), vol)).To(Succeed())
+			vol.Finalizers = append(vol.Finalizers, "test.ectobase.dev/provider")
+			Expect(k8sClient.Update(ctx, vol)).To(Succeed())
+			DeferCleanup(func() { forced(vol) })
+			vol.Status.Holder = &storagev1alpha1.VolumeHolder{Name: "web", UID: m.UID}
+			vol.Status.AttachmentEpoch = 1
+			Expect(k8sClient.Status().Update(ctx, vol)).To(Succeed())
+			Expect(k8sClient.Delete(ctx, vol)).To(Succeed())
+			namesData()
+			before := holdBack(ctx, ns)
+			Expect(k8sClient.Get(ctx, key("data"), vol)).To(Succeed())
+			vol.Status.Holder = nil
+			Expect(k8sClient.Status().Update(ctx, vol)).To(Succeed())
+
+			_, _, err := pass(ctx, ns, before, during{})
+			Expect(err).NotTo(HaveOccurred())
+			_, err = grantOf("web.e1.data")
+			Expect(err).To(Satisfy(apierrors.IsNotFound))
+			Expect(k8sClient.Get(ctx, key("data"), vol)).To(Succeed())
+			Expect(vol.Status.Holder).To(BeNil())
+			Expect(vol.Status.AttachmentEpoch).To(Equal(int64(1)))
+		})
+
 		It("grants one range when two workers take the same free Volume together", func() {
 			activate()
 			namesData()

@@ -22,6 +22,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	rbacv1 "k8s.io/api/rbac/v1"
 	"k8s.io/apimachinery/pkg/api/equality"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -274,6 +275,32 @@ func TestUsers(t *testing.T) {
 	w.machine("diskless", func(m *computev1alpha1.Machine) { m.Spec.Volumes[0].VolumeRef.Name = "missing" })
 	w.ectoctl("tenant", "start", "diskless", "--timeout=3s").want(t, 3, "Volume missing does not exist")
 	w.ectoctl("tenant", "status", "diskless").want(t, 0, "volume missing, does not exist", "there is no Volume missing for its disk root", "create it")
+
+	const otherUID = "0f7e6a52-3c1d-4b8e-9a60-5d2c8b1e4f73"
+	w.machine("picky", func(m *computev1alpha1.Machine) { m.Spec.Volumes[0].VolumeUID = otherUID })
+	w.ectoctl("tenant", "start", "picky", "--timeout=3s").want(t, 3, "the Machine expects "+otherUID)
+	w.ectoctl("tenant", "status", "picky").want(t, 0, "volume picky, Available, not the one that is expected 1Gi", "DelegationReady=False/VolumeUIDMismatch",
+		"the Machine expects "+otherUID, "make the Machine anew")
+
+	// A disk that is deleted while its VM runs.
+	w.machine("keeps", nil)
+	w.ectoctl("tenant", "start", "keeps").want(t, 0, "keeps runs on host")
+	disk := &storagev1alpha1.Volume{ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: "keeps"}}
+	if err := w.central.Delete(ctx, disk); err != nil {
+		t.Fatal(err)
+	}
+	w.eventually("the deleted Volume says that its VM has it", func() bool {
+		err := w.central.Get(ctx, client.ObjectKeyFromObject(disk), disk)
+		c := meta.FindStatusCondition(disk.Status.Conditions, storagev1alpha1.ConditionReady)
+		return err == nil && c != nil && c.Reason == storagev1alpha1.ReasonInUse
+	})
+	w.ectoctl("tenant", "status", "keeps").want(t, 0, "keeps: Running", "It waits for nothing.", "volume keeps, Deleting 1Gi", "its data goes with the VM", "A deletion cannot be taken back.")
+	if err := w.central.Delete(ctx, w.get("keeps")); err != nil {
+		t.Fatal(err)
+	}
+	w.eventually("the deleted Volume goes with its VM", func() bool {
+		return apierrors.IsNotFound(w.central.Get(ctx, client.ObjectKeyFromObject(disk), disk))
+	})
 
 	// The user may not order a recovery, whatever they say.
 	w.ectoctl("tenant", "recover", "web", "--last-writes-may-be-lost").want(t, 1, "forbidden")

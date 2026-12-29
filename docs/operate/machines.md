@@ -15,6 +15,7 @@ section says so.
 | `Migration=False` with `Queued`, `Stopping`, `RolledBack` or `RollingBack` | [A planned move](#a-planned-move) |
 | you want a Machine in another place, or in a certain cell | [A new place for Machines](#a-new-place-for-machines) |
 | `LiveMigratable=False` | [What a live move needs](live-migration.md#what-you-see-when-it-is-not-possible). The VM runs, and nothing is wrong with it |
+| `NetworkChangePending=True` | [A network that waits for a move](#a-network-that-waits-for-a-move). The VM runs with the network that it had |
 | `EvictionRequested=True`, or a drain that waits for a Machine with `evictionStrategy: External` | [Machines that their own controller replaces](#machines-that-their-own-controller-replaces) |
 | `Recovery=False/Releasing`, or a message that waits for a host "to let go" | [A Machine that waits for its last host to let go](#a-machine-that-waits-for-its-last-host-to-let-go) |
 | `StopOverdue=True` on a MachineInstance | [A VM that is only powered off](#a-vm-that-is-only-powered-off) |
@@ -100,6 +101,22 @@ What happens if something fails on the way:
   starts at its new place, or at the old one if the move is given up. A move inside the cell does
   not need central.
 
+### A network that waits for a move
+
+**You see** `NetworkChangePending=True` on a Machine. Its user named another network for an interface
+(`attachment.ref`), and the VM keeps the old one, as a change would cut it off while it runs. **The VM gets
+the new one with its next offline move**, which may be to its own cell:
+
+```sh
+ectoctl -n <namespace> move <machine> --to <cell>
+```
+
+A power cycle, a drained host, a lost host and a live move change nothing. To drop the change, name the old
+network again. If the new interface of a running VM was given a wrong network, it can also be removed and
+added again under another name.
+
+A VM that never ran does not wait: it starts anew with the network that the user names.
+
 ### A drain that does not go on
 
 How many Machines leave drained hosts at the same time is limited, for the cell and not for each
@@ -111,6 +128,16 @@ host. Two drained hosts of a cell share the limit. There are two of them, and bo
 | `--drain-concurrency` of `ectobase-controller-manager` | the moves that central makes because the cell has no place |
 
 Each Machine takes room twice while it moves, so a higher value needs more free room.
+
+Some Machines cannot move for now. `Drained=False` on the Host names up to ten of them and says why:
+
+- `NoPlaceInCell`: no other host of the cell takes the VM. The cell looks again by itself, and asks
+  central for a place in another cell. If the class allows only `Live`, a host of the same
+  [migration group](live-migration.md#live-migration-capabilities) has to have room. Add one, or shut the VM down.
+- `AwaitingOperator`: the class allows only `Live` and a live move is refused, or the guest is paused.
+  Remove the cause that the message names, or shut the VM down.
+
+You can also end the drain. The VMs run on where they are.
 
 A guest that shuts down slowly keeps its turn. It is cut off after 10 minutes at the latest, so a
 drain gets past it by itself. To find the Machine that holds the turn:
@@ -401,9 +428,10 @@ Special cases:
 - **A volume that was detached from a VM that runs on** stays with that VM until its next start
   ([Volumes](volumes.md#a-volume-that-its-last-host-did-not-let-go-of)).
 - **A live migration does not wait 10 minutes for a silent host**, as its guest stands still. The
-  volume provider cuts the old host off from the volume after `--handover-deadline` (5 seconds;
-  [Release statements](certificates.md#release-statements)). In a move to another cell, the cell that
-  the Machine leaves does that after 5 seconds. For an interface the host has the 10 minutes. The old
+  volume provider cuts the old host off once it has let go of no volume of the VM for
+  `--handover-deadline` (5 seconds; [Release statements](certificates.md#release-statements)). A host
+  that lets go of many volumes one after the other is not silent. In a move to another cell, the cell
+  that the Machine leaves does the same after 5 seconds. For an interface the host has the 10 minutes. The old
   grant in the cell shows `Ready=False/ReleaseUnsure` and stays until its host lets go. Until then a
   drain of that host does not end: look at its volume plugin, or restart the host.
 - **The last epoch of a cell's range.** A cell has 1000 epochs for a Machine, and cannot cut off the

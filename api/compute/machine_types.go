@@ -80,6 +80,9 @@ type NetworkAttachmentSource struct {
 	ClassName string
 	// Ref names an object of the network provider in the Machine's namespace, a network
 	// for example. What can be set for an interface is in the provider's objects.
+	//
+	// A VM that runs keeps the network that it has. Another one comes with its next offline
+	// move, and the Machine says NetworkChangePending until then.
 	Ref *TypedObjectReference
 }
 
@@ -95,6 +98,9 @@ type TypedObjectReference struct {
 type MachineVolume struct {
 	Name      string
 	VolumeRef LocalObjectReference
+	// VolumeUID is the UID of the Volume that is meant. A Volume of that name with another UID
+	// is not attached. Empty takes whichever has the name.
+	VolumeUID types.UID
 }
 
 // LocalObjectReference names an object in the same namespace.

@@ -13,6 +13,7 @@ the latest. Look here for the ones that do not.
 | What you see | Read |
 |---|---|
 | `VolumesReady=False/VolumeInUse` on a Machine | [A volume that another Machine has](#a-volume-that-another-machine-has) |
+| the reason `VolumeUIDMismatch` on a Machine | [Another Volume under the name](#another-volume-under-the-name) |
 | `VolumesReady=False` with `ProviderUnavailable` or `NoProvider` | [The storage does not answer](#the-storage-does-not-answer) |
 | `VolumesAuthorized=False`, or an instance with `Ready=False/WaitingForAuthorization` | [A volume that is not authorized](#a-volume-that-is-not-authorized) |
 | the reason `ReleaseRequired` or `ReleaseUnsure` | [A volume that its last host did not let go of](#a-volume-that-its-last-host-did-not-let-go-of) |
@@ -57,6 +58,27 @@ no longer names the Volume, and its host and the backend are done.
   spec.
 - **Two Machines each have the disk that the other one wants:** they wait for each other until you take
   one of the disks off its Machine.
+
+## Another Volume under the name
+
+**You see** the reason `VolumeUIDMismatch`: on `DelegationReady` before the first start of a Machine, on `VolumesReady`
+later, and on `Recovery` if central wants to start it again. The message has both UIDs:
+
+```text
+volume root: Volume web-root has the UID 0f7e6a52-…, and the Machine expects 6c1f0f6e-…
+```
+
+**It means** that the Machine names a Volume together with its UID (`volumeUID`), and the Volume that has the name now
+is another one. It was deleted and made again, or the UID is wrong. The Machine does not take it, so another Machine
+can. **This does not end by itself.** Only a restore can bring a UID back.
+
+- **A disk that is not the boot disk:** take it out of `spec.volumes`, or correct its `volumeUID`. The VM runs on without
+  it. If it had the old Volume, and somebody took that one away by force, the VM has lost the disk.
+- **The boot disk:** make the Machine anew, as the entry of its boot disk is fixed. A VM that runs goes on with the
+  old disk until central has to start it anew.
+
+An apply or update with a client that does not know `volumeUID` removes it from a disk, and with it the protection.
+For the boot disk the API refuses that. A patch leaves it alone.
 
 ## A volume that is not authorized
 
@@ -156,9 +178,14 @@ that cell. The volume is free afterwards.
 
 ## A Volume that cannot be deleted
 
-**You see** a Volume that is being deleted and says `Ready=False/InUse`.
+**You see** a Volume that is being deleted and says `Ready=False/InUse`. `kubectl get volumes` shows
+`Deleting` in `PHASE`, and who has it in `HOLDER`. `ectoctl status` of that Machine notes that the data of the disk
+goes with the VM.
 
 - **The message says "being deleted, once Machine … has let it go":** the Volume stays until that Machine lets it go. Then it goes by itself.
+  Until then nothing changes for the Machine: it can be powered off and on, it moves, and it is recovered, with
+  the disk. No other Machine gets the Volume. **A deletion cannot be taken back.** The data is deleted once
+  the Machine is deleted or no longer names the Volume. Copy what you still need before that, from inside the VM.
 - **The message begins with "deleting volume:"** and has the backend's words: no Machine has the Volume any more, but the backend still has a holder
   on record. The volume provider tries again by itself. If the holder stays, free the volume at the
   backend. ectobase has no order that cuts the holder off, as no Machine can use the Volume any more.
