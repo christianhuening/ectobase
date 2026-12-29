@@ -69,6 +69,11 @@ func TestMachineRuntimeCreateHook(t *testing.T) {
 	}
 
 	req.Spec.UserData = nil
+	req.Spec.Hostname = "web.example"
+	if _, err := c.CreateMachine(t.Context(), req); status.Code(err) != codes.InvalidArgument {
+		t.Fatalf("invalid hostname: got %s, want InvalidArgument before asking for room", status.Code(err))
+	}
+	req.Spec.Hostname = "web-1"
 	_, err := c.CreateMachine(t.Context(), req)
 	if eristatus.Reason(err) != eristatus.ReasonInsufficientCapacity || status.Code(err) != codes.ResourceExhausted {
 		t.Fatalf("CreateMachine refused by the hook: %v", err)

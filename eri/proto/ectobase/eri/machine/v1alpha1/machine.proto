@@ -325,6 +325,17 @@ message MachineSpec {
   repeated Interface interfaces = 4;
   // volumes are its disks.
   repeated Volume volumes = 5;
+  // hostname is the name to put in the guest's first-boot metadata. It
+  // changes neither the instance ID nor the user data. Empty leaves the
+  // runtime's default. The caller supplies the original value, even if
+  // empty, on each new host. It sends a name only to a runtime that
+  // advertises eri.ectobase.dev/guest-hostname as "true".
+  //
+  // A name must be one DNS-1123 label of at most 63 characters. On first
+  // creation the runtime rejects any other name with INVALID_ARGUMENT
+  // before reserving capacity, taking the epoch or creating the machine.
+  // A repeat ignores the field. Core's computelet leaves it empty.
+  string hostname = 6;
 }
 
 // MachineState is what a machine does.
@@ -489,8 +500,8 @@ message Machine {
 // CreateMachineRequest says which machine to create.
 //
 // A repeat with the same ref, mode and spec.resources succeeds and returns
-// the machine as it is. It ignores spec.user_data, even if different or
-// omitted. The original data stays in effect. It also ignores spec.power,
+// the machine as it is. It ignores spec.user_data and spec.hostname, even if
+// different or omitted. Both keep their original values. It ignores spec.power,
 // spec.interfaces and spec.volumes, which change only through UpdatePower
 // and by attaching and detaching.
 message CreateMachineRequest {

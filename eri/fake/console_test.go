@@ -15,6 +15,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
+	"github.com/ectobase/ectobase/eri/capability"
 	"github.com/ectobase/ectobase/eri/conformance"
 	"github.com/ectobase/ectobase/eri/eristatus"
 	"github.com/ectobase/ectobase/eri/fake"
@@ -24,7 +25,25 @@ import (
 
 // consoleSpec is a fixture's ConsoleSpec: each guest of a fake echoes.
 func consoleSpec(*testing.T) *machinev1alpha1.MachineSpec {
-	return &machinev1alpha1.MachineSpec{Resources: &machinev1alpha1.Resources{CpuMillis: 500}}
+	return &machinev1alpha1.MachineSpec{Resources: &machinev1alpha1.Resources{CpuMillis: 500}, Hostname: "console"}
+}
+
+// A fixture can supply a name even when one host does not support it.
+type withoutHostname struct{ *fake.MachineRuntime }
+
+func (f withoutHostname) CreateMachine(ctx context.Context, req *machinev1alpha1.CreateMachineRequest) (*machinev1alpha1.CreateMachineResponse, error) {
+	if req.GetSpec().GetHostname() != "" {
+		return nil, status.Error(codes.InvalidArgument, "a hostname reached a host without support")
+	}
+	return f.MachineRuntime.CreateMachine(ctx, req)
+}
+
+func (f withoutHostname) serve(t *testing.T) conformance.Dialer {
+	f.SetCapability(capability.GuestHostname, "")
+	return dialer(fake.Serve(t, func(s *grpc.Server) {
+		identityv1alpha1.RegisterIdentityServer(s, &f.Identity)
+		machinev1alpha1.RegisterMachineRuntimeServer(s, f)
+	}))
 }
 
 // withoutConsole is a runtime that has none.

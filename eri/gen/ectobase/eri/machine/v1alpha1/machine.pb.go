@@ -720,7 +720,18 @@ type MachineSpec struct {
 	// interfaces are its network interfaces.
 	Interfaces []*Interface `protobuf:"bytes,4,rep,name=interfaces,proto3" json:"interfaces,omitempty"`
 	// volumes are its disks.
-	Volumes       []*Volume `protobuf:"bytes,5,rep,name=volumes,proto3" json:"volumes,omitempty"`
+	Volumes []*Volume `protobuf:"bytes,5,rep,name=volumes,proto3" json:"volumes,omitempty"`
+	// hostname is the name to put in the guest's first-boot metadata. It
+	// changes neither the instance ID nor the user data. Empty leaves the
+	// runtime's default. The caller supplies the original value, even if
+	// empty, on each new host. It sends a name only to a runtime that
+	// advertises eri.ectobase.dev/guest-hostname as "true".
+	//
+	// A name must be one DNS-1123 label of at most 63 characters. On first
+	// creation the runtime rejects any other name with INVALID_ARGUMENT
+	// before reserving capacity, taking the epoch or creating the machine.
+	// A repeat ignores the field. Core's computelet leaves it empty.
+	Hostname      string `protobuf:"bytes,6,opt,name=hostname,proto3" json:"hostname,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -788,6 +799,13 @@ func (x *MachineSpec) GetVolumes() []*Volume {
 		return x.Volumes
 	}
 	return nil
+}
+
+func (x *MachineSpec) GetHostname() string {
+	if x != nil {
+		return x.Hostname
+	}
+	return ""
 }
 
 // MigrationReceive is how far a live migration has arrived at its target.
@@ -1083,8 +1101,8 @@ func (x *Machine) GetVolumeOrder() uint64 {
 // CreateMachineRequest says which machine to create.
 //
 // A repeat with the same ref, mode and spec.resources succeeds and returns
-// the machine as it is. It ignores spec.user_data, even if different or
-// omitted. The original data stays in effect. It also ignores spec.power,
+// the machine as it is. It ignores spec.user_data and spec.hostname, even if
+// different or omitted. Both keep their original values. It ignores spec.power,
 // spec.interfaces and spec.volumes, which change only through UpdatePower
 // and by attaching and detaching.
 type CreateMachineRequest struct {
@@ -2617,7 +2635,7 @@ const file_ectobase_eri_machine_v1alpha1_machine_proto_rawDesc = "" +
 	"encryption\x18\x06 \x01(\v2%.ectobase.eri.core.v1alpha1.AtRestKeyR\n" +
 	"encryption\x12#\n" +
 	"\rattachment_id\x18\a \x01(\tR\fattachmentId\x12\x16\n" +
-	"\x06serial\x18\b \x01(\tR\x06serial\"\xbe\x02\n" +
+	"\x06serial\x18\b \x01(\tR\x06serial\"\xda\x02\n" +
 	"\vMachineSpec\x12F\n" +
 	"\tresources\x18\x01 \x01(\v2(.ectobase.eri.machine.v1alpha1.ResourcesR\tresources\x12:\n" +
 	"\x05power\x18\x02 \x01(\x0e2$.ectobase.eri.machine.v1alpha1.PowerR\x05power\x12 \n" +
@@ -2625,7 +2643,8 @@ const file_ectobase_eri_machine_v1alpha1_machine_proto_rawDesc = "" +
 	"\n" +
 	"interfaces\x18\x04 \x03(\v2(.ectobase.eri.machine.v1alpha1.InterfaceR\n" +
 	"interfaces\x12?\n" +
-	"\avolumes\x18\x05 \x03(\v2%.ectobase.eri.machine.v1alpha1.VolumeR\avolumes\"}\n" +
+	"\avolumes\x18\x05 \x03(\v2%.ectobase.eri.machine.v1alpha1.VolumeR\avolumes\x12\x1a\n" +
+	"\bhostname\x18\x06 \x01(\tR\bhostname\"}\n" +
 	"\x10MigrationReceive\x12J\n" +
 	"\x05state\x18\x01 \x01(\x0e24.ectobase.eri.machine.v1alpha1.MigrationReceiveStateR\x05state\x12\x1d\n" +
 	"\n" +

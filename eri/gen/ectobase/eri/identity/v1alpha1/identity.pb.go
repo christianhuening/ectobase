@@ -78,6 +78,8 @@ type GetInfoResponse struct {
 	//
 	// Keys of a MachineRuntime:
 	//
+	//   - eri.ectobase.dev/guest-hostname: "true" if it can present the
+	//     hostname from MachineSpec in the guest's first-boot metadata.
 	//   - eri.ectobase.dev/live-migration: "true" if it implements
 	//     PrepareMigration, Migrate, CancelMigration and Promote between hosts. A
 	//     host migrates live only if the next two are "true" as well.
@@ -172,7 +174,8 @@ type GetInfoResponse struct {
 	// What counts as a repeat depends on the call:
 	//
 	//   - CreateMachine: the same ref, mode and spec.resources. Other resources
-	//     are a CONFLICT. A repeat leaves the original user data in place.
+	//     are a CONFLICT. A repeat leaves the original user data and hostname
+	//     in place.
 	//   - UpdatePower: the same ref, power and generation.
 	//   - AttachInterface: the same ref and the same attachment_id of the
 	//     device. One that was detached is never attached to the machine again.

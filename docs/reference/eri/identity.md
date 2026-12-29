@@ -35,6 +35,7 @@ GetInfoResponse describes the endpoint.
 
     Keys of a MachineRuntime:
 
+    -   `eri.ectobase.dev/guest-hostname`: `true` if it can present the hostname from MachineSpec in the guest's first-boot metadata.
     -   `eri.ectobase.dev/live-migration`: `true` if it implements PrepareMigration, Migrate, CancelMigration and Promote between hosts. A host migrates live only if the next two are `true` as well.
     -   `eri.ectobase.dev/migration-durable-cancellation`: `true` if what became of a migration attempt survives a restart ([`MachineRuntime.CancelMigration`](machine-runtime.md#cancelmigration)): a cancellation, and how an attempt ended, are stored before they are answered.
     -   `eri.ectobase.dev/migration-paused-receive`: `true` if a guest that arrives stands still until it is promoted ([`MachineRuntime.Promote`](machine-runtime.md#promote)), and the runtime reports how far the reception is ([`Machine.receive`](machine-runtime.md#machine-receive)). A provider lists it only for versions of its hypervisor that it was tested with.
@@ -68,7 +69,7 @@ GetInfoResponse describes the endpoint.
 
     What counts as a repeat depends on the call:
 
-    -   CreateMachine: the same ref, mode and `spec.resources`. Other resources are a `CONFLICT`. A repeat leaves the original user data in place.
+    -   CreateMachine: the same ref, mode and `spec.resources`. Other resources are a `CONFLICT`. A repeat leaves the original user data and hostname in place.
     -   UpdatePower: the same ref, power and generation.
     -   AttachInterface: the same ref and the same `attachment_id` of the device. One that was detached is never attached to the machine again.
     -   AttachVolume: the same ref and the same `attachment_id` of the volume. A repeat has a higher order than the call before. One with a lower order than the last DetachVolume of the machine is refused.
