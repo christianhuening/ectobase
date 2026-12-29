@@ -194,8 +194,18 @@ func (r *report) machine(m *computev1alpha1.Machine) {
 	for _, c := range m.Status.Conditions {
 		switch {
 		case c.Type == computev1alpha1.ConditionEvictionRequested:
-			if c.Status == metav1.ConditionTrue {
-				r.WaitsFor = append(r.WaitsFor, explain(object, c))
+			if c.Status != metav1.ConditionTrue {
+				continue
+			}
+			// A controller's message can itself ask for deletion, even
+			// when the Machine has since withdrawn External.
+			c.Message = ""
+			f := explain(object, c)
+			if drainMatchesMachine(m, c) {
+				r.WaitsFor = append(r.WaitsFor, f)
+			} else {
+				f.Means, f.Do = unconfirmedDrain.means, unconfirmedDrain.do
+				r.Notes = append(r.Notes, f)
 			}
 		case c.Status == metav1.ConditionTrue:
 		case c.Type == computev1alpha1.ConditionLiveMigratable:
@@ -208,6 +218,14 @@ func (r *report) machine(m *computev1alpha1.Machine) {
 			r.WaitsFor = append(r.WaitsFor, explain(object, c))
 		}
 	}
+}
+
+// drainMatchesMachine checks only the Machine. Its host or cell
+// can already have taken the drain back.
+func drainMatchesMachine(m *computev1alpha1.Machine, c metav1.Condition) bool {
+	return m.DeletionTimestamp.IsZero() && m.Spec.EvictionStrategy == computev1alpha1.EvictionStrategyExternal &&
+		m.Generation > 0 && c.ObservedGeneration == m.Generation &&
+		(c.Reason == computev1alpha1.ReasonHostDrain || c.Reason == computev1alpha1.ReasonCellDrain)
 }
 
 // assignment takes over what only the assignment says. The rest of it is on the Machine too.

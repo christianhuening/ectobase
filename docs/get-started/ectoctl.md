@@ -83,7 +83,15 @@ You need the right to read the Machine and its Volumes. If you may not read more
 could not find out. If central does not hear from the VM's cell, the information is old, and `status` says
 that and since when. Only those who may read ComputeCells see it.
 
-`-o json` gives the same to scripts.
+For [a planned drain](../operate/machines.md#machines-that-their-own-controller-replaces),
+`status` checks that the Machine still asks for `External` and that the request is for
+its current spec. Confirm the drain and placement with the Machine's controller before
+acting. An old or unverified request appears under **Also**. This includes Machines
+with a missing or zero generation. The report keeps the reason and omits the eviction
+message, which can still ask for deletion after a change.
+
+`-o json` gives the same to scripts. Look in `waitsFor` for current requests and
+`notes` for unconfirmed ones.
 
 ### Switch it on and off
 
