@@ -144,6 +144,9 @@ type MachineFixture struct {
 	VolumeSlots int
 }
 
+// An answer can quote a value from the test seed without quoting the whole seed.
+const userDataMarker = "eri-conformance-secret"
+
 // machineSuite is the state of one MachineRuntime run.
 type machineSuite struct {
 	f  MachineFixture
@@ -221,7 +224,7 @@ func MachineRuntime(t *testing.T, f MachineFixture) {
 		expectReason(t, err, eristatus.ReasonConflict, "CreateMachine with other resources")
 	})
 
-	const cloudConfig = "#cloud-config\n# eri-conformance-secret\n"
+	const cloudConfig = "#cloud-config\n# " + userDataMarker + "\n"
 	const ignition = "{\"ignition\":{\"version\":\"3.4.0\"}}\n"
 	for _, tc := range []struct{ format, data, other string }{
 		{"cloud-init", cloudConfig, ignition},
@@ -289,7 +292,7 @@ func MachineRuntime(t *testing.T, f MachineFixture) {
 		c, mid := s.source(t), unique("machine")
 		const limit = 1 << 20
 		large := bytes.Repeat([]byte("x"), limit+1)
-		copy(large, "#cloud-config\n# eri-conformance-secret ")
+		copy(large, "#cloud-config\n# "+userDataMarker+" ")
 		bad := s.createReq(t, unique("m"), mid, 2, active)
 		bad.Spec.Power = machinev1alpha1.Power_POWER_OFF
 		bad.Spec.UserData = large
@@ -701,9 +704,13 @@ func (s *machineSuite) client(t *testing.T, dial Dialer) machinev1alpha1.Machine
 
 // noteSecrets keeps a row's checks in force across connections and hosts.
 func (s *machineSuite) noteSecrets(t *testing.T, req *machinev1alpha1.CreateMachineRequest) {
+	values := secrets(req)
+	if bytes.Contains(req.GetSpec().GetUserData(), []byte(userDataMarker)) {
+		values = append(values, userDataMarker)
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	for _, data := range secrets(req) {
+	for _, data := range values {
 		if !slices.Contains(s.sentSecretsByTest[t], data) {
 			s.sentSecretsByTest[t] = append(s.sentSecretsByTest[t], data)
 		}
