@@ -5,9 +5,9 @@ description: "How an installation grows, and what limits it"
 
 # Scale
 
-You grow an installation by adding cells. This page says what that takes off central, what stays there, and which
-sizes to watch. **Nothing here is measured**: the numbers are arithmetic, to help you think about a size. How large a
-cell or an installation can really get is [still to be tested](../get-started/status.md#what-is-not-tested).
+You grow an installation by adding cells. This takes some work off central. The examples below
+estimate database size and calls to storage. The disk moves are measurements on the simulator.
+How large a cell or an installation can get is [still to be tested](../get-started/status.md#what-is-not-tested).
 
 ## What grows with what
 
@@ -94,6 +94,47 @@ Allow for bursts. If all those disks use one backend and it comes back after a f
 check, the cells queue all their grants for it at once. That can mean 60,000 calls for the
 same disks. Changes, retries, probes of the endpoint and assessments of the hosts cost
 extra. See [when the cell checks access](../operate/volumes.md#a-volume-that-is-not-authorized).
+
+## How fast disks move
+
+One move takes a disk from one running Machine and gives it to another. Each pair can make
+only one move at a time. At five moves a second with sixteen pairs, each pair has 3.2 seconds
+on average for **both** the detach and the attach. A fast attach alone tells you little about
+how long a pod waits.
+
+These are [simulator measurements](../contribute/testing.md#measure-disk-moves) at `6e16ed2f`
+on one Ryzen 9 9950X3D under WSL2, with other tests running. API servers, etcd and controllers
+are real. Hosts, guests and storage are simulated. Attach ends when the next Machine holds
+the Volume, the grant is ready and the backend and host have the attachment. Allow extra
+time at the storage and in the guest.
+
+Each size gives cells, hosts per cell and total Machines. Each Machine keeps one fixed disk
+(`-load.disks=1`). The disk of each pair moves back and forth, across cells when there is
+more than one. Times are in seconds. Wait, detach and attach are medians, with the 99th
+percentile alongside the median for attach.
+
+| `-load.sizes` | Asked/s | Moves | Wait | Detach | Attach / p99 | Pending | Elapsed |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `1x8x32` | 5 | 900 | 43.37 | 1.97 | 2.51 / 5.13 | 309 | 273 |
+| `2x4x32` | 5 | 900 | <0.01 | 0.55 | 0.61 / 1.15 | 6 | 181 |
+| `4x4x64` | 10 | 1800 | <0.01 | 0.77 | 0.77 / 1.67 | 15 | 182 |
+| `10x2x160` | 10 | 1800 | <0.01 | 0.67 | 0.66 / 1.26 | 19 | 182 |
+| `10x2x160` | 20 | 1200 | 14.44 | 4.02 | 2.15 / 2.86 | 486 | 96 |
+
+**Wait** is time before the pair can ask for a detach. **Pending** counts moves unfinished
+one interval after the last is due. **Elapsed** includes catching up. It excludes starting
+the Machines, the first attach and the last detach.
+
+In both runs at five moves a second the agents reach their request limits on the cell APIs.
+With one cell it takes 93 seconds to catch up. With the same eight hosts spread over two
+cells only six moves remain pending after three minutes.
+
+In the ten-cell runs, ten moves a second leave two seconds of work at the end. At twenty a
+second, 99 in 100 attaches take less than three seconds, yet the median move takes over
+twenty seconds from when it is due. At most 80 of the 486 pending moves can be in flight.
+All four workers of the instance controller at central are busy nearly all the time,
+including time waiting for the API. More cells spread the work of the cell agents.
+Every move still goes through central.
 
 ## What to watch
 
