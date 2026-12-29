@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"time"
 
+	apiequality "k8s.io/apimachinery/pkg/api/equality"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -423,7 +424,8 @@ var _ = Describe("a delegated Machine", func() {
 				g.Expect(got.Status.State).To(Equal(computev1alpha1.MachineStateRunning))
 				g.Expect(got.Status.Volumes).To(HaveLen(1))
 				g.Expect(got.Status.Volumes[0].Attached).To(BeTrue())
-				g.Expect(got.Status.GuestActivationPending).To(Equal(p))
+				g.Expect(apiequality.Semantic.DeepEqual(got.Status.GuestActivationPending, p)).To(BeTrue(),
+					"guest activation = %#v, want %#v", got.Status.GuestActivationPending, p)
 			}).Should(Succeed())
 		}
 		pending := &computev1alpha1.MachineGuestActivation{ObservedGeneration: m.Generation, ExecutionEpoch: 2, ObservedAt: now, Volumes: []string{"root"}, Interfaces: []string{"eth0"}}
