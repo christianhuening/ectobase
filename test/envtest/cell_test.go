@@ -232,6 +232,9 @@ func breakAPIServices(ctx context.Context, groups ...string) (restore func()) {
 				}
 				g.Expect(available).To(BeTrue(), name)
 			}
+			// Even with Available true, the next read can still get a 503.
+			// Wait for it here, while the old agent still renews its Lease.
+			goldenCell(g)
 		}).WithTimeout(time.Minute).Should(Succeed())
 	}
 }
