@@ -204,6 +204,11 @@ func connectedCell(name string, ranges ...string) (cc *computev1alpha1.ComputeCe
 	GinkgoHelper()
 	cc = testenv.CreateCell(ctx, k8sClient, name, nil, ranges...)
 	testenv.RegisterCell(ctx, k8sClient, cc, "identity-"+name)
+	// Workloads still name this cell after the spec. Keep it, but revoke it
+	// at the end of the spec so each new CA no longer changes its trust status.
+	DeferCleanup(func() {
+		Expect(k8sClient.Patch(ctx, cc, client.RawPatch(types.MergePatchType, []byte(`{"spec":{"revoked":true}}`)))).To(Succeed())
+	})
 	stop := testenv.StartCellHeartbeat(ctx, k8sClient, name, "identity-"+name, 5)
 	away = sync.OnceFunc(func() {
 		stop()

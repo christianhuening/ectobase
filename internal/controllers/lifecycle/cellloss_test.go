@@ -42,15 +42,13 @@ var _ = Describe("a Lost cell", func() {
 	}
 
 	It("is declared by its heartbeat, and its Machine waits for the operator's confirmation of that loss", func() {
-		cc := testenv.CreateCell(ctx, k8sClient, "cell-"+ns.Name, nil, hostRange())
-		testenv.RegisterCell(ctx, k8sClient, cc, "identity-"+ns.Name)
-		stop := testenv.StartCellHeartbeat(ctx, k8sClient, cc.Name, "identity-"+ns.Name, 2)
+		cc, away := connectedCell("cell-"+ns.Name, hostRange())
 		m := newMachine()
 		placeOn("web.e1", cc)
 		asCellAgent("web.e1", onHost(2, 1))
 
 		By("stopping the cell's renewals")
-		stop()
+		away()
 		var loss string
 		Eventually(func(g Gomega) {
 			got := &computev1alpha1.ComputeCell{}
