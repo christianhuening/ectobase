@@ -312,6 +312,9 @@ var stuckInterface = scenario("stuck-interface",
 				return nil
 			}
 		}
+		if err := w.await(ctx, "the interface is on the network before the VM gives it up", is(true), look); err != nil {
+			return err
+		}
 		if err := w.edit(ctx, m, func(s *computev1alpha1.MachineSpec) { s.Interfaces = nil }); err != nil {
 			return err
 		}
