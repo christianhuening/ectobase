@@ -449,10 +449,10 @@ func (r *Reconciler) settleVolumeCopies(ctx context.Context, namespace, instance
 	return nil
 }
 
-// replaceStaleGrant reads the pool copy of the central grant original into
-// copied, and reports whether nothing may be applied onto it: it is being deleted, or it
-// is the copy of an earlier incarnation. That is one whose central-uid label is not the
-// original's UID, or that is controlled by another copy of the assignment than owner. It
+// replaceStaleGrant reads the pool copy into copied and reports whether to skip
+// the apply. A copy with another central UID can be newer than the cache. Only
+// a live read can show that its original has been released. A copy of a released
+// grant, or one controlled by an earlier copy of the assignment than owner,
 // is never adopted, nor re-owned, but deleted (guarded by its UID) once the cell let go
 // of it. Its deletion re-enqueues the assignment, and the next sync delivers the new
 // incarnation. The grant of an execution that has the name is the cell's own, and left
@@ -464,22 +464,21 @@ func (r *Reconciler) replaceStaleGrant(ctx context.Context, original, copied cli
 		}
 		return false, fmt.Errorf("reading the copy of %s: %w", original.GetName(), err)
 	}
-	if assignmentOf(copied) != nil {
+	if assignmentOf(copied) != nil || !copied.GetDeletionTimestamp().IsZero() {
 		return true, nil
 	}
 	if copied.GetLabels()[runtimev1alpha1.LabelCentralUID] == string(original.GetUID()) {
 		if c := metav1.GetControllerOfNoCopy(copied); c == nil || c.UID == owner {
-			// A copy being deleted takes no apply (its finalizers stay as
-			// they are); its release re-enqueues the instance.
-			return !copied.GetDeletionTimestamp().IsZero(), nil
+			return false, nil
+		}
+	} else {
+		// The cached grant is still needed for the activation check.
+		live := original.DeepCopyObject().(client.Object)
+		if released, err := r.originalReleased(ctx, copied, live); err != nil || !released {
+			return true, err
 		}
 	}
-	if copied.GetDeletionTimestamp().IsZero() {
-		if err := r.deleteGrantCopy(ctx, copied); err != nil {
-			return false, err
-		}
-	}
-	return true, nil
+	return true, r.deleteGrantCopy(ctx, copied)
 }
 
 func (r *Reconciler) applyNetworkGrant(ctx context.Context, na, copied *runtimev1alpha1.NetworkAttachment, owner types.UID) error {
