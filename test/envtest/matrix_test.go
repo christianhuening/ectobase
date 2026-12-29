@@ -23,6 +23,7 @@ import (
 	machinev1alpha1 "github.com/ectobase/ectobase/eri/gen/ectobase/eri/machine/v1alpha1"
 	networkpluginv1alpha1 "github.com/ectobase/ectobase/eri/gen/ectobase/eri/networkplugin/v1alpha1"
 	volumepluginv1alpha1 "github.com/ectobase/ectobase/eri/gen/ectobase/eri/volumeplugin/v1alpha1"
+	"github.com/ectobase/ectobase/internal/testenv"
 	"github.com/ectobase/ectobase/internal/teststorage"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -522,6 +523,18 @@ var _ = Describe("the readiness matrix", Ordered, func() {
 				h.lease = lease
 				h.start()
 			}
+			// A computelet starts in the background. If the runtime fails
+			// before its first renewal, the previous, short Lease can expire.
+			Eventually(func(g Gomega) {
+				for _, h := range hosts {
+					l := &coordinationv1.Lease{}
+					key := client.ObjectKey{Namespace: runtimev1alpha1.DefaultHostLeaseNamespace, Name: h.name}
+					g.Expect(h.client.Get(ctx, key, l)).To(Succeed(), h.name)
+					g.Expect(l.Spec.LeaseDurationSeconds).To(HaveValue(Equal(int32(lease/time.Second))), h.name)
+					g.Expect(l.Annotations).NotTo(HaveKey(runtimev1alpha1.AnnotationLost), h.name)
+					g.Expect(testenv.LeaseLive(l, time.Now())).To(BeTrue(), h.name)
+				}
+			}).Should(Succeed())
 		}
 		runtime := func(ready bool) {
 			GinkgoHelper()
