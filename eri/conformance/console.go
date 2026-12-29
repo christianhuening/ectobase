@@ -237,10 +237,11 @@ func (s *machineSuite) consoleRows(t *testing.T) {
 // fixture has one.
 func (s *machineSuite) consoleMachine(t *testing.T, power machinev1alpha1.Power) *machinev1alpha1.CreateMachineRequest {
 	t.Helper()
-	req := s.createReq(t, unique("m"), unique("machine"), 1, active)
-	if s.f.ConsoleSpec != nil {
-		req.Spec = s.f.ConsoleSpec(t)
+	newSpec := s.f.ConsoleSpec
+	if newSpec == nil {
+		newSpec = s.f.NewSpec
 	}
+	req := s.request(t, machineRef(unique("m"), unique("machine"), 1), active, newSpec)
 	req.Spec.Power = power
 	_, err := s.create(t, s.source(t), req)
 	expectOK(t, err, "CreateMachine")

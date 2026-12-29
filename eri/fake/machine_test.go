@@ -18,6 +18,7 @@ import (
 	"github.com/ectobase/ectobase/eri/eristatus"
 	"github.com/ectobase/ectobase/eri/fake"
 	corev1alpha1 "github.com/ectobase/ectobase/eri/gen/ectobase/eri/core/v1alpha1"
+	identityv1alpha1 "github.com/ectobase/ectobase/eri/gen/ectobase/eri/identity/v1alpha1"
 	machinev1alpha1 "github.com/ectobase/ectobase/eri/gen/ectobase/eri/machine/v1alpha1"
 )
 
@@ -26,6 +27,17 @@ const (
 	target = corev1alpha1.GrantMode_GRANT_MODE_MIGRATION_TARGET
 )
 
+func TestMachineRuntimeAdvertisesGuestHostname(t *testing.T) {
+	info, err := identityv1alpha1.NewIdentityClient(fake.Serve(t, fake.NewMachineRuntime().Register)).
+		GetInfo(t.Context(), &identityv1alpha1.GetInfoRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := info.GetCapabilities()["eri.ectobase.dev/guest-hostname"]; got != "true" {
+		t.Fatalf("guest-hostname = %q, want true", got)
+	}
+}
+
 func TestMachineRuntimeConformance(t *testing.T) {
 	// Each fake models one host (ERI spec §7.8), so migration runs between
 	// two separate servers, linked so that the target receives paused.
@@ -33,10 +45,12 @@ func TestMachineRuntimeConformance(t *testing.T) {
 	var sequence atomic.Int64
 	conformance.MachineRuntime(t, pausedFixture(t, source, target, conformance.MachineFixture{
 		NewSpec: func(*testing.T) *machinev1alpha1.MachineSpec {
-			// A target has its own spec but must get its source's user data.
+			// A target has its own spec but must get its source's seed.
+			n := sequence.Add(1)
 			return &machinev1alpha1.MachineSpec{
 				Resources: &machinev1alpha1.Resources{CpuMillis: 1000, MemoryBytes: 256 << 20},
-				UserData:  fmt.Appendf(nil, "#cloud-config\n# eri-migration-user-data-%d\n", sequence.Add(1)),
+				UserData:  fmt.Appendf(nil, "#cloud-config\n# eri-migration-user-data-%d\n", n),
+				Hostname:  fmt.Sprintf("guest-%d", n),
 			}
 		},
 	}))
@@ -48,7 +62,7 @@ func TestMachineRuntimeConformance(t *testing.T) {
 func TestMachineRuntimeConformanceUnlinked(t *testing.T) {
 	source, target := fake.NewMachineRuntime(), fake.NewMachineRuntime()
 	conformance.MachineRuntime(t, conformance.MachineFixture{
-		Source:      dialer(fake.Serve(t, source.Register)),
+		Source:      withoutHostname{source}.serve(t),
 		Target:      dialer(fake.Serve(t, target.Register)),
 		ConsoleSpec: consoleSpec,
 		Restart:     func(*testing.T) { source.Restart() },
@@ -368,22 +382,27 @@ func migrationPair(t *testing.T, source, tgt machinev1alpha1.MachineRuntimeClien
 	return src, dst, prep.GetEndpoint()
 }
 
-func TestMigrationNeedsTheSameMachineAndUserData(t *testing.T) {
+func TestMigrationNeedsTheSameMachineAndSeed(t *testing.T) {
 	const first, later = "seed-original", "seed-retry"
 	for _, tc := range []struct {
-		name, source, target string
-		otherMachine         bool
-		preload, succeeds    bool
+		name, sourceData, targetData   string
+		sourceHostname, targetHostname string
+		otherMachine                   bool
+		preload, succeeds              bool
 	}{
-		{name: "the target got the repeat", source: first, target: later},
-		{name: "the target got nothing", source: first},
-		{name: "only the target got data", target: first},
-		{name: "the originals match", source: first, target: first, succeeds: true},
+		{name: "the target got the repeat", sourceData: first, targetData: later},
+		{name: "the target got nothing", sourceData: first},
+		{name: "only the target got data", targetData: first},
+		{name: "the originals match", sourceData: first, targetData: first, succeeds: true},
 		{name: "both are empty", succeeds: true},
+		{name: "same hostname", sourceHostname: "web-1", targetHostname: "web-1", succeeds: true},
+		{name: "target got the later hostname", sourceHostname: "web-1", targetHostname: "web-2"},
+		{name: "target lost the hostname", sourceHostname: "web-1"},
+		{name: "only the target got a hostname", targetHostname: "web-1", preload: true},
 		{name: "different Machine with empty data", otherMachine: true},
-		{name: "different Machine with matching data", otherMachine: true, source: first, target: first},
-		{name: "preloaded with different data", source: first, preload: true},
-		{name: "preloaded with matching data", source: first, target: first, preload: true, succeeds: true},
+		{name: "different Machine with matching data", otherMachine: true, sourceData: first, targetData: first},
+		{name: "preloaded with different data", sourceData: first, preload: true},
+		{name: "preloaded with matching data", sourceData: first, targetData: first, preload: true, succeeds: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			srcRuntime, dstRuntime := fake.NewMachineRuntime(), fake.NewMachineRuntime()
@@ -392,7 +411,8 @@ func TestMigrationNeedsTheSameMachineAndUserData(t *testing.T) {
 			if tc.otherMachine {
 				dst.Ref.MachineId = "other"
 			}
-			src.Spec.UserData, dst.Spec.UserData = []byte(tc.source), []byte(tc.target)
+			src.Spec.UserData, dst.Spec.UserData = []byte(tc.sourceData), []byte(tc.targetData)
+			src.Spec.Hostname, dst.Spec.Hostname = tc.sourceHostname, tc.targetHostname
 			if tc.preload {
 				if err := srcRuntime.Preload(src); err != nil {
 					t.Fatal(err)
@@ -408,6 +428,7 @@ func TestMigrationNeedsTheSameMachineAndUserData(t *testing.T) {
 			mustCreate(t, source, src)
 			mustCreate(t, dest, dst)
 			src.Spec.UserData, dst.Spec.UserData = []byte(later), []byte("seed-target-retry")
+			src.Spec.Hostname, dst.Spec.Hostname = "web-2", ""
 			mustCreate(t, source, src)
 			mustCreate(t, dest, dst)
 			srcRuntime.Restart()

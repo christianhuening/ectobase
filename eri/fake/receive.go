@@ -210,7 +210,7 @@ func (l *MigrationLink) startTransfer(source *machineEntry, a *migrationAttempt)
 		return // Only the migration hook knows this endpoint.
 	}
 	if r.target == nil || r.attempt != a.status.GetAttemptId() || r.state != receivePreparing ||
-		r.target.ref.GetMachineId() != source.ref.GetMachineId() || r.target.userDataHash != source.userDataHash {
+		r.target.ref.GetMachineId() != source.ref.GetMachineId() || r.target.seed != source.seed {
 		a.outcome, a.refused = MigrationFails, true
 		return
 	}

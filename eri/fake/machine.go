@@ -7,6 +7,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"maps"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -17,6 +18,7 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
 
+	"github.com/ectobase/ectobase/eri/capability"
 	"github.com/ectobase/ectobase/eri/eristatus"
 	corev1alpha1 "github.com/ectobase/ectobase/eri/gen/ectobase/eri/core/v1alpha1"
 	identityv1alpha1 "github.com/ectobase/ectobase/eri/gen/ectobase/eri/identity/v1alpha1"
@@ -177,15 +179,20 @@ type MachineRuntime struct {
 	ignoreStops bool
 }
 
+// Linked hosts compare the first creation on each side of a move
+// without keeping the guest's user data.
+type guestSeed struct {
+	hostname     string
+	userDataHash [sha256.Size]byte
+}
+
 type machineEntry struct {
 	ref  *machinev1alpha1.MachineRef
 	mode corev1alpha1.GrantMode
 	// resources are, with ref and mode, the idempotency
 	// identity of CreateMachine (ERI spec §7.6).
 	resources *machinev1alpha1.Resources
-	// userDataHash lets linked hosts compare the first creation on each
-	// side of a move without keeping the guest's data.
-	userDataHash [sha256.Size]byte
+	seed      guestSeed
 	// power is the requested power; observed follows it at settle.
 	power, observed machinev1alpha1.Power
 	settle          time.Time
@@ -255,6 +262,7 @@ func NewMachineRuntime() *MachineRuntime {
 			Provider: provider,
 			Services: []string{machinev1alpha1.MachineRuntime_ServiceDesc.ServiceName},
 			Capabilities: map[string]string{
+				capability.GuestHostname:          "true",
 				"eri.ectobase.dev/live-migration": "true",
 				// Its attempts' tombstones and terminal phases outlive Restart.
 				"eri.ectobase.dev/migration-durable-cancellation": "true",
@@ -276,6 +284,9 @@ func (f *MachineRuntime) Register(s *grpc.Server) {
 	identityv1alpha1.RegisterIdentityServer(s, &f.Identity)
 	machinev1alpha1.RegisterMachineRuntimeServer(s, f)
 }
+
+// A guest hostname is a single DNS-1123 label of at most 63 characters.
+var guestHostname = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$`)
 
 func machineRef(ref *machinev1alpha1.MachineRef) error {
 	if ref.GetId() == "" || ref.GetMachineId() == "" {
@@ -481,6 +492,9 @@ func (f *MachineRuntime) CreateMachine(_ context.Context, req *machinev1alpha1.C
 	if !exists && len(req.GetSpec().GetUserData()) > 1<<20 {
 		return nil, status.Error(codes.InvalidArgument, "user_data exceeds one MiB")
 	}
+	if name := req.GetSpec().GetHostname(); !exists && name != "" && !guestHostname.MatchString(name) {
+		return nil, status.Error(codes.InvalidArgument, "hostname must be a DNS-1123 label")
+	}
 	if !exists && f.CreateHook != nil {
 		if err := f.CreateHook(proto.CloneOf(ref)); err != nil {
 			return nil, err
@@ -491,7 +505,7 @@ func (f *MachineRuntime) CreateMachine(_ context.Context, req *machinev1alpha1.C
 	}
 	f.endStaleConsoles(ref.GetMachineId())
 	if exists {
-		// The tracker has checked epoch and mode. User data, power, interfaces and
+		// The tracker has checked epoch and mode. The seed, power, interfaces and
 		// volumes are not part of the identity (ERI spec §7.6).
 		if !proto.Equal(stored.resources, req.GetSpec().GetResources()) {
 			return nil, eristatus.Conflict("machine %s already exists with different resources", ref.GetId())
@@ -500,13 +514,16 @@ func (f *MachineRuntime) CreateMachine(_ context.Context, req *machinev1alpha1.C
 	}
 
 	e := &machineEntry{
-		ref:          proto.CloneOf(ref),
-		mode:         req.GetMode(),
-		resources:    proto.CloneOf(req.GetSpec().GetResources()),
-		interfaces:   map[string]*machinev1alpha1.Interface{},
-		volumes:      map[string]*machinev1alpha1.Volume{},
-		attempts:     map[string]*migrationAttempt{},
-		userDataHash: sha256.Sum256(req.GetSpec().GetUserData()),
+		ref:        proto.CloneOf(ref),
+		mode:       req.GetMode(),
+		resources:  proto.CloneOf(req.GetSpec().GetResources()),
+		interfaces: map[string]*machinev1alpha1.Interface{},
+		volumes:    map[string]*machinev1alpha1.Volume{},
+		attempts:   map[string]*migrationAttempt{},
+		seed: guestSeed{
+			hostname:     req.GetSpec().GetHostname(),
+			userDataHash: sha256.Sum256(req.GetSpec().GetUserData()),
+		},
 	}
 	f.setPower(e, req.GetSpec().GetPower(), now)
 	for _, i := range req.GetSpec().GetInterfaces() {

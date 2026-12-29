@@ -10,6 +10,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -43,8 +44,10 @@ type MachineFixture struct {
 	// resources, user data and power POWER_ON (POWER_UNSPECIFIED is taken as
 	// POWER_ON), usually without interfaces or volumes. It is called once
 	// per machine. Use distinctive synthetic data only. The user data rows
-	// supply their own bytes with power off. Default: 1000 CPU millis,
-	// 256 MiB and nothing else.
+	// supply their own bytes with power off. The suite supplies a hostname
+	// when both hosts advertise it and leaves it out otherwise, except in
+	// the rows that check each host separately. Default: 1000 CPU millis,
+	// 256 MiB and no devices.
 	NewSpec func(t *testing.T) *machinev1alpha1.MachineSpec
 	// ConsoleSpec returns a spec as NewSpec does, of a machine whose guest sends
 	// back each byte that it gets on its serial console, as it is, within
@@ -147,14 +150,19 @@ type MachineFixture struct {
 // An answer can quote a value from the test seed without quoting the whole seed.
 const userDataMarker = "eri-conformance-secret"
 
+type guestSeed struct {
+	userData []byte
+	hostname string
+}
+
 // machineSuite is the state of one MachineRuntime run.
 type machineSuite struct {
 	f  MachineFixture
 	tm timing
 
-	mu                sync.Mutex
-	specs             map[string]*machinev1alpha1.MachineSpec
-	userDataByMachine map[string][]byte
+	mu            sync.Mutex
+	specs         map[string]*machinev1alpha1.MachineSpec
+	seedByMachine map[string]guestSeed
 	// sentSecretsByTest holds the values sent by each row, shared across hosts and
 	// connections so that a later call cannot echo a previous request.
 	sentSecretsByTest map[*testing.T][]string
@@ -163,6 +171,8 @@ type machineSuite struct {
 	// pausedReceive: Target advertises
 	// eri.ectobase.dev/migration-paused-receive.
 	pausedReceive bool
+	// Both hosts must support a name before a guest with one can move.
+	bothSupportHostname bool
 	// order is the last number of an AttachVolume or a DetachVolume.
 	order atomic.Uint64
 }
@@ -184,7 +194,7 @@ func MachineRuntime(t *testing.T, f MachineFixture) {
 		f:                 f,
 		tm:                newTiming(f.CallTimeout, f.Eventually, f.PollInterval, f.MigrationTimeout),
 		specs:             map[string]*machinev1alpha1.MachineSpec{},
-		userDataByMachine: map[string][]byte{},
+		seedByMachine:     map[string]guestSeed{},
 		sentSecretsByTest: map[*testing.T][]string{},
 		targets:           map[string]*machineMigration{},
 	}
@@ -195,6 +205,19 @@ func MachineRuntime(t *testing.T, f MachineFixture) {
 	s.pausedReceive = info.GetCapabilities()[capability.MigrationPausedReceive] == "true"
 	sourceInfo, err := identityv1alpha1.NewIdentityClient(connect(t, f.Source, s.tm.call)).GetInfo(t.Context(), &identityv1alpha1.GetInfoRequest{})
 	expectOK(t, err, "GetInfo of Source")
+	sourceSupportsHostname := sourceInfo.GetCapabilities()[capability.GuestHostname] == "true"
+	targetSupportsHostname := info.GetCapabilities()[capability.GuestHostname] == "true"
+	s.bothSupportHostname = sourceSupportsHostname && targetSupportsHostname
+	if sourceSupportsHostname {
+		t.Run("CreateMachine checks the hostname on Source", func(t *testing.T) {
+			s.hostnameRow(t, s.source(t), active)
+		})
+	}
+	if targetSupportsHostname {
+		t.Run("CreateMachine checks the hostname on Target", func(t *testing.T) {
+			s.hostnameRow(t, s.target(t), target)
+		})
+	}
 	s.deletedRows(t)
 	s.safeRetryRows(t, sourceInfo.GetCapabilities())
 	s.volumeRows(t, sourceInfo.GetCapabilities())
@@ -680,6 +703,46 @@ func MachineRuntime(t *testing.T, f MachineFixture) {
 	noFenceVerbs(t, f.Source, s.tm, sd)
 }
 
+func (s *machineSuite) hostnameRow(t *testing.T, c machinev1alpha1.MachineRuntimeClient, mode corev1alpha1.GrantMode) {
+	mid := unique("machine")
+	for _, name := range []string{"web.example", "Web", "-web", "web-", strings.Repeat("x", 64)} {
+		bad := s.createReq(t, unique("m"), mid, 2, mode)
+		bad.Spec.Power, bad.Spec.Hostname = machinev1alpha1.Power_POWER_OFF, name
+		_, err := s.create(t, c, bad)
+		expectCode(t, err, codes.InvalidArgument, "CreateMachine with hostname "+name)
+		_, err = c.GetMachine(t.Context(), &machinev1alpha1.GetMachineRequest{Id: bad.GetRef().GetId()})
+		expectCode(t, err, codes.NotFound, "GetMachine after refused hostname")
+	}
+
+	// An active holder at 2 would make 1 stale. A target at 2 would
+	// prevent another target at the same epoch.
+	epoch := int64(1)
+	if mode == target {
+		epoch = 2
+	}
+	req := s.createReq(t, unique("m"), mid, epoch, mode)
+	req.Spec.Power, req.Spec.Hostname = machinev1alpha1.Power_POWER_OFF, "1-"+strings.Repeat("x", 61)
+	first, err := s.create(t, c, req)
+	expectOK(t, err, "CreateMachine with a 63-character hostname")
+	s.checkIdentity(t, first.GetMachine(), req, "CreateMachine")
+	for _, name := range []string{"web-2", "", "web.example"} {
+		req.Spec.Hostname = name
+		again, err := s.create(t, c, req)
+		expectOK(t, err, "CreateMachine with a changed hostname")
+		s.checkIdentity(t, again.GetMachine(), req, "repeated CreateMachine")
+	}
+
+	// Advertising support does not make the name required.
+	unnamed := s.createReq(t, unique("m"), unique("machine"), epoch, mode)
+	unnamed.Spec.Power = machinev1alpha1.Power_POWER_OFF
+	for _, name := range []string{"", "web-2"} {
+		unnamed.Spec.Hostname = name
+		got, err := s.create(t, c, unnamed)
+		expectOK(t, err, "CreateMachine of an initially unnamed guest")
+		s.checkIdentity(t, got.GetMachine(), unnamed, "CreateMachine")
+	}
+}
+
 func (s *machineSuite) source(t *testing.T) machinev1alpha1.MachineRuntimeClient {
 	return s.client(t, s.f.Source)
 }
@@ -757,33 +820,41 @@ func machineRef(id, machineID string, epoch int64) *machinev1alpha1.MachineRef {
 	return &machinev1alpha1.MachineRef{Id: id, MachineId: machineID, Epoch: epoch}
 }
 
-// The devices belong to the holder id. Every holder of machineID, including
+// The devices belong to the holder. Every holder of a Machine, including
 // a migration target on another host, needs the same seed.
-func (s *machineSuite) spec(t *testing.T, id, machineID string) *machinev1alpha1.MachineSpec {
+func (s *machineSuite) request(t *testing.T, ref *machinev1alpha1.MachineRef, mode corev1alpha1.GrantMode,
+	newSpec func(*testing.T) *machinev1alpha1.MachineSpec,
+) *machinev1alpha1.CreateMachineRequest {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	id, machineID := ref.GetId(), ref.GetMachineId()
 	spec, ok := s.specs[id]
 	if !ok {
-		if s.f.NewSpec != nil {
-			spec = proto.CloneOf(s.f.NewSpec(t))
+		if newSpec != nil {
+			spec = proto.CloneOf(newSpec(t))
 		} else {
 			spec = &machinev1alpha1.MachineSpec{Resources: &machinev1alpha1.Resources{CpuMillis: 1000, MemoryBytes: 256 << 20}}
 		}
 		if spec.GetPower() == machinev1alpha1.Power_POWER_UNSPECIFIED {
 			spec.Power = machinev1alpha1.Power_POWER_ON
 		}
-		if seed, ok := s.userDataByMachine[machineID]; ok {
-			spec.UserData = seed
+		if seed, ok := s.seedByMachine[machineID]; ok {
+			spec.UserData, spec.Hostname = seed.userData, seed.hostname
 		} else {
-			s.userDataByMachine[machineID] = spec.GetUserData()
+			if !s.bothSupportHostname {
+				spec.Hostname = ""
+			} else if spec.GetHostname() == "" {
+				spec.Hostname = "guest-1"
+			}
+			s.seedByMachine[machineID] = guestSeed{userData: spec.GetUserData(), hostname: spec.GetHostname()}
 		}
 		s.specs[id] = spec
 	}
-	return proto.CloneOf(spec)
+	return &machinev1alpha1.CreateMachineRequest{Ref: ref, Mode: mode, Spec: proto.CloneOf(spec)}
 }
 
 func (s *machineSuite) createReq(t *testing.T, id, machineID string, epoch int64, mode corev1alpha1.GrantMode) *machinev1alpha1.CreateMachineRequest {
-	return &machinev1alpha1.CreateMachineRequest{Ref: machineRef(id, machineID, epoch), Mode: mode, Spec: s.spec(t, id, machineID)}
+	return s.request(t, machineRef(id, machineID, epoch), mode, s.f.NewSpec)
 }
 
 func (s *machineSuite) newInterface(t *testing.T, name string) *machinev1alpha1.Interface {
@@ -932,8 +1003,9 @@ func (s *machineSuite) prepared(t *testing.T) *machineMigration {
 		dst: s.createReq(t, unique("m"), mid, 2, target),
 	}
 	// Each host needs its own devices, but the same first-boot data.
-	if !slices.Equal(m.src.GetSpec().GetUserData(), m.dst.GetSpec().GetUserData()) {
-		t.Fatal("the migration target received different guest user data")
+	if !slices.Equal(m.src.GetSpec().GetUserData(), m.dst.GetSpec().GetUserData()) ||
+		m.src.GetSpec().GetHostname() != m.dst.GetSpec().GetHostname() {
+		t.Fatal("the migration target received different first-boot data")
 	}
 	_, err := s.create(t, m.source, m.src)
 	expectOK(t, err, "CreateMachine of the source on Source")

@@ -379,9 +379,14 @@ There are three levels, and each needs the ones before it:
 | Infrastructure qualification | real infrastructure | that storage excludes a fenced host, that networks carry packets, guests, real failures |
 
 In a live move between linked simulated hosts, each execution has its own ID and epoch.
-Both must name the same Machine UID and have the same user data from their first creation.
-If either differs, the transfer fails before it starts and the source keeps running.
-The computelet currently sends no user data. Checking what a guest reads from its config
+Both must name the same Machine UID and have the same hostname and user data from their
+first creation. A repeat cannot change them. If any of the three differs, the transfer
+fails before it starts and the source keeps running.
+
+The fake advertises `eri.ectobase.dev/guest-hostname`. The ERI suite checks that a runtime
+which offers it accepts a single DNS label and rejects invalid names before taking the
+epoch. A move with a hostname needs support on both hosts. The computelet currently
+sends neither a hostname nor user data. Checking what a guest reads from its config
 drive still takes a real VM.
 
 A green run of the scenarios says nothing about

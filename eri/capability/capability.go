@@ -29,6 +29,9 @@ const (
 	// Capacity is how many NICs a network plugin takes on its host: a
 	// non-negative int ("int:" optional); absent or 0 is unlimited.
 	Capacity = "eri.ectobase.dev/capacity"
+	// GuestHostname is "true" when a MachineRuntime can present a hostname
+	// in the guest's first-boot metadata.
+	GuestHostname = "eri.ectobase.dev/guest-hostname"
 	// LiveMigration is "true" when a MachineRuntime supports PrepareMigration,
 	// Migrate, CancelMigration and Promote across hosts.
 	LiveMigration = "eri.ectobase.dev/live-migration"
