@@ -156,6 +156,10 @@ Machines and instances are `Pending`, `Running`, `Stopped`, `Paused` or `Termina
 `Off`. [Paused](../operate/machines.md#a-machine-that-is-paused) is a guest that stands still since a live move
 failed. `Terminated` is a VM that ended by itself, and leads to its recovery.
 
+If the guest pauses while a host drain looks for a place for it, the cell gives up the reservation
+and reports `LocalRecovery=False/AwaitingOperator` on the assignment. The drain can try again when
+the guest runs. A migration or release already on record follows its own rules.
+
 ## What crosses between central and a cell
 
 The cell agent is the only path between the two. It fetches and reports, and central never calls a cell. It uses the

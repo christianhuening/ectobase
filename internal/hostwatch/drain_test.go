@@ -125,7 +125,7 @@ var _ = Describe("drain", func() {
 	It("names the Machines that their own controllers are to evict, and those that cannot move, for as long as that is so", func() {
 		h := newHost()
 		web := newExecution(ctx, ns.Name, "web", h)
-		newExecution(ctx, ns.Name, "db", h)
+		newPlace(h) // Only web can take the cell's drain slot.
 		setDrain(h, true)
 		says := func(message string) {
 			GinkgoHelper()
@@ -161,6 +161,13 @@ var _ = Describe("drain", func() {
 				g.Expect(pool.Status().Update(ctx, x)).To(Succeed())
 			}).Should(Succeed())
 		}
+		By("the cell already looking for a place for web when its guest pauses")
+		Eventually(func(g Gomega) {
+			next := &runtimev1alpha1.MachineInstance{}
+			g.Expect(pool.Get(ctx, key("web.e3"), next)).To(Succeed())
+			g.Expect(next.DeletionTimestamp).To(BeNil())
+			g.Expect(next.Spec.Reservation).NotTo(BeNil())
+		}).Should(Succeed())
 		state(runtimev1alpha1.InstanceStatePaused)
 		says("; 1 of them cannot move for now: " + ns.Name + "/web (AwaitingOperator: epoch 2 stays on host " + h + ", which is drained: " + lifecycle.PausedMessage + ")")
 		state(runtimev1alpha1.InstanceStateRunning)
