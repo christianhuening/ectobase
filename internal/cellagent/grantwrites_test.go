@@ -268,6 +268,68 @@ func TestGrantWritesOnlyChangedFields(t *testing.T) {
 	deliver(0, 0)
 }
 
+func TestActiveAssignmentWaitsForItsOwnNewDisk(t *testing.T) {
+	ctx := t.Context()
+	f := newGrantFixture(t, 1)
+	a := f.assignment
+	key := client.ObjectKeyFromObject(a)
+	if err := f.central.Get(ctx, key, a); err != nil {
+		t.Fatal(err)
+	}
+	disk := baseDisk()
+	disk.Name, disk.UID, disk.Spec.Volume, disk.Spec.CellRef = "web.e5.extra", "other-disk", "extra", a.Spec.CellRef
+	disk.Spec.InstanceUID, disk.Status.Phase = "earlier-asg", runtimev1alpha1.GrantPhaseReady
+	if err := f.central.Create(ctx, disk); err != nil {
+		t.Fatal(err)
+	}
+	old := disk.DeepCopy()
+	old.Labels[runtimev1alpha1.LabelCentralUID] = string(disk.UID)
+	old.ResourceVersion, old.UID = "", "other-copy"
+	old.Finalizers = []string{"test.ectobase.dev/held"}
+	if err := f.pool.Create(ctx, old); err != nil {
+		t.Fatal(err)
+	}
+	a.Spec.Volumes = append(a.Spec.Volumes, runtimev1alpha1.InstanceVolume{Name: "extra", AttachmentName: disk.Name})
+	a.Generation++
+	if err := f.central.Update(ctx, a); err != nil {
+		t.Fatal(err)
+	}
+	condition := func() *metav1.Condition {
+		t.Helper()
+		if err := f.central.Get(ctx, key, a); err != nil {
+			t.Fatal(err)
+		}
+		return meta.FindStatusCondition(a.Status.Conditions, runtimev1alpha1.ConditionDelivered)
+	}
+	f.deliver(0, 0)
+	if c := condition(); c == nil || c.Status != metav1.ConditionFalse || c.ObservedGeneration != a.Generation ||
+		c.Reason != runtimev1alpha1.ReasonWaitingForGrants || !strings.Contains(c.Message, disk.Name) {
+		t.Fatalf("want a wait for the extra disk at generation %d, got %+v", a.Generation, c)
+	}
+	if err := f.central.Delete(ctx, disk); err != nil {
+		t.Fatal(err)
+	}
+	disk.ResourceVersion, disk.UID, disk.Spec.InstanceUID = "", "c-extra", a.UID
+	if err := f.central.Create(ctx, disk); err != nil {
+		t.Fatal(err)
+	}
+	f.deliver(0, 0)
+	if c := condition(); c == nil || c.Status != metav1.ConditionFalse || !strings.Contains(c.Message, disk.Name) {
+		t.Fatalf("want a wait while the earlier copy holds the name, got %+v", c)
+	}
+	if err := f.pool.Get(ctx, client.ObjectKeyFromObject(old), old); err != nil || old.DeletionTimestamp.IsZero() {
+		t.Fatalf("the old copy is not on its way out: %v", err)
+	}
+	old.Finalizers = nil
+	if err := f.pool.Update(ctx, old); err != nil {
+		t.Fatal(err)
+	}
+	f.deliver(1, 1)
+	if c := condition(); c == nil || c.Status != metav1.ConditionTrue || c.ObservedGeneration != a.Generation {
+		t.Fatalf("delivery did not recover: %+v", c)
+	}
+}
+
 // Attaching and detaching one more disk leaves the other twenty alone.
 func TestGrantWritesWithTwentyDisks(t *testing.T) {
 	f := newGrantFixture(t, 20)

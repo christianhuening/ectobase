@@ -182,9 +182,9 @@ func (r *Reconciler) deliver(ctx context.Context, req ctrl.Request) (time.Durati
 	}
 }
 
-// centralGrants reads the grants that the assignment inst names. A grant missing from
-// central is left out; Deliverable then refuses a first delivery, and deliverGrants
-// prunes its copy once a live read of central confirms the grant is gone.
+// centralGrants reads the grants that the assignment inst names and that name
+// it in turn. A missing grant or one of another assignment blocks delivery and
+// activation. A copy is pruned only once a live read confirms its release.
 func (r *Reconciler) centralGrants(ctx context.Context, inst *runtimev1alpha1.MachineInstance) (Grants, error) {
 	grants := Grants{
 		Network: map[string]*runtimev1alpha1.NetworkAttachment{},
@@ -195,7 +195,7 @@ func (r *Reconciler) centralGrants(ctx context.Context, inst *runtimev1alpha1.Ma
 		if err != nil {
 			return Grants{}, fmt.Errorf("reading central network attachment %s: %w", iface.AttachmentName, err)
 		}
-		if na != nil {
+		if na != nil && belongsTo(na, inst) {
 			grants.Network[na.Name] = na
 		}
 	}
@@ -204,7 +204,7 @@ func (r *Reconciler) centralGrants(ctx context.Context, inst *runtimev1alpha1.Ma
 		if err != nil {
 			return Grants{}, fmt.Errorf("reading central volume attachment %s: %w", vol.AttachmentName, err)
 		}
-		if va != nil {
+		if va != nil && belongsTo(va, inst) {
 			grants.Volume[va.Name] = va
 		}
 	}
@@ -240,49 +240,58 @@ func (r *Reconciler) syncPlace(ctx context.Context, inst, copied *runtimev1alpha
 	return 0, r.setStatus(ctx, inst, reflectedCopy(copied, replica))
 }
 
+// A stale copy blocks delivery until its replacement arrives. Its deletion
+// usually brings the next pass, even if it belongs to an earlier assignment.
+type grantDelivery struct {
+	stale bool
+	retry time.Duration
+}
+
 // deliverGrants applies the grants of the assignment whose copy has replicaUID.
-func (r *Reconciler) deliverGrants(ctx context.Context, grants Grants, replicaUID types.UID) error {
+// A copy that names another instance enqueues that instance when it goes,
+// so this assignment must also retry on its own.
+func (r *Reconciler) deliverGrants(ctx context.Context, grants Grants, replicaUID types.UID) (grantDelivery, error) {
+	var delivery grantDelivery
+	deliverable := func(original, copied client.Object) (bool, error) {
+		if !original.GetDeletionTimestamp().IsZero() {
+			return false, nil // releaseCentralGrants deletes its copy
+		}
+		if stale, err := r.replaceStaleGrant(ctx, original, copied, replicaUID); err != nil {
+			return false, err
+		} else if stale {
+			delivery.stale = true
+			want, _ := grantInstance(original)
+			have, _ := grantInstance(copied)
+			if have != want {
+				delivery.retry = assignmentRetry
+			}
+			return false, nil
+		}
+		return r.holdCentralGrant(ctx, original)
+	}
 	for _, na := range grants.Network {
 		grantCopy := &runtimev1alpha1.NetworkAttachment{}
-		if deliver, err := r.deliverable(ctx, na, grantCopy, replicaUID); err != nil {
-			return err
+		if deliver, err := deliverable(na, grantCopy); err != nil {
+			return grantDelivery{}, err
 		} else if !deliver {
 			continue
 		}
 		if err := r.applyNetworkGrant(ctx, na, grantCopy, replicaUID); err != nil {
-			return fmt.Errorf("delivering network attachment %s: %w", na.Name, err)
+			return grantDelivery{}, fmt.Errorf("delivering network attachment %s: %w", na.Name, err)
 		}
 	}
 	for _, va := range grants.Volume {
 		grantCopy := &runtimev1alpha1.VolumeAttachment{}
-		if deliver, err := r.deliverable(ctx, va, grantCopy, replicaUID); err != nil {
-			return err
+		if deliver, err := deliverable(va, grantCopy); err != nil {
+			return grantDelivery{}, err
 		} else if !deliver {
 			continue
 		}
 		if err := r.applyVolumeGrant(ctx, va, grantCopy, replicaUID); err != nil {
-			return fmt.Errorf("delivering volume attachment %s: %w", va.Name, err)
+			return grantDelivery{}, fmt.Errorf("delivering volume attachment %s: %w", va.Name, err)
 		}
 	}
-	return nil
-}
-
-// deliverable reports whether the copy of the central grant original may be
-// applied now, reading the copy into copied:
-//   - a grant being deleted is not: releaseCentralGrants deletes its copy
-//   - a copy of an earlier incarnation of the grant is replaced first (see
-//     replaceStaleGrant)
-//   - the cell agent's finalizer goes onto the central grant before its copy is
-//     applied (see holdCentralGrant); a grant that is gone is not delivered
-func (r *Reconciler) deliverable(ctx context.Context, original, copied client.Object, owner types.UID) (bool, error) {
-	if !original.GetDeletionTimestamp().IsZero() {
-		return false, nil
-	}
-	if stale, err := r.replaceStaleGrant(ctx, original, copied, owner); err != nil || stale {
-		return false, err
-	}
-	held, err := r.holdCentralGrant(ctx, original)
-	return held, err
+	return delivery, nil
 }
 
 // holdCentralGrant puts the cell agent's finalizer on a central grant before its
@@ -454,7 +463,7 @@ func (r *Reconciler) settleVolumeCopies(ctx context.Context, namespace, instance
 // is the copy of an earlier incarnation. That is one whose central-uid label is not the
 // original's UID, or that is controlled by another copy of the assignment than owner. It
 // is never adopted, nor re-owned, but deleted (guarded by its UID) once the cell let go
-// of it. Its deletion re-enqueues the assignment, and the next sync delivers the new
+// of it. Its deletion enqueues the assignment it names. The next sync delivers the new
 // incarnation. The grant of an execution that has the name is the cell's own, and left
 // alone.
 func (r *Reconciler) replaceStaleGrant(ctx context.Context, original, copied client.Object, owner types.UID) (bool, error) {

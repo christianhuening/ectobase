@@ -6,12 +6,14 @@ package cellagent_test
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/utils/ptr"
 	ctrl "sigs.k8s.io/controller-runtime"
@@ -21,6 +23,8 @@ import (
 
 	runtimev1alpha1 "github.com/ectobase/ectobase/api/runtime/v1alpha1"
 	storagev1alpha1 "github.com/ectobase/ectobase/api/storage/v1alpha1"
+	runtimeac "github.com/ectobase/ectobase/client-go/applyconfigurations/runtime/v1alpha1"
+	"github.com/ectobase/ectobase/internal/applyutil"
 	"github.com/ectobase/ectobase/internal/cellagent"
 	"github.com/ectobase/ectobase/internal/controllers/instance"
 	"github.com/ectobase/ectobase/internal/testenv"
@@ -540,11 +544,7 @@ func TestExecutionsAreNoCopies(t *testing.T) {
 	}
 }
 
-// TestPhaseFollowsTheGrants: the cell is told Active, and may start, only once
-// it has the copy of every grant the assignment names: here an earlier grant's
-// copy still has the name of one.
-func TestPhaseFollowsTheGrants(t *testing.T) {
-	ctx := context.Background()
+func readyAssignment() (*runtimev1alpha1.MachineInstance, *runtimev1alpha1.VolumeAttachment, *runtimev1alpha1.NetworkAttachment) {
 	ref := &runtimev1alpha1.CellObjectReference{Name: "cell-a", UID: "u-cell"}
 	original := assignmentCopy(func(a *runtimev1alpha1.MachineInstance) {
 		a.UID, a.Labels, a.Spec.CellRef, a.Status.Execution = "c-asg", map[string]string{runtimev1alpha1.LabelCell: "cell-a"}, ref, nil
@@ -552,8 +552,209 @@ func TestPhaseFollowsTheGrants(t *testing.T) {
 	disk, eth0 := baseDisk(), baseEth0()
 	disk.UID, eth0.UID, disk.Spec.CellRef, eth0.Spec.CellRef = "c-disk", "c-eth0", ref, ref
 	disk.Status.Phase, eth0.Status.Phase = runtimev1alpha1.GrantPhaseReady, runtimev1alpha1.GrantPhaseReady
+	return original, disk, eth0
+}
+
+func pendingAssignmentCopy() *runtimev1alpha1.MachineInstance {
+	return assignmentCopy(func(a *runtimev1alpha1.MachineInstance) { a.Status = runtimev1alpha1.MachineInstanceStatus{} })
+}
+
+func deliverOnce(t *testing.T, central, cell client.Client, original *runtimev1alpha1.MachineInstance) ctrl.Result {
+	t.Helper()
+	r := &cellagent.Reconciler{Central: cellagent.Indexed(central), CentralReader: central, Pool: cellagent.Indexed(cell), PoolReader: cell, CellName: "cell-a"}
+	result, err := r.Reconcile(t.Context(), ctrl.Request{NamespacedName: client.ObjectKeyFromObject(original)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return result
+}
+
+// deliveryPhase reconciles once and reads the phase the cell can act on.
+func deliveryPhase(t *testing.T, central, cell client.Client, original *runtimev1alpha1.MachineInstance) runtimev1alpha1.DelegationPhase {
+	t.Helper()
+	deliverOnce(t, central, cell, original)
+	copied := &runtimev1alpha1.MachineInstance{}
+	if err := cell.Get(t.Context(), client.ObjectKeyFromObject(original), copied); err != nil {
+		t.Fatal(err)
+	}
+	if copied.Status.Delegation == nil {
+		return ""
+	}
+	return copied.Status.Delegation.Phase
+}
+
+// Central deletes an assignment before writing Revoking. Retirement must
+// never give a pending copy permission to start in between.
+func TestRetiringAPendingAssignment(t *testing.T) {
+	for _, tt := range []struct {
+		phase, want runtimev1alpha1.DelegationPhase
+	}{
+		{runtimev1alpha1.DelegationPhaseActive, ""},
+		{runtimev1alpha1.DelegationPhaseRevoking, runtimev1alpha1.DelegationPhaseRevoking},
+		{runtimev1alpha1.DelegationPhaseRevoked, runtimev1alpha1.DelegationPhaseRevoked},
+	} {
+		t.Run(string(tt.phase), func(t *testing.T) {
+			original, disk, eth0 := readyAssignment()
+			now := metav1.Now()
+			original.DeletionTimestamp, original.Finalizers = &now, []string{runtimev1alpha1.FinalizerGrants}
+			original.Status.Delegation.Phase = tt.phase
+			disk.Spec.InstanceUID = "earlier-asg"
+			copied := pendingAssignmentCopy()
+			copied.Finalizers = []string{"test.ectobase.dev/held"}
+			cell := fakeCell(copied)
+			if got := deliveryPhase(t, fakeCell(original, disk, eth0), cell, original); got != tt.want {
+				t.Errorf("the phase on retirement is %q, want %q", got, tt.want)
+			}
+			if err := cell.Get(t.Context(), client.ObjectKeyFromObject(copied), copied); err != nil || copied.DeletionTimestamp.IsZero() {
+				t.Fatalf("the copy is not on its way out: %v", err)
+			}
+		})
+	}
+}
+
+func TestFirstDeliveryNamesTheGrantItWaitsFor(t *testing.T) {
+	for _, kind := range []string{"network", "volume"} {
+		t.Run(kind, func(t *testing.T) {
+			original, disk, eth0 := readyAssignment()
+			name := disk.Name
+			if kind == "network" {
+				eth0.Spec.InstanceName, name = "other.e5", eth0.Name
+			} else {
+				disk.Spec.InstanceUID = "earlier-asg"
+			}
+			central, cell := fakeCell(original, disk, eth0), fakeCell()
+			deliverOnce(t, central, cell, original)
+			key := client.ObjectKeyFromObject(original)
+			if err := cell.Get(t.Context(), key, &runtimev1alpha1.MachineInstance{}); !apierrors.IsNotFound(err) {
+				t.Fatalf("want no copy, got %v", err)
+			}
+			if err := central.Get(t.Context(), key, original); err != nil {
+				t.Fatal(err)
+			}
+			c := meta.FindStatusCondition(original.Status.Conditions, runtimev1alpha1.ConditionDelivered)
+			if c == nil || c.Status != metav1.ConditionFalse || c.Reason != runtimev1alpha1.ReasonWaitingForGrants || !strings.Contains(c.Message, name) {
+				t.Fatalf("want to see the wait for %s, got %+v", name, c)
+			}
+		})
+	}
+}
+
+// The fake needs a UID on creation to answer the following status apply.
+func applyWithGrantUID(ctx context.Context, c client.WithWatch, obj runtime.ApplyConfiguration, opts ...client.ApplyOption) error {
+	var fresh client.Object
+	switch g := obj.(type) {
+	case *runtimeac.NetworkAttachmentApplyConfiguration:
+		if g.UID == nil {
+			g.WithUID("replaced-network")
+			fresh = &runtimev1alpha1.NetworkAttachment{}
+		}
+	case *runtimeac.VolumeAttachmentApplyConfiguration:
+		if g.UID == nil {
+			g.WithUID("replaced-volume")
+			fresh = &runtimev1alpha1.VolumeAttachment{}
+		}
+	}
+	if fresh == nil {
+		return c.Apply(ctx, obj, opts...)
+	}
+	if err := applyutil.Convert(obj, fresh); err != nil {
+		return err
+	}
+	return c.Create(ctx, fresh)
+}
+
+// A grant with the expected name can belong to another assignment. Neither
+// its finalizers nor its copy should change until its replacement arrives.
+func TestPhaseRequiresTheAssignmentsOwnGrants(t *testing.T) {
+	for _, tt := range []struct {
+		kind, name string
+		uid        types.UID
+	}{
+		{"network", "other.e5", "c-asg"},
+		{"volume", "other.e5", "c-asg"},
+		{"network", "web.e5", "earlier-asg"},
+		{"volume", "web.e5", "earlier-asg"},
+	} {
+		t.Run(tt.kind+"/"+tt.name+"/"+string(tt.uid), func(t *testing.T) {
+			ctx := t.Context()
+			original, disk, eth0 := readyAssignment()
+			var grant, earlier, oldCopy client.Object
+			if tt.kind == "network" {
+				original.Spec.Volumes = nil
+				old, copied := eth0.DeepCopy(), baseEth0()
+				old.Spec.InstanceName, old.Spec.InstanceUID = tt.name, tt.uid
+				copied.Spec = old.Spec
+				grant, earlier, oldCopy = eth0, old, copied
+			} else {
+				original.Spec.Interfaces = nil
+				old, copied := disk.DeepCopy(), baseDisk()
+				old.Spec.InstanceName, old.Spec.InstanceUID = tt.name, tt.uid
+				copied.Spec = old.Spec
+				grant, earlier, oldCopy = disk, old, copied
+			}
+			earlier.SetUID("earlier-grant")
+			oldCopy.GetLabels()[runtimev1alpha1.LabelCentralUID] = string(earlier.GetUID())
+			oldCopy.SetFinalizers([]string{"test.ectobase.dev/held"})
+			central := fakeCell(original, earlier)
+			cell := interceptor.NewClient(fakeCell(pendingAssignmentCopy(), oldCopy), interceptor.Funcs{Apply: applyWithGrantUID})
+			key := client.ObjectKeyFromObject(earlier)
+			if err := cell.Get(ctx, key, oldCopy); err != nil {
+				t.Fatal(err)
+			}
+			rv := oldCopy.GetResourceVersion()
+			if got := deliveryPhase(t, central, cell, original); got != "" {
+				t.Errorf("the phase is %q with another assignment's grant", got)
+			}
+			if err := central.Get(ctx, key, earlier); err != nil || len(earlier.GetFinalizers()) != 0 {
+				t.Fatalf("want the other grant left alone, got %v, %v", earlier.GetFinalizers(), err)
+			}
+			if err := cell.Get(ctx, key, oldCopy); err != nil || oldCopy.GetResourceVersion() != rv {
+				t.Fatalf("want the old copy unchanged, got version %q, %v", oldCopy.GetResourceVersion(), err)
+			}
+
+			// Only the central grant changes. The cell agent has to replace
+			// the stale copy. Its deletion enqueues the assignment it names.
+			if err := central.Delete(ctx, earlier); err != nil {
+				t.Fatal(err)
+			}
+			if err := central.Create(ctx, grant); err != nil {
+				t.Fatal(err)
+			}
+			got := deliverOnce(t, central, cell, original)
+			if retry := tt.name != original.Name; (got.RequeueAfter > 0) != retry {
+				t.Errorf("retry after %s with a copy naming %q, want retry %t", got.RequeueAfter, tt.name, retry)
+			}
+			if err := cell.Get(ctx, key, oldCopy); err != nil || oldCopy.GetDeletionTimestamp().IsZero() {
+				t.Fatalf("the old copy is not on its way out: %v", err)
+			}
+			oldCopy.SetFinalizers(nil)
+			if err := cell.Update(ctx, oldCopy); err != nil {
+				t.Fatal(err)
+			}
+			if got := deliveryPhase(t, central, cell, original); got != runtimev1alpha1.DelegationPhaseActive {
+				t.Errorf("the phase is %q with the matching grant, want Active", got)
+			}
+			if err := central.Get(ctx, client.ObjectKeyFromObject(original), original); err != nil {
+				t.Fatal(err)
+			}
+			if c := meta.FindStatusCondition(original.Status.Conditions, runtimev1alpha1.ConditionDelivered); c == nil || c.Status != metav1.ConditionTrue {
+				t.Fatalf("delivery did not recover: %+v", c)
+			}
+		})
+	}
+}
+
+// TestPhaseFollowsTheGrants: the cell is told Active, and may start, only once
+// it has the copy of every grant the assignment names: here an earlier grant's
+// copy still has the name of one.
+func TestPhaseFollowsTheGrants(t *testing.T) {
+	ctx := context.Background()
+	original, disk, eth0 := readyAssignment()
+	// The disk's copy is already delivered. Seed its hold too: the fake
+	// loses the spec on a finalizer-only apply to an unmanaged object.
+	disk.Finalizers = []string{runtimev1alpha1.FinalizerCellAgent}
 	central := fakeCell(original, disk, eth0)
-	copied := assignmentCopy(func(a *runtimev1alpha1.MachineInstance) { a.Status = runtimev1alpha1.MachineInstanceStatus{} })
+	copied := pendingAssignmentCopy()
 	earlier := baseEth0()
 	earlier.UID, earlier.Labels[runtimev1alpha1.LabelCentralUID], earlier.Spec.InstanceUID = "cell-eth0-1", "c-eth0-1", "c-asg-1"
 	earlier.Finalizers = []string{"test.ectobase.dev/held"}
@@ -562,20 +763,7 @@ func TestPhaseFollowsTheGrants(t *testing.T) {
 	diskCopy, eth0Copy := baseDisk(), baseEth0()
 	diskCopy.OwnerReferences, eth0Copy.OwnerReferences = owned, owned
 	cell := fakeCell(copied, earlier, diskCopy)
-	r := &cellagent.Reconciler{Central: cellagent.Indexed(central), CentralReader: central, Pool: cellagent.Indexed(cell), PoolReader: cell, CellName: "cell-a"}
-	phase := func() runtimev1alpha1.DelegationPhase {
-		t.Helper()
-		if _, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(original)}); err != nil {
-			t.Fatal(err)
-		}
-		if err := cell.Get(ctx, client.ObjectKeyFromObject(copied), copied); err != nil {
-			t.Fatal(err)
-		}
-		if copied.Status.Delegation == nil {
-			return ""
-		}
-		return copied.Status.Delegation.Phase
-	}
+	phase := func() runtimev1alpha1.DelegationPhase { return deliveryPhase(t, central, cell, original) }
 	if got := phase(); got != "" {
 		t.Errorf("the phase is %s while the copy of eth0 is an earlier grant's", got)
 	}

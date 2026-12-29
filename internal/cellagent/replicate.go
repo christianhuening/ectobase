@@ -16,6 +16,7 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/apimachinery/pkg/util/sets"
 	metav1ac "k8s.io/client-go/applyconfigurations/meta/v1"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/structured-merge-diff/v6/fieldpath"
 
 	runtimev1alpha1 "github.com/ectobase/ectobase/api/runtime/v1alpha1"
@@ -40,31 +41,39 @@ func placedOn(inst *runtimev1alpha1.MachineInstance, cell string) bool {
 }
 
 // Deliverable reports whether the assignment inst may be delivered to this cell for the
-// first time: it is placed on cell and every grant it names is Ready on
-// that same cell (by name and UID, the instance's cellRef) and not being
+// first time: it is placed on cell and every grant it names belongs to it,
+// is Ready on that same cell (by name and UID, the instance's cellRef) and is not being
 // deleted. A grant's Ready is only meaningful for the cell its provider
 // made it Ready on.
 func Deliverable(inst *runtimev1alpha1.MachineInstance, grants Grants, cell string) bool {
+	ok, _ := firstDelivery(inst, grants, cell)
+	return ok
+}
+
+// firstDelivery also names the grant to wait for. A cell that does not
+// serve this assignment has nothing to report.
+func firstDelivery(inst *runtimev1alpha1.MachineInstance, grants Grants, cell string) (bool, string) {
 	placed := inst.Spec.CellRef
 	if placed == nil || placed.Name != cell {
-		return false
+		return false, ""
 	}
-	readyOnCell := func(grant metav1.Object, phase runtimev1alpha1.GrantPhase, ref *runtimev1alpha1.CellObjectReference) bool {
-		return grant.GetDeletionTimestamp().IsZero() && phase == runtimev1alpha1.GrantPhaseReady && ref != nil && *ref == *placed
+	readyOnCell := func(grant client.Object, phase runtimev1alpha1.GrantPhase, ref *runtimev1alpha1.CellObjectReference) bool {
+		return belongsTo(grant, inst) && grant.GetDeletionTimestamp().IsZero() &&
+			phase == runtimev1alpha1.GrantPhaseReady && ref != nil && *ref == *placed
 	}
 	for _, iface := range inst.Spec.Interfaces {
-		na, ok := grants.Network[iface.AttachmentName]
-		if !ok || !readyOnCell(na, na.Status.Phase, na.Spec.CellRef) {
-			return false
+		na := grants.Network[iface.AttachmentName]
+		if na == nil || !readyOnCell(na, na.Status.Phase, na.Spec.CellRef) {
+			return false, "waiting for network grant " + iface.AttachmentName + " in central"
 		}
 	}
 	for _, vol := range inst.Spec.Volumes {
-		va, ok := grants.Volume[vol.AttachmentName]
-		if !ok || !readyOnCell(va, va.Status.Phase, va.Spec.CellRef) {
-			return false
+		va := grants.Volume[vol.AttachmentName]
+		if va == nil || !readyOnCell(va, va.Status.Phase, va.Spec.CellRef) {
+			return false, "waiting for volume grant " + vol.AttachmentName + " in central"
 		}
 	}
-	return true
+	return true, ""
 }
 
 // InstanceReplica returns the pool-cluster copy of a central instance: its

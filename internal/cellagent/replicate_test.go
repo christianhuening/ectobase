@@ -37,7 +37,7 @@ func assertJSON(t *testing.T, got any, want string) {
 
 func instance(pool string) *runtimev1alpha1.MachineInstance {
 	inst := &runtimev1alpha1.MachineInstance{
-		ObjectMeta: metav1.ObjectMeta{Name: "web.e1", Namespace: "t", UID: "inst-uid", Labels: map[string]string{"runtime.ectobase.dev/epoch": "1"}},
+		ObjectMeta: metav1.ObjectMeta{Name: "web.e1", Namespace: "t", UID: "central-inst-uid", Labels: map[string]string{"runtime.ectobase.dev/epoch": "1"}},
 		Spec: runtimev1alpha1.MachineInstanceSpec{
 			Epoch:      1,
 			Role:       runtimev1alpha1.RoleAssignment,
@@ -86,6 +86,11 @@ func TestDeliverable(t *testing.T) {
 		}
 		return g
 	}
+	changed := func(change func(Grants)) Grants {
+		g := readyOn(cell)
+		change(g)
+		return g
+	}
 	tests := []struct {
 		name   string
 		inst   *runtimev1alpha1.MachineInstance
@@ -93,6 +98,21 @@ func TestDeliverable(t *testing.T) {
 		want   bool
 	}{
 		{name: "placed on the served cell, all grants Ready on it", inst: instance("cell-a"), grants: readyOn("cell-a"), want: true},
+		{name: "a disk has its own epoch", inst: instance(cell), grants: changed(func(g Grants) {
+			g.Volume["web.e1.root"].Spec.Epoch = 7
+		}), want: true},
+		{name: "an interface of an earlier assignment", inst: instance(cell), grants: changed(func(g Grants) {
+			g.Network["web.e1.eth0"].Spec.InstanceUID = "earlier"
+		})},
+		{name: "an interface names another assignment", inst: instance(cell), grants: changed(func(g Grants) {
+			g.Network["web.e1.eth0"].Spec.InstanceName = "other"
+		})},
+		{name: "a disk of an earlier assignment", inst: instance(cell), grants: changed(func(g Grants) {
+			g.Volume["web.e1.root"].Spec.InstanceUID = "earlier"
+		})},
+		{name: "a disk names another assignment", inst: instance(cell), grants: changed(func(g Grants) {
+			g.Volume["web.e1.root"].Spec.InstanceName = "other"
+		})},
 		{name: "not placed", inst: instance(""), grants: readyOn("cell-a")},
 		{name: "placed on another cell", inst: instance("cell-b"), grants: readyOn("cell-a")},
 		{name: "a grant only Constrained", inst: instance("cell-a"), grants: grants(ready, runtimev1alpha1.GrantPhaseConstrained)},
@@ -153,7 +173,7 @@ func TestInstanceReplica(t *testing.T) {
 		"metadata": {
 			"name": "web.e1",
 			"namespace": "t",
-			"labels": {"runtime.ectobase.dev/epoch": "1", "runtime.ectobase.dev/central-uid": "inst-uid"}
+			"labels": {"runtime.ectobase.dev/epoch": "1", "runtime.ectobase.dev/central-uid": "central-inst-uid"}
 		},
 		"spec": {
 			"machineRef": {"name": "", "uid": ""},
