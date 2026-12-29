@@ -5,6 +5,7 @@ package fake_test
 
 import (
 	"fmt"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -364,6 +365,74 @@ func migrationPair(t *testing.T, source, tgt machinev1alpha1.MachineRuntimeClien
 		t.Fatal(err)
 	}
 	return src, dst, prep.GetEndpoint()
+}
+
+func TestMigrationNeedsTheOriginalUserData(t *testing.T) {
+	const first, later = "seed-original", "seed-retry"
+	for _, tc := range []struct {
+		name, source, target string
+		preload, succeeds    bool
+	}{
+		{name: "the target got the repeat", source: first, target: later},
+		{name: "the target got nothing", source: first},
+		{name: "only the target got data", target: first},
+		{name: "the originals match", source: first, target: first, succeeds: true},
+		{name: "both are empty", succeeds: true},
+		{name: "preloaded with different data", source: first, preload: true},
+		{name: "preloaded with matching data", source: first, target: first, preload: true, succeeds: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srcRuntime, dstRuntime := fake.NewMachineRuntime(), fake.NewMachineRuntime()
+			src := createMachine("src", "m", 1, active, machinev1alpha1.Power_POWER_ON)
+			dst := createMachine("dst", "m", 2, target, machinev1alpha1.Power_POWER_ON)
+			src.Spec.UserData, dst.Spec.UserData = []byte(tc.source), []byte(tc.target)
+			if tc.preload {
+				if err := srcRuntime.Preload(src); err != nil {
+					t.Fatal(err)
+				}
+				if err := dstRuntime.Preload(dst); err != nil {
+					t.Fatal(err)
+				}
+			}
+			link := fake.NewMigrationLink()
+			srcRuntime.Link(link)
+			dstRuntime.Link(link)
+			source, dest := newMachineClient(t, srcRuntime), newMachineClient(t, dstRuntime)
+			mustCreate(t, source, src)
+			mustCreate(t, dest, dst)
+			src.Spec.UserData, dst.Spec.UserData = []byte(later), []byte("seed-target-retry")
+			mustCreate(t, source, src)
+			mustCreate(t, dest, dst)
+			srcRuntime.Restart()
+			dstRuntime.Restart()
+
+			prep, err := dest.PrepareMigration(t.Context(), &machinev1alpha1.PrepareMigrationRequest{Ref: dst.Ref, AttemptId: "a1"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			m := migrate(t, source, src.Ref, "a1", prep.GetEndpoint())
+			if strings.Contains(m.GetMessage(), "seed-") {
+				t.Error("migration message includes guest user data")
+			}
+			phase := machinev1alpha1.MigrationPhase_MIGRATION_PHASE_FAILED
+			state := machinev1alpha1.MachineState_MACHINE_STATE_RUNNING
+			receive := machinev1alpha1.MigrationReceiveState_MIGRATION_RECEIVE_STATE_PREPARING
+			if tc.succeeds {
+				phase = machinev1alpha1.MigrationPhase_MIGRATION_PHASE_SUCCEEDED
+				state = machinev1alpha1.MachineState_MACHINE_STATE_STOPPED
+				receive = machinev1alpha1.MigrationReceiveState_MIGRATION_RECEIVE_STATE_RECEIVED_PAUSED
+			}
+			if m.GetPhase() != phase || m.GetTransferStarted() != tc.succeeds {
+				t.Errorf("phase %v, transfer started %t, want %v and %t", m.GetPhase(), m.GetTransferStarted(), phase, tc.succeeds)
+			}
+			if got := getMachine(t, source, "src").GetState(); got != state {
+				t.Errorf("source %v, want %v", got, state)
+			}
+			if got := getMachine(t, dest, "dst").GetReceive().GetState(); got != receive {
+				t.Errorf("target %v, want %v", got, receive)
+			}
+		})
+	}
 }
 
 func TestMachineRuntimeMigration(t *testing.T) {

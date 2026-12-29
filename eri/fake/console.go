@@ -66,7 +66,7 @@ func (f *MachineRuntime) endStaleConsoles(machineID string) {
 // handedOver reports whether a migration of e handed it over, or may have.
 func (e *machineEntry) handedOver() bool {
 	return slices.ContainsFunc(slices.Collect(maps.Values(e.attempts)), func(a *migrationAttempt) bool {
-		return a.status.GetTransferStarted() || (a.linked && e.link.CompleteForwarded(a.status.GetAttemptId()))
+		return a.status.GetTransferStarted() || (a.link != nil && a.link.CompleteForwarded(a.status.GetAttemptId()))
 	})
 }
 

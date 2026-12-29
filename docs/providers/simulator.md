@@ -374,6 +374,11 @@ There are three levels, and each needs the ones before it:
 | System conformance (the scenarios) | the simulator, with your provider in it | scheduling, reconciliation, authorization, recovery, the lifecycle of Machines |
 | Infrastructure qualification | real infrastructure | that storage excludes a fenced host, that networks carry packets, guests, real failures |
 
+For live moves between linked simulated hosts, the machine runtimes compare the user data
+from the first creation of each VM. A difference stops the transfer before it
+starts. The computelet currently sends no user data. Checking what a guest reads from its
+config drive still takes a real VM.
+
 A green run of the scenarios says nothing about
 
 - packets, routes, disks and guests. No VM runs

@@ -34,11 +34,12 @@ const (
 // it with Link. It holds each target's receive, as the target's provider
 // persists it: a Restart of either fake keeps it.
 //
-// A transfer to a target on the link starts only when the target is
-// prepared for its attempt (its receive is PREPARING for it); otherwise it
-// fails before it started. A transfer to an endpoint no target on the link
-// serves (one outside the test) ends as MigrationHook says, as without a
-// link. A transfer that succeeds makes the target RECEIVED_PAUSED before
+// The target must be PREPARING for this attempt. Both machines must
+// have the same user data from their first creation. A mismatch or a
+// deleted target fails the transfer before it starts. At an endpoint
+// outside the link, MigrationHook decides the outcome as on an unlinked fake.
+//
+// A transfer that succeeds makes the target RECEIVED_PAUSED before
 // the source reports SUCCEEDED, as the provider persists the paused
 // completion before the reception is acknowledged. A failed or cancelled
 // transfer leaves the target PREPARING; one that failed after its transfer
@@ -83,12 +84,6 @@ func (l *MigrationLink) set(endpoint string, r receiveRecord) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.receives[endpoint] = &r
-}
-
-// serves reports whether a target on l is behind endpoint.
-func (l *MigrationLink) serves(endpoint string) bool {
-	_, ok := l.get(endpoint)
-	return ok
 }
 
 // drop discards endpoint's receive by target: the endpoint stays known to
@@ -202,11 +197,21 @@ func (f *MachineRuntime) prepare(e *machineEntry, attempt string) error {
 	return nil
 }
 
-// startTransfer starts the transfer of attempt to endpoint on f's link,
-// and reports whether the target receives it: it is PREPARING for the
-// attempt. The caller holds f.mu.
-func (f *MachineRuntime) startTransfer(endpoint, attempt string) bool {
-	return f.link.move(endpoint, attempt, receiveReceiving, receivePreparing)
+// startTransfer checks the target and starts receiving under the same
+// lock, so another attempt cannot take its place in between.
+func (l *MigrationLink) startTransfer(source *machineEntry, a *migrationAttempt) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	r, ok := l.receives[a.status.GetTargetEndpoint()]
+	if !ok {
+		return // Only the migration hook knows this endpoint.
+	}
+	if r.target == nil || r.attempt != a.status.GetAttemptId() || r.state != receivePreparing ||
+		r.target.userDataHash != source.userDataHash {
+		a.outcome, a.refused = MigrationFails, true
+		return
+	}
+	r.state, a.link = receiveReceiving, l
 }
 
 // endTransfer settles the target's receive once the transfer of attempt to
