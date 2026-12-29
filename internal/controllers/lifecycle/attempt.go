@@ -86,8 +86,7 @@ func (r *Reconciler) startAttempt(ctx context.Context, m *computev1alpha1.Machin
 			return ctrl.Result{RequeueAfter: queuedRetry}, nil
 		}
 	}
-	if mode == computev1alpha1.MigrationModeLive && req.Mode == computev1alpha1.MigrationModeAuto &&
-		ModeAllowed(inst, computev1alpha1.MigrationModeOffline) && r.aloneInGroup(ctx, inst) {
+	if mode == computev1alpha1.MigrationModeLive && req.Mode == computev1alpha1.MigrationModeAuto && r.aloneInGroup(ctx, inst) {
 		mode = computev1alpha1.MigrationModeOffline
 		offlineReason = fmt.Sprintf("no other host in migration group %q", inst.Status.HostMigrationGroup)
 	}
@@ -470,16 +469,10 @@ func recovering(m *computev1alpha1.Machine) bool {
 }
 
 // retryAt is when the next attempt of a Machine at epoch may start: RetryDelay
-// after the last attempt from that epoch ended; the zero time without one. One that got no
-// target for as long as PrepareTimeout, and may not move offline either (offline), waits that
-// long each time: only a host that is not there yet can help it, and each attempt takes a turn
-// of the drain and a range of epochs.
-func (r *Reconciler) retryAt(st *computev1alpha1.MachineMigrationStatus, epoch int64, offline bool) time.Time {
+// after the last attempt from that epoch ended; the zero time without one.
+func (r *Reconciler) retryAt(st *computev1alpha1.MachineMigrationStatus, epoch int64) time.Time {
 	if st == nil || st.EndTime == nil || st.SourceEpoch != epoch {
 		return time.Time{}
-	}
-	if st.TargetTimedOut && !offline {
-		return st.EndTime.Add(max(r.retryDelay(), r.prepareTimeout()))
 	}
 	return st.EndTime.Add(r.retryDelay())
 }

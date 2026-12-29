@@ -300,6 +300,18 @@ func TestValidateMachineInstance(t *testing.T) {
 			},
 		},
 		{
+			name: "a copy of an older class that lists only Live",
+			mutate: func(i *MachineInstance) {
+				i.Spec.Class.Migration = &InstanceClassMigration{Modes: []MigrationMode{MigrationModeLive}}
+			},
+		},
+		{
+			name: "a copy of an older class with an empty policy",
+			mutate: func(i *MachineInstance) {
+				i.Spec.Class.Migration = &InstanceClassMigration{}
+			},
+		},
+		{
 			name: "an unknown class migration mode",
 			mutate: func(i *MachineInstance) {
 				i.Spec.Class.Migration = &InstanceClassMigration{Modes: []MigrationMode{"Auto"}}

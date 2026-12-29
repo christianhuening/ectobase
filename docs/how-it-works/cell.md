@@ -91,10 +91,10 @@ old epoch, and `Recovery=True/Recovered` once it runs again.
 | Reason | What it waits for |
 |---|---|
 | `HostsLost` | more than one host, and more than half of the cell's, are lost or do not renew their Leases. It goes on when hosts come back, or on [an operator's word](../operate/remove-host.md#many-hosts-lost-at-once). Central holds back what it recovers itself for the same reason |
-| `AwaitingOperator` | the Machine is to leave a drained host and cannot by itself: it may only move live, which is refused, or its guest stands still. The message says which |
+| `AwaitingOperator` | the Machine is to leave a drained host but its guest is paused. An operator decides how to recover it |
 | `CentralUnavailable` | the Machine does not run, no healthy host of the cell has room, and the cell cannot reach central. The cell starts it as soon as a host has room, or gives it back once central is reached. The message has the scheduler's reasons |
-| `WaitingForOfflineMove` | no host could receive the running guest. The message says why. The cell now looks for a place for an offline move. The VM runs on meanwhile |
-| `NoPlaceInCell` | no other host of the cell takes the Machine, which is to leave a drained host. Its VM runs on, and the cell tries again. The message names the missing migration group, gives the scheduler's reasons, or says that most of the cell's hosts are lost |
+| `WaitingForOfflineMove` | the cell looks for a place for an offline move. The message says why, for example which migration group has no other host. A running VM stays on its host meanwhile |
+| `NoPlaceInCell` | no other host of the cell takes the Machine, which is to leave a drained host. Its VM runs on, and the cell tries again. The message gives the scheduler's reasons or says that most of the cell's hosts are lost |
 | `Stopping` | the guest has not stopped yet, on a drained host or of an assignment that ends. The message says when the cell cuts it off by itself |
 | `Releasing` | the host has not let go yet of what the message names. The message says when the cell cuts it off by itself |
 | `InUse` | a backend still has another holder of the volume or interface, which neither let go nor was cut off |

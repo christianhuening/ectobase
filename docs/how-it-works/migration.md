@@ -25,10 +25,11 @@ Who asks for a move can name a mode:
 
 - `Offline`: it moves offline.
 - `Live`: it moves live, or not at all. If it cannot, the move is `Blocked`, and the VM runs on.
-- `Auto`: live if that is possible, otherwise offline if the class allows that.
+- `Auto` tries a live move when possible and falls back to an offline move.
 
-A drain goes by the rules of `Auto`. After two transfers that failed, or if no host can receive the guest, the VM
-moves offline if its class allows that.
+A drain uses `Auto`. If no host can receive the running guest or two transfers fail, it looks
+for an offline place. A MachineClass can rule out live moves. To leave a drain to the
+Machine's owner, set [`spec.evictionStrategy: External`](../operate/machines.md#machines-that-their-own-controller-replaces).
 
 **A VM can move live if**
 

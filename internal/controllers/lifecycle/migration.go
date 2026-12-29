@@ -4,7 +4,6 @@
 package lifecycle
 
 import (
-	"cmp"
 	"fmt"
 	"slices"
 	"strconv"
@@ -126,22 +125,12 @@ func drainRequest(m *computev1alpha1.Machine, inst *runtimev1alpha1.MachineInsta
 	return c != nil && c.Status == metav1.ConditionTrue && c.Reason == runtimev1alpha1.ReasonNoPlaceInCell
 }
 
-// ModeAllowed reports whether inst's class allows mode: a class without a
-// migration stanza allows Live and Offline, one with it the modes it lists.
-func ModeAllowed(inst *runtimev1alpha1.MachineInstance, mode computev1alpha1.MigrationMode) bool {
-	mig := inst.Spec.Class.Migration
-	if mig == nil {
-		return mode == computev1alpha1.MigrationModeLive || mode == computev1alpha1.MigrationModeOffline
-	}
-	return slices.Contains(mig.Modes, runtimev1alpha1.MigrationMode(mode))
-}
-
 // LiveEligibility lists every level that refuses a live migration from
 // inst, whose grants at its epoch are nets and vols, in a fixed order, or
 // none when Live is possible (cell allocation and fencing design §4.24;
 // migration spec §2a). Policy and provider facts are both levels: each can
 // only take live migration away.
-//   - the class (ModeAllowed)
+//   - the class
 //   - each network grant: its pinned class policy (spec.liveMigration) and
 //     its provider's fact (status.liveMigration) (network-plugins spec §4.4)
 //   - each volume grant: status.liveMigration, which its provider sets to
@@ -158,7 +147,7 @@ func ModeAllowed(inst *runtimev1alpha1.MachineInstance, mode computev1alpha1.Mig
 //   - the source host's migration group
 func LiveEligibility(inst *runtimev1alpha1.MachineInstance, nets []runtimev1alpha1.NetworkAttachment, vols []runtimev1alpha1.VolumeAttachment, maxVolumes int) []string {
 	var refused []string
-	if !ModeAllowed(inst, computev1alpha1.MigrationModeLive) {
+	if mig := inst.Spec.Class.Migration; mig != nil && !slices.Contains(mig.Modes, runtimev1alpha1.MigrationModeLive) {
 		refused = append(refused, fmt.Sprintf("class %s does not allow Live", inst.Spec.Class.Name))
 	}
 	for i := range nets {
@@ -209,7 +198,7 @@ func volumeRefusal(va *runtimev1alpha1.VolumeAttachment) string {
 }
 
 // LiveRefusal is LiveEligibility's levels, joined, or "" when Live is
-// possible: what ChooseMode takes. A volume or an interface that came a moment ago may be on its
+// possible. A volume or an interface that came a moment ago may be on its
 // way to the guest: its host says so, or has not answered inst's spec yet. A live move waits for
 // it, wait from now at most (PlugLeft), and it refuses nothing until then. So it does for a guest
 // that is to let go of an interface that was removed (DetachTime).
@@ -338,57 +327,61 @@ func Stopped(m *computev1alpha1.Machine, inst *runtimev1alpha1.MachineInstance) 
 		inst.Status.State == runtimev1alpha1.InstanceStateStopped || inst.Status.State == runtimev1alpha1.InstanceStateTerminated
 }
 
-// ChooseMode is the mode table (migration spec §2a): the mode an attempt
-// requested in requested starts in, and, when Auto goes Offline, why
-// (offlineReason, see MachineMigrationStatus.OfflineReason); or "" and why it
-// is Blocked. liveRefusal is LiveRefusal's answer, offline whether the class
-// allows Offline, fallBack why earlier live attempts from this epoch make
-// Auto go Offline, "" if they do not (see FallsBack), and stopped whether the
-// Machine is stopped (see Stopped): Live is then Blocked with StoppedMessage,
-// and Auto goes Offline up front (terminated-recovery spec §4).
-func ChooseMode(requested computev1alpha1.MigrationMode, liveRefusal string, offline bool, fallBack string, stopped bool) (mode computev1alpha1.MigrationMode, offlineReason, blocked string) {
-	if stopped {
-		liveRefusal = StoppedMessage
-	}
+// MigrationSource is what the controller knows about the VM when a
+// move can start. Both central and the cell choose a mode from it.
+type MigrationSource struct {
+	LiveRefusal string // why a live move is impossible, if anything
+	FallBack    string // why earlier attempts from this epoch call for an offline move
+	Stopped     bool
+}
+
+// ChooseMode picks the mode of an attempt. Only an explicit request can
+// be blocked. In particular a request for Live never stops the VM.
+func (s MigrationSource) ChooseMode(requested computev1alpha1.MigrationMode) (mode computev1alpha1.MigrationMode, offlineReason, blocked string) {
 	switch requested {
 	case computev1alpha1.MigrationModeLive:
-		if stopped {
+		if s.Stopped {
 			return "", "", StoppedMessage
 		}
-		if liveRefusal != "" {
-			return "", "", "Live was asked for, but " + liveRefusal
+		if s.LiveRefusal != "" {
+			return "", "", "Live was asked for, but " + s.LiveRefusal
 		}
 		return computev1alpha1.MigrationModeLive, "", ""
 	case computev1alpha1.MigrationModeOffline:
-		if !offline {
-			return "", "", "Offline was asked for, but the class does not allow Offline"
-		}
 		return computev1alpha1.MigrationModeOffline, "", ""
 	case computev1alpha1.MigrationModeAuto:
-		if liveRefusal == "" && fallBack == "" {
-			return computev1alpha1.MigrationModeLive, "", ""
-		}
-		why := cmp.Or(liveRefusal, fallBack)
-		if !offline {
-			return "", "", why + ", and the class does not allow Offline"
-		}
-		if !stopped && liveRefusal != "" {
-			why = "live refused: " + liveRefusal
-		}
-		return computev1alpha1.MigrationModeOffline, why, ""
+		mode, offlineReason = s.AutoMode()
+		return mode, offlineReason, ""
 	default:
 		return "", "", fmt.Sprintf("unknown migration mode %q", requested)
 	}
 }
 
+// AutoMode prefers a live move. If the guest cannot move live or earlier
+// attempts from this epoch call for a fallback, even a Machine with an
+// older class that omits Offline moves offline.
+func (s MigrationSource) AutoMode() (computev1alpha1.MigrationMode, string) {
+	switch {
+	case s.Stopped:
+		return computev1alpha1.MigrationModeOffline, StoppedMessage
+	case s.LiveRefusal != "":
+		return computev1alpha1.MigrationModeOffline, "live refused: " + s.LiveRefusal
+	case s.FallBack != "":
+		return computev1alpha1.MigrationModeOffline, s.FallBack
+	default:
+		return computev1alpha1.MigrationModeLive, ""
+	}
+}
+
+// FailedTransfersBeforeOffline is how many failed transfers from one epoch
+// make an automatic move fall back to Offline, within a cell or between cells.
+const FailedTransfersBeforeOffline = 2
+
 // FallsBack says why an Auto attempt of a Machine at epoch goes Offline
-// after its earlier live attempts from that epoch, or "" if it does not. It
-// does if one was rolled back as no compatible target became Ready in time, or
-// if Migrate failed on two.
-// If the class does not allow Offline (offline), the want of a target never ends the search: a
-// host that fits may still come (see retryAt).
-func FallsBack(st *computev1alpha1.MachineMigrationStatus, epoch int64, offline bool) string {
-	if st == nil || st.SourceEpoch != epoch || st.LiveAttempts < 2 && (!offline || !st.TargetTimedOut) {
+// after its earlier live attempts from that epoch, or "" if it does not.
+// Either no compatible target became Ready in time, or Migrate failed twice.
+func FallsBack(st *computev1alpha1.MachineMigrationStatus, epoch int64) string {
+	if st == nil || st.SourceEpoch != epoch || st.LiveAttempts < FailedTransfersBeforeOffline && !st.TargetTimedOut {
 		return ""
 	}
 	return EarlierFailed(st.Message)

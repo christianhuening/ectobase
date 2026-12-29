@@ -443,8 +443,8 @@ The spec is what every Machine of the class gets.
 
 MachineClassMigration says how Machines of a class may migrate.
 
-`modes`{ #machineclassmigration-modes } list of [MigrationMode](#migrationmode)
-:   `modes` are the modes that are allowed, Live and Offline. An empty list means that the Machines never migrate.
+`modes`{ #machineclassmigration-modes } list of [MigrationMode](#migrationmode) · **required**
+:   `modes` must include Offline. Add Live to try a live move first.
 
 ## ComputeCell { #computecell }
 
@@ -748,7 +748,7 @@ The types in `status.conditions` of the kinds above.
     The new one comes with the next offline move, to its own cell too, or with a recovery by central. If nothing of the Machine could run yet, it starts anew with the new network by itself.
 
 `LiveMigratable`{ #condition-livemigratable }
-:   `LiveMigratable` is there only while it is False: the VM cannot move live, and the message says why: its class, a network, a volume or its host does not allow it, or it has more volumes than the operator lets move live. If its host is drained, it moves without its memory, if its class allows that.
+:   `LiveMigratable` is there only while it is False: the VM cannot move live, and the message says why: its class, a network, a volume or its host does not allow it, or it has more volumes than the operator lets move live. If its host is drained, it moves without its memory.
 
     It is judged while the VM is Ready with all its volumes and interfaces, and stays as it is meanwhile. A Machine whose `evictionStrategy` is External does not have it.
 

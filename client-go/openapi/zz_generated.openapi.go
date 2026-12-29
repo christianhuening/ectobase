@@ -1436,7 +1436,7 @@ func schema_ectobase_api_compute_v1alpha1_MachineClassMigration(ref common.Refer
 							},
 						},
 						SchemaProps: spec.SchemaProps{
-							Description: "Modes are the modes that are allowed, Live and Offline. An empty list means that the Machines never migrate.",
+							Description: "Modes must include Offline. Add Live to try a live move first.",
 							Type:        []string{"array"},
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
@@ -1449,6 +1449,7 @@ func schema_ectobase_api_compute_v1alpha1_MachineClassMigration(ref common.Refer
 						},
 					},
 				},
+				Required: []string{"modes"},
 			},
 		},
 	}
@@ -5576,7 +5577,7 @@ func schema_ectobase_api_runtime_v1alpha1_InstanceClassMigration(ref common.Refe
 							},
 						},
 						SchemaProps: spec.SchemaProps{
-							Description: "Modes that are allowed. An empty list means none.",
+							Description: "Modes are the list from the class. Live permits a live attempt. An offline move is always possible by policy, even when an older list omits Offline.",
 							Type:        []string{"array"},
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{
@@ -5889,7 +5890,7 @@ func schema_ectobase_api_runtime_v1alpha1_InstanceReservation(ref common.Referen
 				Properties: map[string]spec.Schema{
 					"offlineReason": {
 						SchemaProps: spec.SchemaProps{
-							Description: "OfflineReason says why a cell looks for an offline place after a live attempt found none. Only on an Execution. It explains the move and does not affect placement.",
+							Description: "OfflineReason says why a cell looks for a place for an offline move. Only on an Execution. It does not affect placement.",
 							Type:        []string{"string"},
 							Format:      "",
 						},

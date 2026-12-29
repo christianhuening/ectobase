@@ -14,8 +14,7 @@ import (
 //
 // MachineClassMigration says how Machines of a class may migrate.
 type MachineClassMigrationApplyConfiguration struct {
-	// Modes are the modes that are allowed, Live and Offline. An empty list means that the
-	// Machines never migrate.
+	// Modes must include Offline. Add Live to try a live move first.
 	Modes []computev1alpha1.MigrationMode `json:"modes,omitempty"`
 }
 

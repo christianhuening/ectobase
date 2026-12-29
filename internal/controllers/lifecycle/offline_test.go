@@ -245,13 +245,8 @@ var _ = Describe("a planned offline move", func() {
 		expectMigration(m, computev1alpha1.ReasonPreparing, "")
 	})
 
-	It("is Blocked for a class that never migrates, and if Live is asked of a grant that cannot go live or of a stopped Machine; that is cleared once nothing asks", func() {
+	It("blocks an explicit Live of a grant that cannot go live or of a stopped Machine until the request is withdrawn", func() {
 		live := map[string]string{computev1alpha1.AnnotationMigrateMode: string(computev1alpha1.MigrationModeLive)}
-		pinned := newMachineNamed("pin", "pinned")
-		source("pin.e1")
-		annotateMigrate(pinned, "1", nil)
-		expectMigration(pinned, computev1alpha1.ReasonBlocked, "the class does not allow Offline")
-
 		denied := newMachineNamed("deny", "small")
 		source("deny.e1")
 		annotateMigrate(denied, "1", live)
@@ -263,14 +258,14 @@ var _ = Describe("a planned offline move", func() {
 		expectMigration(off, computev1alpha1.ReasonBlocked, lifecycle.StoppedMessage)
 
 		Consistently(func(g Gomega) {
-			for _, m := range []*computev1alpha1.Machine{pinned, denied, off} {
+			for _, m := range []*computev1alpha1.Machine{denied, off} {
 				unasked(g, m)
 			}
 		}).WithTimeout(2 * time.Second).Should(Succeed())
 
-		annotateMigrate(pinned, "", nil)
+		annotateMigrate(denied, "", nil)
 		Eventually(func(g Gomega) {
-			c, _ := migrationOf(g, pinned)
+			c, _ := migrationOf(g, denied)
 			g.Expect(c).To(BeNil())
 		}).Should(Succeed())
 	})

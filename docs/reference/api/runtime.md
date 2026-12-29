@@ -221,7 +221,7 @@ LocalObjectReference names an object in the same namespace.
 InstanceReservation says what the grants of an instance will need of its cell and its host. It is taken from the grants of the Machine's current epoch.
 
 `offlineReason`{ #instancereservation-offlinereason } string
-:   `offlineReason` says why a cell looks for an offline place after a live attempt found none. Only on an Execution. It explains the move and does not affect placement.
+:   `offlineReason` says why a cell looks for a place for an offline move. Only on an Execution. It does not affect placement.
 
 `interfaces`{ #instancereservation-interfaces } list of [ReservedInterface](#reservedinterface) · one per `name`
 :   `interfaces` are those of `spec.interfaces`, by name.
@@ -287,7 +287,7 @@ AssignmentReference names the assignment that an object of a cell belongs to, in
 InstanceClassMigration is how the MachineClass allows its Machines to move.
 
 `modes`{ #instanceclassmigration-modes } list of [MigrationMode](#migrationmode)
-:   `modes` that are allowed. An empty list means none.
+:   `modes` are the list from the class. Live permits a live attempt. An offline move is always possible by policy, even when an older list omits Offline.
 
 ### ReservedInterface { #reservedinterface }
 
@@ -2206,7 +2206,7 @@ The reasons of these conditions, by name. The message of a condition has the det
 :   The instance is ready to receive a live migration, and waits for it.
 
 `AwaitingOperator`{ #reason-awaitingoperator }
-:   `False`: the VM is to leave a drained host and cannot do so by itself. Either it may only move live and that is refused, or its guest stands still. The message says which.
+:   `False`: the VM is to leave a drained host, but its guest is paused. An operator decides how to recover it.
 
 `BindingChanged`{ #reason-bindingchanged }
 :   The host changed the binding of an interface that it had already reported at this epoch. The network backend keeps the first one, so the Machine moves to a new epoch with new grants.
@@ -2529,7 +2529,7 @@ The reasons of these conditions, by name. The message of a condition has the det
 :   A grant that the instance needs is missing, not Ready, or of another epoch.
 
 `WaitingForOfflineMove`{ #reason-waitingforofflinemove }
-:   `False`: no host could receive the running guest. The cell looks for a place for an offline move. The VM runs on meanwhile.
+:   `False`: the cell looks for a place for an offline move. The message says why. A running VM stays on its host meanwhile.
 
 `WithinCapacity`{ #reason-withincapacity }
 :   `Overcommitted=False`: the entries fit.

@@ -149,10 +149,10 @@ Each Machine takes room twice while it moves, so a higher value needs more free 
 Some Machines cannot move for now. `Drained=False` on the Host names up to ten of them and says why:
 
 - `NoPlaceInCell`: no other host of the cell takes the VM. The cell looks again by itself, and asks
-  central for a place in another cell. If the class allows only `Live`, a host of the same
-  [migration group](live-migration.md#live-migration-capabilities) has to have room. Add one, or shut the VM down.
-- `AwaitingOperator`: the class allows only `Live` and a live move is refused, or the guest is paused.
-  Remove the cause that the message names, or shut the VM down.
+  central for a place in another cell. If no host of the same
+  [migration group](live-migration.md#live-migration-capabilities) can take the guest, the cell
+  looks for room to move it offline.
+- `AwaitingOperator` means the [guest is paused](#a-machine-that-is-paused).
 
 You can also end the drain. The VMs run on where they are.
 
@@ -481,10 +481,10 @@ waits for. **Most reasons end by themselves.** All of them are in the table of
 
 | Reason | What it means, and what to do |
 |---|---|
-| `NoPlaceInCell` | The host is drained, and no other host of the cell takes the Machine. Its VM runs on. A cell usually waits about 30 seconds for room. If the VM can only go live and [no other host has its group](live-migration.md), the cell asks central at once. Central looks in other cells, one VM at a time, usually for about 30 seconds each. If none has a place, the Machine says `Migration=False/RolledBack`. A VM that can only go live keeps looking: every 5 minutes, once central found no place for 5 minutes (`--migration-prepare-timeout`). Check which cells its selector allows, make room, or end the drain |
+| `NoPlaceInCell` | The host is drained, and no other host of the cell takes the Machine. Its VM runs on. A cell usually waits about 30 seconds for room. If [no other host has its group](live-migration.md), it can look for an offline place at once. Central looks in other cells, one VM at a time, usually for about 30 seconds each. If none has a place, the Machine says `Migration=False/RolledBack`. Check which cells its selector allows, make room, or end the drain |
 | `Stopping` | The guest does not stop. The cell cuts it off after 10 minutes. To be faster, shut it down from inside. Or end the drain: until the epoch is released, that powers the VM on again |
 | `Releasing` | The host does not let go. The cell cuts it off after 10 minutes. Look at the host's computelet, and at the plugin of the volume or interface that the message names |
-| `AwaitingOperator` | The Machine is to leave a drained host, and may only move live, which is refused, or its guest stands still. The message says which. See [Paused](#a-machine-that-is-paused). If its class allows no offline move, end the drain or [order the recovery](#order-the-recovery-of-an-epoch) |
+| `AwaitingOperator` | The Machine is to leave a drained host but its guest is paused. See [a paused Machine](#a-machine-that-is-paused) before you decide how to recover it |
 | `InUse` | A backend has an earlier holder on record that the cell does not know, or whose host does not answer. See below |
 | `DelegationEnded` | A backend has ended the cell's right to a volume or interface, and central knows nothing of it. The VM is down. [Order the recovery](#order-the-recovery-of-an-epoch) |
 

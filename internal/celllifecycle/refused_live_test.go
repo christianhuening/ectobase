@@ -14,9 +14,9 @@ import (
 	runtimev1alpha1 "github.com/ectobase/ectobase/api/runtime/v1alpha1"
 )
 
-// The host of a VM refuses to send it, twice. If the class allows only Live the VM stays, and
-// what is said of it has the words of the host: they name what does not fit.
-func TestAVMThatStaysHasTheAnswerOfItsHost(t *testing.T) {
+// After two failed transfers, even a class that lists only Live moves
+// offline. Keep the host's explanation while the cell looks for room.
+func TestOfflineReservationHasTheAnswerOfItsHost(t *testing.T) {
 	const answer = "the VM was started with another CPU than the target has"
 	r, _ := inCell(other(false))
 	r.note(readStateOf(t, r), func(l *lives) { l.failed = 1 })
@@ -41,9 +41,9 @@ func TestAVMThatStaysHasTheAnswerOfItsHost(t *testing.T) {
 	})
 	s := readStateOf(t, r)
 	r.note(s, func(to *lives) { to.failed, to.answer = l.failed, l.answer })
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if group, blocked, _, err := r.goesLive(t.Context(), s, s.current()); err != nil || group != "" || !strings.Contains(blocked, answer) {
-		t.Errorf("it goes to the group %q, blocked: %q, %v; want it to stay with the answer of the host", group, blocked, err)
+	pass(t, r)
+	next := readStateOf(t, r).target()
+	if why := offlineReservation(t, next).OfflineReason; !strings.Contains(why, answer) {
+		t.Errorf("offline reason %q, want the answer of the host", why)
 	}
 }

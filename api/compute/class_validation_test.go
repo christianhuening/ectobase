@@ -72,7 +72,18 @@ func TestValidateMachineClass(t *testing.T) {
 		{name: "offline only", mutate: func(c *MachineClass) {
 			c.Spec.Migration = &MachineClassMigration{Modes: []MigrationMode{MigrationModeOffline}}
 		}},
-		{name: "never migrates", mutate: func(c *MachineClass) { c.Spec.Migration = &MachineClassMigration{} }},
+		{
+			name:    "an empty policy cannot prevent a drain",
+			mutate:  func(c *MachineClass) { c.Spec.Migration = &MachineClassMigration{} },
+			wantErr: "spec.migration.modes: Invalid value",
+		},
+		{
+			name: "live needs an offline fallback",
+			mutate: func(c *MachineClass) {
+				c.Spec.Migration = &MachineClassMigration{Modes: []MigrationMode{MigrationModeLive}}
+			},
+			wantErr: "spec.migration.modes: Invalid value",
+		},
 		{
 			name: "Auto is no class mode",
 			mutate: func(c *MachineClass) {
@@ -101,6 +112,14 @@ func TestValidateMachineClass(t *testing.T) {
 		old.Spec.Resources["example.com/card"] = resource.MustParse("1")
 		expectErr(t, old.DeepCopy().ValidateUpdate(t.Context(), old), "spec.resources[example.com/card]: Unsupported value")
 		expectErr(t, valid().ValidateUpdate(t.Context(), old), "")
+	})
+	t.Run("add the fallback to an older class", func(t *testing.T) {
+		old := valid()
+		old.Spec.Migration = &MachineClassMigration{Modes: []MigrationMode{MigrationModeLive}}
+		c := old.DeepCopy()
+		expectErr(t, c.ValidateUpdate(t.Context(), old), "must include Offline")
+		c.Spec.Migration.Modes = append(c.Spec.Migration.Modes, MigrationModeOffline)
+		expectErr(t, c.ValidateUpdate(t.Context(), old), "")
 	})
 }
 

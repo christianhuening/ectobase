@@ -60,9 +60,10 @@ has all formats.
     class lists other resources, remove those keys when you update it. Changing the class
     leaves the resources of existing instances as they are.
 
-    `spec.migration` is not set, which allows live and offline moves. If the VM has to leave its host, it
-    moves live where [everything involved supports that](live-migration.md), and offline otherwise. With
-    `Live` alone it would never move offline.
+    This class leaves out `spec.migration`. A drain tries a [live move](live-migration.md)
+    when possible and falls back to stopping and starting the VM. Set
+    `spec.migration.modes: [Offline]` to skip the live attempt. If you list modes,
+    include `Offline`.
 
 2. **Make a network, a disk and the VM**, `web.yaml`. All three are in one namespace, that of the tenant:
 

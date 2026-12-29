@@ -30,8 +30,9 @@ func validateMachineClass(c *MachineClass) field.ErrorList {
 	errs := resources.Validate(c.Spec.Resources, field.NewPath("spec", "resources"))
 	if mig := c.Spec.Migration; mig != nil {
 		modes, seen := []MigrationMode{MigrationModeLive, MigrationModeOffline}, sets.New[MigrationMode]()
+		p := field.NewPath("spec", "migration", "modes")
 		for i, mode := range mig.Modes {
-			path := field.NewPath("spec", "migration", "modes").Index(i)
+			path := p.Index(i)
 			if !slices.Contains(modes, mode) {
 				errs = append(errs, field.NotSupported(path, mode, modes))
 			}
@@ -39,6 +40,9 @@ func validateMachineClass(c *MachineClass) field.ErrorList {
 				errs = append(errs, field.Duplicate(path, mode))
 			}
 			seen.Insert(mode)
+		}
+		if !seen.Has(MigrationModeOffline) {
+			errs = append(errs, field.Invalid(p, mig.Modes, "must include Offline"))
 		}
 	}
 	return errs
