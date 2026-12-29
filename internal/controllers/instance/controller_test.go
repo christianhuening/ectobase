@@ -159,7 +159,6 @@ var _ = Describe("instance controller", func() {
 			want  *runtimev1alpha1.InstanceClassMigration
 		}{
 			"offline-only": {&computev1alpha1.MachineClassMigration{Modes: offline}, &runtimev1alpha1.InstanceClassMigration{Modes: []runtimev1alpha1.MigrationMode{runtimev1alpha1.MigrationModeOffline}}},
-			"never":        {&computev1alpha1.MachineClassMigration{}, &runtimev1alpha1.InstanceClassMigration{}},
 			"plain":        {nil, nil},
 		} {
 			f.newVolume(name, f.pool)
@@ -174,7 +173,7 @@ var _ = Describe("instance controller", func() {
 				Expect(a.Spec.Class.Migration).To(BeNil(), "no stanza: Live and Offline")
 				continue
 			}
-			Expect(a.Spec.Class.Migration).NotTo(BeNil(), "a class that never migrates keeps its stanza")
+			Expect(a.Spec.Class.Migration).NotTo(BeNil())
 			Expect(a.Spec.Class.Migration.Modes).To(ConsistOf(tc.want.Modes))
 		}
 	})

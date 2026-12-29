@@ -11,8 +11,8 @@ package v1alpha1
 // InstanceReservation says what the grants of an instance will need of its cell and its
 // host. It is taken from the grants of the Machine's current epoch.
 type InstanceReservationApplyConfiguration struct {
-	// OfflineReason says why a cell looks for an offline place after a live attempt
-	// found none. Only on an Execution. It explains the move and does not affect placement.
+	// OfflineReason says why a cell looks for a place for an offline move.
+	// Only on an Execution. It does not affect placement.
 	OfflineReason *string `json:"offlineReason,omitempty"`
 	// Interfaces are those of spec.interfaces, by name.
 	Interfaces []ReservedInterfaceApplyConfiguration `json:"interfaces,omitempty"`

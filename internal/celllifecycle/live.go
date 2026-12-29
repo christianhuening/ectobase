@@ -42,6 +42,17 @@ type lives struct {
 	leaving time.Time
 }
 
+// offlineReason is why earlier attempts rule out another live move.
+func (l lives) offlineReason() string {
+	if l.unplaced != "" {
+		return l.unplaced
+	}
+	if l.failed >= lifecycle.FailedTransfersBeforeOffline {
+		return lifecycle.EarlierFailed(l.answer)
+	}
+	return ""
+}
+
 // note changes what is known of the live attempts from s's current epoch.
 func (r *Reconciler) note(s *state, change func(*lives)) lives {
 	r.mu.Lock()
@@ -84,15 +95,14 @@ func received(x *runtimev1alpha1.MachineInstance) *runtimev1alpha1.InstanceMigra
 }
 
 // goesLive says how x leaves its host: live, to a host of the group it returns, or
-// offline (""), as an attempt of central that nobody asked a mode for
-// (lifecycle.ChooseMode). blocked is why it does neither.
+// offline, with a reason, by the same rule as an automatic move in central.
 //
 // The Machine may have given up a disk or an interface that its host has not let go of. Its
 // target would lack what the guest's memory knows. So a live move waits for that (wait), for as
 // long as one to another cell does, and then the Machine moves offline. It waits in the same way
 // for a disk or an interface that is on its way to the guest, which the target would have and the
 // guest not (lifecycle.PlugTime). The caller holds mu.
-func (r *Reconciler) goesLive(ctx context.Context, s *state, x *runtimev1alpha1.MachineInstance) (group, blocked string, wait time.Duration, err error) {
+func (r *Reconciler) goesLive(ctx context.Context, s *state, x *runtimev1alpha1.MachineInstance) (group, offline string, wait time.Duration, err error) {
 	host, err := r.host(ctx, x.Spec.HostRef)
 	if err != nil {
 		return "", "", 0, err
@@ -147,22 +157,19 @@ func (r *Reconciler) goesLive(ctx context.Context, s *state, x *runtimev1alpha1.
 	} else if !l.leaving.IsZero() {
 		refusal = fmt.Sprintf("the Machine gave up the %s, and its host has not let go of it", leaves)
 	}
-	fallBack := ""
-	if l.unplaced != "" || l.failed >= 2 {
-		fallBack = lifecycle.EarlierFailed(cmp.Or(l.unplaced, l.answer))
+	source := lifecycle.MigrationSource{
+		LiveRefusal: refusal,
+		FallBack:    l.offlineReason(),
+		Stopped:     lifecycle.Stopped(&computev1alpha1.Machine{}, x),
 	}
-	mode, why, blocked := lifecycle.ChooseMode(computev1alpha1.MigrationModeAuto, refusal, lifecycle.ModeAllowed(x, computev1alpha1.MigrationModeOffline),
-		fallBack, lifecycle.Stopped(&computev1alpha1.Machine{}, x))
-	if mode == computev1alpha1.MigrationModeLive && wait > 0 {
-		return "", "", wait, nil
-	}
+	mode, why := source.AutoMode()
 	if mode == computev1alpha1.MigrationModeLive {
-		return facts.MigrationGroup, "", 0, nil
+		return facts.MigrationGroup, "", wait, nil
 	}
-	if blocked == "" {
-		ctrl.LoggerFrom(ctx).Info("moving off a drained host without the guest's memory", "epoch", x.Spec.Epoch, "host", host.Name, "why", why)
-	}
-	return "", blocked, 0, nil
+	// Prefer the answer of the host or scheduler over a later refusal.
+	offline = cmp.Or(source.FallBack, why)
+	ctrl.LoggerFrom(ctx).Info("moving off a drained host without the guest's memory", "epoch", x.Spec.Epoch, "host", host.Name, "why", offline)
+	return "", offline, 0, nil
 }
 
 // begin puts the live migration of x to t, which has its place, on record. x, t and the record
@@ -214,27 +221,17 @@ func (r *Reconciler) live(ctx context.Context, s *state, x *runtimev1alpha1.Mach
 		ctrl.LoggerFrom(ctx).Info("giving up a live migration", "epoch", e.Epoch, "to", e.LastEpoch, "cause", cause.Message)
 		now := s.kept()
 		now.Migration.RollingBack = cause.Message
-		why, onlyLive := s.said(), cause.TargetTimedOut && !lifecycle.ModeAllowed(x, computev1alpha1.MigrationModeOffline)
-		if onlyLive { // central is asked too, and the search goes on
-			why = stays(x, runtimev1alpha1.ReasonNoPlaceInCell, cause.Message)
-		}
-		next, err := r.write(ctx, s, now, why)
+		next, err := r.write(ctx, s, now, s.said())
 		if next == wrote {
 			r.note(s, func(l *lives) {
 				if cause.MigrateFailed {
 					l.failed++
 					l.answer = cause.Message
 				}
-				if cause.TargetTimedOut && !onlyLive {
+				if cause.TargetTimedOut {
 					l.unplaced = cause.Message
 				}
 			})
-			if onlyLive {
-				// Each attempt takes an epoch of the cell, and a turn of the drain.
-				r.mu.Lock()
-				r.keepLocked(s, asking{gaveUp: time.Now(), wait: lifecycle.DefaultMigrationPrepareTimeout})
-				r.mu.Unlock()
-			}
 		}
 		return move{next: next}, err
 	}

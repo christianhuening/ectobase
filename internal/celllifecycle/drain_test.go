@@ -656,6 +656,59 @@ func noPlaceInGroup() (*runtimev1alpha1.Host, *runtimev1alpha1.MachineInstance) 
 	return h, place
 }
 
+func offlineReservation(t *testing.T, target *runtimev1alpha1.MachineInstance) *runtimev1alpha1.InstanceReservation {
+	t.Helper()
+	if target == nil || target.Spec.Reservation == nil || receives(target) {
+		t.Fatalf("want an offline reservation, got %+v", target)
+	}
+	return target.Spec.Reservation
+}
+
+func TestDrainReservesAnOfflinePlaceForAnOlderClass(t *testing.T) {
+	for name, modes := range map[string][]runtimev1alpha1.MigrationMode{
+		"empty policy": {},
+		"only Live but the host cannot send the guest": {"Live"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			a, x := assignment(6), drained()
+			a.Spec.Class.Migration = &runtimev1alpha1.InstanceClassMigration{Modes: modes}
+			x.Spec.Class = a.Spec.Class
+			r := reconciler(a, base(), x, readyGrant(6), host(false), hostNamed("g", false))
+			got, _ := pass(t, r)
+			target := &runtimev1alpha1.MachineInstance{}
+			if err := r.Get(t.Context(), client.ObjectKeyFromObject(holds("", 0)), target); err != nil {
+				t.Fatalf("want a reservation, got %v, recovery %s", err, said(got))
+			}
+			offlineReservation(t, target)
+			got, _ = pass(t, r)
+			wait := meta.FindStatusCondition(got.Status.Conditions, runtimev1alpha1.ConditionLocalRecovery)
+			if wait == nil || wait.Status != metav1.ConditionFalse || wait.Reason != runtimev1alpha1.ReasonWaitingForOfflineMove || !strings.Contains(wait.Message, "live refused") {
+				t.Fatalf("want the reason for the offline move while the reservation waits for a host, got %+v", wait)
+			}
+			if err := r.Get(t.Context(), client.ObjectKeyFromObject(x), x); err != nil || x.Spec.Power == runtimev1alpha1.PowerOff {
+				t.Fatalf("want the source running until a place is held, got power %s, %v", x.Spec.Power, err)
+			}
+		})
+	}
+}
+
+func TestDrainTriesOfflineWhenTheOldClassHasNoLiveTarget(t *testing.T) {
+	h, place := noPlaceInGroup()
+	a, x, b := assignment(6), drained(), base()
+	a.Spec.Class.Migration = &runtimev1alpha1.InstanceClassMigration{Modes: []runtimev1alpha1.MigrationMode{"Live"}}
+	x.Spec.Class, place.Spec.Class = a.Spec.Class, a.Spec.Class
+	b.Status.LiveMigration = true
+	r := reconciler(a, b, x, readyGrant(6), h, place, hostNamed("g", false))
+	got, _ := pass(t, r)
+	next := &runtimev1alpha1.MachineInstance{}
+	if err := r.Get(t.Context(), client.ObjectKeyFromObject(place), next); err != nil {
+		t.Fatalf("want another reservation, got %v, recovery %s", err, said(got))
+	}
+	if offlineReservation(t, next).OfflineReason == "" {
+		t.Fatal("the offline reservation lacks the reason for the move")
+	}
+}
+
 func TestDrainKeepsItsDeadlineWithoutTheHostList(t *testing.T) {
 	h, place := noPlaceInGroup()
 	r := reconciler(assignment(6), base(), drained(), readyGrant(6), h, place)
@@ -878,50 +931,29 @@ func TestALiveMoveBeginsWithWhatTheGuestHas(t *testing.T) {
 	}
 }
 
-// TestAfterATargetThatWasNotReady: no host got ready to receive the guest in time. The Machine
-// moves offline then, if it may. Else it looks for a host that takes the guest again, and nobody
-// has to tell it to.
+// When no host gets ready in time, the next attempt looks for an offline place.
 func TestAfterATargetThatWasNotReady(t *testing.T) {
 	racked := func(name string) *runtimev1alpha1.Host {
 		h := hostNamed(name, false)
 		h.Labels = map[string]string{runtimev1alpha1.LabelMigrationGroup: "rack", runtimev1alpha1.LabelLiveMigration: "true"}
 		return h
 	}
-	for name, tt := range map[string]struct {
-		modes []runtimev1alpha1.MigrationMode
-		live  bool
-	}{
-		"it may move offline":   {modes: []runtimev1alpha1.MigrationMode{"Live", "Offline"}},
-		"it may move only live": {modes: []runtimev1alpha1.MigrationMode{"Live"}, live: true},
+	for name, modes := range map[string][]runtimev1alpha1.MigrationMode{
+		"both modes":                     {"Live", "Offline"},
+		"an older class lists only Live": {"Live"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			a, b, x, to := assignment(6), base(), drained(), holds("g", 0)
 			b.Status.LiveMigration = true
-			x.Spec.Class.Migration = &runtimev1alpha1.InstanceClassMigration{Modes: tt.modes}
+			x.Spec.Class.Migration = &runtimev1alpha1.InstanceClassMigration{Modes: modes}
+			a.Spec.Class, to.Spec.Class = x.Spec.Class, x.Spec.Class
 			to.Spec.Role, to.Spec.Migration = runtimev1alpha1.RoleMigrationTarget, &runtimev1alpha1.InstanceMigration{ReceiveAttemptID: "a1"}
 			a.Status.Execution.LastEpoch = 7
 			a.Status.Execution.Migration = &runtimev1alpha1.ExecutionMigrationStatus{AttemptID: "a1",
 				StartedAt: metav1.NewTime(time.Now().Add(-lifecycle.DefaultMigrationPrepareTimeout))}
 			r := reconciler(a, b, readyGrant(6), x, to, racked("h"), racked("g"))
-			var res ctrl.Result
-			passes := func() {
-				for range 8 {
-					a, res = pass(t, r)
-				}
-			}
-			passes()
-			if tt.live {
-				if asks := meta.FindStatusCondition(a.Status.Conditions, runtimev1alpha1.ConditionMigrationRequested); said(a) != runtimev1alpha1.ReasonNoPlaceInCell || asks == nil {
-					t.Errorf("central is not asked for a place: %+v", a.Status.Conditions)
-				}
-				if d := lifecycle.DefaultMigrationPrepareTimeout; res.RequeueAfter <= d-10*time.Second || res.RequeueAfter > d {
-					t.Errorf("again in %v, want about %v", res.RequeueAfter, d)
-				}
-				for uid, w := range r.asking { // that time is over
-					w.gaveUp = time.Now().Add(-lifecycle.DefaultMigrationPrepareTimeout)
-					r.asking[uid] = w
-				}
-				passes()
+			for range 8 {
+				pass(t, r)
 			}
 			s := readStateOf(t, r)
 			if s.record().Migration != nil {
@@ -931,8 +963,8 @@ func TestAfterATargetThatWasNotReady(t *testing.T) {
 			if next == nil || next.UID == to.UID {
 				t.Fatalf("it looks for no host: %+v, says %+v", next, s.said())
 			}
-			if receives(next) != tt.live {
-				t.Errorf("the next target %+v, want one that receives the guest: %t", next.Spec, tt.live)
+			if why := offlineReservation(t, next).OfflineReason; !strings.Contains(why, "no compatible target became Ready") {
+				t.Errorf("offline reason %q, want the reason for the timeout", why)
 			}
 		})
 	}

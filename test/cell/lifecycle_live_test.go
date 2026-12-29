@@ -497,25 +497,17 @@ var _ = Describe("the live migration of delegated Machines off a drained host", 
 		rests(ctx, l, m, 7)
 	})
 
-	It("leaves the guest running if it may only go live and no host can receive it", func(ctx SpecContext) {
+	It("moves offline when an older class lists only Live and the other host has another group", func(ctx SpecContext) {
 		l, m, old := running(ctx, 2, func(i *runtimev1alpha1.MachineInstance) {
 			i.Spec.Class.Migration = &runtimev1alpha1.InstanceClassMigration{Modes: []runtimev1alpha1.MigrationMode{runtimev1alpha1.MigrationModeLive}}
 		})
-		neverOff(l)
 		other := l.hosts[1-slices.Index(l.hosts, old)]
 		l.group(ctx, other, "g2")
 		l.leader.NoFitTimeout = time.Hour
 		l.drains(ctx, old, true)
-		l.until(ctx, "it says that there is no place", func() bool { return m.why(ctx) == runtimev1alpha1.ReasonNoPlaceInCell })
-		l.settle(ctx)
-		Expect(l.runs(m, 6)).To(Equal(old))
-		namesTheGroup(ctx, m, runtimev1alpha1.ReasonNoPlaceInCell)
-
-		By("a host of its group")
-		l.group(ctx, other, "g1")
-		l.leader.RetryDelay = time.Nanosecond
 		l.starts(ctx, m, 7)
 		rests(ctx, l, m, 7)
+		Expect(l.runs(m, 7)).To(Equal(other))
 	})
 
 	DescribeTable("cuts the source off if its host is lost meanwhile, and starts the VM anew",

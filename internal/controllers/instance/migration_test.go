@@ -123,7 +123,7 @@ func TestExpandInstanceWithOptions(t *testing.T) {
 	}
 	raw, err := json.Marshal(s.Class)
 	if err != nil || !strings.Contains(string(raw), `"migration":{}`) {
-		t.Fatalf("a class that never migrates keeps its empty migration stanza: %s, %v", raw, err)
+		t.Fatalf("an older class keeps its empty migration policy: %s, %v", raw, err)
 	}
 
 	plain := ExpandInstance(testMachine(), 1, testClass(), InstanceOptions{Role: runtimev1alpha1.RoleAssignment}).Spec

@@ -229,7 +229,7 @@ func (r *Reconciler) aloneInGroup(ctx context.Context, source *runtimev1alpha1.H
 // it says so before t goes, and the word stays until there is one.
 func (r *Reconciler) noMove(ctx context.Context, s *state, x, t *runtimev1alpha1.MachineInstance, cause lifecycle.Cause) (move, error) {
 	unplaced := cause.Unplaced || cause.TargetTimedOut
-	if unplaced && receives(t) && lifecycle.ModeAllowed(x, computev1alpha1.MigrationModeOffline) {
+	if unplaced && receives(t) {
 		// Any host that has room will do for a VM that stops. It looks for one now.
 		r.note(s, func(l *lives) { l.unplaced = cause.Message })
 		return r.giveUp(ctx, t)
@@ -255,14 +255,12 @@ type asking struct {
 	asked time.Time
 	// gaveUp is when it last found none, zero if it has not looked yet.
 	gaveUp time.Time
-	// wait is how long after that it looks again, zero for retryDelay.
-	wait time.Duration
 }
 
 // keepLocked keeps a for s's Machine, and drops those that asked no more.
 func (r *Reconciler) keepLocked(s *state, a asking) {
 	for uid, o := range r.asking {
-		if time.Since(o.asked) > 3*drainPoll && time.Since(o.gaveUp) > cmp.Or(o.wait, r.retryDelay())+3*drainPoll {
+		if time.Since(o.asked) > 3*drainPoll && time.Since(o.gaveUp) > r.retryDelay()+3*drainPoll {
 			delete(r.asking, uid)
 		}
 	}
@@ -278,7 +276,7 @@ func (r *Reconciler) asks(s *state) time.Duration {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	a := r.asking[s.uid()]
-	if left := cmp.Or(a.wait, r.retryDelay()) - time.Since(a.gaveUp); left > 0 {
+	if left := r.retryDelay() - time.Since(a.gaveUp); left > 0 {
 		return left
 	}
 	a.asked = time.Now()
@@ -377,25 +375,20 @@ func (r *Reconciler) reserve(ctx context.Context, s *state, x *runtimev1alpha1.M
 	}
 	// It has its turn, and holds nobody up from here on, whatever comes of it.
 	delete(r.asking, s.uid())
-	live, blocked, left, err := r.goesLive(ctx, s, x)
+	live, offline, left, err := r.goesLive(ctx, s, x)
 	if err != nil {
 		return move{}, err
 	}
 	if left > 0 {
 		return move{why: s.noPlace(), after: left}, nil
 	}
-	if blocked != "" {
-		return move{why: stays(x, runtimev1alpha1.ReasonAwaitingOperator, blocked), after: r.retryDelay()}, nil
-	}
 	t, err := s.reservation(x, live)
 	if err != nil {
 		return move{}, err
 	}
-	if live == "" {
-		// Keep the explanation through a change of leaders while the reservation
-		// waits for room or the guest stops.
-		t.Spec.Reservation.OfflineReason = r.lives[s.key].unplaced
-	}
+	// Keep the explanation through a change of leaders while the reservation
+	// waits for room or the guest stops.
+	t.Spec.Reservation.OfflineReason = offline
 	next, err := done(r.Create(ctx, t), "reserving a place for the execution "+t.Name)
 	return move{next: next, why: s.noPlace()}, err
 }

@@ -140,23 +140,6 @@ func TestRequestedBlocksInvalidAnnotations(t *testing.T) {
 	}
 }
 
-func TestModeAllowed(t *testing.T) {
-	for _, tt := range []struct {
-		modes         []runtimev1alpha1.MigrationMode
-		live, offline bool
-	}{
-		{modes: nil, live: true, offline: true},
-		{modes: []runtimev1alpha1.MigrationMode{}, live: false, offline: false},
-		{modes: []runtimev1alpha1.MigrationMode{runtimev1alpha1.MigrationModeOffline}, live: false, offline: true},
-		{modes: []runtimev1alpha1.MigrationMode{runtimev1alpha1.MigrationModeLive}, live: true, offline: false},
-	} {
-		inst := sourceInstance(tt.modes)
-		if ModeAllowed(inst, live) != tt.live || ModeAllowed(inst, offline) != tt.offline {
-			t.Errorf("modes %v: live %v, offline %v", tt.modes, ModeAllowed(inst, live), ModeAllowed(inst, offline))
-		}
-	}
-}
-
 func TestLiveRefusal(t *testing.T) {
 	net := func(class, provider bool) []runtimev1alpha1.NetworkAttachment {
 		return []runtimev1alpha1.NetworkAttachment{{ObjectMeta: metav1.ObjectMeta{Name: "web.e2.eth0"},
@@ -280,19 +263,16 @@ func TestLiveEligibility(t *testing.T) {
 		t.Errorf("an eligible migration: %q", got)
 	}
 
-	// Explicit Live is Blocked with every reason; Auto goes Offline with
-	// them, or is Blocked with them when the class allows no Offline.
+	// Explicit Live reports every reason. Auto goes offline with the same reasons.
 	refusal, _ := LiveRefusal(sourceInstance(nil), nil, vols[:1], 1, time.Now())
-	if mode, _, blocked := ChooseMode(live, refusal, true, "", false); mode != "" || blocked != "Live was asked for, but "+refusal {
+	source := MigrationSource{LiveRefusal: refusal}
+	if mode, _, blocked := source.ChooseMode(live); mode != "" || blocked != "Live was asked for, but "+refusal {
 		t.Errorf("explicit Live: %q, blocked %q", mode, blocked)
 	}
-	if mode, reason, blocked := ChooseMode(auto, refusal, true, "", false); mode != offline || reason != "live refused: "+refusal || blocked != "" {
-		t.Errorf("Auto, Offline allowed: %q (%q), blocked %q", mode, reason, blocked)
+	if mode, reason, blocked := source.ChooseMode(auto); mode != offline || reason != "live refused: "+refusal || blocked != "" {
+		t.Errorf("Auto: %q (%q), blocked %q", mode, reason, blocked)
 	}
-	if mode, _, blocked := ChooseMode(auto, refusal, false, "", false); mode != "" || blocked != refusal+", and the class does not allow Offline" {
-		t.Errorf("Auto, no Offline: %q, blocked %q", mode, blocked)
-	}
-	if mode, _, blocked := ChooseMode(offline, refusal, true, "", false); mode != offline || blocked != "" {
+	if mode, _, blocked := source.ChooseMode(offline); mode != offline || blocked != "" {
 		t.Errorf("explicit Offline: %q, blocked %q", mode, blocked)
 	}
 }
@@ -305,7 +285,6 @@ func TestChooseMode(t *testing.T) {
 		name        string
 		requested   computev1alpha1.MigrationMode
 		liveRefusal string
-		offline     bool
 		fallBack    string
 		stopped     bool
 		want        computev1alpha1.MigrationMode
@@ -313,22 +292,19 @@ func TestChooseMode(t *testing.T) {
 		blocked     string
 	}{
 		{name: "Live, possible", requested: live, want: live},
-		{name: "Live, not possible", requested: live, liveRefusal: refused, offline: true, blocked: refused},
-		{name: "Offline, allowed", requested: offline, liveRefusal: refused, offline: true, want: offline},
-		{name: "Offline, not allowed", requested: offline, blocked: "does not allow Offline"},
-		{name: "Auto, live possible", requested: auto, offline: true, want: live},
-		{name: "Auto, live possible but fell back", requested: auto, offline: true, fallBack: failed, want: offline, reason: failed},
-		{name: "Auto, live not possible", requested: auto, liveRefusal: refused, offline: true, want: offline, reason: "live refused: " + refused},
-		{name: "Auto, live not possible and fell back", requested: auto, liveRefusal: refused, offline: true, fallBack: failed, want: offline, reason: "live refused: " + refused},
-		{name: "Auto, nothing possible", requested: auto, liveRefusal: refused, blocked: refused + ", and the class does not allow Offline"},
-		{name: "Auto, fell back, no Offline", requested: auto, fallBack: failed, blocked: failed + ", and the class does not allow Offline"},
-		{name: "unknown", requested: "Teleport", offline: true, blocked: `unknown migration mode "Teleport"`},
-		{name: "Live, stopped", requested: live, offline: true, stopped: true, blocked: StoppedMessage},
-		{name: "Auto, stopped", requested: auto, offline: true, stopped: true, want: offline, reason: StoppedMessage},
-		{name: "Auto, stopped, no Offline", requested: auto, stopped: true, blocked: StoppedMessage + ", and the class does not allow Offline"},
-		{name: "Offline, stopped", requested: offline, offline: true, stopped: true, want: offline},
+		{name: "Live, not possible", requested: live, liveRefusal: refused, blocked: refused},
+		{name: "Offline", requested: offline, liveRefusal: refused, want: offline},
+		{name: "Auto, live possible", requested: auto, want: live},
+		{name: "Auto, live possible but fell back", requested: auto, fallBack: failed, want: offline, reason: failed},
+		{name: "Auto, live not possible", requested: auto, liveRefusal: refused, want: offline, reason: "live refused: " + refused},
+		{name: "Auto, live not possible and fell back", requested: auto, liveRefusal: refused, fallBack: failed, want: offline, reason: "live refused: " + refused},
+		{name: "unknown", requested: "Teleport", blocked: `unknown migration mode "Teleport"`},
+		{name: "Live, stopped", requested: live, stopped: true, blocked: StoppedMessage},
+		{name: "Auto, stopped", requested: auto, stopped: true, want: offline, reason: StoppedMessage},
+		{name: "Offline, stopped", requested: offline, stopped: true, want: offline},
 	} {
-		got, reason, blocked := ChooseMode(tt.requested, tt.liveRefusal, tt.offline, tt.fallBack, tt.stopped)
+		source := MigrationSource{LiveRefusal: tt.liveRefusal, FallBack: tt.fallBack, Stopped: tt.stopped}
+		got, reason, blocked := source.ChooseMode(tt.requested)
 		if got != tt.want || reason != tt.reason || (tt.blocked == "") != (blocked == "") || !strings.Contains(blocked, tt.blocked) {
 			t.Errorf("%s: %q (%q), blocked %q; want %q (%q), blocked %q", tt.name, got, reason, blocked, tt.want, tt.reason, tt.blocked)
 		}
@@ -340,18 +316,15 @@ func TestFallsBack(t *testing.T) {
 	for _, tt := range []struct {
 		name string
 		st   *computev1alpha1.MachineMigrationStatus
-		only bool // the class allows only Live
 		want string
 	}{
 		{name: "never migrated", st: nil},
 		{name: "one failed Migrate", st: &computev1alpha1.MachineMigrationStatus{SourceEpoch: 2, LiveAttempts: 1}},
 		{name: "two failed Migrates", st: &computev1alpha1.MachineMigrationStatus{SourceEpoch: 2, LiveAttempts: 2, Message: "another group"}, want: failed + ": another group"},
 		{name: "a target that timed out", st: &computev1alpha1.MachineMigrationStatus{SourceEpoch: 2, TargetTimedOut: true}, want: failed},
-		{name: "a target that timed out, and no Offline", st: &computev1alpha1.MachineMigrationStatus{SourceEpoch: 2, TargetTimedOut: true}, only: true},
-		{name: "two failed Migrates, and no Offline", st: &computev1alpha1.MachineMigrationStatus{SourceEpoch: 2, LiveAttempts: 2}, only: true, want: failed},
 		{name: "counted from an earlier epoch", st: &computev1alpha1.MachineMigrationStatus{SourceEpoch: 1, LiveAttempts: 5, TargetTimedOut: true}},
 	} {
-		if got := FallsBack(tt.st, 2, !tt.only); got != tt.want {
+		if got := FallsBack(tt.st, 2); got != tt.want {
 			t.Errorf("%s: %q, want %q", tt.name, got, tt.want)
 		}
 	}
@@ -428,7 +401,7 @@ func TestStartAndEnd(t *testing.T) {
 	}
 	// What comes next says why this one failed.
 	st.Message = "Migrate failed: another group"
-	if got := FallsBack(End(st, later), 2, true); !strings.HasSuffix(got, ": "+st.Message) {
+	if got := FallsBack(End(st, later), 2); !strings.HasSuffix(got, ": "+st.Message) {
 		t.Errorf("after a failed live attempt: %q, want its cause", got)
 	}
 	if computev1alpha1.MigrationActive(ended) {

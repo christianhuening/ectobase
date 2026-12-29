@@ -76,7 +76,7 @@ func ExpandInstance(m *computev1alpha1.Machine, epoch int64, class runtimev1alph
 		WithName(class.Name).
 		WithResources(class.Resources.DeepCopy())
 	if class.Migration != nil {
-		// An empty stanza stays: it means the class never migrates.
+		// An older empty policy rules out Live. Omitting it would allow Live.
 		instanceClass.WithMigration(runtimeac.InstanceClassMigration().WithModes(class.Migration.Modes...))
 	}
 	power := instancePower(m.Spec.Power)

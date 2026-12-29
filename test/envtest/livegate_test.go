@@ -31,10 +31,10 @@ import (
 // Live-migration capability gating (cell allocation and fencing design §4.24, plan B
 // LG.5): live migration is derived from what the providers really support, and policy can
 // only take it away. What is missing makes an explicit Live, which an operator asks central
-// for, Blocked with the reason named; and the drain of a host moves the Machine to the
-// cell's other host without its guest's memory, when its class allows that, and leaves it
-// where it is otherwise. Nothing starts for the refused Live: no attempt, no target, no
-// Fence, no epoch used. The positive case, every capability present, is in live_test.go.
+// for, Blocked with the reason named. A drain of the host moves the Machine to the
+// cell's other host without its guest's memory. Nothing starts for the refused Live:
+// no attempt, no target, no Fence, no epoch used. The positive case, every capability
+// present, is in live_test.go.
 var _ = Describe("live-migration capability gating (§4.24)", func() {
 	ctx := context.Background()
 	var ns *corev1.Namespace
@@ -285,49 +285,6 @@ var _ = Describe("live-migration capability gating (§4.24)", func() {
 		m = movesOffline(m, vol, computev1alpha1.MachineStateRunning)
 		Expect(disks(2)).To(ConsistOf(append(before, "extra")))
 	})
-
-	DescribeTable("leaves a Machine on a drained host, which is not Drained then, if its class",
-		func(set func() string, why string) {
-			class := set()
-			vol := teststorage.NewVolume(ctx, central, ns.Name, "data")
-			m := waitRunning(machineWith(ns.Name, "stays", class, vol, goldenOnly), 1)
-			releaseAtEnd(m, vol, goldenHosts)
-			h := hostNamed(hosts, m.Status.Host)
-			violation, live := watchHolds(vol, m, goldenHosts, goldenHosts), watchLive(m)
-
-			setDrain(h, true)
-			DeferCleanup(undrain, h)
-			stays := func(g Gomega) {
-				c := localRecovery(g, m)
-				g.Expect(c).NotTo(BeNil())
-				g.Expect(c.Status).To(Equal(metav1.ConditionFalse))
-				g.Expect(c.Reason).To(Equal(runtimev1alpha1.ReasonAwaitingOperator))
-				g.Expect(c.Message).To(HavePrefix("epoch 2 stays on host " + h.name + ", which is drained: "))
-				g.Expect(c.Message).To(ContainSubstring(why))
-				g.Expect(c.Message).To(ContainSubstring("the class does not allow Offline"))
-				d := drainedOf(g, h)
-				g.Expect(d).NotTo(BeNil())
-				g.Expect(d.Status).To(Equal(metav1.ConditionFalse))
-				g.Expect(d.Message).To(ContainSubstring("1 instance(s)"))
-				e := recordOf(g, m)
-				g.Expect(e.Epoch).To(Equal(runEpoch(1)))
-				g.Expect(e.LastEpoch).To(BeZero())
-			}
-			Eventually(stays).WithTimeout(migrationTimeout).Should(Succeed())
-			Consistently(stays).WithTimeout(3 * time.Second).Should(Succeed())
-			Expect(waitRunning(m, 1).Status.Host).To(Equal(h.name))
-
-			undrain(h)
-			Eventually(func(g Gomega) { g.Expect(localRecovery(g, m)).To(BeNil(), "it goes once nothing asks") }).Should(Succeed())
-			Expect(live()).To(BeFalse())
-			Expect(violation()).NotTo(HaveOccurred())
-		},
-		Entry("never migrates", func() string { return createClass("pinned") }, "class pinned does not allow Live"),
-		Entry("allows only Live, and its storage provider lacks the writer handoff", func() string {
-			withoutWriterHandoff()
-			return createClass("live-only", computev1alpha1.MigrationModeLive)
-		}, writerHandoff),
-	)
 
 	It("starts nothing on a host that lacks the CAs its cell counts on and moves nothing live from it, while its Machine runs on", func() {
 		vol := teststorage.NewVolume(ctx, central, ns.Name, "data")

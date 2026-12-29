@@ -56,6 +56,67 @@ func (r noCellList) List(ctx context.Context, list client.ObjectList, opts ...cl
 	return r.Reader.List(ctx, list, opts...)
 }
 
+func (d *drained) reportCells(from, to *computev1alpha1.ComputeCell) {
+	d.Helper()
+	if err := d.Update(d.Context(), from); err != nil {
+		d.Fatal(err)
+	}
+	if err := d.Create(d.Context(), to); err != nil {
+		d.Fatal(err)
+	}
+}
+
+func (d *drained) oldClass(name string, modes ...runtimev1alpha1.MigrationMode) {
+	d.Helper()
+	a := &runtimev1alpha1.MachineInstance{}
+	if err := d.Get(d.Context(), client.ObjectKey{Namespace: "tenant-a", Name: name + ".e1"}, a); err != nil {
+		d.Fatal(err)
+	}
+	a.Spec.Class.Name = "old"
+	a.Spec.Class.Migration = &runtimev1alpha1.InstanceClassMigration{Modes: modes}
+	if err := d.Update(d.Context(), a); err != nil {
+		d.Fatal(err)
+	}
+}
+
+// A Machine keeps its class across epochs. A class that once left
+// Offline out of its list must not keep the Machine on a drained host.
+func TestDrainWithAnOlderClass(t *testing.T) {
+	for name, tc := range map[string]struct {
+		modes    []runtimev1alpha1.MigrationMode
+		attempts int32
+		want     computev1alpha1.MigrationMode
+		why      string
+	}{
+		"empty":                {want: offline, why: "class old does not allow Live"},
+		"one failed transfer":  {modes: []runtimev1alpha1.MigrationMode{"Live"}, attempts: 1, want: live},
+		"two failed transfers": {modes: []runtimev1alpha1.MigrationMode{"Live"}, attempts: 2, want: offline, why: "earlier live attempt"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			d, from, to := drainWithTwoGroups(t)
+			to.Status.Hosts[0].MigrationGroup = ptr.To("g1")
+			d.reportCells(from, to)
+			d.oldClass("web", tc.modes...)
+			if tc.attempts > 0 {
+				m := d.machine("web")
+				m.Status.Migration = &computev1alpha1.MachineMigrationStatus{
+					SourceEpoch: 1, LiveAttempts: tc.attempts, EndTime: ptr.To(metav1.NewTime(d.now.Add(-d.retryDelay()))),
+				}
+				if err := d.Status().Update(t.Context(), m); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if !d.looks("web") {
+				t.Fatalf("no move starts: %+v", d.machine("web").Status.Conditions)
+			}
+			st := d.machine("web").Status.Migration
+			if st.Mode != tc.want || !strings.Contains(st.OfflineReason, tc.why) {
+				t.Fatalf("got %+v, want %s with reason %q", st, tc.want, tc.why)
+			}
+		})
+	}
+}
+
 func TestDrainWithoutAnotherHostOfTheGroup(t *testing.T) {
 	type cell = computev1alpha1.ComputeCell
 	for name, tc := range map[string]struct {
@@ -105,15 +166,8 @@ func TestDrainWithoutAnotherHostOfTheGroup(t *testing.T) {
 				d.Fatal(err)
 			}
 		}},
-		"class forbids offline": {want: live, change: func(d *drained, _, _ *cell) {
-			a := &runtimev1alpha1.MachineInstance{}
-			if err := d.Get(d.Context(), client.ObjectKey{Namespace: "tenant-a", Name: "web.e1"}, a); err != nil {
-				d.Fatal(err)
-			}
-			a.Spec.Class.Migration = &runtimev1alpha1.InstanceClassMigration{Modes: []runtimev1alpha1.MigrationMode{runtimev1alpha1.MigrationModeLive}}
-			if err := d.Update(d.Context(), a); err != nil {
-				d.Fatal(err)
-			}
+		"an older class lists only Live": {want: offline, change: func(d *drained, _, _ *cell) {
+			d.oldClass("web", runtimev1alpha1.MigrationModeLive)
 		}},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -121,12 +175,7 @@ func TestDrainWithoutAnotherHostOfTheGroup(t *testing.T) {
 			if tc.change != nil {
 				tc.change(d, from, to)
 			}
-			if err := d.Update(t.Context(), from); err != nil {
-				t.Fatal(err)
-			}
-			if err := d.Create(t.Context(), to); err != nil {
-				t.Fatal(err)
-			}
+			d.reportCells(from, to)
 			d.looks("web")
 			st := d.machine("web").Status.Migration
 			if st == nil || st.Mode != tc.want || tc.want == offline && !strings.Contains(st.OfflineReason, "g1") {

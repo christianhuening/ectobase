@@ -431,9 +431,8 @@ const (
 	//
 	// It is also a reason of RecoveryRequested=False.
 	ReasonHostsLost = "HostsLost"
-	// ReasonAwaitingOperator (False): the VM is to leave a drained host and cannot do so
-	// by itself. Either it may only move live and that is refused, or its guest stands
-	// still. The message says which.
+	// ReasonAwaitingOperator (False): the VM is to leave a drained host, but its
+	// guest is paused. An operator decides how to recover it.
 	ReasonAwaitingOperator = "AwaitingOperator"
 	// ReasonWaitingForFence (False): the epoch is being fenced, and not every enforcer has
 	// confirmed it. The message names them.
@@ -445,8 +444,8 @@ const (
 	// ReasonNoPlaceInCell (False): the VM is to leave a drained host, and no other host of
 	// the cell takes it. The message says why. The VM runs on, and the cell tries again.
 	ReasonNoPlaceInCell = "NoPlaceInCell"
-	// ReasonWaitingForOfflineMove (False): no host could receive the running guest.
-	// The cell looks for a place for an offline move. The VM runs on meanwhile.
+	// ReasonWaitingForOfflineMove (False): the cell looks for a place for an
+	// offline move. The message says why. A running VM stays on its host meanwhile.
 	ReasonWaitingForOfflineMove = "WaitingForOfflineMove"
 	// ReasonCentralUnavailable (False): the VM does not run, no healthy host of the cell
 	// has room for it, and the cell cannot reach central, which would look for another

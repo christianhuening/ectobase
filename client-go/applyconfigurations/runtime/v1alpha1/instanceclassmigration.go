@@ -14,7 +14,8 @@ import (
 //
 // InstanceClassMigration is how the MachineClass allows its Machines to move.
 type InstanceClassMigrationApplyConfiguration struct {
-	// Modes that are allowed. An empty list means none.
+	// Modes are the list from the class. Live permits a live attempt. An offline
+	// move is always possible by policy, even when an older list omits Offline.
 	Modes []runtimev1alpha1.MigrationMode `json:"modes,omitempty"`
 }
 

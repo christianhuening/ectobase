@@ -101,26 +101,30 @@ var _ = Describe("migration fields", func() {
 		Expect(apierrors.IsInvalid(err)).To(BeTrue(), "an invalid mode on update: expected Invalid, got %v", err)
 	})
 
-	It("carries a class's migration modes, an empty list included, and a VolumeClass's live migration", func() {
-		never := &computev1alpha1.MachineClass{
-			ObjectMeta: metav1.ObjectMeta{GenerateName: "pinned-"},
+	It("requires an offline fallback on a class and keeps the last valid modes", func() {
+		class := &computev1alpha1.MachineClass{
+			ObjectMeta: metav1.ObjectMeta{GenerateName: "offline-"},
 			Spec: computev1alpha1.MachineClassSpec{
 				Resources: corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("1"), corev1.ResourceMemory: resource.MustParse("1Gi")},
 				Migration: &computev1alpha1.MachineClassMigration{},
 			},
 		}
-		Expect(k8sClient.Create(ctx, never)).To(Succeed())
-		DeferCleanup(k8sClient.Delete, ctx, never)
+		Expect(apierrors.IsInvalid(k8sClient.Create(ctx, class.DeepCopy()))).To(BeTrue())
+		class.Spec.Migration.Modes = []computev1alpha1.MigrationMode{computev1alpha1.MigrationModeOffline}
+		Expect(k8sClient.Create(ctx, class)).To(Succeed())
+		DeferCleanup(k8sClient.Delete, ctx, class)
+
+		for _, mode := range []computev1alpha1.MigrationMode{computev1alpha1.MigrationModeLive, computev1alpha1.MigrationModeAuto} {
+			bad := class.DeepCopy()
+			bad.Spec.Migration.Modes = []computev1alpha1.MigrationMode{mode}
+			Expect(apierrors.IsInvalid(k8sClient.Update(ctx, bad))).To(BeTrue(), "only %s", mode)
+		}
 		got := &computev1alpha1.MachineClass{}
-		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(never), got)).To(Succeed())
-		Expect(got.Spec.Migration).NotTo(BeNil(), "an empty migration stanza means the class never migrates")
-		Expect(got.Spec.Migration.Modes).To(BeEmpty())
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(class), got)).To(Succeed())
+		Expect(got.Spec.Migration).To(Equal(class.Spec.Migration))
+	})
 
-		bad := never.DeepCopy()
-		bad.ObjectMeta = metav1.ObjectMeta{GenerateName: "auto-"}
-		bad.Spec.Migration.Modes = []computev1alpha1.MigrationMode{computev1alpha1.MigrationModeAuto}
-		Expect(apierrors.IsInvalid(k8sClient.Create(ctx, bad))).To(BeTrue())
-
+	It("carries a VolumeClass's live migration", func() {
 		vc := &storagev1alpha1.VolumeClass{
 			ObjectMeta: metav1.ObjectMeta{GenerateName: "dual-"},
 			Spec:       storagev1alpha1.VolumeClassSpec{Provisioner: "fake", LiveMigration: true},

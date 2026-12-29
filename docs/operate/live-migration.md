@@ -21,8 +21,9 @@ and what you see when one is refused.
    The hosts then need to reach each other at `machineruntime.migrationPort` (7461), at an address that their
    certificate `ectobase-migration-<host>` names (`migrationAddresses` in `cell.hosts`, else the storage
    addresses). The runtime advertises the node's IP.
-3. **In the classes.** The MachineClass allows `Live` in `spec.migration.modes`, as one without the field
-   does. The VolumeClass and the NetworkAttachmentClass have `liveMigration: true`.
+3. **In the classes.** Leave `spec.migration` unset on the MachineClass or set
+   `spec.migration.modes: [Live, Offline]`. The VolumeClass and the NetworkAttachmentClass
+   have `liveMigration: true`.
 4. **See that it is on.** The hosts have the label `runtime.ectobase.dev/live-migration=true`, and the pool
    has `writer-handoff` in its capabilities:
 
@@ -33,25 +34,42 @@ and what you see when one is refused.
 
 Setting that label by hand does nothing: the host takes it off again if its runtime cannot migrate live.
 
+## Choosing the class policy
+
+To move a VM without copying its memory, set `spec.migration.modes: [Offline]` on its
+MachineClass. Any list you set must include `Offline`. A live move can fail even after
+the hosts agree to try it.
+
+An existing Machine keeps the class it started with. An older copy that lists only
+`Live` can still try a live move. An empty policy rules out live moves. In both cases an
+automatic move can stop and restart the guest. Before a drain, set
+[`spec.evictionStrategy: External`](machines.md#machines-that-their-own-controller-replaces)
+on Machines whose owner has to handle the drain. Make sure that owner watches
+`EvictionRequested`.
+
+When you next update an older class, even to change a label, add `Offline` to the list.
+For an empty policy use `[Offline]` to keep live moves off. Removing `spec.migration`
+allows both modes for new Machines.
+
 ## When a move can be live { #live-migration-capabilities }
 
 For a move by central, look at the Machine's `Migration` condition. For a drain the cell handles
 itself, look at `LocalRecovery` on the assignment. See [Where to look](machines.md#where-to-look).
 
 A **live refusal** in the checks central makes before an attempt leaves a request for `Live`
-`Blocked`. With `Auto`, central looks for a place offline if the class allows `Offline`.
-Otherwise the move is `Blocked`. A wait for trust or room has a different outcome.
+`Blocked`. With `Auto`, central looks for a place offline. A wait for trust or room has a
+different outcome.
 
 | What has to hold | Who checks it | What happens if it does not |
 |---|---|---|
-| The MachineClass allows `Live` in `spec.migration.modes`. Without a migration policy it allows both modes. | Central and the cell handling a drain | Live refusal. If the class allows neither mode, a host drain reports `LocalRecovery=False/AwaitingOperator`. |
+| The MachineClass allows `Live` in `spec.migration.modes`. Without a migration policy it allows both modes. | Central and the cell handling a drain | Live refusal. An automatic move looks for an offline place. |
 | The guest runs. | Central checks the power and the instance state. | A stopped guest can move only `Offline`. For a `Paused` guest both `Auto` and `Live` are `Blocked`. See [a paused Machine](machines.md#a-machine-that-is-paused). |
 | Both runtimes report `live-migration`, `migration-durable-cancellation` and `migration-paused-receive` as `"true"` under `eri.ectobase.dev/`. | Each computelet sets its Host's live label and checks the runtime before the calls. | Live refusal at the source. A host without the label cannot be a live target. |
 | Each runtime has at least its cell's [confirmed CA bundle](#the-cas-that-the-hosts-need). | The computelet compares `status.trustNumber` with the cell's `status.trustConfirmed`. | A live-capable host that falls behind loses its live label and reports `Ready=False/TrustBehind`. |
 | The source cell is `Connected` and `Trusted`. | Central checks before opening the live attempt and again before sending to another cell. | The Machine waits with `Migration=False/Queued` before the attempt. A later loss of trust delays sending the guest. |
 | Both Hosts have the same nonempty `runtime.ectobase.dev/migration-group` label. | Each computelet derives the label from `eri.ectobase.dev/migration-group`. The cell scheduler compares labels. | No group at the source means a live refusal. A different group rules out that target. See [a missing group](#what-you-see-when-it-is-not-possible). |
 | Both hosts give a guest the same CPU. For Cloud Hypervisor these must match: what KVM offers a guest (features, size of addresses, registers, saved state), the CPU's vendor, family, model and stepping, the hypervisor version, relay protocol and firmware. | The provider asks KVM when it starts, and makes its [group](https://cloud-hypervisor.ectobase.dev/how-it-works/live-migration/#migration-group) of the answers. | A difference separates the hosts. A new kernel or microcode does so only if KVM answers differently with it. A host whose own CPUs differ, or that cannot scale a guest's clock, has no group. Nor has one with another hypervisor version than the provider requires, or with a failed freezer check. |
-| The target gives the VM the CPU and hypervisor that it was started with. | The provider of the source compares them before it sends anything. The host's label can be newer than the VM, after an update of the hypervisor for example. A new firmware or relay does not count: [what a VM keeps](https://cloud-hypervisor.ectobase.dev/how-it-works/live-migration/#kept). | The attempt fails and the VM runs on. After two of them `Auto` moves it offline if the class allows it. Otherwise it stays, with `LocalRecovery=False/AwaitingOperator` in a drain. Both say what the provider answered. After an offline move the VM has what its new host gives. A power off and on is not enough. |
+| The target gives the VM the CPU and hypervisor that it was started with. | The provider of the source compares them before it sends anything. The host's label can be newer than the VM, after an update of the hypervisor for example. A new firmware or relay does not count: [what a VM keeps](https://cloud-hypervisor.ectobase.dev/how-it-works/live-migration/#kept). | The attempt fails and the VM runs on. After two failed transfers `Auto` moves it offline. The reason includes the answer of the provider. After an offline move the VM has what its new host gives. A power off and on is not enough. |
 | The target can give the guest the CPU features it needs. | On x86-64 with KVM, Cloud Hypervisor [compares CPU features](https://github.com/cloud-hypervisor/cloud-hypervisor/blob/v55.0/vmm/src/lib.rs#L1332-L1336) again on the receiving host. | If the check fails the target refuses the guest. The move cannot commit. Equal group labels alone do not guarantee that the guest can run there. |
 | Each VolumeClass allows live moves and its pool supports `eri.ectobase.dev/volume-writer-handoff`. | The volume provider sets the grant's `status.liveMigration`. | Live refusal. Look for `ClassDisallows`, `ProviderLacksWriterHandoff` or `PoolUnknown` in `status.liveMigrationRefusal`. |
 | Each NetworkAttachmentClass and the provider allow the transfer. | Central reads each grant's `spec.liveMigration` and `status.liveMigration`. | Live refusal naming the interface's grant and the class or provider. |
@@ -69,8 +87,8 @@ and for about 5 with 24. With `--live-migration-max-volumes` you choose another 
 number to `ectobase-controller-manager`, for moves between cells, and to `ectobase-cell-controller-manager`, for those
 inside a cell.
 
-A VM still gets every disk that you add. With more than the limit it moves offline, or not at all if its class allows
-only live moves. With fewer again it can move live.
+A VM still gets every disk that you add. With more than the limit an automatic move goes
+offline. With fewer again it can move live.
 
 ## What you see when it is not possible
 
@@ -83,19 +101,19 @@ reasons. For example, if the pool lacks writer handoff, the message names the vo
 the pool and the missing capability. During an automatic offline attempt,
 `status.migration.offlineReason` says why.
 
-**A drain within the cell.** If the source has no group and the class allows only live moves,
-the assignment can show `LocalRecovery=False/AwaitingOperator`. A Machine with
+**A drain within the cell.** If the source has no group, the cell looks for an offline place.
+After a timeout or two failed transfers, the offline reservation keeps the reason for
+the fallback. A paused guest still needs an operator. A Machine with
 `evictionStrategy: External` needs its owner to act on a host drain. It does not move live to another cell.
 
 **A failed attempt.** For the same source epoch, `Auto` can go offline after a target preparation timeout
-or two counted transfer failures. The class still has to allow it. One refusal at the target does not by
-itself count as a failed transfer. A request for `Live` never turns into an offline move.
+or two counted transfer failures. One refusal at the target does not by itself count as a failed
+transfer. A request for `Live` never turns into an offline move.
 
 **A missing group and a full host.** A cell draining a host checks the group when the scheduler finds no
 place for the guest. If only the source has that group, the cell can look for an offline place immediately.
 While it looks, the assignment says `LocalRecovery=False/WaitingForOfflineMove` and names the group.
 If the cell has already asked central for a place, `NoPlaceInCell` stays until a host takes the VM.
-If the class allows only live moves, the cell asks central for another cell and the VM runs on.
 
 Central checks the migration groups in each cell's `status.hosts` when an automatic move gets its turn.
 A host without a group reports the empty string. An omitted group is unknown. If a report is old,
