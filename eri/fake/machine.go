@@ -125,6 +125,10 @@ type MachineRuntime struct {
 	// (firmware only): a Detach of a device of a running machine stays
 	// UNAVAILABLE. Set it before the fake serves.
 	NeverEject bool
+	// ActivationDelay, when positive, is how long the guest takes to
+	// activate a device added while it runs. Zero: the runtime does
+	// not report activation. Set it before the fake serves.
+	ActivationDelay time.Duration
 	// VolumeSlots, when positive, is how many volumes a machine can have: an
 	// AttachVolume of one more is INSUFFICIENT_CAPACITY. Set it before the fake
 	// serves.
@@ -196,6 +200,8 @@ type machineEntry struct {
 	// ejecting holds the devices being removed from a running guest, keyed
 	// by ejectKey, with the time of their first Detach.
 	ejecting map[string]time.Time
+	// added records when the running guest got a new device, by ejectKey.
+	added map[string]time.Time
 	// unrecorded are the disks that the hypervisor has and the runtime's record
 	// lacks, by the volume's name (PlugUnrecorded).
 	unrecorded map[string]*machinev1alpha1.Volume
@@ -299,6 +305,7 @@ func (f *MachineRuntime) setPower(e *machineEntry, p machinev1alpha1.Power, now 
 	}
 	if p == machinev1alpha1.Power_POWER_OFF {
 		e.unrecorded = nil // the hypervisor that had them ends
+		e.added = nil
 	}
 	e.ignoresStop = f.ignoreStops && p == machinev1alpha1.Power_POWER_OFF && e.observed == machinev1alpha1.Power_POWER_ON
 }
@@ -449,7 +456,49 @@ func (f *MachineRuntime) snapshot(e *machineEntry, now time.Time) *machinev1alph
 	for _, name := range slices.Sorted(maps.Keys(e.volumes)) {
 		m.Volumes = append(m.Volumes, proto.CloneOf(e.volumes[name]))
 	}
+	// A running source may already have handed the guest over. A target
+	// may be running before its promotion is complete.
+	a := e.attempts[e.latest]
+	if len(e.added) != 0 && m.GetState() == machinev1alpha1.MachineState_MACHINE_STATE_RUNNING &&
+		m.GetMode() == corev1alpha1.GrantMode_GRANT_MODE_ACTIVE && (a == nil || !a.running()) && !e.handedOver() {
+		m.VolumeActivation = activations(e.added, "volume", m.GetVolumes(), now, f.ActivationDelay)
+		m.InterfaceActivation = activations(e.added, "interface", m.GetInterfaces(), now, f.ActivationDelay)
+	}
 	return m
+}
+
+func activations[T interface {
+	GetName() string
+	GetAttachmentId() string
+}](added map[string]time.Time, kind string, devices []T, now time.Time, delay time.Duration) map[string]machinev1alpha1.GuestActivation {
+	if len(added) == 0 {
+		return nil
+	}
+	count := make(map[string]int, len(devices))
+	for _, d := range devices {
+		count[d.GetAttachmentId()]++
+	}
+	var seen map[string]machinev1alpha1.GuestActivation
+	for _, d := range devices {
+		at, ok := added[ejectKey(kind, d.GetName())]
+		if !ok || d.GetAttachmentId() == "" || count[d.GetAttachmentId()] != 1 {
+			continue
+		}
+		var activation machinev1alpha1.GuestActivation
+		switch age := now.Sub(at); {
+		case age >= delay:
+			activation = machinev1alpha1.GuestActivation_GUEST_ACTIVATION_OBSERVED
+		case age >= 30*time.Second:
+			activation = machinev1alpha1.GuestActivation_GUEST_ACTIVATION_NOT_OBSERVED
+		default:
+			continue
+		}
+		if seen == nil {
+			seen = make(map[string]machinev1alpha1.GuestActivation)
+		}
+		seen[d.GetAttachmentId()] = activation
+	}
+	return seen
 }
 
 func (f *MachineRuntime) CreateMachine(_ context.Context, req *machinev1alpha1.CreateMachineRequest) (*machinev1alpha1.CreateMachineResponse, error) {
@@ -644,6 +693,8 @@ func (f *MachineRuntime) AttachInterface(_ context.Context, req *machinev1alpha1
 	}
 	if have, ok := e.interfaces[name]; ok && !proto.Equal(have, req.GetInterface()) {
 		return nil, eristatus.Conflict("machine %s already has a different interface %s", req.GetRef().GetId(), name)
+	} else if !ok {
+		f.addedDevice(e, ejectKey("interface", name))
 	}
 	e.interfaces[name] = proto.CloneOf(req.GetInterface())
 	return answer(f, "AttachInterface", &machinev1alpha1.AttachInterfaceResponse{}, nil)
@@ -675,6 +726,7 @@ func (f *MachineRuntime) DetachInterface(_ context.Context, req *machinev1alpha1
 		}
 		e.detached[a] = true
 	}
+	delete(e.added, ejectKey("interface", req.GetName()))
 	if _, ok := e.interfaces[req.GetName()]; ok && !f.ejected(e, ejectKey("interface", req.GetName()), time.Now()) {
 		return nil, status.Errorf(codes.Unavailable, "interface %s is being removed; the guest has not ejected it yet; retry", req.GetName())
 	}
@@ -720,6 +772,9 @@ func (f *MachineRuntime) AttachVolume(_ context.Context, req *machinev1alpha1.At
 	} else if !ok && f.VolumeSlots > 0 && len(disks) >= f.VolumeSlots {
 		return nil, eristatus.InsufficientCapacity("machine %s has no free slot for volume %s", req.GetRef().GetId(), name)
 	}
+	if _, ok := disks[name]; !ok {
+		f.addedDevice(e, ejectKey("volume", name))
+	}
 	delete(e.unrecorded, name)
 	e.volumes[name] = proto.CloneOf(req.GetVolume())
 	return answer(f, "AttachVolume", &machinev1alpha1.AttachVolumeResponse{}, nil)
@@ -740,12 +795,23 @@ func (f *MachineRuntime) DetachVolume(_ context.Context, req *machinev1alpha1.De
 	if err := e.otherAttachment("volume", req.GetName(), req.GetAttachmentId(), have.GetAttachmentId()); err != nil {
 		return nil, err
 	}
+	delete(e.added, ejectKey("volume", req.GetName()))
 	if ok && !f.ejected(e, ejectKey("volume", req.GetName()), time.Now()) {
 		return nil, status.Errorf(codes.Unavailable, "volume %s is being removed; the guest has not ejected it yet; retry", req.GetName())
 	}
 	delete(e.volumes, req.GetName())
 	delete(e.unrecorded, req.GetName())
 	return answer(f, "DetachVolume", &machinev1alpha1.DetachVolumeResponse{}, nil)
+}
+
+func (f *MachineRuntime) addedDevice(e *machineEntry, key string) {
+	now := time.Now()
+	if f.ActivationDelay > 0 && e.power == machinev1alpha1.Power_POWER_ON && e.guestRuns(now) && !e.paused && !e.terminated {
+		if e.added == nil {
+			e.added = make(map[string]time.Time)
+		}
+		e.added[key] = now
+	}
 }
 
 // ejectKey names a device of kind "interface" or "volume" in ejecting.
@@ -835,6 +901,8 @@ func (f *MachineRuntime) PlugUnrecorded(id string, v *machinev1alpha1.Volume) bo
 	if e.unrecorded == nil {
 		e.unrecorded = map[string]*machinev1alpha1.Volume{}
 	}
+	// Any observation under this name may belong to a former attachment.
+	delete(e.added, ejectKey("volume", v.GetName()))
 	e.unrecorded[v.GetName()] = proto.CloneOf(v)
 	return true
 }
@@ -1185,7 +1253,9 @@ func (f *MachineRuntime) SetTerminated(id string, terminated bool) bool {
 		return false
 	}
 	e.terminated = terminated
-	if !terminated {
+	if terminated {
+		e.added = nil
+	} else {
 		e.observed = e.power
 	}
 	return true
@@ -1224,7 +1294,7 @@ func (f *MachineRuntime) SetMigrationGroup(group string) {
 // Restart models a restart of the provider while its machines run on: what
 // a provider persists (its machines, and its migration attempts with their
 // tombstones and terminal phases) survives it; answers DropAnswers was to lose,
-// the guests' pending ejects, and the console sessions do not. It is safe while
+// the guests' pending ejects, activation observations and console sessions do not. It is safe while
 // the fake serves.
 func (f *MachineRuntime) Restart() {
 	f.Identity.Restart()
@@ -1233,6 +1303,7 @@ func (f *MachineRuntime) Restart() {
 	clear(f.drop)
 	for _, e := range f.machines {
 		e.ejecting = nil
+		e.added = nil
 		e.endConsole(status.Error(codes.Unavailable, "the provider restarted"))
 	}
 }

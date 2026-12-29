@@ -418,17 +418,46 @@ func MachineRuntime(t *testing.T, f MachineFixture) {
 		expectOK(t, err, "CreateMachine")
 		s.eventuallyMachine(t, c, req, "the created machine", running)
 
-		iface, vol := s.newInterface(t, "eth1"), s.newVolume(t, "data")
+		// A runtime that can observe activation needs an ID for each device.
+		iface, vol := proto.CloneOf(s.newInterface(t, "eth1")), proto.CloneOf(s.newVolume(t, "data"))
+		if iface.GetAttachmentId() == "" {
+			iface.AttachmentId = unique("card")
+		}
+		if vol.GetAttachmentId() == "" {
+			vol.AttachmentId = unique("disk")
+		}
+		// The add cannot have succeeded before we sent it. Check replies
+		// during the grace period without waiting for it to pass.
+		cardAt := time.Now()
 		_, err = c.AttachInterface(t.Context(), &machinev1alpha1.AttachInterfaceRequest{Ref: req.GetRef(), Interface: iface})
 		expectOK(t, err, "AttachInterface")
+		diskAt := time.Now()
 		_, err = c.AttachVolume(t.Context(), &machinev1alpha1.AttachVolumeRequest{Ref: req.GetRef(), Volume: vol, Order: s.nextOrder()})
 		expectOK(t, err, "AttachVolume")
+		checkGrace := func(m *machinev1alpha1.Machine) {
+			t.Helper()
+			const missing = machinev1alpha1.GuestActivation_GUEST_ACTIVATION_NOT_OBSERVED
+			if m.GetInterfaceActivation()[iface.GetAttachmentId()] == missing && time.Since(cardAt) < 30*time.Second {
+				t.Error("interface activation reported as not observed within 30 seconds of AttachInterface")
+			}
+			if m.GetVolumeActivation()[vol.GetAttachmentId()] == missing && time.Since(diskAt) < 30*time.Second {
+				t.Error("volume activation reported as not observed within 30 seconds of AttachVolume")
+			}
+		}
 		s.eventuallyMachine(t, c, req, "the hot-plugged devices", func(m *machinev1alpha1.Machine) error {
+			checkGrace(m)
 			if !slices.Contains(interfaceNames(m), iface.GetName()) || !slices.Contains(volumeNames(m), vol.GetName()) {
 				return fmt.Errorf("observed interfaces %v and volumes %v, want %s and %s", interfaceNames(m), volumeNames(m), iface.GetName(), vol.GetName())
 			}
 			return nil
 		})
+		list, err := c.ListMachines(t.Context(), &machinev1alpha1.ListMachinesRequest{})
+		expectOK(t, err, "ListMachines with hot-plugged devices")
+		for _, m := range list.GetMachines() {
+			if m.GetRef().GetId() == req.GetRef().GetId() {
+				checkGrace(m)
+			}
+		}
 
 		_, err = c.UpdatePower(t.Context(), &machinev1alpha1.UpdatePowerRequest{Ref: req.GetRef(), Power: machinev1alpha1.Power_POWER_OFF})
 		expectOK(t, err, "UpdatePower POWER_OFF")
@@ -736,21 +765,89 @@ func (c machineConn) Invoke(ctx context.Context, method string, args, reply any,
 		c.s.noteSecrets(c.t, req)
 	}
 	err := c.ClientConnInterface.Invoke(ctx, method, args, reply, opts...)
+	if leak := c.checkSecrets(method, reply, err); leak != nil {
+		c.t.Error(leak)
+		return leak
+	}
+	if err != nil {
+		return err
+	}
+	if invalid := checkActivations(reply); invalid != nil {
+		c.t.Errorf("%s: %v", method, invalid)
+		return invalid
+	}
+	return nil
+}
+
+func (c machineConn) checkSecrets(method string, reply any, err error) error {
 	data := c.s.sentSecrets(c.t)
 	if len(data) == 0 {
-		return err
+		return nil
 	}
 	// Wire bytes preserve strings, including migration messages in a list.
 	raw, marshalErr := proto.Marshal(reply.(proto.Message))
 	if marshalErr != nil {
-		c.t.Errorf("%s: cannot check the answer for secrets", method)
-		return fmt.Errorf("%s: invalid answer", method)
+		return fmt.Errorf("%s: cannot check the answer for secrets", method)
 	}
-	if leak := checkEcho(data, err, method, string(raw)); leak != nil {
-		c.t.Error(leak)
-		return leak
+	return checkEcho(data, err, method, string(raw))
+}
+
+// Judge each observation against the devices in the same reply. Even
+// consecutive replies can be of different attachments of the same name.
+func checkActivations(reply any) error {
+	switch r := reply.(type) {
+	case interface {
+		GetMachine() *machinev1alpha1.Machine
+	}:
+		return checkActivation(r.GetMachine())
+	case *machinev1alpha1.ListMachinesResponse:
+		for _, m := range r.GetMachines() {
+			if err := checkActivation(m); err != nil {
+				return err
+			}
+		}
 	}
-	return err
+	return nil
+}
+
+func checkActivation(m *machinev1alpha1.Machine) error {
+	if err := checkDevices("volume", m.GetVolumes(), m.GetVolumeActivation(), m); err != nil {
+		return err
+	}
+	return checkDevices("interface", m.GetInterfaces(), m.GetInterfaceActivation(), m)
+}
+
+func checkDevices[T interface{ GetAttachmentId() string }](kind string, devices []T, seen map[string]machinev1alpha1.GuestActivation, m *machinev1alpha1.Machine) error {
+	if len(seen) == 0 {
+		return nil
+	}
+	count := make(map[string]int, len(devices))
+	for _, d := range devices {
+		count[d.GetAttachmentId()]++
+	}
+	for id, activation := range seen {
+		if id == "" || count[id] != 1 {
+			return fmt.Errorf("%s activation must name exactly one attachment by its nonempty ID", kind)
+		}
+		if activation == machinev1alpha1.GuestActivation_GUEST_ACTIVATION_NOT_OBSERVED && !guestRunsHere(m) {
+			return fmt.Errorf("%s activation not observed when the guest may no longer run here", kind)
+		}
+	}
+	return nil
+}
+
+func guestRunsHere(m *machinev1alpha1.Machine) bool {
+	if m.GetState() != machinev1alpha1.MachineState_MACHINE_STATE_RUNNING || m.GetMode() != active {
+		return false
+	}
+	switch m.GetMigration().GetPhase() {
+	case machinev1alpha1.MigrationPhase_MIGRATION_PHASE_UNSPECIFIED, phaseCancelled:
+		return true
+	case phaseFailed:
+		return !m.GetMigration().GetTransferStarted()
+	default:
+		return false
+	}
 }
 
 func machineRef(id, machineID string, epoch int64) *machinev1alpha1.MachineRef {

@@ -378,6 +378,18 @@ There are three levels, and each needs the ones before it:
 | System conformance (the scenarios) | the simulator, with your provider in it | scheduling, reconciliation, authorization, recovery, the lifecycle of Machines |
 | Infrastructure qualification | real infrastructure | that storage excludes a fenced host, that networks carry packets, guests, real failures |
 
+The simulated machine runtime normally says nothing about guest driver activation.
+In a Go test, set `fake.MachineRuntime.ActivationDelay` before serving it to model a
+guest that takes that long to pick up a new disk or interface. For a device added
+while the VM runs, a delay longer than 30 seconds lets you see both reports.
+First the runtime has seen no activation for 30 seconds. Once the delay elapses
+it reports the activation. Look up the attachment ID in `Machine.volume_activation`
+or `Machine.interface_activation` in the ERI reply. A repeated attach keeps the
+original time. A restart of the fake drops these observations.
+
+An attached device can lack an activation report. The guest might already use
+it. Never remove the device on the strength of a missing event.
+
 In a live move between linked simulated hosts, each execution has its own ID and epoch.
 Both must name the same Machine UID and have the same user data from their first creation.
 If either differs, the transfer fails before it starts and the source keeps running.

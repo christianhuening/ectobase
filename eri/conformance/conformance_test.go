@@ -63,6 +63,115 @@ func TestSameConn(t *testing.T) {
 	}
 }
 
+func TestGuestActivationNamesAnAttachedDevice(t *testing.T) {
+	const observed = machinev1alpha1.GuestActivation_GUEST_ACTIVATION_OBSERVED
+	for _, tc := range []struct {
+		name       string
+		disk, card string
+		valid      bool
+	}{
+		{"matching", "disk", "card", true},
+		{"disk names the card", "card", "card", false},
+		{"card names the disk", "disk", "disk", false},
+		{"name instead of ID", "data", "data", false},
+		{"empty ID", "", "card", false},
+		{"ambiguous disk", "both", "card", false},
+		{"ambiguous card", "disk", "both", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := &machinev1alpha1.Machine{
+				Volumes:             []*machinev1alpha1.Volume{{Name: "data", AttachmentId: "disk"}, {}, {AttachmentId: "both"}, {AttachmentId: "both"}},
+				Interfaces:          []*machinev1alpha1.Interface{{Name: "data", AttachmentId: "card"}, {AttachmentId: "both"}, {AttachmentId: "both"}},
+				VolumeActivation:    map[string]machinev1alpha1.GuestActivation{tc.disk: observed},
+				InterfaceActivation: map[string]machinev1alpha1.GuestActivation{tc.card: observed},
+			}
+			if err := checkActivation(m); (err == nil) != tc.valid {
+				t.Fatalf("checking the activations: %v, want valid=%t", err, tc.valid)
+			}
+		})
+	}
+}
+
+func TestGuestActivationBelongsToTheMachineInTheReply(t *testing.T) {
+	first := &machinev1alpha1.Machine{Volumes: []*machinev1alpha1.Volume{{AttachmentId: "first"}}}
+	second := &machinev1alpha1.Machine{Volumes: []*machinev1alpha1.Volume{{AttachmentId: "second"}}}
+	replies := []any{
+		&machinev1alpha1.CreateMachineResponse{Machine: second},
+		&machinev1alpha1.GetMachineResponse{Machine: second},
+		&machinev1alpha1.UpdatePowerResponse{Machine: second},
+		&machinev1alpha1.ListMachinesResponse{Machines: []*machinev1alpha1.Machine{first, second}},
+	}
+	for _, reply := range replies {
+		if err := checkActivations(reply); err != nil {
+			t.Errorf("%T from a runtime that cannot tell: %v", reply, err)
+		}
+	}
+	second.VolumeActivation = map[string]machinev1alpha1.GuestActivation{"first": machinev1alpha1.GuestActivation_GUEST_ACTIVATION_OBSERVED}
+	for _, reply := range replies {
+		if err := checkActivations(reply); err == nil {
+			t.Errorf("%T accepted an activation from another machine", reply)
+		}
+	}
+}
+
+func TestGuestActivationOnlyWarnsAboutARunningGuest(t *testing.T) {
+	const notSeen = machinev1alpha1.GuestActivation_GUEST_ACTIVATION_NOT_OBSERVED
+	for _, tc := range []struct {
+		name   string
+		change func(*machinev1alpha1.Machine)
+		valid  bool
+	}{
+		{"running", func(*machinev1alpha1.Machine) {}, true},
+		{"paused", func(m *machinev1alpha1.Machine) { m.State = machinev1alpha1.MachineState_MACHINE_STATE_PAUSED }, false},
+		{"receiving", func(m *machinev1alpha1.Machine) { m.Mode = target }, false},
+		{"in flight", func(m *machinev1alpha1.Machine) {
+			m.Migration = &machinev1alpha1.MigrationStatus{Phase: phaseRunning}
+		}, false},
+		{"cancelling", func(m *machinev1alpha1.Machine) {
+			m.Migration = &machinev1alpha1.MigrationStatus{Phase: phaseCancelRequested}
+		}, false},
+		{"failed before transfer", func(m *machinev1alpha1.Machine) {
+			m.Migration = &machinev1alpha1.MigrationStatus{Phase: phaseFailed}
+		}, true},
+		{"uncertain handover", func(m *machinev1alpha1.Machine) {
+			m.Migration = &machinev1alpha1.MigrationStatus{Phase: phaseFailed, TransferStarted: true}
+		}, false},
+		{"handed over", func(m *machinev1alpha1.Machine) {
+			m.Migration = &machinev1alpha1.MigrationStatus{Phase: phaseSucceeded}
+		}, false},
+		{"unknown on a target", func(m *machinev1alpha1.Machine) {
+			m.Mode = target
+			m.InterfaceActivation["card"] = 99
+		}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := &machinev1alpha1.Machine{
+				Mode: active, State: machinev1alpha1.MachineState_MACHINE_STATE_RUNNING,
+				Interfaces:          []*machinev1alpha1.Interface{{Name: "eth0", AttachmentId: "card"}},
+				InterfaceActivation: map[string]machinev1alpha1.GuestActivation{"card": notSeen},
+			}
+			tc.change(m)
+			if err := checkActivation(m); (err == nil) != tc.valid {
+				t.Fatalf("checking the activations: %v, want valid=%t", err, tc.valid)
+			}
+		})
+	}
+}
+
+func TestGuestActivationOnTheWire(t *testing.T) {
+	// Machine fields 12 and 13 are map entries for disk d and interface i.
+	var m machinev1alpha1.Machine
+	wire := []byte("\x62\x05\x0a\x01d\x10\x01\x6a\x05\x0a\x01i\x10\x02")
+	if err := proto.Unmarshal(wire, &m); err != nil {
+		t.Fatal(err)
+	}
+	if m.GetVolumeActivation()["d"] != machinev1alpha1.GuestActivation_GUEST_ACTIVATION_OBSERVED ||
+		m.GetInterfaceActivation()["i"] != machinev1alpha1.GuestActivation_GUEST_ACTIVATION_NOT_OBSERVED ||
+		m.GetVolumeActivation()["absent"] != machinev1alpha1.GuestActivation_GUEST_ACTIVATION_UNSPECIFIED {
+		t.Fatal("guest activation must preserve the field numbers and the three meanings on the wire")
+	}
+}
+
 func TestGuestDataKeepsItsWireField(t *testing.T) {
 	// MachineSpec encoded by a caller that knows field 3 as ignition.
 	var spec machinev1alpha1.MachineSpec

@@ -133,12 +133,22 @@ func (s *machineSuite) volumeRows(t *testing.T, caps map[string]string) {
 			})
 		}
 		check("of a volume that was plugged")
+		checkBoot := func(m *machinev1alpha1.Machine) {
+			t.Helper()
+			if m.GetVolumeActivation()[v.GetAttachmentId()] == machinev1alpha1.GuestActivation_GUEST_ACTIVATION_NOT_OBSERVED {
+				t.Error("volume activation reported as not observed for a boot device after a power cycle")
+			}
+		}
 		for _, p := range []machinev1alpha1.Power{off, on} {
-			_, err := h.c.UpdatePower(t.Context(), &machinev1alpha1.UpdatePowerRequest{Ref: h.req.GetRef(), Power: p})
+			reply, err := h.c.UpdatePower(t.Context(), &machinev1alpha1.UpdatePowerRequest{Ref: h.req.GetRef(), Power: p})
 			expectOK(t, err, "UpdatePower "+p.String())
-			is := running
-			if p == off {
-				is = stopped
+			is := stopped
+			if p == on {
+				checkBoot(reply.GetMachine())
+				is = func(m *machinev1alpha1.Machine) error {
+					checkBoot(m)
+					return running(m)
+				}
 			}
 			s.eventuallyMachine(t, h.c, h.req, "the machine after "+p.String(), is)
 		}
