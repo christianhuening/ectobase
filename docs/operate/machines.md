@@ -216,10 +216,17 @@ limit**:
 | `EvictionRequested=True/CellDrain` | The cell is drained (`spec.lifecycle: Draining`). Nothing else in a drained cell moves by itself either |
 | the condition is gone | The drain was taken back, or the Machine runs elsewhere |
 
+Before acting, read the Machine again. Check its UID, that it still asks for
+`External` and that the condition's `observedGeneration` matches a positive
+`metadata.generation`. Changing the spec advances the generation. Writing a label or
+the status leaves it alone. A missing or zero generation cannot tell you which spec
+the controller saw. Even a match can be out of date about the host or cell. Check
+where the Machine runs and whether that drain is still in effect.
+
 If nobody answers:
 
 1. Find the Machines that the drain waits for. `Drained=False` on the Host names up to ten of them.
-    For a cell, look for the condition:
+    For a cell, list candidates by their last reported condition and check each as above.
 
     ```sh
     kubectl get machines -A -o json | jq -r '.items[] | select(any(.status.conditions[]?;

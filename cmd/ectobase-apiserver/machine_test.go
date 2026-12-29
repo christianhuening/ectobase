@@ -65,6 +65,50 @@ var _ = Describe("Machine", func() {
 		Expect(err).To(HaveOccurred())
 	})
 
+	It("advances the Machine generation only when the spec changes", func() {
+		m := &computev1alpha1.Machine{ObjectMeta: metav1.ObjectMeta{Namespace: ns.Name, Name: "worker"}, Spec: computev1alpha1.MachineSpec{
+			MachineClassRef: computev1alpha1.LocalObjectReference{Name: "small"},
+			Volumes:         []computev1alpha1.MachineVolume{{Name: "root", VolumeRef: computev1alpha1.LocalObjectReference{Name: "root"}}},
+		}}
+		Expect(k8sClient.Create(ctx, m)).To(Succeed())
+		Expect(m.Generation).To(Equal(int64(1)))
+
+		m.Labels = map[string]string{"pool": "blue"}
+		Expect(k8sClient.Update(ctx, m)).To(Succeed())
+		Expect(m.Generation).To(Equal(int64(1)), "a label is not the spec")
+
+		m.Spec.EvictionStrategy = computev1alpha1.EvictionStrategyExternal
+		Expect(k8sClient.Update(ctx, m)).To(Succeed())
+		Expect(m.Generation).To(Equal(int64(2)))
+
+		m.Status.Conditions = []metav1.Condition{{
+			Type: computev1alpha1.ConditionEvictionRequested, Status: metav1.ConditionTrue, Reason: computev1alpha1.ReasonHostDrain,
+			LastTransitionTime: metav1.Now(), ObservedGeneration: m.Generation,
+		}}
+		Expect(k8sClient.Status().Update(ctx, m)).To(Succeed())
+		Expect(m.Generation).To(Equal(int64(2)), "a status write leaves the generation alone")
+
+		By("withdrawing and restoring External before the controller updates the condition")
+		patch := client.MergeFrom(m.DeepCopy())
+		m.Spec.EvictionStrategy = ""
+		Expect(k8sClient.Patch(ctx, m, patch)).To(Succeed())
+		Expect(m.Generation).To(Equal(int64(3)))
+		Expect(m.Spec.EvictionStrategy).To(BeEmpty())
+		Expect(m.Status.Conditions).To(HaveLen(1))
+		Expect(m.Status.Conditions[0].ObservedGeneration).To(Equal(int64(2)))
+
+		for range 2 {
+			external := computeac.Machine(m.Name, m.Namespace).WithSpec(computeac.MachineSpec().WithEvictionStrategy(computev1alpha1.EvictionStrategyExternal))
+			Expect(k8sClient.Apply(ctx, external, client.FieldOwner("worker"), client.ForceOwnership)).To(Succeed())
+			got := &computev1alpha1.Machine{}
+			Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(m), got)).To(Succeed())
+			Expect(got.Spec.EvictionStrategy).To(Equal(computev1alpha1.EvictionStrategyExternal))
+			Expect(got.Generation).To(Equal(int64(4)), "applying the same spec twice advances the generation once")
+			Expect(got.Status.Conditions).To(HaveLen(1))
+			Expect(got.Status.Conditions[0].ObservedGeneration).To(Equal(int64(2)), "the earlier request still names its own spec")
+		}
+	})
+
 	It("rejects an invalid Machine", func() {
 		m := &computev1alpha1.Machine{}
 		m.Namespace = ns.Name

@@ -6,15 +6,18 @@ package compute
 import (
 	"context"
 
+	apiequality "k8s.io/apimachinery/pkg/api/equality"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 
 	"go.opendefense.cloud/kit/apiserver/resource"
+	"go.opendefense.cloud/kit/apiserver/rest"
 )
 
 var _ resource.Object = &Machine{}
 var _ resource.ObjectWithStatusSubResource = &Machine{}
+var _ rest.GenerationTracker = &Machine{}
 
 func (o *Machine) GetObjectMeta() *metav1.ObjectMeta { return &o.ObjectMeta }
 func (o *Machine) NamespaceScoped() bool             { return true }
@@ -39,4 +42,11 @@ func (o *Machine) PrepareForCreate(context.Context) {
 // CopyStatusTo preserves status across spec-only updates (enables /status).
 func (o *Machine) CopyStatusTo(obj runtime.Object) {
 	obj.(*Machine).Status = o.Status
+}
+
+// SpecChanged opts Machine into generation tracking so a condition's
+// observedGeneration identifies the spec the controller saw.
+func (o *Machine) SpecChanged(old runtime.Object) bool {
+	p, ok := old.(*Machine)
+	return !ok || !apiequality.Semantic.DeepEqual(o.Spec, p.Spec)
 }
