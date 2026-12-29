@@ -476,6 +476,12 @@ Machine is a machine as its host observes it.
 `volume_order`{ #machine-volume_order } uint64
 :   `volume_order` is the highest order of a `DetachVolume` that the runtime has stored for the machine ([`DetachVolumeRequest.order`](#detachvolumerequest-order)), 0 for none. A caller whose own numbers are lower, as it lost its records, goes on above it.
 
+`volume_activation`{ #machine-volume_activation } map of string to [GuestActivation](#guestactivation)
+:   `volume_activation` is what the runtime saw of each disk, if known, keyed by the nonempty `attachment_id` of exactly one of volumes. The observations in every reply are of the devices in that same reply.
+
+`interface_activation`{ #machine-interface_activation } map of string to [GuestActivation](#guestactivation)
+:   `interface_activation` is the same for interfaces. Each key is the nonempty `attachment_id` of exactly one of interfaces.
+
 ### ConsoleStart { #consolestart }
 
 ConsoleStart opens the console of a machine.
@@ -582,3 +588,18 @@ MigrationReceiveState is a migration target's receive, as a runtime advertising 
 
 `MIGRATION_RECEIVE_STATE_LOST` = 6
 :   The VMM is gone and the received state with it (`TERMINATED`, `execution_state` `EXECUTION_STATE_LOST`).
+
+### GuestActivation { #guestactivation }
+
+GuestActivation says what the runtime has seen of the guest driver for one attachment in this boot. It says nothing about traffic, mounts or readiness. It never holds up a move, a detach or a power change.
+
+`GUEST_ACTIVATION_UNSPECIFIED` = 0
+:   The runtime cannot tell. A missing entry and a value the reader does not know mean the same.
+
+`GUEST_ACTIVATION_OBSERVED` = 1
+:   The guest activated this device.
+
+`GUEST_ACTIVATION_NOT_OBSERVED` = 2
+:   The runtime watched an add to a running guest and has seen no activation at least 30 seconds after the add succeeded. An event may have been lost. This is a hint only.
+
+    **Watch from before the add.** A retry does not start the wait again. Never report this for a boot device or one inherited on a live move. Report it only on an `ACTIVE`, `RUNNING` machine, outside a transfer that may hand it over. If the history is uncertain, as after a restart without the original observations, leave the entry out.

@@ -364,6 +364,70 @@ func (MigrationReceiveState) EnumDescriptor() ([]byte, []int) {
 	return file_ectobase_eri_machine_v1alpha1_machine_proto_rawDescGZIP(), []int{4}
 }
 
+// GuestActivation says what the runtime has seen of the guest driver for
+// one attachment in this boot. It says nothing about traffic, mounts or
+// readiness. It never holds up a move, a detach or a power change.
+type GuestActivation int32
+
+const (
+	// GUEST_ACTIVATION_UNSPECIFIED: the runtime cannot tell. A missing entry
+	// and a value the reader does not know mean the same.
+	GuestActivation_GUEST_ACTIVATION_UNSPECIFIED GuestActivation = 0
+	// GUEST_ACTIVATION_OBSERVED: the guest activated this device.
+	GuestActivation_GUEST_ACTIVATION_OBSERVED GuestActivation = 1
+	// GUEST_ACTIVATION_NOT_OBSERVED: the runtime watched an add to a running
+	// guest and has seen no activation at least 30 seconds after the add
+	// succeeded. An event may have been lost. This is a hint only.
+	//
+	// Watch from before the add. A retry does not start the wait again.
+	// Never report this for a boot device or one inherited on a live move.
+	// Report it only on an ACTIVE, RUNNING machine, outside a transfer that
+	// may hand it over. If the history is uncertain, as after a restart
+	// without the original observations, leave the entry out.
+	GuestActivation_GUEST_ACTIVATION_NOT_OBSERVED GuestActivation = 2
+)
+
+// Enum value maps for GuestActivation.
+var (
+	GuestActivation_name = map[int32]string{
+		0: "GUEST_ACTIVATION_UNSPECIFIED",
+		1: "GUEST_ACTIVATION_OBSERVED",
+		2: "GUEST_ACTIVATION_NOT_OBSERVED",
+	}
+	GuestActivation_value = map[string]int32{
+		"GUEST_ACTIVATION_UNSPECIFIED":  0,
+		"GUEST_ACTIVATION_OBSERVED":     1,
+		"GUEST_ACTIVATION_NOT_OBSERVED": 2,
+	}
+)
+
+func (x GuestActivation) Enum() *GuestActivation {
+	p := new(GuestActivation)
+	*p = x
+	return p
+}
+
+func (x GuestActivation) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (GuestActivation) Descriptor() protoreflect.EnumDescriptor {
+	return file_ectobase_eri_machine_v1alpha1_machine_proto_enumTypes[5].Descriptor()
+}
+
+func (GuestActivation) Type() protoreflect.EnumType {
+	return &file_ectobase_eri_machine_v1alpha1_machine_proto_enumTypes[5]
+}
+
+func (x GuestActivation) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use GuestActivation.Descriptor instead.
+func (GuestActivation) EnumDescriptor() ([]byte, []int) {
+	return file_ectobase_eri_machine_v1alpha1_machine_proto_rawDescGZIP(), []int{5}
+}
+
 // MachineRef names a machine on a host.
 type MachineRef struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -986,9 +1050,16 @@ type Machine struct {
 	// volume_order is the highest order of a DetachVolume that the runtime has
 	// stored for the machine (DetachVolumeRequest.order), 0 for none. A caller whose
 	// own numbers are lower, as it lost its records, goes on above it.
-	VolumeOrder   uint64 `protobuf:"varint,11,opt,name=volume_order,json=volumeOrder,proto3" json:"volume_order,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	VolumeOrder uint64 `protobuf:"varint,11,opt,name=volume_order,json=volumeOrder,proto3" json:"volume_order,omitempty"`
+	// volume_activation is what the runtime saw of each disk, if known,
+	// keyed by the nonempty attachment_id of exactly one of volumes. The
+	// observations in every reply are of the devices in that same reply.
+	VolumeActivation map[string]GuestActivation `protobuf:"bytes,12,rep,name=volume_activation,json=volumeActivation,proto3" json:"volume_activation,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"varint,2,opt,name=value,enum=ectobase.eri.machine.v1alpha1.GuestActivation"`
+	// interface_activation is the same for interfaces. Each key is the
+	// nonempty attachment_id of exactly one of interfaces.
+	InterfaceActivation map[string]GuestActivation `protobuf:"bytes,13,rep,name=interface_activation,json=interfaceActivation,proto3" json:"interface_activation,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"varint,2,opt,name=value,enum=ectobase.eri.machine.v1alpha1.GuestActivation"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *Machine) Reset() {
@@ -1096,6 +1167,20 @@ func (x *Machine) GetVolumeOrder() uint64 {
 		return x.VolumeOrder
 	}
 	return 0
+}
+
+func (x *Machine) GetVolumeActivation() map[string]GuestActivation {
+	if x != nil {
+		return x.VolumeActivation
+	}
+	return nil
+}
+
+func (x *Machine) GetInterfaceActivation() map[string]GuestActivation {
+	if x != nil {
+		return x.InterfaceActivation
+	}
+	return nil
 }
 
 // CreateMachineRequest says which machine to create.
@@ -2655,7 +2740,7 @@ const file_ectobase_eri_machine_v1alpha1_machine_proto_rawDesc = "" +
 	"\amessage\x18\x03 \x01(\tR\amessage\x12)\n" +
 	"\x10transfer_started\x18\x04 \x01(\bR\x0ftransferStarted\x12\x1d\n" +
 	"\n" +
-	"attempt_id\x18\x05 \x01(\tR\tattemptId\"\xc6\x05\n" +
+	"attempt_id\x18\x05 \x01(\tR\tattemptId\"\x92\t\n" +
 	"\aMachine\x12;\n" +
 	"\x03ref\x18\x01 \x01(\v2).ectobase.eri.machine.v1alpha1.MachineRefR\x03ref\x129\n" +
 	"\x04mode\x18\x02 \x01(\x0e2%.ectobase.eri.core.v1alpha1.GrantModeR\x04mode\x12A\n" +
@@ -2670,7 +2755,15 @@ const file_ectobase_eri_machine_v1alpha1_machine_proto_rawDesc = "" +
 	"\areceive\x18\t \x01(\v2/.ectobase.eri.machine.v1alpha1.MigrationReceiveR\areceive\x12%\n" +
 	"\x0edurable_writes\x18\n" +
 	" \x01(\bR\rdurableWrites\x12!\n" +
-	"\fvolume_order\x18\v \x01(\x04R\vvolumeOrder\"\xce\x01\n" +
+	"\fvolume_order\x18\v \x01(\x04R\vvolumeOrder\x12i\n" +
+	"\x11volume_activation\x18\f \x03(\v2<.ectobase.eri.machine.v1alpha1.Machine.VolumeActivationEntryR\x10volumeActivation\x12r\n" +
+	"\x14interface_activation\x18\r \x03(\v2?.ectobase.eri.machine.v1alpha1.Machine.InterfaceActivationEntryR\x13interfaceActivation\x1as\n" +
+	"\x15VolumeActivationEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12D\n" +
+	"\x05value\x18\x02 \x01(\x0e2..ectobase.eri.machine.v1alpha1.GuestActivationR\x05value:\x028\x01\x1av\n" +
+	"\x18InterfaceActivationEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12D\n" +
+	"\x05value\x18\x02 \x01(\x0e2..ectobase.eri.machine.v1alpha1.GuestActivationR\x05value:\x028\x01\"\xce\x01\n" +
 	"\x14CreateMachineRequest\x12;\n" +
 	"\x03ref\x18\x01 \x01(\v2).ectobase.eri.machine.v1alpha1.MachineRefR\x03ref\x129\n" +
 	"\x04mode\x18\x02 \x01(\x0e2%.ectobase.eri.core.v1alpha1.GrantModeR\x04mode\x12>\n" +
@@ -2778,7 +2871,11 @@ const file_ectobase_eri_machine_v1alpha1_machine_proto_rawDesc = "" +
 	"'MIGRATION_RECEIVE_STATE_RECEIVED_PAUSED\x10\x03\x12%\n" +
 	"!MIGRATION_RECEIVE_STATE_PROMOTING\x10\x04\x12$\n" +
 	" MIGRATION_RECEIVE_STATE_PROMOTED\x10\x05\x12 \n" +
-	"\x1cMIGRATION_RECEIVE_STATE_LOST\x10\x062\xad\r\n" +
+	"\x1cMIGRATION_RECEIVE_STATE_LOST\x10\x06*u\n" +
+	"\x0fGuestActivation\x12 \n" +
+	"\x1cGUEST_ACTIVATION_UNSPECIFIED\x10\x00\x12\x1d\n" +
+	"\x19GUEST_ACTIVATION_OBSERVED\x10\x01\x12!\n" +
+	"\x1dGUEST_ACTIVATION_NOT_OBSERVED\x10\x022\xad\r\n" +
 	"\x0eMachineRuntime\x12z\n" +
 	"\rCreateMachine\x123.ectobase.eri.machine.v1alpha1.CreateMachineRequest\x1a4.ectobase.eri.machine.v1alpha1.CreateMachineResponse\x12z\n" +
 	"\rDeleteMachine\x123.ectobase.eri.machine.v1alpha1.DeleteMachineRequest\x1a4.ectobase.eri.machine.v1alpha1.DeleteMachineResponse\x12q\n" +
@@ -2809,133 +2906,140 @@ func file_ectobase_eri_machine_v1alpha1_machine_proto_rawDescGZIP() []byte {
 	return file_ectobase_eri_machine_v1alpha1_machine_proto_rawDescData
 }
 
-var file_ectobase_eri_machine_v1alpha1_machine_proto_enumTypes = make([]protoimpl.EnumInfo, 5)
-var file_ectobase_eri_machine_v1alpha1_machine_proto_msgTypes = make([]protoimpl.MessageInfo, 37)
+var file_ectobase_eri_machine_v1alpha1_machine_proto_enumTypes = make([]protoimpl.EnumInfo, 6)
+var file_ectobase_eri_machine_v1alpha1_machine_proto_msgTypes = make([]protoimpl.MessageInfo, 39)
 var file_ectobase_eri_machine_v1alpha1_machine_proto_goTypes = []any{
 	(Power)(0),                       // 0: ectobase.eri.machine.v1alpha1.Power
 	(MachineState)(0),                // 1: ectobase.eri.machine.v1alpha1.MachineState
 	(ExecutionState)(0),              // 2: ectobase.eri.machine.v1alpha1.ExecutionState
 	(MigrationPhase)(0),              // 3: ectobase.eri.machine.v1alpha1.MigrationPhase
 	(MigrationReceiveState)(0),       // 4: ectobase.eri.machine.v1alpha1.MigrationReceiveState
-	(*MachineRef)(nil),               // 5: ectobase.eri.machine.v1alpha1.MachineRef
-	(*Resources)(nil),                // 6: ectobase.eri.machine.v1alpha1.Resources
-	(*Interface)(nil),                // 7: ectobase.eri.machine.v1alpha1.Interface
-	(*Volume)(nil),                   // 8: ectobase.eri.machine.v1alpha1.Volume
-	(*MachineSpec)(nil),              // 9: ectobase.eri.machine.v1alpha1.MachineSpec
-	(*MigrationReceive)(nil),         // 10: ectobase.eri.machine.v1alpha1.MigrationReceive
-	(*MigrationStatus)(nil),          // 11: ectobase.eri.machine.v1alpha1.MigrationStatus
-	(*Machine)(nil),                  // 12: ectobase.eri.machine.v1alpha1.Machine
-	(*CreateMachineRequest)(nil),     // 13: ectobase.eri.machine.v1alpha1.CreateMachineRequest
-	(*CreateMachineResponse)(nil),    // 14: ectobase.eri.machine.v1alpha1.CreateMachineResponse
-	(*DeleteMachineRequest)(nil),     // 15: ectobase.eri.machine.v1alpha1.DeleteMachineRequest
-	(*DeleteMachineResponse)(nil),    // 16: ectobase.eri.machine.v1alpha1.DeleteMachineResponse
-	(*GetMachineRequest)(nil),        // 17: ectobase.eri.machine.v1alpha1.GetMachineRequest
-	(*GetMachineResponse)(nil),       // 18: ectobase.eri.machine.v1alpha1.GetMachineResponse
-	(*ListMachinesRequest)(nil),      // 19: ectobase.eri.machine.v1alpha1.ListMachinesRequest
-	(*ListMachinesResponse)(nil),     // 20: ectobase.eri.machine.v1alpha1.ListMachinesResponse
-	(*UpdatePowerRequest)(nil),       // 21: ectobase.eri.machine.v1alpha1.UpdatePowerRequest
-	(*UpdatePowerResponse)(nil),      // 22: ectobase.eri.machine.v1alpha1.UpdatePowerResponse
-	(*AttachInterfaceRequest)(nil),   // 23: ectobase.eri.machine.v1alpha1.AttachInterfaceRequest
-	(*AttachInterfaceResponse)(nil),  // 24: ectobase.eri.machine.v1alpha1.AttachInterfaceResponse
-	(*DetachInterfaceRequest)(nil),   // 25: ectobase.eri.machine.v1alpha1.DetachInterfaceRequest
-	(*DetachInterfaceResponse)(nil),  // 26: ectobase.eri.machine.v1alpha1.DetachInterfaceResponse
-	(*AttachVolumeRequest)(nil),      // 27: ectobase.eri.machine.v1alpha1.AttachVolumeRequest
-	(*AttachVolumeResponse)(nil),     // 28: ectobase.eri.machine.v1alpha1.AttachVolumeResponse
-	(*DetachVolumeRequest)(nil),      // 29: ectobase.eri.machine.v1alpha1.DetachVolumeRequest
-	(*DetachVolumeResponse)(nil),     // 30: ectobase.eri.machine.v1alpha1.DetachVolumeResponse
-	(*PrepareMigrationRequest)(nil),  // 31: ectobase.eri.machine.v1alpha1.PrepareMigrationRequest
-	(*PrepareMigrationResponse)(nil), // 32: ectobase.eri.machine.v1alpha1.PrepareMigrationResponse
-	(*MigrateRequest)(nil),           // 33: ectobase.eri.machine.v1alpha1.MigrateRequest
-	(*MigrateResponse)(nil),          // 34: ectobase.eri.machine.v1alpha1.MigrateResponse
-	(*CancelMigrationRequest)(nil),   // 35: ectobase.eri.machine.v1alpha1.CancelMigrationRequest
-	(*CancelMigrationResponse)(nil),  // 36: ectobase.eri.machine.v1alpha1.CancelMigrationResponse
-	(*PromoteRequest)(nil),           // 37: ectobase.eri.machine.v1alpha1.PromoteRequest
-	(*PromoteResponse)(nil),          // 38: ectobase.eri.machine.v1alpha1.PromoteResponse
-	(*ConsoleRequest)(nil),           // 39: ectobase.eri.machine.v1alpha1.ConsoleRequest
-	(*ConsoleStart)(nil),             // 40: ectobase.eri.machine.v1alpha1.ConsoleStart
-	(*ConsoleResponse)(nil),          // 41: ectobase.eri.machine.v1alpha1.ConsoleResponse
-	(*v1alpha1.NetworkDevice)(nil),   // 42: ectobase.eri.core.v1alpha1.NetworkDevice
-	(*v1alpha1.VolumeDevice)(nil),    // 43: ectobase.eri.core.v1alpha1.VolumeDevice
-	(*v1alpha1.AtRestKey)(nil),       // 44: ectobase.eri.core.v1alpha1.AtRestKey
-	(v1alpha1.GrantMode)(0),          // 45: ectobase.eri.core.v1alpha1.GrantMode
+	(GuestActivation)(0),             // 5: ectobase.eri.machine.v1alpha1.GuestActivation
+	(*MachineRef)(nil),               // 6: ectobase.eri.machine.v1alpha1.MachineRef
+	(*Resources)(nil),                // 7: ectobase.eri.machine.v1alpha1.Resources
+	(*Interface)(nil),                // 8: ectobase.eri.machine.v1alpha1.Interface
+	(*Volume)(nil),                   // 9: ectobase.eri.machine.v1alpha1.Volume
+	(*MachineSpec)(nil),              // 10: ectobase.eri.machine.v1alpha1.MachineSpec
+	(*MigrationReceive)(nil),         // 11: ectobase.eri.machine.v1alpha1.MigrationReceive
+	(*MigrationStatus)(nil),          // 12: ectobase.eri.machine.v1alpha1.MigrationStatus
+	(*Machine)(nil),                  // 13: ectobase.eri.machine.v1alpha1.Machine
+	(*CreateMachineRequest)(nil),     // 14: ectobase.eri.machine.v1alpha1.CreateMachineRequest
+	(*CreateMachineResponse)(nil),    // 15: ectobase.eri.machine.v1alpha1.CreateMachineResponse
+	(*DeleteMachineRequest)(nil),     // 16: ectobase.eri.machine.v1alpha1.DeleteMachineRequest
+	(*DeleteMachineResponse)(nil),    // 17: ectobase.eri.machine.v1alpha1.DeleteMachineResponse
+	(*GetMachineRequest)(nil),        // 18: ectobase.eri.machine.v1alpha1.GetMachineRequest
+	(*GetMachineResponse)(nil),       // 19: ectobase.eri.machine.v1alpha1.GetMachineResponse
+	(*ListMachinesRequest)(nil),      // 20: ectobase.eri.machine.v1alpha1.ListMachinesRequest
+	(*ListMachinesResponse)(nil),     // 21: ectobase.eri.machine.v1alpha1.ListMachinesResponse
+	(*UpdatePowerRequest)(nil),       // 22: ectobase.eri.machine.v1alpha1.UpdatePowerRequest
+	(*UpdatePowerResponse)(nil),      // 23: ectobase.eri.machine.v1alpha1.UpdatePowerResponse
+	(*AttachInterfaceRequest)(nil),   // 24: ectobase.eri.machine.v1alpha1.AttachInterfaceRequest
+	(*AttachInterfaceResponse)(nil),  // 25: ectobase.eri.machine.v1alpha1.AttachInterfaceResponse
+	(*DetachInterfaceRequest)(nil),   // 26: ectobase.eri.machine.v1alpha1.DetachInterfaceRequest
+	(*DetachInterfaceResponse)(nil),  // 27: ectobase.eri.machine.v1alpha1.DetachInterfaceResponse
+	(*AttachVolumeRequest)(nil),      // 28: ectobase.eri.machine.v1alpha1.AttachVolumeRequest
+	(*AttachVolumeResponse)(nil),     // 29: ectobase.eri.machine.v1alpha1.AttachVolumeResponse
+	(*DetachVolumeRequest)(nil),      // 30: ectobase.eri.machine.v1alpha1.DetachVolumeRequest
+	(*DetachVolumeResponse)(nil),     // 31: ectobase.eri.machine.v1alpha1.DetachVolumeResponse
+	(*PrepareMigrationRequest)(nil),  // 32: ectobase.eri.machine.v1alpha1.PrepareMigrationRequest
+	(*PrepareMigrationResponse)(nil), // 33: ectobase.eri.machine.v1alpha1.PrepareMigrationResponse
+	(*MigrateRequest)(nil),           // 34: ectobase.eri.machine.v1alpha1.MigrateRequest
+	(*MigrateResponse)(nil),          // 35: ectobase.eri.machine.v1alpha1.MigrateResponse
+	(*CancelMigrationRequest)(nil),   // 36: ectobase.eri.machine.v1alpha1.CancelMigrationRequest
+	(*CancelMigrationResponse)(nil),  // 37: ectobase.eri.machine.v1alpha1.CancelMigrationResponse
+	(*PromoteRequest)(nil),           // 38: ectobase.eri.machine.v1alpha1.PromoteRequest
+	(*PromoteResponse)(nil),          // 39: ectobase.eri.machine.v1alpha1.PromoteResponse
+	(*ConsoleRequest)(nil),           // 40: ectobase.eri.machine.v1alpha1.ConsoleRequest
+	(*ConsoleStart)(nil),             // 41: ectobase.eri.machine.v1alpha1.ConsoleStart
+	(*ConsoleResponse)(nil),          // 42: ectobase.eri.machine.v1alpha1.ConsoleResponse
+	nil,                              // 43: ectobase.eri.machine.v1alpha1.Machine.VolumeActivationEntry
+	nil,                              // 44: ectobase.eri.machine.v1alpha1.Machine.InterfaceActivationEntry
+	(*v1alpha1.NetworkDevice)(nil),   // 45: ectobase.eri.core.v1alpha1.NetworkDevice
+	(*v1alpha1.VolumeDevice)(nil),    // 46: ectobase.eri.core.v1alpha1.VolumeDevice
+	(*v1alpha1.AtRestKey)(nil),       // 47: ectobase.eri.core.v1alpha1.AtRestKey
+	(v1alpha1.GrantMode)(0),          // 48: ectobase.eri.core.v1alpha1.GrantMode
 }
 var file_ectobase_eri_machine_v1alpha1_machine_proto_depIdxs = []int32{
-	42, // 0: ectobase.eri.machine.v1alpha1.Interface.device:type_name -> ectobase.eri.core.v1alpha1.NetworkDevice
-	43, // 1: ectobase.eri.machine.v1alpha1.Volume.device:type_name -> ectobase.eri.core.v1alpha1.VolumeDevice
-	44, // 2: ectobase.eri.machine.v1alpha1.Volume.encryption:type_name -> ectobase.eri.core.v1alpha1.AtRestKey
-	6,  // 3: ectobase.eri.machine.v1alpha1.MachineSpec.resources:type_name -> ectobase.eri.machine.v1alpha1.Resources
+	45, // 0: ectobase.eri.machine.v1alpha1.Interface.device:type_name -> ectobase.eri.core.v1alpha1.NetworkDevice
+	46, // 1: ectobase.eri.machine.v1alpha1.Volume.device:type_name -> ectobase.eri.core.v1alpha1.VolumeDevice
+	47, // 2: ectobase.eri.machine.v1alpha1.Volume.encryption:type_name -> ectobase.eri.core.v1alpha1.AtRestKey
+	7,  // 3: ectobase.eri.machine.v1alpha1.MachineSpec.resources:type_name -> ectobase.eri.machine.v1alpha1.Resources
 	0,  // 4: ectobase.eri.machine.v1alpha1.MachineSpec.power:type_name -> ectobase.eri.machine.v1alpha1.Power
-	7,  // 5: ectobase.eri.machine.v1alpha1.MachineSpec.interfaces:type_name -> ectobase.eri.machine.v1alpha1.Interface
-	8,  // 6: ectobase.eri.machine.v1alpha1.MachineSpec.volumes:type_name -> ectobase.eri.machine.v1alpha1.Volume
+	8,  // 5: ectobase.eri.machine.v1alpha1.MachineSpec.interfaces:type_name -> ectobase.eri.machine.v1alpha1.Interface
+	9,  // 6: ectobase.eri.machine.v1alpha1.MachineSpec.volumes:type_name -> ectobase.eri.machine.v1alpha1.Volume
 	4,  // 7: ectobase.eri.machine.v1alpha1.MigrationReceive.state:type_name -> ectobase.eri.machine.v1alpha1.MigrationReceiveState
 	3,  // 8: ectobase.eri.machine.v1alpha1.MigrationStatus.phase:type_name -> ectobase.eri.machine.v1alpha1.MigrationPhase
-	5,  // 9: ectobase.eri.machine.v1alpha1.Machine.ref:type_name -> ectobase.eri.machine.v1alpha1.MachineRef
-	45, // 10: ectobase.eri.machine.v1alpha1.Machine.mode:type_name -> ectobase.eri.core.v1alpha1.GrantMode
+	6,  // 9: ectobase.eri.machine.v1alpha1.Machine.ref:type_name -> ectobase.eri.machine.v1alpha1.MachineRef
+	48, // 10: ectobase.eri.machine.v1alpha1.Machine.mode:type_name -> ectobase.eri.core.v1alpha1.GrantMode
 	1,  // 11: ectobase.eri.machine.v1alpha1.Machine.state:type_name -> ectobase.eri.machine.v1alpha1.MachineState
-	11, // 12: ectobase.eri.machine.v1alpha1.Machine.migration:type_name -> ectobase.eri.machine.v1alpha1.MigrationStatus
+	12, // 12: ectobase.eri.machine.v1alpha1.Machine.migration:type_name -> ectobase.eri.machine.v1alpha1.MigrationStatus
 	0,  // 13: ectobase.eri.machine.v1alpha1.Machine.power:type_name -> ectobase.eri.machine.v1alpha1.Power
-	7,  // 14: ectobase.eri.machine.v1alpha1.Machine.interfaces:type_name -> ectobase.eri.machine.v1alpha1.Interface
-	8,  // 15: ectobase.eri.machine.v1alpha1.Machine.volumes:type_name -> ectobase.eri.machine.v1alpha1.Volume
+	8,  // 14: ectobase.eri.machine.v1alpha1.Machine.interfaces:type_name -> ectobase.eri.machine.v1alpha1.Interface
+	9,  // 15: ectobase.eri.machine.v1alpha1.Machine.volumes:type_name -> ectobase.eri.machine.v1alpha1.Volume
 	2,  // 16: ectobase.eri.machine.v1alpha1.Machine.execution_state:type_name -> ectobase.eri.machine.v1alpha1.ExecutionState
-	10, // 17: ectobase.eri.machine.v1alpha1.Machine.receive:type_name -> ectobase.eri.machine.v1alpha1.MigrationReceive
-	5,  // 18: ectobase.eri.machine.v1alpha1.CreateMachineRequest.ref:type_name -> ectobase.eri.machine.v1alpha1.MachineRef
-	45, // 19: ectobase.eri.machine.v1alpha1.CreateMachineRequest.mode:type_name -> ectobase.eri.core.v1alpha1.GrantMode
-	9,  // 20: ectobase.eri.machine.v1alpha1.CreateMachineRequest.spec:type_name -> ectobase.eri.machine.v1alpha1.MachineSpec
-	12, // 21: ectobase.eri.machine.v1alpha1.CreateMachineResponse.machine:type_name -> ectobase.eri.machine.v1alpha1.Machine
-	5,  // 22: ectobase.eri.machine.v1alpha1.DeleteMachineRequest.ref:type_name -> ectobase.eri.machine.v1alpha1.MachineRef
-	12, // 23: ectobase.eri.machine.v1alpha1.GetMachineResponse.machine:type_name -> ectobase.eri.machine.v1alpha1.Machine
-	12, // 24: ectobase.eri.machine.v1alpha1.ListMachinesResponse.machines:type_name -> ectobase.eri.machine.v1alpha1.Machine
-	5,  // 25: ectobase.eri.machine.v1alpha1.UpdatePowerRequest.ref:type_name -> ectobase.eri.machine.v1alpha1.MachineRef
-	0,  // 26: ectobase.eri.machine.v1alpha1.UpdatePowerRequest.power:type_name -> ectobase.eri.machine.v1alpha1.Power
-	12, // 27: ectobase.eri.machine.v1alpha1.UpdatePowerResponse.machine:type_name -> ectobase.eri.machine.v1alpha1.Machine
-	5,  // 28: ectobase.eri.machine.v1alpha1.AttachInterfaceRequest.ref:type_name -> ectobase.eri.machine.v1alpha1.MachineRef
-	7,  // 29: ectobase.eri.machine.v1alpha1.AttachInterfaceRequest.interface:type_name -> ectobase.eri.machine.v1alpha1.Interface
-	5,  // 30: ectobase.eri.machine.v1alpha1.DetachInterfaceRequest.ref:type_name -> ectobase.eri.machine.v1alpha1.MachineRef
-	5,  // 31: ectobase.eri.machine.v1alpha1.AttachVolumeRequest.ref:type_name -> ectobase.eri.machine.v1alpha1.MachineRef
-	8,  // 32: ectobase.eri.machine.v1alpha1.AttachVolumeRequest.volume:type_name -> ectobase.eri.machine.v1alpha1.Volume
-	5,  // 33: ectobase.eri.machine.v1alpha1.DetachVolumeRequest.ref:type_name -> ectobase.eri.machine.v1alpha1.MachineRef
-	5,  // 34: ectobase.eri.machine.v1alpha1.PrepareMigrationRequest.ref:type_name -> ectobase.eri.machine.v1alpha1.MachineRef
-	5,  // 35: ectobase.eri.machine.v1alpha1.MigrateRequest.ref:type_name -> ectobase.eri.machine.v1alpha1.MachineRef
-	11, // 36: ectobase.eri.machine.v1alpha1.MigrateResponse.migration:type_name -> ectobase.eri.machine.v1alpha1.MigrationStatus
-	5,  // 37: ectobase.eri.machine.v1alpha1.CancelMigrationRequest.ref:type_name -> ectobase.eri.machine.v1alpha1.MachineRef
-	11, // 38: ectobase.eri.machine.v1alpha1.CancelMigrationResponse.migration:type_name -> ectobase.eri.machine.v1alpha1.MigrationStatus
-	5,  // 39: ectobase.eri.machine.v1alpha1.PromoteRequest.ref:type_name -> ectobase.eri.machine.v1alpha1.MachineRef
-	12, // 40: ectobase.eri.machine.v1alpha1.PromoteResponse.machine:type_name -> ectobase.eri.machine.v1alpha1.Machine
-	40, // 41: ectobase.eri.machine.v1alpha1.ConsoleRequest.start:type_name -> ectobase.eri.machine.v1alpha1.ConsoleStart
-	5,  // 42: ectobase.eri.machine.v1alpha1.ConsoleStart.ref:type_name -> ectobase.eri.machine.v1alpha1.MachineRef
-	13, // 43: ectobase.eri.machine.v1alpha1.MachineRuntime.CreateMachine:input_type -> ectobase.eri.machine.v1alpha1.CreateMachineRequest
-	15, // 44: ectobase.eri.machine.v1alpha1.MachineRuntime.DeleteMachine:input_type -> ectobase.eri.machine.v1alpha1.DeleteMachineRequest
-	17, // 45: ectobase.eri.machine.v1alpha1.MachineRuntime.GetMachine:input_type -> ectobase.eri.machine.v1alpha1.GetMachineRequest
-	19, // 46: ectobase.eri.machine.v1alpha1.MachineRuntime.ListMachines:input_type -> ectobase.eri.machine.v1alpha1.ListMachinesRequest
-	21, // 47: ectobase.eri.machine.v1alpha1.MachineRuntime.UpdatePower:input_type -> ectobase.eri.machine.v1alpha1.UpdatePowerRequest
-	23, // 48: ectobase.eri.machine.v1alpha1.MachineRuntime.AttachInterface:input_type -> ectobase.eri.machine.v1alpha1.AttachInterfaceRequest
-	25, // 49: ectobase.eri.machine.v1alpha1.MachineRuntime.DetachInterface:input_type -> ectobase.eri.machine.v1alpha1.DetachInterfaceRequest
-	27, // 50: ectobase.eri.machine.v1alpha1.MachineRuntime.AttachVolume:input_type -> ectobase.eri.machine.v1alpha1.AttachVolumeRequest
-	29, // 51: ectobase.eri.machine.v1alpha1.MachineRuntime.DetachVolume:input_type -> ectobase.eri.machine.v1alpha1.DetachVolumeRequest
-	31, // 52: ectobase.eri.machine.v1alpha1.MachineRuntime.PrepareMigration:input_type -> ectobase.eri.machine.v1alpha1.PrepareMigrationRequest
-	33, // 53: ectobase.eri.machine.v1alpha1.MachineRuntime.Migrate:input_type -> ectobase.eri.machine.v1alpha1.MigrateRequest
-	35, // 54: ectobase.eri.machine.v1alpha1.MachineRuntime.CancelMigration:input_type -> ectobase.eri.machine.v1alpha1.CancelMigrationRequest
-	37, // 55: ectobase.eri.machine.v1alpha1.MachineRuntime.Promote:input_type -> ectobase.eri.machine.v1alpha1.PromoteRequest
-	39, // 56: ectobase.eri.machine.v1alpha1.MachineRuntime.Console:input_type -> ectobase.eri.machine.v1alpha1.ConsoleRequest
-	14, // 57: ectobase.eri.machine.v1alpha1.MachineRuntime.CreateMachine:output_type -> ectobase.eri.machine.v1alpha1.CreateMachineResponse
-	16, // 58: ectobase.eri.machine.v1alpha1.MachineRuntime.DeleteMachine:output_type -> ectobase.eri.machine.v1alpha1.DeleteMachineResponse
-	18, // 59: ectobase.eri.machine.v1alpha1.MachineRuntime.GetMachine:output_type -> ectobase.eri.machine.v1alpha1.GetMachineResponse
-	20, // 60: ectobase.eri.machine.v1alpha1.MachineRuntime.ListMachines:output_type -> ectobase.eri.machine.v1alpha1.ListMachinesResponse
-	22, // 61: ectobase.eri.machine.v1alpha1.MachineRuntime.UpdatePower:output_type -> ectobase.eri.machine.v1alpha1.UpdatePowerResponse
-	24, // 62: ectobase.eri.machine.v1alpha1.MachineRuntime.AttachInterface:output_type -> ectobase.eri.machine.v1alpha1.AttachInterfaceResponse
-	26, // 63: ectobase.eri.machine.v1alpha1.MachineRuntime.DetachInterface:output_type -> ectobase.eri.machine.v1alpha1.DetachInterfaceResponse
-	28, // 64: ectobase.eri.machine.v1alpha1.MachineRuntime.AttachVolume:output_type -> ectobase.eri.machine.v1alpha1.AttachVolumeResponse
-	30, // 65: ectobase.eri.machine.v1alpha1.MachineRuntime.DetachVolume:output_type -> ectobase.eri.machine.v1alpha1.DetachVolumeResponse
-	32, // 66: ectobase.eri.machine.v1alpha1.MachineRuntime.PrepareMigration:output_type -> ectobase.eri.machine.v1alpha1.PrepareMigrationResponse
-	34, // 67: ectobase.eri.machine.v1alpha1.MachineRuntime.Migrate:output_type -> ectobase.eri.machine.v1alpha1.MigrateResponse
-	36, // 68: ectobase.eri.machine.v1alpha1.MachineRuntime.CancelMigration:output_type -> ectobase.eri.machine.v1alpha1.CancelMigrationResponse
-	38, // 69: ectobase.eri.machine.v1alpha1.MachineRuntime.Promote:output_type -> ectobase.eri.machine.v1alpha1.PromoteResponse
-	41, // 70: ectobase.eri.machine.v1alpha1.MachineRuntime.Console:output_type -> ectobase.eri.machine.v1alpha1.ConsoleResponse
-	57, // [57:71] is the sub-list for method output_type
-	43, // [43:57] is the sub-list for method input_type
-	43, // [43:43] is the sub-list for extension type_name
-	43, // [43:43] is the sub-list for extension extendee
-	0,  // [0:43] is the sub-list for field type_name
+	11, // 17: ectobase.eri.machine.v1alpha1.Machine.receive:type_name -> ectobase.eri.machine.v1alpha1.MigrationReceive
+	43, // 18: ectobase.eri.machine.v1alpha1.Machine.volume_activation:type_name -> ectobase.eri.machine.v1alpha1.Machine.VolumeActivationEntry
+	44, // 19: ectobase.eri.machine.v1alpha1.Machine.interface_activation:type_name -> ectobase.eri.machine.v1alpha1.Machine.InterfaceActivationEntry
+	6,  // 20: ectobase.eri.machine.v1alpha1.CreateMachineRequest.ref:type_name -> ectobase.eri.machine.v1alpha1.MachineRef
+	48, // 21: ectobase.eri.machine.v1alpha1.CreateMachineRequest.mode:type_name -> ectobase.eri.core.v1alpha1.GrantMode
+	10, // 22: ectobase.eri.machine.v1alpha1.CreateMachineRequest.spec:type_name -> ectobase.eri.machine.v1alpha1.MachineSpec
+	13, // 23: ectobase.eri.machine.v1alpha1.CreateMachineResponse.machine:type_name -> ectobase.eri.machine.v1alpha1.Machine
+	6,  // 24: ectobase.eri.machine.v1alpha1.DeleteMachineRequest.ref:type_name -> ectobase.eri.machine.v1alpha1.MachineRef
+	13, // 25: ectobase.eri.machine.v1alpha1.GetMachineResponse.machine:type_name -> ectobase.eri.machine.v1alpha1.Machine
+	13, // 26: ectobase.eri.machine.v1alpha1.ListMachinesResponse.machines:type_name -> ectobase.eri.machine.v1alpha1.Machine
+	6,  // 27: ectobase.eri.machine.v1alpha1.UpdatePowerRequest.ref:type_name -> ectobase.eri.machine.v1alpha1.MachineRef
+	0,  // 28: ectobase.eri.machine.v1alpha1.UpdatePowerRequest.power:type_name -> ectobase.eri.machine.v1alpha1.Power
+	13, // 29: ectobase.eri.machine.v1alpha1.UpdatePowerResponse.machine:type_name -> ectobase.eri.machine.v1alpha1.Machine
+	6,  // 30: ectobase.eri.machine.v1alpha1.AttachInterfaceRequest.ref:type_name -> ectobase.eri.machine.v1alpha1.MachineRef
+	8,  // 31: ectobase.eri.machine.v1alpha1.AttachInterfaceRequest.interface:type_name -> ectobase.eri.machine.v1alpha1.Interface
+	6,  // 32: ectobase.eri.machine.v1alpha1.DetachInterfaceRequest.ref:type_name -> ectobase.eri.machine.v1alpha1.MachineRef
+	6,  // 33: ectobase.eri.machine.v1alpha1.AttachVolumeRequest.ref:type_name -> ectobase.eri.machine.v1alpha1.MachineRef
+	9,  // 34: ectobase.eri.machine.v1alpha1.AttachVolumeRequest.volume:type_name -> ectobase.eri.machine.v1alpha1.Volume
+	6,  // 35: ectobase.eri.machine.v1alpha1.DetachVolumeRequest.ref:type_name -> ectobase.eri.machine.v1alpha1.MachineRef
+	6,  // 36: ectobase.eri.machine.v1alpha1.PrepareMigrationRequest.ref:type_name -> ectobase.eri.machine.v1alpha1.MachineRef
+	6,  // 37: ectobase.eri.machine.v1alpha1.MigrateRequest.ref:type_name -> ectobase.eri.machine.v1alpha1.MachineRef
+	12, // 38: ectobase.eri.machine.v1alpha1.MigrateResponse.migration:type_name -> ectobase.eri.machine.v1alpha1.MigrationStatus
+	6,  // 39: ectobase.eri.machine.v1alpha1.CancelMigrationRequest.ref:type_name -> ectobase.eri.machine.v1alpha1.MachineRef
+	12, // 40: ectobase.eri.machine.v1alpha1.CancelMigrationResponse.migration:type_name -> ectobase.eri.machine.v1alpha1.MigrationStatus
+	6,  // 41: ectobase.eri.machine.v1alpha1.PromoteRequest.ref:type_name -> ectobase.eri.machine.v1alpha1.MachineRef
+	13, // 42: ectobase.eri.machine.v1alpha1.PromoteResponse.machine:type_name -> ectobase.eri.machine.v1alpha1.Machine
+	41, // 43: ectobase.eri.machine.v1alpha1.ConsoleRequest.start:type_name -> ectobase.eri.machine.v1alpha1.ConsoleStart
+	6,  // 44: ectobase.eri.machine.v1alpha1.ConsoleStart.ref:type_name -> ectobase.eri.machine.v1alpha1.MachineRef
+	5,  // 45: ectobase.eri.machine.v1alpha1.Machine.VolumeActivationEntry.value:type_name -> ectobase.eri.machine.v1alpha1.GuestActivation
+	5,  // 46: ectobase.eri.machine.v1alpha1.Machine.InterfaceActivationEntry.value:type_name -> ectobase.eri.machine.v1alpha1.GuestActivation
+	14, // 47: ectobase.eri.machine.v1alpha1.MachineRuntime.CreateMachine:input_type -> ectobase.eri.machine.v1alpha1.CreateMachineRequest
+	16, // 48: ectobase.eri.machine.v1alpha1.MachineRuntime.DeleteMachine:input_type -> ectobase.eri.machine.v1alpha1.DeleteMachineRequest
+	18, // 49: ectobase.eri.machine.v1alpha1.MachineRuntime.GetMachine:input_type -> ectobase.eri.machine.v1alpha1.GetMachineRequest
+	20, // 50: ectobase.eri.machine.v1alpha1.MachineRuntime.ListMachines:input_type -> ectobase.eri.machine.v1alpha1.ListMachinesRequest
+	22, // 51: ectobase.eri.machine.v1alpha1.MachineRuntime.UpdatePower:input_type -> ectobase.eri.machine.v1alpha1.UpdatePowerRequest
+	24, // 52: ectobase.eri.machine.v1alpha1.MachineRuntime.AttachInterface:input_type -> ectobase.eri.machine.v1alpha1.AttachInterfaceRequest
+	26, // 53: ectobase.eri.machine.v1alpha1.MachineRuntime.DetachInterface:input_type -> ectobase.eri.machine.v1alpha1.DetachInterfaceRequest
+	28, // 54: ectobase.eri.machine.v1alpha1.MachineRuntime.AttachVolume:input_type -> ectobase.eri.machine.v1alpha1.AttachVolumeRequest
+	30, // 55: ectobase.eri.machine.v1alpha1.MachineRuntime.DetachVolume:input_type -> ectobase.eri.machine.v1alpha1.DetachVolumeRequest
+	32, // 56: ectobase.eri.machine.v1alpha1.MachineRuntime.PrepareMigration:input_type -> ectobase.eri.machine.v1alpha1.PrepareMigrationRequest
+	34, // 57: ectobase.eri.machine.v1alpha1.MachineRuntime.Migrate:input_type -> ectobase.eri.machine.v1alpha1.MigrateRequest
+	36, // 58: ectobase.eri.machine.v1alpha1.MachineRuntime.CancelMigration:input_type -> ectobase.eri.machine.v1alpha1.CancelMigrationRequest
+	38, // 59: ectobase.eri.machine.v1alpha1.MachineRuntime.Promote:input_type -> ectobase.eri.machine.v1alpha1.PromoteRequest
+	40, // 60: ectobase.eri.machine.v1alpha1.MachineRuntime.Console:input_type -> ectobase.eri.machine.v1alpha1.ConsoleRequest
+	15, // 61: ectobase.eri.machine.v1alpha1.MachineRuntime.CreateMachine:output_type -> ectobase.eri.machine.v1alpha1.CreateMachineResponse
+	17, // 62: ectobase.eri.machine.v1alpha1.MachineRuntime.DeleteMachine:output_type -> ectobase.eri.machine.v1alpha1.DeleteMachineResponse
+	19, // 63: ectobase.eri.machine.v1alpha1.MachineRuntime.GetMachine:output_type -> ectobase.eri.machine.v1alpha1.GetMachineResponse
+	21, // 64: ectobase.eri.machine.v1alpha1.MachineRuntime.ListMachines:output_type -> ectobase.eri.machine.v1alpha1.ListMachinesResponse
+	23, // 65: ectobase.eri.machine.v1alpha1.MachineRuntime.UpdatePower:output_type -> ectobase.eri.machine.v1alpha1.UpdatePowerResponse
+	25, // 66: ectobase.eri.machine.v1alpha1.MachineRuntime.AttachInterface:output_type -> ectobase.eri.machine.v1alpha1.AttachInterfaceResponse
+	27, // 67: ectobase.eri.machine.v1alpha1.MachineRuntime.DetachInterface:output_type -> ectobase.eri.machine.v1alpha1.DetachInterfaceResponse
+	29, // 68: ectobase.eri.machine.v1alpha1.MachineRuntime.AttachVolume:output_type -> ectobase.eri.machine.v1alpha1.AttachVolumeResponse
+	31, // 69: ectobase.eri.machine.v1alpha1.MachineRuntime.DetachVolume:output_type -> ectobase.eri.machine.v1alpha1.DetachVolumeResponse
+	33, // 70: ectobase.eri.machine.v1alpha1.MachineRuntime.PrepareMigration:output_type -> ectobase.eri.machine.v1alpha1.PrepareMigrationResponse
+	35, // 71: ectobase.eri.machine.v1alpha1.MachineRuntime.Migrate:output_type -> ectobase.eri.machine.v1alpha1.MigrateResponse
+	37, // 72: ectobase.eri.machine.v1alpha1.MachineRuntime.CancelMigration:output_type -> ectobase.eri.machine.v1alpha1.CancelMigrationResponse
+	39, // 73: ectobase.eri.machine.v1alpha1.MachineRuntime.Promote:output_type -> ectobase.eri.machine.v1alpha1.PromoteResponse
+	42, // 74: ectobase.eri.machine.v1alpha1.MachineRuntime.Console:output_type -> ectobase.eri.machine.v1alpha1.ConsoleResponse
+	61, // [61:75] is the sub-list for method output_type
+	47, // [47:61] is the sub-list for method input_type
+	47, // [47:47] is the sub-list for extension type_name
+	47, // [47:47] is the sub-list for extension extendee
+	0,  // [0:47] is the sub-list for field type_name
 }
 
 func init() { file_ectobase_eri_machine_v1alpha1_machine_proto_init() }
@@ -2952,8 +3056,8 @@ func file_ectobase_eri_machine_v1alpha1_machine_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_ectobase_eri_machine_v1alpha1_machine_proto_rawDesc), len(file_ectobase_eri_machine_v1alpha1_machine_proto_rawDesc)),
-			NumEnums:      5,
-			NumMessages:   37,
+			NumEnums:      6,
+			NumMessages:   39,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
