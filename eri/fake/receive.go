@@ -78,11 +78,20 @@ func (l *MigrationLink) get(endpoint string) (receiveRecord, bool) {
 	return *r, true
 }
 
-// set stores endpoint's receive.
-func (l *MigrationLink) set(endpoint string, r receiveRecord) {
+// bind checks and binds the receive together. The target's own lock
+// cannot stop the source from starting a transfer between the two.
+func (l *MigrationLink) bind(e *machineEntry, attempt string) error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	l.receives[endpoint] = &r
+	endpoint := migrationEndpoint(e.ref.GetId())
+	r := l.receives[endpoint]
+	switch {
+	case r == nil || r.target != e || r.state == receivePreparing:
+		l.receives[endpoint] = &receiveRecord{target: e, attempt: attempt, state: receivePreparing}
+	case r.attempt != attempt:
+		return eristatus.Conflict("machine %s received attempt %s (%v), not %s", e.ref.GetId(), r.attempt, r.state, attempt)
+	}
+	return nil
 }
 
 // serves reports whether a target on l is behind endpoint.
@@ -192,14 +201,7 @@ func (f *MachineRuntime) prepare(e *machineEntry, attempt string) error {
 	if err := validAttempt(attempt); err != nil {
 		return err
 	}
-	r, ok := f.receiveOf(e)
-	switch {
-	case !ok || r.state == receivePreparing:
-		f.link.set(migrationEndpoint(e.ref.GetId()), receiveRecord{target: e, attempt: attempt, state: receivePreparing})
-	case r.attempt != attempt:
-		return eristatus.Conflict("machine %s received attempt %s (%v), not %s", e.ref.GetId(), r.attempt, r.state, attempt)
-	}
-	return nil
+	return f.link.bind(e, attempt)
 }
 
 // startTransfer starts the transfer of attempt to endpoint on f's link,
