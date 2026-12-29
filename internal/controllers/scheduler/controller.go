@@ -33,6 +33,7 @@ import (
 	"github.com/ectobase/ectobase/internal/controllers/cell"
 	"github.com/ectobase/ectobase/internal/controllers/instance"
 	"github.com/ectobase/ectobase/internal/index"
+	"github.com/ectobase/ectobase/internal/startqueue"
 	"github.com/ectobase/ectobase/pkg/netclass"
 )
 
@@ -572,6 +573,7 @@ func (r *Reconciler) SetupWithManager(mgr ctrl.Manager) error {
 		return reqs
 	})
 
+	opts := controller.Options{MaxConcurrentReconciles: 1, Logger: mgr.GetControllerOptions().Logger}
 	return ctrl.NewControllerManagedBy(mgr).
 		Named("scheduler").
 		For(&runtimev1alpha1.MachineInstance{}).
@@ -598,7 +600,7 @@ func (r *Reconciler) SetupWithManager(mgr ctrl.Manager) error {
 			DeleteFunc:  func(event.DeleteEvent) bool { return true },
 			GenericFunc: func(event.GenericEvent) bool { return false },
 		})).
-		WithOptions(controller.Options{MaxConcurrentReconciles: 1}).
+		WithOptions(startqueue.CellPlacements(opts, mgr.GetCache())).
 		Complete(r)
 }
 

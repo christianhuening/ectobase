@@ -29,6 +29,20 @@ Central's instance controller can work on four Machines at once. A slow write fo
 leaves three workers for others. The queue runs only one pass at a time for the same namespace
 and name, even if a new Machine has taken that name. The lifecycle controller still has one worker.
 
+When disk changes fill a queue, a VM waiting to start can get an earlier turn. In central
+this covers the first run of a Machine and the choice of cell. The cell agent delivers
+the active assignment. In the cell the lifecycle controller can get an earlier turn
+until the first execution starts, including when it binds the boot disk. The host
+scheduler can place a pending execution and the computelet can start it.
+These controllers use only their caches to choose the order. All checks before starting
+still apply.
+
+Each queue lets at most four starts pass while ordinary work waits. Then it takes one
+ordinary item, so releases still make progress. Events for the same queued pass count
+once. A retry alone gets no preference. The initial list and resyncs keep their lower
+priority. A pass already in progress finishes first, so starting can still take longer
+[while a host drains](../contribute/testing.md#start-a-vm-while-a-host-drains).
+
 The more disks a Machine has, the more reads of central it takes to change one. The instance
 controller reads up to four of its Volumes at once. It also reads up to four of the assignment's
 volume grants at once, finishing all those reads before it reads the assignment again. This saves

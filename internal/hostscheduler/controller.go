@@ -43,6 +43,7 @@ import (
 	"github.com/ectobase/ectobase/internal/index"
 	"github.com/ectobase/ectobase/internal/liveness"
 	"github.com/ectobase/ectobase/internal/progress"
+	"github.com/ectobase/ectobase/internal/startqueue"
 )
 
 // FieldManager is the server-side-apply field manager of the host scheduler.
@@ -1274,6 +1275,7 @@ func (r *Reconciler) SetupWithManager(mgr ctrl.Manager) error {
 		GenericFunc: func(event.GenericEvent) bool { return false },
 	}
 
+	opts := controller.Options{MaxConcurrentReconciles: 1, Logger: mgr.GetControllerOptions().Logger}
 	return ctrl.NewControllerManagedBy(mgr).
 		Named("host-scheduler").
 		For(&runtimev1alpha1.MachineInstance{}).
@@ -1289,7 +1291,7 @@ func (r *Reconciler) SetupWithManager(mgr ctrl.Manager) error {
 		Watches(&runtimev1alpha1.HostAllocation{}, waiting).
 		// A report that changes may make its host eligible again.
 		Watches(&runtimev1alpha1.HostProviderStatus{}, waiting).
-		WithOptions(controller.Options{MaxConcurrentReconciles: 1}).
+		WithOptions(startqueue.HostPlacements(opts, mgr.GetCache())).
 		Complete(r.tracked())
 }
 
