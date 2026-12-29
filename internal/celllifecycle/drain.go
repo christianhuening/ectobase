@@ -116,6 +116,15 @@ func (r *Reconciler) drain(ctx context.Context, s *state, x *runtimev1alpha1.Mac
 		}
 		return move{}, nil
 	}
+	// The guest can pause after the drain has asked for a place. A
+	// reservation alone commits it to neither a stop nor a live move.
+	if x.Status.State == runtimev1alpha1.InstanceStatePaused {
+		r.asksNoMore(s)
+		if t != nil && t.DeletionTimestamp.IsZero() {
+			return r.giveUp(ctx, t)
+		}
+		return move{why: stays(x, runtimev1alpha1.ReasonAwaitingOperator, lifecycle.PausedMessage)}, nil
+	}
 	if _, missing := s.next(); missing != "" {
 		if t != nil { // it holds no room for as long as that takes
 			return r.giveUp(ctx, t)
@@ -124,9 +133,6 @@ func (r *Reconciler) drain(ctx context.Context, s *state, x *runtimev1alpha1.Mac
 			x.Spec.Epoch, x.Spec.HostRef.Name, missing)}, nil
 	}
 	if t == nil {
-		if x.Status.State == runtimev1alpha1.InstanceStatePaused {
-			return move{why: stays(x, runtimev1alpha1.ReasonAwaitingOperator, lifecycle.PausedMessage)}, nil
-		}
 		return r.reserve(ctx, s, x)
 	}
 	if !t.DeletionTimestamp.IsZero() {

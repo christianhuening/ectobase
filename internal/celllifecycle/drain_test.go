@@ -118,8 +118,35 @@ func TestAnExternalMachineSaysThatItIsToGo(t *testing.T) {
 	}
 }
 
+// A drain can already be looking for a place when the guest pauses.
+func TestADrainWaitsForAPausedGuest(t *testing.T) {
+	x := drained()
+	r := reconciler(assignment(6), base(), x, readyGrant(6), host(false), hostNamed("g", false))
+
+	pass(t, r)
+	if readStateOf(t, r).target() == nil {
+		t.Fatal("the drain did not ask for a place")
+	}
+	says(t, r, x.Name, func(x *runtimev1alpha1.MachineInstance) { x.Status.State = runtimev1alpha1.InstanceStatePaused })
+	got, _ := pass(t, r)
+	if why := said(got); why != runtimev1alpha1.ReasonAwaitingOperator {
+		t.Errorf("the guest is paused, got %q, want AwaitingOperator", why)
+	}
+	s := readStateOf(t, r)
+	if s.target() != nil || s.current().Spec.Power == runtimev1alpha1.PowerOff || s.record().Migration != nil {
+		t.Fatal("the drain still holds a place or moves the paused guest")
+	}
+
+	says(t, r, x.Name, func(x *runtimev1alpha1.MachineInstance) { x.Status.State = runtimev1alpha1.InstanceStateRunning })
+	got, _ = pass(t, r)
+	if readStateOf(t, r).target() == nil || said(got) == runtimev1alpha1.ReasonAwaitingOperator {
+		t.Fatal("the drain did not resume")
+	}
+}
+
 // What one step of a drain does, by where it stands.
 func TestADrainHoldsAPlaceFirst(t *testing.T) {
+	paused := func(x *runtimev1alpha1.MachineInstance) { x.Status.State = runtimev1alpha1.InstanceStatePaused }
 	off := func(x *runtimev1alpha1.MachineInstance) { x.Spec.Power = runtimev1alpha1.PowerOff }
 	stopped := func(of int64, state runtimev1alpha1.InstanceState) func(*runtimev1alpha1.MachineInstance) {
 		return func(x *runtimev1alpha1.MachineInstance) {
@@ -144,6 +171,9 @@ func TestADrainHoldsAPlaceFirst(t *testing.T) {
 	}{
 		"it has none yet":                        {x: drained(), wantTarget: there},
 		"nobody drains":                          {x: drained(func(x *runtimev1alpha1.MachineInstance) { x.Status.Conditions = nil }), wantTarget: none},
+		"paused before placement":                {x: drained(paused), says: runtimev1alpha1.ReasonAwaitingOperator, wantTarget: none},
+		"paused while giving up its place":       {x: drained(paused), target: goes(holds("g", time.Second)), says: runtimev1alpha1.ReasonAwaitingOperator, wantTarget: there},
+		"the guest pauses after placement":       {x: drained(paused), target: holds("g", time.Second), wantTarget: none},
 		"it waits for a host":                    {x: drained(), target: holds("", time.Second), wantTarget: there},
 		"no host fits, for a moment":             {x: drained(), target: holds("", time.Second, noFit), wantTarget: there},
 		"no host fits":                           {x: drained(), target: holds("", time.Minute, noFit), says: runtimev1alpha1.ReasonNoPlaceInCell, wantTarget: there},
@@ -819,7 +849,8 @@ func TestALiveMoveBeginsWithWhatTheGuestHas(t *testing.T) {
 		change func(a, x *runtimev1alpha1.MachineInstance)
 		begins bool
 	}{
-		"nothing changed": {func(_, _ *runtimev1alpha1.MachineInstance) {}, true},
+		"nothing changed":  {func(_, _ *runtimev1alpha1.MachineInstance) {}, true},
+		"the guest paused": {func(_, x *runtimev1alpha1.MachineInstance) { x.Status.State = runtimev1alpha1.InstanceStatePaused }, false},
 		"the Machine gave a disk up, which its guest still has": {func(a, _ *runtimev1alpha1.MachineInstance) { a.Spec.Volumes = nil }, false},
 		"the guest gave it up":      {func(_, x *runtimev1alpha1.MachineInstance) { x.Spec.Volumes = nil }, false},
 		"the guest has another one": {func(_, x *runtimev1alpha1.MachineInstance) { x.Spec.Volumes[0].AttachmentName = x.Name + ".extra" }, false},
