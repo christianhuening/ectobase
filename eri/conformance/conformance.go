@@ -24,6 +24,9 @@
 // devices the host accepts, and ConsoleSpec a machine whose guest answers on its
 // serial console. Eventually and PollInterval bound the eventual
 // state assertions, and MigrationTimeout bounds a migration.
+// The suite checks unary answers and errors for user data sent earlier
+// in the same test. It also checks for a marker from its test seed, so
+// quoting just that value fails the test. Check provider logs separately.
 //
 // [NetworkPluginFixture]: Dial and NewContext (required) reach the server and
 // build a valid opaque grant context for a subject. NewContext gets only the

@@ -114,6 +114,39 @@ func (r *recorder) Errorf(f string, args ...any) {
 
 func (r *recorder) Fatalf(f string, args ...any) { r.fatal = fmt.Sprintf(f, args...) }
 
+func TestMachineRuntimeChecksPartOfTheTestSeed(t *testing.T) {
+	const marker = "eri-conformance-secret"
+	const encoded = "ZXJpLWNvbmZvcm1hbmNlLXNlY3JldA=="
+	s := &machineSuite{sentSecretsByTest: make(map[*testing.T][]string)}
+	empty := &machinev1alpha1.CreateMachineRequest{}
+	s.noteSecrets(t, empty)
+	if err := checkEcho(s.sentSecrets(t), nil, "GetMachine", marker); err != nil {
+		t.Fatal("checked a marker before sending it")
+	}
+
+	// A repeat supplies a seed. A later call can quote one value from it
+	// even after another repeat omits the seed.
+	s.noteSecrets(t, &machinev1alpha1.CreateMachineRequest{Spec: &machinev1alpha1.MachineSpec{
+		UserData: []byte("#cloud-config\n# " + marker + "\n"),
+	}})
+	s.noteSecrets(t, empty)
+	for _, text := range []string{marker, encoded} {
+		err := checkEcho(s.sentSecrets(t), nil, "GetMachine", "could not move "+text)
+		if err == nil {
+			t.Fatal("accepted a reply containing the marker alone")
+		}
+		if strings.Contains(err.Error(), marker) || strings.Contains(err.Error(), encoded) {
+			t.Fatal("the failure itself repeats the marker")
+		}
+	}
+	t.Run("another row", func(t *testing.T) {
+		s.noteSecrets(t, empty)
+		if err := checkEcho(s.sentSecrets(t), nil, "GetMachine", marker); err != nil {
+			t.Fatal("checked a marker from another row")
+		}
+	})
+}
+
 func TestNoEchoDoesNotRepeatLeakedUserData(t *testing.T) {
 	const data = "#cloud-config\npassword: test-only\n"
 	const encoded = "I2Nsb3VkLWNvbmZpZwpwYXNzd29yZDogdGVzdC1vbmx5Cg=="
