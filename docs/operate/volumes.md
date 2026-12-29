@@ -82,19 +82,23 @@ For the boot disk the API refuses that. A patch leaves it alone.
 
 ## A volume that is not authorized
 
-**You see** `VolumesAuthorized=False` on the Machine. It names the volume, and its reason is that of the
-`Authorized` condition of the grant in its cell. The instance there is `Ready=False/WaitingForAuthorization`,
-and the Machine's `InstanceReady=False` repeats that.
+**You see** `VolumesAuthorized=False` on the Machine. Its message lists each volume the
+provider refuses and why. Its reason is that of the first refusal. Check the `Authorized`
+condition on each grant in the cell. If the instance needs the volume to start, it shows
+`Ready=False/WaitingForAuthorization`, and the Machine's `InstanceReady=False` repeats that.
 
 **It means** that the Machine has a host, and the volume provider does not let that host use the volume
-yet. **ectobase asks again by itself, so most causes clear on their own.** A Machine that runs already
-keeps its volumes, whatever the condition says.
+yet. **ectobase asks again by itself, so most causes clear on their own.** A running
+Machine keeps the disk attached. Whether it can still read or write depends on the storage.
 
 Once the backend grants the host access to an active disk, the cell normally checks it
-again in five to six minutes. If you remove access by hand at the storage, it can take
-that long, plus the time in the queue and at the backend, to get it back. To check more
-often, set `--grant-refresh-interval` on `ectobase-volumeprovider`. Each wait adds
-up to 20 percent at random. For example, `10s` gives ten to twelve seconds.
+again in five to six minutes. An integrity incident at the backend can take that
+long, plus queue and processing time, to show up as `Authorized=False/IntegrityIncident`
+on the grant of a running Machine. An incident that clears between checks can go unseen.
+If you remove access by hand at the storage, it can take just as long to get it back.
+
+To check more often, set `--grant-refresh-interval` on `ectobase-volumeprovider`.
+Each wait adds up to 20 percent at random. For example, `10s` gives ten to twelve seconds.
 
 The cell still reacts to changes to the grant and to the host's storage addresses. After
 the cell side of the provider sees the endpoint fail a check, the first successful check
