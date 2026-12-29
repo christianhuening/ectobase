@@ -254,16 +254,24 @@ func (r Records) Assignment(ctx context.Context, key client.ObjectKey, uid types
 
 // BaseGrants lists the grants of the assignment a past the cache.
 func (r Records) BaseGrants(ctx context.Context, a *runtimev1alpha1.MachineInstance) ([]client.Object, error) {
-	return baseGrants(ctx, r.Reader, a, client.MatchingLabels{runtimev1alpha1.LabelMachineUID: string(a.Spec.MachineRef.UID)})
+	return baseGrants(ctx, r.Reader, a, grantLabels(a))
+}
+
+func grantLabels(a *runtimev1alpha1.MachineInstance) client.MatchingLabels {
+	return client.MatchingLabels{runtimev1alpha1.LabelMachineUID: string(a.Spec.MachineRef.UID)}
+}
+
+func grantScope(a *runtimev1alpha1.MachineInstance, ofMachine client.ListOption) []client.ListOption {
+	return []client.ListOption{client.InNamespace(a.Namespace), ofMachine, client.MatchingLabels{runtimev1alpha1.LabelEpoch: strconv.FormatInt(a.Spec.Epoch, 10)}}
 }
 
 // baseGrants lists the grants of the assignment a, as reader shows them. ofMachine selects
 // those of its Machine.
 func baseGrants(ctx context.Context, reader client.Reader, a *runtimev1alpha1.MachineInstance, ofMachine client.ListOption) ([]client.Object, error) {
-	ofEpoch := client.MatchingLabels{runtimev1alpha1.LabelEpoch: strconv.FormatInt(a.Spec.Epoch, 10)}
+	opts := grantScope(a, ofMachine)
 	var out []client.Object
 	nets := &runtimev1alpha1.NetworkAttachmentList{}
-	if err := reader.List(ctx, nets, client.InNamespace(a.Namespace), ofMachine, ofEpoch); err != nil {
+	if err := reader.List(ctx, nets, opts...); err != nil {
 		return nil, fmt.Errorf("listing the network grants of %s: %w", a.Name, err)
 	}
 	for i := range nets.Items {
@@ -271,8 +279,12 @@ func baseGrants(ctx context.Context, reader client.Reader, a *runtimev1alpha1.Ma
 			out = append(out, g)
 		}
 	}
+	return appendVolumeGrants(ctx, reader, a, opts, out)
+}
+
+func appendVolumeGrants(ctx context.Context, reader client.Reader, a *runtimev1alpha1.MachineInstance, opts []client.ListOption, out []client.Object) ([]client.Object, error) {
 	vols := &runtimev1alpha1.VolumeAttachmentList{}
-	if err := reader.List(ctx, vols, client.InNamespace(a.Namespace), ofMachine, ofEpoch); err != nil {
+	if err := reader.List(ctx, vols, opts...); err != nil {
 		return nil, fmt.Errorf("listing the volume grants of %s: %w", a.Name, err)
 	}
 	for i := range vols.Items {
@@ -283,11 +295,27 @@ func baseGrants(ctx context.Context, reader client.Reader, a *runtimev1alpha1.Ma
 	return out, nil
 }
 
-// namedGrants reads the grants of the assignment a past the cache by name: those that a
-// names, and those that the cache shows besides. A List past the cache waits until the
-// apiserver has caught up with all writes, and these gets do not. But unlike BaseGrants
-// they miss a grant that a does not name and the cache does not show yet. Where that
-// would matter, BaseGrants is asked.
+// A live List can wait for the apiserver to catch up with all writes.
+// Keep it off the start path. On an active assignment it can replace
+// four rounds of four Gets once the cache shows that many grants.
+func (r Records) listedVolumes(ctx context.Context, a *runtimev1alpha1.MachineInstance, cached int) (map[string]client.Object, error) {
+	if cached < 16 || DelegationPhaseOf(a) != runtimev1alpha1.DelegationPhaseActive {
+		return nil, nil
+	}
+	vols, err := appendVolumeGrants(ctx, r.Reader, a, grantScope(a, grantLabels(a)), nil)
+	if err != nil {
+		return nil, err
+	}
+	byName := make(map[string]client.Object, len(vols))
+	for _, v := range vols {
+		byName[v.GetName()] = v
+	}
+	return byName, nil
+}
+
+// namedGrants reads past the cache those grants that a names and those that
+// the cache shows besides. It can miss a grant that neither mentions. Where
+// that would matter, BaseGrants is asked.
 func (r Records) namedGrants(ctx context.Context, a *runtimev1alpha1.MachineInstance) ([]client.Object, error) {
 	nets, vols := map[string]bool{}, map[string]bool{}
 	for _, i := range a.Spec.Interfaces {
@@ -300,11 +328,13 @@ func (r Records) namedGrants(ctx context.Context, a *runtimev1alpha1.MachineInst
 	if err != nil {
 		return nil, err
 	}
+	var disks int
 	for _, g := range cached {
 		if _, ok := g.(*runtimev1alpha1.NetworkAttachment); ok {
 			nets[g.GetName()] = true
 		} else {
 			vols[g.GetName()] = true
+			disks++
 		}
 	}
 	var out []client.Object
@@ -325,8 +355,17 @@ func (r Records) namedGrants(ctx context.Context, a *runtimev1alpha1.MachineInst
 			out = append(out, g)
 		}
 	}
+	// Use a listed grant only for a name we meant to read. A grant can
+	// have stale labels, so Get every name the List did not find.
+	listed, err := r.listedVolumes(ctx, a, disks)
+	if err != nil {
+		return nil, err
+	}
 	names := slices.Sorted(maps.Keys(vols))
 	grants, err := readDisks(ctx, len(names), func(i int) (client.Object, error) {
+		if g := listed[names[i]]; g != nil {
+			return g, nil
+		}
 		return read(&runtimev1alpha1.VolumeAttachment{}, names[i])
 	})
 	if err != nil {
@@ -342,7 +381,7 @@ func (r Records) namedGrants(ctx context.Context, a *runtimev1alpha1.MachineInst
 
 // grantsThenRecord reads the grants of a and then a itself, in that order, past the cache:
 // an entry is written before its grant, so a grant without one in that record has lost it.
-// While a's delegation is not ending, the grants are read by name; if an entry then has
+// While a's delegation is not ending, the named grants are read first; if an entry has
 // none, all are listed, and a is read again. a is nil if it is gone.
 func (r Records) grantsThenRecord(ctx context.Context, a *runtimev1alpha1.MachineInstance, ending bool) (*runtimev1alpha1.MachineInstance, []client.Object, error) {
 	if !ending {

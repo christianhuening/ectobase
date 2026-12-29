@@ -44,12 +44,15 @@ priority. A pass already in progress finishes first, so starting can still take 
 [while a host drains](../contribute/testing.md#start-a-vm-while-a-host-drains).
 
 The more disks a Machine has, the more reads of central it takes to change one. The instance
-controller reads up to four of its Volumes at once. It also reads up to four of the assignment's
-volume grants at once, finishing all those reads before it reads the assignment again. This saves
-round trips in series. It still costs one read per object. With four workers, up to 16 of these
-reads can be in flight together. When allocating a new range, the controller
-reads the Volume again and writes its holder and the last epoch of the range together, guarded by
-its resource version.
+controller reads up to four of its Volumes at once. With four workers, up to 16 of these reads
+can be in flight together. When allocating a new range, the controller reads the Volume again and
+writes its holder and the last epoch of the range together, guarded by its resource version.
+
+The controller also reads up to four volume grants at once. When the cache shows at least 16 of
+them on an active assignment, a single List past the cache can replace four rounds of reads.
+Each name missing from that List still gets its own read. Before activation the controller keeps
+the individual reads, as a List can wait for the API server to catch up with every write.
+The controller finishes reading the grants before it reads the assignment again.
 
 While a provider finishes releasing a disk, the instance controller still reads the grants
 before the assignment, past its cache. On an active assignment a grant waiting for its

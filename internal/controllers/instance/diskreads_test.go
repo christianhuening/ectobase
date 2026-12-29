@@ -9,13 +9,17 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/labels"
+	"k8s.io/apimachinery/pkg/types"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
 	computev1alpha1 "github.com/ectobase/ectobase/api/compute/v1alpha1"
 	runtimev1alpha1 "github.com/ectobase/ectobase/api/runtime/v1alpha1"
@@ -233,4 +237,161 @@ func TestDiskReadsForEligibility(t *testing.T) {
 		<-done
 		checkDiskReads(t, asked, names...)
 	})
+}
+
+func manyDisks(n int) (*runtimev1alpha1.MachineInstance, []client.Object) {
+	a := &runtimev1alpha1.MachineInstance{}
+	a.Namespace, a.Name, a.UID = "tenant", "web.e5", "assignment"
+	a.Spec.MachineRef.UID, a.Spec.Epoch = "machine", 5
+	var subjects []instance.Subject
+	var objects []client.Object
+	for i := range n {
+		name := fmt.Sprintf("disk-%02d", i)
+		s := instance.Subject{VolumeUID: types.UID(name), Pool: "pool", UpToEpoch: 7 + runtimev1alpha1.DelegatedEpochs}
+		subjects = append(subjects, s)
+		g := &runtimev1alpha1.VolumeAttachment{}
+		g.Name, g.Namespace, g.UID = a.Name+"."+name, a.Namespace, types.UID("grant-"+name)
+		g.Labels = map[string]string{
+			runtimev1alpha1.LabelMachineUID: "machine", runtimev1alpha1.LabelEpoch: "5",
+			storagev1alpha1.LabelVolumeUID: name, storagev1alpha1.LabelVolumePool: s.Pool,
+		}
+		g.Spec.InstanceName, g.Spec.InstanceUID, g.Spec.Epoch = a.Name, a.UID, 7
+		g.Spec.Delegation = &runtimev1alpha1.EpochDelegation{UpToEpoch: s.UpToEpoch}
+		a.Spec.Volumes = append(a.Spec.Volumes, runtimev1alpha1.InstanceVolume{Name: name, AttachmentName: g.Name})
+		objects = append(objects, g)
+	}
+	a.Status.Delegation = &runtimev1alpha1.InstanceDelegationStatus{Phase: runtimev1alpha1.DelegationPhaseActive, Subjects: instance.Record(subjects)}
+	return a, objects
+}
+
+// The assignment names a grant whose labels no longer match. The cache
+// also knows a second grant for the same entry. Read both before using
+// the record, even when they take different paths to the API.
+func TestSettlingManyDisksWithOldLabels(t *testing.T) {
+	a, objects := manyDisks(20)
+	first := objects[0].(*runtimev1alpha1.VolumeAttachment)
+	also := first.DeepCopy()
+	also.Name, also.UID = "z", "second"
+	objects = append(objects, also)
+	cached := fake.NewClientBuilder().WithScheme(testenv.Scheme()).WithObjects(objects...).Build()
+	first.Labels[runtimev1alpha1.LabelEpoch] = "3"
+	first.UID = "current"
+	extra := also.DeepCopy()
+	extra.Name, extra.UID = "unlisted", "unlisted"
+	objects = append(objects, extra)
+	for _, name := range []string{"foreign", "execution"} {
+		other := also.DeepCopy()
+		other.Name, other.UID = name, types.UID(name)
+		if name == "foreign" {
+			other.Spec.InstanceUID = "replacement"
+		} else {
+			other.Spec.Delegation = nil
+		}
+		objects = append(objects, other)
+		a.Spec.Volumes = append(a.Spec.Volumes, runtimev1alpha1.InstanceVolume{Name: name, AttachmentName: name})
+	}
+	api := fake.NewClientBuilder().WithScheme(testenv.Scheme()).WithObjects(append(objects, a)...).Build()
+	var current atomic.Bool
+	r := instance.Records{Client: indextest.Client(cached, index.MachineUID), Reader: diskAPI{Reader: api, get: func(ctx context.Context, key client.ObjectKey, o client.Object) error {
+		if key.Name == a.Name && !current.Load() {
+			t.Error("read the assignment before its grant")
+		}
+		err := api.Get(ctx, key, o)
+		if key.Name == first.Name {
+			current.Store(true)
+		}
+		return err
+	}}}
+	_, grants, err := r.Settle(t.Context(), a, false, func(instance.Subject, client.Object) bool { return false })
+	if err != nil || len(grants) != 21 || grants[0].GetUID() != "current" || grants[1].GetUID() != "second" {
+		t.Fatalf("want just the base grants with both live copies of the first disk in order, got %d grants, %v", len(grants), err)
+	}
+}
+
+// Before the first start the API server's cache can lag behind a burst
+// of writes. Keep the bounded Gets there and for a small number of disks.
+func TestSettlingDisksByName(t *testing.T) {
+	for name, tt := range map[string]struct {
+		disks int
+		phase runtimev1alpha1.DelegationPhase
+	}{
+		"starting":           {20, runtimev1alpha1.DelegationPhasePreparing},
+		"fewer than sixteen": {15, runtimev1alpha1.DelegationPhaseActive},
+	} {
+		t.Run(name, func(t *testing.T) {
+			a, objects := manyDisks(tt.disks)
+			a.Status.Delegation.Phase = tt.phase
+			c := fake.NewClientBuilder().WithScheme(testenv.Scheme()).WithObjects(append(objects, a)...).Build()
+			api := interceptor.NewClient(c, interceptor.Funcs{
+				List: func(context.Context, client.WithWatch, client.ObjectList, ...client.ListOption) error {
+					return errors.New("unexpected live list")
+				},
+			})
+			r := instance.Records{Client: indextest.Client(c, index.MachineUID), Reader: api}
+			_, grants, err := r.Settle(t.Context(), a, false, func(instance.Subject, client.Object) bool { return false })
+			if err != nil || len(grants) != tt.disks {
+				t.Errorf("want %d grants by name, got %d, %v", tt.disks, len(grants), err)
+			}
+		})
+	}
+}
+
+// A List can show a grant neither the cache nor the spec knows. If the
+// record names it, check again with a fresh List before a fresh record.
+func TestSettlingManyDisks(t *testing.T) {
+	away := errors.New("the API server is away")
+	for name, tt := range map[string]struct {
+		n    int
+		err  error
+		want []string
+	}{
+		"all known":          {16, nil, []string{"volumes", "assignment"}},
+		"one more on record": {17, nil, []string{"volumes", "assignment", "interfaces", "volumes", "assignment"}},
+		"list failed":        {16, away, []string{"volumes"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			const known = 16
+			a, objects := manyDisks(tt.n)
+			a.Spec.Volumes = a.Spec.Volumes[:known]
+			cached := fake.NewClientBuilder().WithScheme(testenv.Scheme()).WithObjects(objects[:known]...).Build()
+			c := fake.NewClientBuilder().WithScheme(testenv.Scheme()).WithObjects(append(objects, a)...).Build()
+			var reads []string
+			api := interceptor.NewClient(c, interceptor.Funcs{
+				Get: func(ctx context.Context, c client.WithWatch, key client.ObjectKey, o client.Object, opts ...client.GetOption) error {
+					if key.Name != a.Name {
+						return fmt.Errorf("unexpected Get of %s", key)
+					}
+					reads = append(reads, "assignment")
+					return c.Get(ctx, key, o, opts...)
+				},
+				List: func(ctx context.Context, c client.WithWatch, list client.ObjectList, opts ...client.ListOption) error {
+					o := new(client.ListOptions).ApplyOptions(opts)
+					want := labels.Set{runtimev1alpha1.LabelMachineUID: "machine", runtimev1alpha1.LabelEpoch: "5"}
+					if o.Namespace != "tenant" || o.LabelSelector == nil || o.LabelSelector.String() != want.AsSelector().String() {
+						return fmt.Errorf("unexpected scope: namespace %q, labels %v", o.Namespace, o.LabelSelector)
+					}
+					switch list.(type) {
+					case *runtimev1alpha1.VolumeAttachmentList:
+						reads = append(reads, "volumes")
+					case *runtimev1alpha1.NetworkAttachmentList:
+						reads = append(reads, "interfaces")
+					default:
+						return fmt.Errorf("unexpected List of %T", list)
+					}
+					if tt.err != nil {
+						return tt.err
+					}
+					return c.List(ctx, list, opts...)
+				},
+			})
+			r := instance.Records{Client: indextest.Client(cached, index.MachineUID), Reader: api}
+			live, grants, err := r.Settle(t.Context(), a, false, func(instance.Subject, client.Object) bool { return false })
+			if !errors.Is(err, tt.err) || !slices.Equal(reads, tt.want) {
+				t.Fatalf("read %v, %v, want %v, %v", reads, err, tt.want, tt.err)
+			}
+			if err == nil && (live == nil || live.UID != a.UID || len(grants) != tt.n) {
+				t.Fatalf("want the assignment and all %d grants, got %d", tt.n, len(grants))
+			}
+		})
+	}
 }
