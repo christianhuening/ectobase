@@ -169,6 +169,110 @@ func TestCellLetGo(t *testing.T) {
 	}
 }
 
+// The grant belongs to one local copy at one generation. A replacement
+// names the same central UID and can have the same generation.
+func TestActivationBelongsToTheCheckedAssignment(t *testing.T) {
+	replace := func(ctx context.Context, cell client.Client, pending *runtimev1alpha1.MachineInstance) error {
+		if err := cell.Delete(ctx, pending); err != nil {
+			return err
+		}
+		next := pending.DeepCopy()
+		next.UID, next.ResourceVersion, next.ManagedFields = "replacement", "", nil
+		return cell.Create(ctx, next)
+	}
+	for _, tt := range []struct {
+		name               string
+		mutate             func(context.Context, client.Client, *runtimev1alpha1.MachineInstance) error
+		conflict, deleting bool
+	}{
+		{name: "replacement", mutate: replace},
+		{name: "replacement on conflict", mutate: replace, conflict: true},
+		{name: "another disk", mutate: func(ctx context.Context, cell client.Client, pending *runtimev1alpha1.MachineInstance) error {
+			pending.Spec.Volumes = append(pending.Spec.Volumes, runtimev1alpha1.InstanceVolume{Name: "new", AttachmentName: "web.e5.new"})
+			pending.Generation++ // the fake has no generation tracking
+			return cell.Update(ctx, pending)
+		}},
+		{name: "deletion", deleting: true, mutate: func(ctx context.Context, cell client.Client, pending *runtimev1alpha1.MachineInstance) error {
+			return cell.Delete(ctx, pending)
+		}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			ctx := t.Context()
+			original, disk, _ := readyAssignment()
+			original.Spec.Interfaces, original.Generation = nil, 12
+			disk.Finalizers = []string{runtimev1alpha1.FinalizerCellAgent}
+			central := fakeCell(original, disk)
+			pending := pendingAssignmentCopy()
+			pending.Spec.Interfaces = nil
+			if tt.deleting {
+				pending.Finalizers = []string{"test.ectobase.dev/hold"}
+			}
+			key, cell := client.ObjectKeyFromObject(pending), fakeCell(pending)
+			changed := false
+			change := func() error {
+				changed = true
+				if err := cell.Get(ctx, key, pending); err != nil {
+					return err
+				}
+				return tt.mutate(ctx, cell, pending)
+			}
+			pool := interceptor.NewClient(cell, interceptor.Funcs{
+				Apply: applyWithGrantUID,
+				Get: func(ctx context.Context, c client.WithWatch, k client.ObjectKey, o client.Object, opts ...client.GetOption) error {
+					if err := c.Get(ctx, k, o, opts...); err != nil {
+						return err
+					}
+					if g, ok := o.(*runtimev1alpha1.VolumeAttachment); !changed && !tt.conflict && ok && g.Status.Phase == runtimev1alpha1.GrantPhaseReady {
+						return change()
+					}
+					return nil
+				},
+				SubResourceUpdate: func(ctx context.Context, c client.Client, sub string, o client.Object, opts ...client.SubResourceUpdateOption) error {
+					if _, ok := o.(*runtimev1alpha1.MachineInstance); !changed && tt.conflict && ok {
+						if err := change(); err != nil {
+							return err
+						}
+						return apierrors.NewConflict(runtimev1alpha1.Resource("machineinstances"), key.Name, nil)
+					}
+					return c.SubResource(sub).Update(ctx, o, opts...)
+				},
+			})
+			result := deliverOnce(t, central, pool, original)
+			got := &runtimev1alpha1.MachineInstance{}
+			if err := cell.Get(ctx, key, got); err != nil {
+				t.Fatal(err)
+			}
+			if !changed || got.Status.Delegation != nil || result.RequeueAfter <= 0 {
+				t.Fatalf("want another pass for the pending copy, got UID %s, delegation %+v, result %+v", got.UID, got.Status.Delegation, result)
+			}
+			if tt.deleting {
+				return
+			}
+			// The next passes can retire a stale grant and deliver a new one.
+			for range 3 {
+				if deliveryPhase(t, central, pool, original) != runtimev1alpha1.DelegationPhaseActive {
+					continue
+				}
+				if err := cell.Get(ctx, key, got); err != nil {
+					t.Fatal(err)
+				}
+				if len(got.Spec.Volumes) != 1 || got.Spec.Volumes[0].AttachmentName != disk.Name {
+					t.Fatalf("the copy became Active with unchecked disks: %+v", got.Spec.Volumes)
+				}
+				g := &runtimev1alpha1.VolumeAttachment{}
+				if err := cell.Get(ctx, client.ObjectKeyFromObject(disk), g); err != nil {
+					t.Fatal(err)
+				}
+				if owner := metav1.GetControllerOfNoCopy(g); owner == nil || owner.UID != got.UID || g.Status.Phase != runtimev1alpha1.GrantPhaseReady {
+					t.Errorf("the copy became Active without its own Ready grant: %+v", g)
+				}
+				return
+			}
+			t.Fatal("the assignment never became Active")
+		})
+	}
+}
+
 // TestDeliverPhase: the phase alone, on the version it read, never back.
 func TestDeliverPhase(t *testing.T) {
 	ctx := context.Background()
@@ -184,6 +288,7 @@ func TestDeliverPhase(t *testing.T) {
 		races           int
 	}{
 		{name: "the first", uid: "c-asg", phase: runtimev1alpha1.DelegationPhaseActive, got: runtimev1alpha1.DelegationPhaseActive},
+		{name: "a change of status during activation", uid: "c-asg", phase: runtimev1alpha1.DelegationPhaseActive, got: runtimev1alpha1.DelegationPhaseActive, races: 2},
 		{name: "skipping one", uid: "c-asg", has: runtimev1alpha1.DelegationPhaseActive, phase: runtimev1alpha1.DelegationPhaseRevoked, got: runtimev1alpha1.DelegationPhaseRevoked},
 		{name: "the record written in between", uid: "c-asg", has: runtimev1alpha1.DelegationPhaseActive, phase: runtimev1alpha1.DelegationPhaseRevoking,
 			got: runtimev1alpha1.DelegationPhaseRevoking, races: 2},
@@ -215,7 +320,7 @@ func TestDeliverPhase(t *testing.T) {
 				return c.SubResource(sub).Update(ctx, obj, opts...)
 			}})
 			r := &cellagent.Reconciler{Pool: cell, PoolReader: cell}
-			if err := r.DeliverPhase(ctx, original(tt.uid, tt.phase)); err != nil {
+			if err := r.DeliverPhase(ctx, original(tt.uid, tt.phase), pendingAssignmentCopy()); err != nil {
 				t.Fatal(err)
 			}
 			got := &runtimev1alpha1.MachineInstance{}
@@ -696,7 +801,9 @@ func TestPhaseRequiresTheAssignmentsOwnGrants(t *testing.T) {
 			oldCopy.GetLabels()[runtimev1alpha1.LabelCentralUID] = string(earlier.GetUID())
 			oldCopy.SetFinalizers([]string{"test.ectobase.dev/held"})
 			central := fakeCell(original, earlier)
-			cell := interceptor.NewClient(fakeCell(pendingAssignmentCopy(), oldCopy), interceptor.Funcs{Apply: applyWithGrantUID})
+			pending := pendingAssignmentCopy()
+			pending.Spec.Interfaces, pending.Spec.Volumes = original.Spec.Interfaces, original.Spec.Volumes
+			cell := interceptor.NewClient(fakeCell(pending, oldCopy), interceptor.Funcs{Apply: applyWithGrantUID})
 			key := client.ObjectKeyFromObject(earlier)
 			if err := cell.Get(ctx, key, oldCopy); err != nil {
 				t.Fatal(err)
