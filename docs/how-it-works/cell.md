@@ -191,6 +191,11 @@ copy of its grant until the assignment names it no more, the record of the runs 
 execution's grant refers to it. As long, the finalizer `runtime.ectobase.dev/cell-agent` holds the grant in
 central, and with that the claim at the backend.
 
+When a grant name is reused, the copy in the cell can be newer than the grant in the agent's cache.
+If their central UIDs differ, the agent reads central directly. It keeps the copy while its original is
+live or the read fails. Once central has deleted, replaced or started deleting the original, the same
+checks in the cell still apply.
+
 ## The flags of the scheduler and the controller manager
 
 Set them in `cellScheduler.flags` and `cellControllerManager.flags`. The chart sets `--cell-kubeconfig`.
