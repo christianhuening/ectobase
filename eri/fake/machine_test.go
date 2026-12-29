@@ -12,6 +12,7 @@ import (
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/proto"
 
 	"github.com/ectobase/ectobase/eri/conformance"
 	"github.com/ectobase/ectobase/eri/eristatus"
@@ -367,10 +368,11 @@ func migrationPair(t *testing.T, source, tgt machinev1alpha1.MachineRuntimeClien
 	return src, dst, prep.GetEndpoint()
 }
 
-func TestMigrationNeedsTheOriginalUserData(t *testing.T) {
+func TestMigrationNeedsTheSameMachineAndUserData(t *testing.T) {
 	const first, later = "seed-original", "seed-retry"
 	for _, tc := range []struct {
 		name, source, target string
+		otherMachine         bool
 		preload, succeeds    bool
 	}{
 		{name: "the target got the repeat", source: first, target: later},
@@ -378,6 +380,8 @@ func TestMigrationNeedsTheOriginalUserData(t *testing.T) {
 		{name: "only the target got data", target: first},
 		{name: "the originals match", source: first, target: first, succeeds: true},
 		{name: "both are empty", succeeds: true},
+		{name: "different Machine with empty data", otherMachine: true},
+		{name: "different Machine with matching data", otherMachine: true, source: first, target: first},
 		{name: "preloaded with different data", source: first, preload: true},
 		{name: "preloaded with matching data", source: first, target: first, preload: true, succeeds: true},
 	} {
@@ -385,6 +389,9 @@ func TestMigrationNeedsTheOriginalUserData(t *testing.T) {
 			srcRuntime, dstRuntime := fake.NewMachineRuntime(), fake.NewMachineRuntime()
 			src := createMachine("src", "m", 1, active, machinev1alpha1.Power_POWER_ON)
 			dst := createMachine("dst", "m", 2, target, machinev1alpha1.Power_POWER_ON)
+			if tc.otherMachine {
+				dst.Ref.MachineId = "other"
+			}
 			src.Spec.UserData, dst.Spec.UserData = []byte(tc.source), []byte(tc.target)
 			if tc.preload {
 				if err := srcRuntime.Preload(src); err != nil {
@@ -411,6 +418,9 @@ func TestMigrationNeedsTheOriginalUserData(t *testing.T) {
 				t.Fatal(err)
 			}
 			m := migrate(t, source, src.Ref, "a1", prep.GetEndpoint())
+			if again := migrate(t, source, src.Ref, "a1", prep.GetEndpoint()); !proto.Equal(again, m) {
+				t.Error("repeating the attempt changed its status")
+			}
 			if strings.Contains(m.GetMessage(), "seed-") {
 				t.Error("migration message includes guest user data")
 			}
@@ -428,8 +438,9 @@ func TestMigrationNeedsTheOriginalUserData(t *testing.T) {
 			if got := getMachine(t, source, "src").GetState(); got != state {
 				t.Errorf("source %v, want %v", got, state)
 			}
-			if got := getMachine(t, dest, "dst").GetReceive().GetState(); got != receive {
-				t.Errorf("target %v, want %v", got, receive)
+			got := getMachine(t, dest, "dst").GetReceive()
+			if got.GetState() != receive || got.GetAttemptId() != "a1" {
+				t.Errorf("target %v for %q, want %v for a1", got.GetState(), got.GetAttemptId(), receive)
 			}
 		})
 	}

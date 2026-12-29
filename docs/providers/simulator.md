@@ -374,10 +374,11 @@ There are three levels, and each needs the ones before it:
 | System conformance (the scenarios) | the simulator, with your provider in it | scheduling, reconciliation, authorization, recovery, the lifecycle of Machines |
 | Infrastructure qualification | real infrastructure | that storage excludes a fenced host, that networks carry packets, guests, real failures |
 
-For live moves between linked simulated hosts, the machine runtimes compare the user data
-from the first creation of each VM. A difference stops the transfer before it
-starts. The computelet currently sends no user data. Checking what a guest reads from its
-config drive still takes a real VM.
+In a live move between linked simulated hosts, each execution has its own ID and epoch.
+Both must name the same Machine UID and have the same user data from their first creation.
+If either differs, the transfer fails before it starts and the source keeps running.
+The computelet currently sends no user data. Checking what a guest reads from its config
+drive still takes a real VM.
 
 A green run of the scenarios says nothing about
 
