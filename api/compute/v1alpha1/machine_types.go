@@ -39,10 +39,12 @@ type MachineSpec struct {
 	CellSelector *metav1.LabelSelector `json:"cellSelector,omitempty"`
 	// Interfaces are the network interfaces of the VM.
 	//
-	// One that is added to a running VM reaches it with its next epoch, for example when
-	// it moves. Until then the VM does not migrate live, only offline.
+	// One that is added is plugged into a running VM. If the machine runtime of its host
+	// cannot do that, it arrives with the next power cycle. Until the VM has it, it does
+	// not migrate live, only offline.
 	//
 	// One that is removed is unplugged from a running VM, and then taken off the network.
+	// It can be added again under the same name.
 	// If the guest does not let go of the card, the interface is off the network after
 	// about 10 seconds all the same, and the VM does not migrate live until the card is out.
 	// +optional
@@ -329,6 +331,11 @@ type MachineStatus struct {
 	// assignment: epoch+1000. It never goes down, and the next assignment begins above it.
 	// +optional
 	DelegatedUpToEpoch int64 `json:"delegatedUpToEpoch,omitempty"`
+	// InterfacesUpToEpoch is the end of the last range of epochs that an interface got which
+	// was added after the assignment was made. The others have the Machine's epochs. It never
+	// goes down, and the next assignment, and the next such interface, begins above it.
+	// +optional
+	InterfacesUpToEpoch int64 `json:"interfacesUpToEpoch,omitempty"`
 	// ExecutionEpoch is the epoch at which the VM runs, as its cell reported it last.
 	// Nothing is decided by it.
 	// +optional
