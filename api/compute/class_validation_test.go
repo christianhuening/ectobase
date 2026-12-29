@@ -59,6 +59,11 @@ func TestValidateMachineClass(t *testing.T) {
 			wantErr: "spec.resources[memory]: Invalid value",
 		},
 		{
+			name:    "a resource no host can offer",
+			mutate:  func(c *MachineClass) { c.Spec.Resources["nvidia.com/gpu"] = resource.MustParse("1") },
+			wantErr: "spec.resources[nvidia.com/gpu]: Unsupported value",
+		},
+		{
 			name: "live and offline",
 			mutate: func(c *MachineClass) {
 				c.Spec.Migration = &MachineClassMigration{Modes: []MigrationMode{MigrationModeLive, MigrationModeOffline}}
@@ -91,6 +96,12 @@ func TestValidateMachineClass(t *testing.T) {
 			expectErr(t, c.ValidateUpdate(context.Background(), valid()), tt.wantErr)
 		})
 	}
+	t.Run("remove a resource from an older class", func(t *testing.T) {
+		old := valid()
+		old.Spec.Resources["example.com/card"] = resource.MustParse("1")
+		expectErr(t, old.DeepCopy().ValidateUpdate(t.Context(), old), "spec.resources[example.com/card]: Unsupported value")
+		expectErr(t, valid().ValidateUpdate(t.Context(), old), "")
+	})
 }
 
 func TestValidateCellClasses(t *testing.T) {

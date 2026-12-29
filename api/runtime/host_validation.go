@@ -9,18 +9,15 @@ import (
 	"net/netip"
 	"slices"
 
-	corev1 "k8s.io/api/core/v1"
 	apimachineryvalidation "k8s.io/apimachinery/pkg/api/validation"
 	kruntime "k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/util/validation"
 	"k8s.io/apimachinery/pkg/util/validation/field"
 
 	"github.com/ectobase/ectobase/api/internal/netplugin"
+	"github.com/ectobase/ectobase/api/internal/resources"
 	"github.com/ectobase/ectobase/eri/capability"
 )
-
-// hostResources are the resources a Host may offer.
-var hostResources = []corev1.ResourceName{corev1.ResourceCPU, corev1.ResourceMemory}
 
 // ValidateHostName is the one validation of a host's name: a DNS-1123 label of at most 63 characters, since the name
 // becomes the value of the runtime.ectobase.dev/host label. Host creation,
@@ -57,22 +54,7 @@ func (o *Host) ValidateUpdate(_ context.Context, old kruntime.Object) field.Erro
 // status.networkPlugins and status.volumePlugins valid (see
 // validateNetworkPlugins and validateVolumePlugins).
 func validateHost(h *Host) field.ErrorList {
-	var errs field.ErrorList
-	p := field.NewPath("spec", "resources")
-	for _, name := range hostResources {
-		q, ok := h.Spec.Resources[name]
-		switch {
-		case !ok:
-			errs = append(errs, field.Required(p.Key(string(name)), ""))
-		case q.Sign() <= 0:
-			errs = append(errs, field.Invalid(p.Key(string(name)), q.String(), "must be greater than zero"))
-		}
-	}
-	for name := range h.Spec.Resources {
-		if name != corev1.ResourceCPU && name != corev1.ResourceMemory {
-			errs = append(errs, field.NotSupported(p.Key(string(name)), string(name), []string{string(corev1.ResourceCPU), string(corev1.ResourceMemory)}))
-		}
-	}
+	errs := resources.Validate(h.Spec.Resources, field.NewPath("spec", "resources"))
 	errs = append(errs, validateHostGeneration(&h.Status)...)
 	if n := h.Status.TrustNumber; n < 0 {
 		errs = append(errs, field.Invalid(field.NewPath("status", "trustNumber"), n, "must not be negative"))
