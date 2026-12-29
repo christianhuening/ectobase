@@ -30,6 +30,7 @@ import (
 	storagev1alpha1 "github.com/ectobase/ectobase/api/storage/v1alpha1"
 	computeac "github.com/ectobase/ectobase/client-go/applyconfigurations/compute/v1alpha1"
 	"github.com/ectobase/ectobase/internal/liveness"
+	"github.com/ectobase/ectobase/internal/startqueue"
 )
 
 // FieldManager is the server-side-apply field manager of the instance controller.
@@ -414,9 +415,10 @@ func (r *Reconciler) SetupWithManager(mgr ctrl.Manager) error {
 		return err
 	}
 
+	opts := controller.Options{MaxConcurrentReconciles: workers, Logger: mgr.GetControllerOptions().Logger}
 	return ctrl.NewControllerManagedBy(mgr).
 		Named("instance").
-		WithOptions(controller.Options{MaxConcurrentReconciles: workers}).
+		WithOptions(startqueue.Machines(opts, mgr.GetCache())).
 		For(&computev1alpha1.Machine{}, NotOnlyDisks()).
 		Watches(&computev1alpha1.Machine{}, toWaiting, leaves).
 		Watches(&runtimev1alpha1.MachineInstance{}, toMachine).

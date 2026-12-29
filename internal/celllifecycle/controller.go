@@ -45,6 +45,7 @@ import (
 	"github.com/ectobase/ectobase/internal/hosteligibility"
 	"github.com/ectobase/ectobase/internal/liveness"
 	"github.com/ectobase/ectobase/internal/progress"
+	"github.com/ectobase/ectobase/internal/startqueue"
 )
 
 const (
@@ -135,8 +136,9 @@ func (r *Reconciler) SetupWithManager(mgr ctrl.Manager) error {
 		}
 		return nil
 	})
+	opts := controller.Options{MaxConcurrentReconciles: workers, Logger: mgr.GetControllerOptions().Logger}
 	return ctrl.NewControllerManagedBy(mgr).Named("celllifecycle").
-		WithOptions(controller.Options{MaxConcurrentReconciles: workers}).
+		WithOptions(startqueue.FirstExecutions(opts, mgr.GetCache())).
 		Watches(&runtimev1alpha1.MachineInstance{}, of).
 		Watches(&runtimev1alpha1.NetworkAttachment{}, of).
 		Watches(&runtimev1alpha1.VolumeAttachment{}, of).

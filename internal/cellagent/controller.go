@@ -31,6 +31,7 @@ import (
 	"github.com/ectobase/ectobase/internal/applyutil"
 	"github.com/ectobase/ectobase/internal/cellconfig"
 	"github.com/ectobase/ectobase/internal/index"
+	"github.com/ectobase/ectobase/internal/startqueue"
 )
 
 // Reconciler delivers central's instances on CellName into this cell and keeps the
@@ -814,7 +815,9 @@ func (r *Reconciler) SetupWithManager(mgr ctrl.Manager, centralCluster cluster.C
 		return reqs
 	})
 	b = b.WatchesRawSource(source.Kind(mgr.GetCache(), &runtimev1alpha1.Host{}, byHost))
-	return b.WithOptions(centralOptions()).Complete(r)
+	opts := centralOptions()
+	opts.Logger = mgr.GetControllerOptions().Logger
+	return b.WithOptions(startqueue.Assignments(opts, centralCluster.GetCache())).Complete(r)
 }
 
 // requests are the instances to look at for obj, which is of the instance

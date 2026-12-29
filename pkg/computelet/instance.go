@@ -37,6 +37,7 @@ import (
 	"github.com/ectobase/ectobase/internal/applyutil"
 	"github.com/ectobase/ectobase/internal/backoff"
 	"github.com/ectobase/ectobase/internal/redact"
+	"github.com/ectobase/ectobase/internal/startqueue"
 )
 
 // endpointsRetry is how soon an instance is reconciled again while the
@@ -1921,9 +1922,11 @@ func (r *instanceReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		}
 		return []reconcile.Request{{NamespacedName: types.NamespacedName{Namespace: obj.GetNamespace(), Name: name}}}
 	})
+	opts := r.options()
+	opts.Logger = mgr.GetControllerOptions().Logger
 	return ctrl.NewControllerManagedBy(mgr).
 		Named("computelet").
-		WithOptions(r.options()).
+		WithOptions(startqueue.Executions(opts, mgr.GetCache())).
 		For(&runtimev1alpha1.MachineInstance{}).
 		Watches(&runtimev1alpha1.NetworkAttachment{}, toInstance).
 		Watches(&runtimev1alpha1.VolumeAttachment{}, toInstance).
