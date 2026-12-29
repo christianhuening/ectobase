@@ -10,6 +10,7 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 
 	runtimev1alpha1 "github.com/ectobase/ectobase/api/runtime/v1alpha1"
+	runtimeac "github.com/ectobase/ectobase/client-go/applyconfigurations/runtime/v1alpha1"
 	machinev1alpha1 "github.com/ectobase/ectobase/eri/gen/ectobase/eri/machine/v1alpha1"
 )
 
@@ -70,8 +71,147 @@ func TestClassifyMachines(t *testing.T) {
 	}
 }
 
-// TestForeignAttachments: an open attachment of no explained copy is
-// foreign; one of an explained copy is not.
+type nicInventory struct {
+	*harness
+	conn  *sessionConn
+	inst  *runtimev1alpha1.MachineInstance
+	grant *runtimev1alpha1.NetworkAttachment
+	entry runtimev1alpha1.AllocationEntry
+}
+
+// inventoryNIC sets up a bound copy with a slot for its grant. The
+// provider still has to authorize the disk.
+func inventoryNIC(t *testing.T) *nicInventory {
+	t.Helper()
+	inst := gatedInstance(withVolumes("root"))
+	na := boundGrant(ownedGrant, withFinalizer)
+	na.Annotations = map[string]string{runtimev1alpha1.AnnotationHostUID: testHostUID}
+	h := newHarness(t, inst, na, volumeGrant("root", connected, unauthorized))
+	h.r.journal.SetHostUID(testHostUID)
+	f := &nicInventory{
+		harness: h, conn: h.withSession(t).Conn(h.machineConn, "").(*sessionConn), inst: inst, grant: na,
+		entry: runtimev1alpha1.AllocationEntry{
+			Instance:    runtimev1alpha1.AllocationInstance{Namespace: inst.Namespace, Name: inst.Name},
+			InstanceUID: inst.UID, MachineUID: inst.Spec.MachineRef.UID, Epoch: inst.Spec.Epoch,
+			State: runtimev1alpha1.AllocationBound, Resources: inst.Spec.Class.Resources,
+			Interfaces: []runtimev1alpha1.AllocationInterface{{Name: "eth0", Plugin: "evpn", Attachment: na.Name}},
+		},
+	}
+	h.allocation = func(rec *runtimev1alpha1.HostAllocation) {
+		rec.Spec.Entries = []runtimev1alpha1.AllocationEntry{f.entry}
+	}
+	return f
+}
+
+func (f *nicInventory) report(t *testing.T) *runtimeac.HostInventoryApplyConfiguration {
+	t.Helper()
+	return f.reported(t, f.conn, f.inst, f.grant)
+}
+
+// TestInventoryBeforeCreate: the host has spent the copy's NIC slot, but
+// cannot create its VM until the provider authorizes the disk.
+func TestInventoryBeforeCreate(t *testing.T) {
+	h := inventoryNIC(t)
+	h.reconcileOK(t)
+	h.expectNoStage(t)
+	if open := h.r.journal.OpenAttachments(); len(open) != 1 || open[0].Key.Kind != AttachmentNetwork {
+		t.Fatalf("open attachments %+v, want the NIC", open)
+	}
+	inv := h.report(t)
+	if *inv.Machines != 0 || *inv.Explained != 0 || len(inv.ForeignAttachments) != 0 {
+		t.Fatalf("%d machines, %d explained, %d foreign attachments, want none before CreateMachine",
+			*inv.Machines, *inv.Explained, len(inv.ForeignAttachments))
+	}
+	h.entry.State = runtimev1alpha1.AllocationReserved
+	if got := h.report(t).ForeignAttachments; len(got) != 0 {
+		t.Fatalf("the copy is bound while its entry still says Reserved, foreign %+v", got)
+	}
+	h.changeGrant(t, "root", authorizedFor(1, testHost, testHostUID))
+	h.reconcileOK(t)
+	if got := h.calls.count(createMachine); got != 1 {
+		t.Fatalf("%d CreateMachine calls after authorization, want one", got)
+	}
+}
+
+// TestInventoryWithAForeignVM: a listed VM with another ERI id
+// is still foreign, even if a copy of the same Machine has a slot.
+func TestInventoryWithAForeignVM(t *testing.T) {
+	h := inventoryNIC(t)
+	h.reconcileOK(t)
+	h.expectNoStage(t)
+	req, err := CreateMachineRequest(h.inst, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Ref.Id = "stray"
+	if _, err := h.machineC.CreateMachine(t.Context(), req); err != nil {
+		t.Fatal(err)
+	}
+	inv := h.report(t)
+	if len(inv.ForeignMachines) != 1 || *inv.ForeignMachines[0].Reason != ReasonForeignNoCopy || len(inv.ForeignAttachments) != 1 {
+		t.Fatalf("%d foreign machines, %d foreign attachments, want the stray and its NIC", len(inv.ForeignMachines), len(inv.ForeignAttachments))
+	}
+}
+
+// TestInventoryChargesTheOldNIC: two open keys look the same in the
+// inventory, but only the one named by the held grant has a slot.
+func TestInventoryChargesTheOldNIC(t *testing.T) {
+	h := inventoryNIC(t)
+	for _, id := range []string{"old", h.grant.BackendAttachmentID()} {
+		key := JournalKey{Kind: AttachmentNetwork, MachineUID: "m-web", Epoch: 1, Name: "eth0", Plugin: "evpn", Attachment: id}
+		n, err := h.r.journal.Begin(JournalAttach, key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := h.r.journal.End(n, JournalUncertain, ""); err != nil {
+			t.Fatal(err)
+		}
+		if got := h.report(t).ForeignAttachments; len(got) != 1 || *got[0].Target != "m-web/eth0" {
+			t.Fatalf("after %s, foreign %+v, want only the old NIC", id, got)
+		}
+	}
+	if got := h.report(t).UnresolvedOperations; len(got) != 2 {
+		t.Fatalf("unresolved %+v, both calls are still uncertain", got)
+	}
+}
+
+// TestInventoryNeedsAHeldNIC: a journal key alone does not say whether
+// this host still holds the device for the copy that has the slot.
+func TestInventoryNeedsAHeldNIC(t *testing.T) {
+	for name, change := range map[string]func(*nicInventory){
+		"released":              func(f *nicInventory) { f.grant.Finalizers = nil },
+		"another host":          func(f *nicInventory) { f.grant.Labels[runtimev1alpha1.LabelHost] = "host-b" },
+		"older incarnation":     func(f *nicInventory) { f.grant.Annotations[runtimev1alpha1.AnnotationHostUID] = "old" },
+		"another copy":          func(f *nicInventory) { f.grant.OwnerReferences[0].UID = "other" },
+		"no controller":         func(f *nicInventory) { f.grant.OwnerReferences[0].Controller = nil },
+		"another interface":     func(f *nicInventory) { f.grant.Spec.Interface = "eth1" },
+		"unbound":               func(f *nicInventory) { f.inst.Spec.HostRef = nil },
+		"place only":            func(f *nicInventory) { f.inst.Spec.Reservation = &runtimev1alpha1.InstanceReservation{} },
+		"previous host":         func(f *nicInventory) { f.inst.Spec.HostRef.UID = "previous" },
+		"different machine":     func(f *nicInventory) { f.inst.Spec.MachineRef.UID = "m-other" },
+		"missing slot":          func(f *nicInventory) { f.entry.Interfaces = nil },
+		"other plugin":          func(f *nicInventory) { f.entry.Interfaces[0].Plugin = "another" },
+		"other grant":           func(f *nicInventory) { f.entry.Interfaces[0].Attachment = "another" },
+		"other epoch":           func(f *nicInventory) { f.entry.Epoch++ },
+		"other namespace":       func(f *nicInventory) { f.entry.Instance.Namespace = "other" },
+		"not reserved or bound": func(f *nicInventory) { f.entry.State = "" },
+		"missing grant":         func(f *nicInventory) { f.grant.Name = "gone" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := inventoryNIC(t)
+			f.reconcileOK(t)
+			f.expectNoStage(t)
+			change(f)
+			got := f.report(t).ForeignAttachments
+			if len(got) != 1 || *got[0].Kind != AttachmentNetwork || *got[0].Target != "m-web/eth0" || *got[0].Plugin != "evpn" {
+				t.Fatalf("foreign %+v, want the NIC", got)
+			}
+		})
+	}
+}
+
+// TestForeignAttachments: without a held NIC slot, only an explained
+// copy accounts for an open attachment.
 func TestForeignAttachments(t *testing.T) {
 	j := OpenJournal("")
 	_ = j.Verify("")
@@ -82,7 +222,7 @@ func TestForeignAttachments(t *testing.T) {
 	v, _ := j.Begin(JournalStage, JournalKey{Kind: AttachmentVolume, Attachment: "va-gone", Name: "vol", Epoch: 3})
 	_ = j.End(v, JournalCompleted, "")
 	explained := map[copyKey]bool{{machineUID: "m-ok", epoch: 1}: true}
-	got := foreignAttachments(j.OpenAttachments(), explained, func(string) (copyKey, bool) { return copyKey{}, false })
+	got := foreignAttachments(j.OpenAttachments(), explained, func(string) (copyKey, bool) { return copyKey{}, false }, func(JournalEntry) bool { return false })
 	if len(got) != 2 || got[0].Kind != AttachmentNetwork || got[0].Plugin != "evpn" || got[1].Kind != AttachmentVolume {
 		t.Fatalf("foreign %+v: gone's NIC and its volume", got)
 	}

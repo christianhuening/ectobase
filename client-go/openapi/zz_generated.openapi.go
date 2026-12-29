@@ -4335,7 +4335,7 @@ func schema_ectobase_api_runtime_v1alpha1_ForeignAttachment(ref common.Reference
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "ForeignAttachment is a volume or interface that is still attached for no VM that is explained.",
+				Description: "ForeignAttachment is a volume or interface the host cannot account for.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"kind": {
@@ -4435,7 +4435,7 @@ func schema_ectobase_api_runtime_v1alpha1_ForeignUsage(ref common.ReferenceCallb
 				Properties: map[string]spec.Schema{
 					"nics": {
 						SchemaProps: spec.SchemaProps{
-							Description: "NICs is, for each network plugin, how many interfaces are still attached for no VM that is explained.",
+							Description: "NICs counts the interfaces in the host's foreignAttachments by network plugin.",
 							Type:        []string{"object"},
 							AdditionalProperties: &spec.SchemaOrBool{
 								Allows: true,
@@ -4950,7 +4950,7 @@ func schema_ectobase_api_runtime_v1alpha1_HostInventory(ref common.ReferenceCall
 							},
 						},
 						SchemaProps: spec.SchemaProps{
-							Description: "ForeignAttachments are volumes and interfaces that are still attached on the host, for no VM that is explained.",
+							Description: "ForeignAttachments are open attachments the host cannot account for. An explained VM accounts for its attachments. A bound copy's slot and held grant account for its NIC even before the VM exists.",
 							Type:        []string{"array"},
 							Items: &spec.SchemaOrArray{
 								Schema: &spec.Schema{

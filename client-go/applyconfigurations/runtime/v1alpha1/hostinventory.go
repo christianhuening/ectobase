@@ -35,8 +35,9 @@ type HostInventoryApplyConfiguration struct {
 	Explained *int32 `json:"explained,omitempty"`
 	// ForeignMachines are the others, 64 at most.
 	ForeignMachines []ForeignMachineApplyConfiguration `json:"foreignMachines,omitempty"`
-	// ForeignAttachments are volumes and interfaces that are still attached on the host,
-	// for no VM that is explained.
+	// ForeignAttachments are open attachments the host cannot account for.
+	// An explained VM accounts for its attachments. A bound copy's slot and
+	// held grant account for its NIC even before the VM exists.
 	ForeignAttachments []ForeignAttachmentApplyConfiguration `json:"foreignAttachments,omitempty"`
 	// UnresolvedOperations are calls to the runtime or a plugin of which nobody knows
 	// whether they took effect.

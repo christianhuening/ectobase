@@ -149,8 +149,9 @@ type HostInventory struct {
 	Explained int32
 	// ForeignMachines are the others, 64 at most.
 	ForeignMachines []ForeignMachine
-	// ForeignAttachments are volumes and interfaces that are still attached on the host,
-	// for no VM that is explained.
+	// ForeignAttachments are open attachments the host cannot account for.
+	// An explained VM accounts for its attachments. A bound copy's slot and
+	// held grant account for its NIC even before the VM exists.
 	ForeignAttachments []ForeignAttachment
 	// UnresolvedOperations are calls to the runtime or a plugin of which nobody knows
 	// whether they took effect.
@@ -182,8 +183,7 @@ type ForeignMachine struct {
 	Reason string
 }
 
-// ForeignAttachment is a volume or interface that is still attached for no VM that is
-// explained.
+// ForeignAttachment is a volume or interface the host cannot account for.
 type ForeignAttachment struct {
 	// Kind is Network or Volume.
 	Kind    string
