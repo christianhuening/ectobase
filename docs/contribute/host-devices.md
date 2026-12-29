@@ -141,10 +141,11 @@ or cleanup without learning another tenant's identity.
 
 ## Moves and loss
 
-- For [planned moves](../how-it-works/migration.md), reserve a compatible destination first.
-  Block an explicit live move. `Auto` may move offline if the class allows it. With
-  [external eviction](../operate/machines.md#machines-that-their-own-controller-replaces)
-  a planned drain waits for the tenant's controller. An offline move loses GPU memory.
+- Offer this profile only in classes that allow offline moves. Block an explicit live move.
+  `Auto` moves offline. For a [planned move](../how-it-works/migration.md), reserve a
+  compatible destination before stopping the guest. The move loses GPU memory.
+- With [external eviction](../operate/machines.md#machines-that-their-own-controller-replaces),
+  a planned drain waits for the tenant's controller.
 - On loss, follow the existing [recovery rules](../how-it-works/failure.md). A storage and
   network fence can make a new epoch safe elsewhere while the old VM still executes.
   It proves nothing about whether the old GPU is clean. A local compute GPU must have no
