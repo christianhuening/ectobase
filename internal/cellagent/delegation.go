@@ -107,9 +107,14 @@ func (r *Reconciler) deliverAssignment(ctx context.Context, key client.ObjectKey
 		return 0, r.pruneBaseGrants(ctx, key)
 	}
 	deleting, active := !central.DeletionTimestamp.IsZero(), phaseOf(central) == runtimev1alpha1.DelegationPhaseActive
-	if copied != nil && (deleting || behind(runtimev1alpha1.DelegationPhaseActive, phaseOf(central))) {
-		if err := r.deliverPhase(ctx, central, copied); err != nil {
-			return 0, err
+	ending := behind(runtimev1alpha1.DelegationPhaseActive, phaseOf(central))
+	if copied != nil && (deleting || ending) {
+		// Deletion can reach us before Revoking. Only syncAssignment may
+		// send Active, after it has checked every grant.
+		if ending {
+			if err := r.deliverPhase(ctx, central, copied); err != nil {
+				return 0, err
+			}
 		}
 		if err := r.setStatus(ctx, central, copied); err != nil {
 			return 0, err
@@ -129,8 +134,13 @@ func (r *Reconciler) deliverAssignment(ctx context.Context, key client.ObjectKey
 	if err != nil {
 		return 0, err
 	}
-	if copied == nil && !Deliverable(central, grants, r.CellName) {
-		return 0, r.pruneBaseGrants(ctx, key)
+	if copied == nil {
+		if ok, waiting := firstDelivery(central, grants, r.CellName); !ok {
+			if err := r.pruneBaseGrants(ctx, key); err != nil || waiting == "" {
+				return 0, err
+			}
+			return 0, r.reportDelivery(ctx, central, nil, waiting)
+		}
 	}
 	return r.syncAssignment(ctx, central, copied, grants)
 }
@@ -162,16 +172,14 @@ func (r *Reconciler) syncAssignment(ctx context.Context, inst, copied *runtimev1
 		}
 		return 0, fmt.Errorf("delivering assignment: %w", err)
 	}
-	if err := r.deliverGrants(ctx, grants, *replica.UID); err != nil {
+	delivery, err := r.deliverGrants(ctx, grants, *replica.UID)
+	if err != nil {
 		return 0, err
 	}
 	activate := copied == nil || behind(phaseOf(copied), phaseOf(inst))
-	var waiting string
-	if activate {
-		waiting, err = r.waitingForGrant(ctx, inst, grants, *replica.UID)
-		if err != nil {
-			return 0, err
-		}
+	waiting, err := r.waitingForGrant(ctx, inst, grants, *replica.UID, activate || delivery.stale)
+	if err != nil {
+		return 0, err
 	}
 	// Central reads what the cell says of a volume before it gets the volume's grant back.
 	if err := r.reportDelivery(ctx, inst, reflectedCopy(copied, replica), waiting); err != nil {
@@ -181,18 +189,22 @@ func (r *Reconciler) syncAssignment(ctx context.Context, inst, copied *runtimev1
 		return 0, err
 	}
 	if !activate || waiting != "" {
-		return 0, nil // the copies' events bring the next pass
+		return delivery.retry, nil
 	}
 	return 0, r.deliverPhase(ctx, inst, &runtimev1alpha1.MachineInstance{})
 }
 
-// waitingForGrant reads past the cache before letting the assignment start.
-// A replacement can have the right owner and still lack its status.
-func (r *Reconciler) waitingForGrant(ctx context.Context, inst *runtimev1alpha1.MachineInstance, grants Grants, owner types.UID) (string, error) {
+// waitingForGrant checks the central grants even after activation, since a
+// running Machine can gain a disk. Before starting or replacing a stale
+// copy, check the cell live too: a copy can still lack its status.
+func (r *Reconciler) waitingForGrant(ctx context.Context, inst *runtimev1alpha1.MachineInstance, grants Grants, owner types.UID, checkCopies bool) (string, error) {
 	for _, i := range inst.Spec.Interfaces {
 		na := grants.Network[i.AttachmentName]
 		if na == nil {
 			return "waiting for network grant " + i.AttachmentName + " in central", nil
+		}
+		if !checkCopies {
+			continue
 		}
 		live := &runtimev1alpha1.NetworkAttachment{}
 		if err := r.PoolReader.Get(ctx, client.ObjectKeyFromObject(na), live); err != nil {
@@ -206,6 +218,9 @@ func (r *Reconciler) waitingForGrant(ctx context.Context, inst *runtimev1alpha1.
 		va := grants.Volume[v.AttachmentName]
 		if va == nil {
 			return "waiting for volume grant " + v.AttachmentName + " in central", nil
+		}
+		if !checkCopies {
+			continue
 		}
 		live := &runtimev1alpha1.VolumeAttachment{}
 		if err := r.PoolReader.Get(ctx, client.ObjectKeyFromObject(va), live); err != nil {
@@ -373,6 +388,13 @@ func (r *Reconciler) cellLetGo(ctx context.Context, copied client.Object) (bool,
 // never sets it a second time.
 func releasedBy(grant client.Object, finalizer string) bool {
 	return !grant.GetDeletionTimestamp().IsZero() && !slices.Contains(grant.GetFinalizers(), finalizer)
+}
+
+// belongsTo matches the assignment in central. Its copy has a different UID,
+// and a disk has its own epoch.
+func belongsTo(grant client.Object, inst *runtimev1alpha1.MachineInstance) bool {
+	name, uid := grantInstance(grant)
+	return uid != "" && uid == inst.UID && name == inst.Name
 }
 
 // grantInstance is the instance grant is of, by its UID in central.

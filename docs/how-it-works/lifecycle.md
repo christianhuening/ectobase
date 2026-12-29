@@ -112,7 +112,9 @@ sequenceDiagram
 4. **The providers lend** each volume and interface to that cell for the range of epochs, and set the grants
    `Ready`.
 5. **The cell agent copies** the assignment and its grants to the cell, once all of them are Ready, on that cell and
-   not being deleted. The copies have UIDs of their own, and carry the central one in a label.
+   not being deleted. Before it copies a grant or lets the assignment start, the agent checks that
+   `spec.instanceName` and `spec.instanceUID` on the grant identify the assignment in central. A disk can
+   have a different epoch. The copies have UIDs of their own, and carry the central one in a label.
 6. **The cell makes the execution** at the first epoch of the range, with grants of its own. The providers prepare
    these in the cell. The storage publishes the volume, without a credential.
 7. **The cell scheduler reserves room and binds** the execution to a host. It stays there, unless the host refuses.
@@ -162,7 +164,9 @@ The cell agent compares each grant with its copy. A change to one disk leaves th
 If only a grant's status changes, the agent writes just the status, with the UID of that copy. Before it
 sets the assignment to `Active`, it reads the copies directly from the cell to check that each grant and its
 status arrived. While the cell waits, the assignment in central says `Delivered=False` with the reason
-`WaitingForGrants` and names the grant. The [checks for releasing a grant](cell.md#what-central-sees-of-it)
+`WaitingForGrants` and names the grant. This also applies when a running Machine asks for another disk
+and the grant in central belongs to an earlier assignment.
+The [checks for releasing a grant](cell.md#what-central-sees-of-it)
 still apply when a disk leaves.
 
 Two of these reports have an order. The cell agent says that a VM runs on another host only once the list of hosts in the
