@@ -34,10 +34,11 @@ const (
 // it with Link. It holds each target's receive, as the target's provider
 // persists it: a Restart of either fake keeps it.
 //
-// The target must be PREPARING for this attempt. Both machines must
-// have the same user data from their first creation. A mismatch or a
-// deleted target fails the transfer before it starts. At an endpoint
-// outside the link, MigrationHook decides the outcome as on an unlinked fake.
+// The target must be PREPARING for this attempt. Both executions must
+// name the same Machine UID and have the same original user data. A
+// mismatch or a deleted target fails the transfer before it starts.
+// At an endpoint outside the link, MigrationHook decides the outcome
+// as on an unlinked fake.
 //
 // A transfer that succeeds makes the target RECEIVED_PAUSED before
 // the source reports SUCCEEDED, as the provider persists the paused
@@ -209,7 +210,7 @@ func (l *MigrationLink) startTransfer(source *machineEntry, a *migrationAttempt)
 		return // Only the migration hook knows this endpoint.
 	}
 	if r.target == nil || r.attempt != a.status.GetAttemptId() || r.state != receivePreparing ||
-		r.target.userDataHash != source.userDataHash {
+		r.target.ref.GetMachineId() != source.ref.GetMachineId() || r.target.userDataHash != source.userDataHash {
 		a.outcome, a.refused = MigrationFails, true
 		return
 	}
