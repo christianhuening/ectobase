@@ -470,7 +470,9 @@ func TestOperators(t *testing.T) {
 	w.ectoctl("central", "start", "node").want(t, 0)
 	held := w.get("node").Status.Host
 	w.ectoctl("cell-1", "host", "drain", held, "--yes", "--timeout=10s").want(t, 3, "after 10s "+held+" is not empty", "The drain goes on", "evictionStrategy External")
-	w.ectoctl("central", "status", "node").want(t, 0, "EvictionRequested=True/HostDrain", "make a replacement")
+	if s := w.ectoctl("central", "status", "node").want(t, 0, "EvictionRequested=True/HostDrain"); strings.Contains(s.out, "delete it") {
+		t.Errorf("a reported drain alone must not advise deletion:\n%s", s.out)
+	}
 	w.shell(w.ectoctl("cell-1", "host", "undrain", held, "--dry-run").want(t, 0).out)
 
 	// The recovery of an epoch.

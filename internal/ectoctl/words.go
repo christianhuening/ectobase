@@ -13,9 +13,12 @@ import (
 type words struct{ means, do string }
 
 const (
-	nothing  = "nothing, it goes on by itself."
-	operator = "tell your operator."
+	nothing    = "nothing, it goes on by itself."
+	operator   = "tell your operator."
+	checkDrain = "check the drain and the VM's current placement with its controller."
 )
+
+var unconfirmedDrain = words{means: "the last drain request is unconfirmed"}
 
 // meanings has the words for Type/Reason, and for Type/* any other reason of the type.
 // A condition of a Machine comes before one of the same name elsewhere.
@@ -63,9 +66,9 @@ var meanings = map[string]words{
 	"VolumesAuthorized/*": {"the storage does not let its host at a disk", "wait. If it stays, " + operator},
 
 	"LiveMigratable/*":            {"if its host is to be emptied, the VM starts anew elsewhere: it cannot move live", "read the message. A disk or an interface that you take away no longer stands in the way."},
-	"EvictionRequested/HostDrain": {"its host is to be emptied, and this VM is not moved by itself (evictionStrategy: External)", "its controller, or you, make a replacement and delete it."},
-	"EvictionRequested/CellDrain": {"its cell is to be emptied, and this VM is not moved by itself (evictionStrategy: External)", "its controller, or you, make a replacement and delete it."},
-	"EvictionRequested/*":         {"it is to leave its place, and is not moved by itself (evictionStrategy: External)", "its controller, or you, make a replacement and delete it."},
+	"EvictionRequested/HostDrain": {"its host waits for this VM's controller to replace it (evictionStrategy: External)", checkDrain},
+	"EvictionRequested/CellDrain": {"its cell waits for this VM's controller to replace it (evictionStrategy: External)", checkDrain},
+	"EvictionRequested/*":         unconfirmedDrain,
 
 	"DelegationReady/DelegationPreparing": {"its storage or network has not agreed yet that its cell may run it", "wait. If it stays, " + operator},
 	"DelegationReady/DelegationRevoking":  {"it is being taken from its cell, and its storage or network has not confirmed that yet", nothing},
