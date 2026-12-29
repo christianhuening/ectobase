@@ -270,6 +270,11 @@ The cell scheduler keeps a `HostAllocation` for each incarnation of a host: what
 for each instance that it placed there. The computelet starts nothing that is not on it. It compares the
 Machine, the epoch, the resources and, for an interface, the plugin.
 
+The computelet can attach an interface while it waits for a disk to be authorized, before it creates
+the VM. The interface already takes one slot. If the bound instance holds the matching grant and slot,
+the inventory counts it only once. An attachment that neither a VM on the record nor a held slot explains
+appears in `Host.status.inventory.foreignAttachments`. Each such interface takes another slot on its plugin.
+
 | Needs an entry | Never needs one |
 |---|---|
 | `CreateMachine` of a machine that the host does not have, `Attach` of a new interface, `Stage` of a new volume, `UpdatePower` from off to on, `PrepareMigration`, every `Promote` | stopping a VM, `Detach`, `Unstage`, `DeleteMachine`, taking over what the host already has, a source's `Migrate` and `CancelMigration` |

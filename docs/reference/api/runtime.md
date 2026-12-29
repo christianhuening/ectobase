@@ -1449,7 +1449,7 @@ HostInventory is what a computelet found on its host: the VMs that the machine r
 :   `foreignMachines` are the others, 64 at most.
 
 `foreignAttachments`{ #hostinventory-foreignattachments } list of [ForeignAttachment](#foreignattachment)
-:   `foreignAttachments` are volumes and interfaces that are still attached on the host, for no VM that is explained.
+:   `foreignAttachments` are open attachments the host cannot account for. An explained VM accounts for its attachments. A bound copy's slot and held grant account for its NIC even before the VM exists.
 
 `unresolvedOperations`{ #hostinventory-unresolvedoperations } list of [UnresolvedOperation](#unresolvedoperation)
 :   `unresolvedOperations` are calls to the runtime or a plugin of which nobody knows whether they took effect.
@@ -1517,7 +1517,7 @@ ForeignMachine is a VM on the host that ectobase cannot explain. It is left as i
 
 *In [`HostInventory.foreignAttachments`](#hostinventory-foreignattachments)*
 
-ForeignAttachment is a volume or interface that is still attached for no VM that is explained.
+ForeignAttachment is a volume or interface the host cannot account for.
 
 `kind`{ #foreignattachment-kind } string · **required**
 :   `kind` is Network or Volume.
@@ -1667,7 +1667,7 @@ AllocationQuarantine is why a record is quarantined, and since when.
 ForeignUsage is what a host has in use without an entry.
 
 `nics`{ #foreignusage-nics } map of string to integer
-:   `nics` is, for each network plugin, how many interfaces are still attached for no VM that is explained.
+:   `nics` counts the interfaces in the host's `foreignAttachments` by network plugin.
 
 `inventorySession`{ #foreignusage-inventorysession } string
 :   `inventorySession` is the `sessionUID` of the inventory that says so.

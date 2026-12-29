@@ -8,8 +8,7 @@ package v1alpha1
 // ForeignAttachmentApplyConfiguration represents a declarative configuration of the ForeignAttachment type for use
 // with apply.
 //
-// ForeignAttachment is a volume or interface that is still attached for no VM that is
-// explained.
+// ForeignAttachment is a volume or interface the host cannot account for.
 type ForeignAttachmentApplyConfiguration struct {
 	// Kind is Network or Volume.
 	Kind *string `json:"kind,omitempty"`

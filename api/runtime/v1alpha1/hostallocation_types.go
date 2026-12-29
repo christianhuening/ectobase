@@ -197,8 +197,7 @@ func (q *AllocationQuarantine) Has(reason QuarantineReason) bool {
 
 // ForeignUsage is what a host has in use without an entry.
 type ForeignUsage struct {
-	// NICs is, for each network plugin, how many interfaces are still attached for no VM
-	// that is explained.
+	// NICs counts the interfaces in the host's foreignAttachments by network plugin.
 	// +optional
 	NICs map[string]int64 `json:"nics,omitempty"`
 	// InventorySession is the sessionUID of the inventory that says so.
