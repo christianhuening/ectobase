@@ -18,7 +18,8 @@ A controller reads from two places:
 Take the first of these that fits:
 
 1. **You know the name: Get.** Many names can be derived. The objects of a run are named after the Machine and
-   its epoch, and a report after its host and provider.
+   its epoch, and a report after its host and provider. For the exception on an active assignment with
+   many disks, see [reads past the cache](#reads-past-the-cache).
 2. **You want what belongs to something: List from the cache with an index.** A label selector gives the same
    objects, but looks at every object of the kind. The indexes that several controllers use are in
    [`internal/index`](https://github.com/ectobase/ectobase/blob/main/internal/index/index.go), those of one
@@ -43,3 +44,10 @@ cells, pools and classes.
   its reads by the cache.
 - **Ask the cache first whether there is anything to do.** That is safe if whatever changes the answer also
   brings the next pass.
+
+`Records` has one exception to getting each object by name. When the cache shows at least 16 volume
+grants of an active assignment, the controller can [read them together](../how-it-works/scale.md)
+past the cache. It selects by namespace, Machine UID and epoch, checks the assignment UID on each
+grant and uses only the names it would have asked for. A missing label can hide a grant, so it
+still gets each name the List missed. A failed read ends the pass. The grants still come before
+the record.
