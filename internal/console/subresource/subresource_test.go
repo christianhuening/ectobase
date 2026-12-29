@@ -66,7 +66,10 @@ func (r responder) Error(err error) {
 // serve has s at an URL, where alice asks for the console of t/web.
 func serve(t *testing.T, s *Storage) string {
 	t.Helper()
+	var handlers sync.WaitGroup
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		handlers.Add(1)
+		defer handlers.Done()
 		ctx := genericapirequest.WithUser(genericapirequest.WithNamespace(r.Context(), "t"), &user.DefaultInfo{Name: "alice"})
 		h, err := s.Connect(ctx, "web", nil, responder{w})
 		if err != nil {
@@ -75,7 +78,12 @@ func serve(t *testing.T, s *Storage) string {
 		}
 		h.ServeHTTP(w, r)
 	}))
-	t.Cleanup(srv.Close)
+	t.Cleanup(func() {
+		srv.Close()
+		// Once a web socket takes over the connection, httptest no longer
+		// waits for its handler. Let it log the session before the next test.
+		handlers.Wait()
+	})
 	return srv.URL
 }
 
