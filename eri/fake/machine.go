@@ -5,6 +5,7 @@ package fake
 
 import (
 	"context"
+	"crypto/sha256"
 	"maps"
 	"slices"
 	"strings"
@@ -182,6 +183,9 @@ type machineEntry struct {
 	// resources are, with ref and mode, the idempotency
 	// identity of CreateMachine (ERI spec §7.6).
 	resources *machinev1alpha1.Resources
+	// userDataHash lets linked hosts compare the first creation on each
+	// side of a move without keeping the guest's data.
+	userDataHash [sha256.Size]byte
 	// power is the requested power; observed follows it at settle.
 	power, observed machinev1alpha1.Power
 	settle          time.Time
@@ -226,8 +230,6 @@ type machineEntry struct {
 	// until it is answered.
 	paused bool
 
-	// link is the fake's MigrationLink when the machine was created.
-	link *MigrationLink
 	// resumed: a Promote resumed the received guest, resumes times (paused
 	// receive). unreadable: its VMM does not answer (SetUnreadable).
 	resumed    bool
@@ -326,13 +328,13 @@ func (e *machineEntry) refresh(now time.Time) {
 		if was && e.undrained && a.outcome == MigrationSucceeds && !now.Before(a.settle) {
 			a.outcome, a.undrained, e.paused = MigrationFails, true, true
 		}
-		if was && a.linked && e.link.heldAck(a, now) {
+		if was && a.link != nil && a.link.heldAck(a, now) {
 			continue
 		}
 		succeeded := a.refresh(now)
-		if was && !a.running() && a.linked {
+		if was && !a.running() && a.link != nil {
 			// The target's receive settles before the source reports it.
-			e.link.endTransfer(a.status.GetTargetEndpoint(), a.status.GetAttemptId(), a.status.GetPhase(), a.status.GetTransferStarted())
+			a.link.endTransfer(a.status.GetTargetEndpoint(), a.status.GetAttemptId(), a.status.GetPhase(), a.status.GetTransferStarted())
 		}
 		if succeeded {
 			// The Machine runs on the target now: the hypervisor stops the
@@ -353,10 +355,11 @@ type migrationAttempt struct {
 	// it at stopAt, should that come first.
 	outcome        MigrationOutcome
 	settle, stopAt time.Time
-	// linked: its transfer reached a target on the source's link, which
-	// receives it (MigrationLink). refused: a target on the link does not
-	// receive it, so it fails before it started.
-	linked, refused bool
+	// A machine can predate the link. Keep the link that accepts this
+	// transfer with its attempt.
+	link *MigrationLink
+	// refused: the target refuses the attempt before the transfer starts.
+	refused bool
 	// undrained: it failed because a request of the guest got no answer.
 	undrained bool
 }
@@ -497,13 +500,13 @@ func (f *MachineRuntime) CreateMachine(_ context.Context, req *machinev1alpha1.C
 	}
 
 	e := &machineEntry{
-		ref:        proto.CloneOf(ref),
-		mode:       req.GetMode(),
-		resources:  proto.CloneOf(req.GetSpec().GetResources()),
-		interfaces: map[string]*machinev1alpha1.Interface{},
-		volumes:    map[string]*machinev1alpha1.Volume{},
-		attempts:   map[string]*migrationAttempt{},
-		link:       f.link,
+		ref:          proto.CloneOf(ref),
+		mode:         req.GetMode(),
+		resources:    proto.CloneOf(req.GetSpec().GetResources()),
+		interfaces:   map[string]*machinev1alpha1.Interface{},
+		volumes:      map[string]*machinev1alpha1.Volume{},
+		attempts:     map[string]*migrationAttempt{},
+		userDataHash: sha256.Sum256(req.GetSpec().GetUserData()),
 	}
 	f.setPower(e, req.GetSpec().GetPower(), now)
 	for _, i := range req.GetSpec().GetInterfaces() {
@@ -952,10 +955,8 @@ func (f *MachineRuntime) migrate(req *machinev1alpha1.MigrateRequest) (*machinev
 	if f.MigrationHook != nil {
 		a.outcome = f.MigrationHook(proto.CloneOf(e.ref), req.GetTargetEndpoint())
 	}
-	if f.link != nil && f.link.serves(req.GetTargetEndpoint()) {
-		if a.linked = f.startTransfer(req.GetTargetEndpoint(), id); !a.linked {
-			a.outcome, a.refused = MigrationFails, true
-		}
+	if f.link != nil {
+		f.link.startTransfer(e, a)
 	}
 	e.attempts[id], e.latest, f.attempts[id] = a, id, e.ref.GetId()
 	e.refresh(now)
