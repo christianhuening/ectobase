@@ -122,6 +122,59 @@ var _ = Describe("cell-agent", func() {
 		Eventually(replicaExists).WithArguments("web.e1").Should(BeTrue(), "delivered once Established")
 	})
 
+	// Apply merges the lists by name. A different field manager can own
+	// an entry even when central sends an assignment without any.
+	It("keeps a copy pending while another writer owns an extra disk or interface", func() {
+		local, _ := testenv.StartCellClient(scheme)
+		original, _, _ := readyAssignment()
+		original.Spec.Interfaces, original.Spec.Volumes = nil, nil
+		original.Spec.Class = runtimev1alpha1.InstanceClass{Name: "small", Resources: corev1.ResourceList{
+			corev1.ResourceCPU: resource.MustParse("1"), corev1.ResourceMemory: resource.MustParse("1Gi")}}
+		source := fakeCell(original)
+		r := &cellagent.Reconciler{Central: cellagent.Indexed(source), CentralReader: source, Pool: cellagent.Indexed(local), PoolReader: local, CellName: "cell-a"}
+		req := ctrl.Request{NamespacedName: client.ObjectKeyFromObject(original)}
+		deliver := func(change func(*runtimeac.MachineInstanceSpecApplyConfiguration)) *runtimev1alpha1.MachineInstance {
+			GinkgoHelper()
+			replica, err := cellagent.InstanceReplica(original)
+			Expect(err).NotTo(HaveOccurred())
+			change(replica.Spec)
+			Expect(local.Apply(ctx, replica, client.FieldOwner("other-writer"))).To(Succeed())
+			_, err = r.Reconcile(ctx, req)
+			Expect(err).NotTo(HaveOccurred())
+			copied := &runtimev1alpha1.MachineInstance{}
+			Expect(local.Get(ctx, req.NamespacedName, copied)).To(Succeed())
+			Expect(source.Get(ctx, req.NamespacedName, original)).To(Succeed())
+			return copied
+		}
+		waiting := func(copied *runtimev1alpha1.MachineInstance) {
+			GinkgoHelper()
+			Expect(copied.Status.Delegation).To(BeNil(), "there is no grant for the extra entry")
+			c := meta.FindStatusCondition(original.Status.Conditions, runtimev1alpha1.ConditionDelivered)
+			Expect(c).NotTo(BeNil())
+			Expect(c.Status).To(Equal(metav1.ConditionFalse))
+			Expect(c.Reason).To(Equal(runtimev1alpha1.ReasonWaitingForGrants))
+		}
+
+		copied := deliver(func(s *runtimeac.MachineInstanceSpecApplyConfiguration) {
+			s.WithVolumes(runtimeac.InstanceVolume().WithName("extra").WithAttachmentName("web.e5.extra"))
+		})
+		Expect(copied.Spec.Volumes).To(HaveLen(1))
+		waiting(copied)
+
+		copied = deliver(func(s *runtimeac.MachineInstanceSpecApplyConfiguration) {
+			s.WithInterfaces(runtimeac.InstanceInterface().WithName("eth1").WithAttachmentName("web.e5.eth1"))
+		})
+		Expect(copied.Spec.Volumes).To(BeEmpty())
+		Expect(copied.Spec.Interfaces).To(HaveLen(1))
+		waiting(copied)
+
+		By("the other writer removing the extra entry")
+		copied = deliver(func(*runtimeac.MachineInstanceSpecApplyConfiguration) {})
+		Expect(copied.Spec.Interfaces).To(BeEmpty())
+		Expect(copied.Status.Delegation).NotTo(BeNil())
+		Expect(copied.Status.Delegation.Phase).To(Equal(runtimev1alpha1.DelegationPhaseActive))
+	})
+
 	It("delivers a placed assignment whose grants are Ready, and says Active once the cell has them", func() {
 		newMachine("web", servedCell)
 		replica := active("web.e1")

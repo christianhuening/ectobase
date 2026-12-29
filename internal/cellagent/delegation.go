@@ -14,11 +14,13 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/apimachinery/pkg/util/sets"
 	"k8s.io/client-go/util/retry"
+	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/log"
 
 	runtimev1alpha1 "github.com/ectobase/ectobase/api/runtime/v1alpha1"
 	storagev1alpha1 "github.com/ectobase/ectobase/api/storage/v1alpha1"
+	runtimeac "github.com/ectobase/ectobase/client-go/applyconfigurations/runtime/v1alpha1"
 )
 
 // The cell agent's part of a delegated Machine (M5 contracts, 2.1 to 2.5 and 7).
@@ -111,8 +113,8 @@ func (r *Reconciler) deliverAssignment(ctx context.Context, key client.ObjectKey
 	if copied != nil && (deleting || ending) {
 		// Deletion can reach us before Revoking. Only syncAssignment may
 		// send Active, after it has checked every grant.
-		if ending {
-			if err := r.deliverPhase(ctx, central, copied); err != nil {
+		if ending && behind(phaseOf(copied), phaseOf(central)) {
+			if _, err := r.deliverPhase(ctx, central, nil); err != nil {
 				return 0, err
 			}
 		}
@@ -177,7 +179,7 @@ func (r *Reconciler) syncAssignment(ctx context.Context, inst, copied *runtimev1
 		return 0, err
 	}
 	activate := copied == nil || behind(phaseOf(copied), phaseOf(inst))
-	waiting, err := r.waitingForGrant(ctx, inst, grants, *replica.UID, activate || delivery.stale)
+	waiting, err := r.waitingForGrant(ctx, inst, grants, replica, activate || delivery.stale)
 	if err != nil {
 		return 0, err
 	}
@@ -191,13 +193,26 @@ func (r *Reconciler) syncAssignment(ctx context.Context, inst, copied *runtimev1
 	if !activate || waiting != "" {
 		return delivery.retry, nil
 	}
-	return 0, r.deliverPhase(ctx, inst, &runtimev1alpha1.MachineInstance{})
+	return r.deliverPhase(ctx, inst, replica)
 }
 
 // waitingForGrant checks the central grants even after activation, since a
 // running Machine can gain a disk. Before starting or replacing a stale
 // copy, check the cell live too: a copy can still lack its status.
-func (r *Reconciler) waitingForGrant(ctx context.Context, inst *runtimev1alpha1.MachineInstance, grants Grants, owner types.UID, checkCopies bool) (string, error) {
+func (r *Reconciler) waitingForGrant(ctx context.Context, inst *runtimev1alpha1.MachineInstance, grants Grants, applied *runtimeac.MachineInstanceApplyConfiguration, checkCopies bool) (string, error) {
+	// Apply can leave a disk or interface owned by another field manager
+	// in the copy. Its grants must be exactly the ones checked here.
+	if !slices.EqualFunc(inst.Spec.Interfaces, applied.Spec.Interfaces, func(i runtimev1alpha1.InstanceInterface, got runtimeac.InstanceInterfaceApplyConfiguration) bool {
+		return ptr.Deref(got.Name, "") == i.Name && ptr.Deref(got.AttachmentName, "") == i.AttachmentName
+	}) {
+		return "waiting for the assignment in the cell to name the same interfaces as in central", nil
+	}
+	if !slices.EqualFunc(inst.Spec.Volumes, applied.Spec.Volumes, func(v runtimev1alpha1.InstanceVolume, got runtimeac.InstanceVolumeApplyConfiguration) bool {
+		return ptr.Deref(got.Name, "") == v.Name && ptr.Deref(got.AttachmentName, "") == v.AttachmentName
+	}) {
+		return "waiting for the assignment in the cell to name the same disks as in central", nil
+	}
+	owner := *applied.UID
 	for _, i := range inst.Spec.Interfaces {
 		na := grants.Network[i.AttachmentName]
 		if na == nil {
@@ -249,13 +264,10 @@ func (changes grantChanges) waitingFor(grant client.Object) string {
 // else of its status: an update on the version read past the cache just
 // before, repeated on a conflict. It never goes back: a phase the copy has
 // passed is not written, so what an earlier leader sends late changes
-// nothing. cached is the copy as the cache shows it: one that has the phase
-// already is not read again.
-func (r *Reconciler) deliverPhase(ctx context.Context, inst, cached *runtimev1alpha1.MachineInstance) error {
+// nothing. Only Active depends on the grant checks for the applied copy.
+func (r *Reconciler) deliverPhase(ctx context.Context, inst *runtimev1alpha1.MachineInstance, applied *runtimeac.MachineInstanceApplyConfiguration) (time.Duration, error) {
 	want := phaseOf(inst)
-	if !behind(phaseOf(cached), want) {
-		return nil
-	}
+	var wait time.Duration
 	err := retry.RetryOnConflict(retry.DefaultRetry, func() error {
 		live := &runtimev1alpha1.MachineInstance{}
 		if err := r.PoolReader.Get(ctx, client.ObjectKeyFromObject(inst), live); err != nil {
@@ -264,13 +276,25 @@ func (r *Reconciler) deliverPhase(ctx context.Context, inst, cached *runtimev1al
 		if !isAssignment(live) || live.Labels[runtimev1alpha1.LabelCentralUID] != string(inst.UID) || !behind(phaseOf(live), want) {
 			return nil
 		}
+		// A second delivery under the same central UID can have other
+		// grants. Check again on every retry, even after a status conflict.
+		if want == runtimev1alpha1.DelegationPhaseActive && !checkedCopy(live, applied) {
+			wait = assignmentRetry
+			return nil
+		}
 		live.Status.Delegation = &runtimev1alpha1.InstanceDelegationStatus{Phase: want}
 		return r.Pool.Status().Update(ctx, live, client.FieldOwner(FieldManager))
 	})
 	if err != nil && !apierrors.IsNotFound(err) {
-		return fmt.Errorf("delivering the phase %s of assignment %s: %w", want, inst.Name, err)
+		return 0, fmt.Errorf("delivering the phase %s of assignment %s: %w", want, inst.Name, err)
 	}
-	return nil
+	return wait, nil
+}
+
+// A status change leaves the spec and the grants to check unchanged.
+func checkedCopy(live *runtimev1alpha1.MachineInstance, applied *runtimeac.MachineInstanceApplyConfiguration) bool {
+	return applied != nil && live.DeletionTimestamp.IsZero() && live.UID != "" &&
+		live.UID == ptr.Deref(applied.UID, "") && live.Generation == ptr.Deref(applied.Generation, 0)
 }
 
 // missingWritesReported lets the copy of an assignment go that central has read, or that is

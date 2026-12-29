@@ -29,7 +29,10 @@ with their own Secret mounted at `/etc/ectobase/cell`. Only the cell agent also 
 The cell-apiserver lets each write only what is its own:
 
 - **The cell agent** delivers the copy of an assignment and of its grants, never bound to a host, and writes
-  `status.delegation.phase`.
+  `status.delegation.phase`. It sets `Active` only on the copy whose grants it checks.
+  If that copy is replaced or its spec changes, the agent checks the grants again.
+  An extra disk or interface left by another writer keeps the copy pending. Central reports
+  `Delivered=False/WaitingForGrants` until the lists agree.
 - **The cell scheduler** alone binds: `spec.hostRef`, the host label and `HostScheduled`. It places
   executions, never an assignment. With the binding it puts the computelet's finalizer on the
   execution, and with the host label on a volume's grant. From then on the object goes only once that

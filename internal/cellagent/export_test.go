@@ -11,6 +11,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	runtimev1alpha1 "github.com/ectobase/ectobase/api/runtime/v1alpha1"
+	runtimeac "github.com/ectobase/ectobase/client-go/applyconfigurations/runtime/v1alpha1"
 	"github.com/ectobase/ectobase/internal/index/indextest"
 )
 
@@ -26,10 +27,11 @@ func (r *Reconciler) CellLetGo(ctx context.Context, copied client.Object) (bool,
 	return r.cellLetGo(ctx, copied)
 }
 
-// DeliverPhase delivers the phase of inst's delegation, given a copy that is
-// not in the cache.
-func (r *Reconciler) DeliverPhase(ctx context.Context, inst *runtimev1alpha1.MachineInstance) error {
-	return r.deliverPhase(ctx, inst, &runtimev1alpha1.MachineInstance{})
+// DeliverPhase delivers the phase of inst's delegation after checking copied.
+func (r *Reconciler) DeliverPhase(ctx context.Context, inst, copied *runtimev1alpha1.MachineInstance) error {
+	applied := runtimeac.MachineInstance(copied.Name, copied.Namespace).WithUID(copied.UID).WithGeneration(copied.Generation)
+	_, err := r.deliverPhase(ctx, inst, applied)
+	return err
 }
 
 // MarkLost marks every reflected report lost, as each failing probe does.
